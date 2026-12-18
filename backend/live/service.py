@@ -2797,7 +2797,7 @@ class LiveService:
         if classification['type'] == 'BACKCHANNEL':
             session.utterance = None
             return update
-        if classification['type'] == 'CORRECTION' and update['analysis']['executable']:
+        if classification['type'] in ('CORRECTION', 'CHANGE_TARGET') and update['analysis']['executable']:
             # The corrected instruction becomes the new intent under a new revision.
             utterance['generation_at_start'] = session.generation
             corrected = str(classification.get('corrected_text') or text).strip()
@@ -2807,7 +2807,7 @@ class LiveService:
                 'intent_revision': corrected_update['intent_revision'],
                 'generation': session.generation})
             return self._dispatch_final_text(session, utterance, corrected, corrected_update)
-        if classification['type'] in ('QUESTION', 'CORRECTION'):
+        if classification['type'] in ('QUESTION', 'CORRECTION', 'CHANGE_TARGET'):
             # Questions and non-executable corrections go to the existing chat/model path.
             if text.strip():
                 self._request_followup(session, text, source='barge_in_' + classification['type'].lower(),
@@ -2921,7 +2921,7 @@ class LiveService:
         session.intent_revision += 1
         session.generation += 1
         self._invalidate_prepared(session, reason='barge_in_' + kind.lower())
-        cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower()) if kind == 'CORRECTION' else []
+        cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower()) if kind in ('CORRECTION', 'CHANGE_TARGET') else []
         self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
         self._emit(session, 'planning_cancelled', {'reason': kind.lower(),
                                                    'tts_generation': old_tts,

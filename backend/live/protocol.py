@@ -463,6 +463,10 @@ APP_ALIASES = {
 BACKCHANNEL_RE = re.compile(
     r'^(?:ok(?:ay)?|okey|aja|ajá|si|sí|ya|mmm+|hmm+|claro|entiendo|bien|perfecto|'
     r'de acuerdo|dale|hum+|ah|oh|gracias|listo|sale|tá|ta|correcto|exacto)[\s,.!]*$', re.I)
+INTERRUPTION_CONTINUE_RE = re.compile(
+    r'^(?:(?:ok|okay|okey|aja|si|ya|dale|perfecto|bien|listo|de\s+acuerdo|ta|oye|por\s+favor)[\s,]+)*'
+    r'(?:sigue(?:\s+trabajando)?(?:\s+mientras\s+hago\s+esto)?|'
+    r'continua(?:\s+con\s+eso|\s+trabajando)?|sigue\s+con\s+eso|sigue\s+ahi)[\s,.!]*$', re.I)
 NEGATION_RE = re.compile(
     r'\bno\s+(?:abras|abrir|cierres|cerrar|ejecutes|ejecutar|hagas|hacer|toques|tocar|'
     r'busques|buscar|env[ií]es|enviar|compres|comprar|borres|borrar|elimines|eliminar|'
@@ -648,7 +652,8 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'reason': 'no_other_window', 'speech': '¿A cuál de las ventanas te refieres?'}
     # Back navigation.
     if re.fullmatch(r'(?:ve|ir|vuelve|volver|regresa|retrocede)\s+(?:para\s+)?atr[aá]s|'
-                    r'atr[aá]s|p[aá]gina\s+anterior|vuelve\s+a\s+la\s+p[aá]gina\s+anterior', low):
+                    r'(?:dale\s+)?para\s+atr[aá]s|atr[aá]s|p[aá]gina\s+anterior|'
+                    r'vuelve\s+a\s+la\s+p[aá]gina\s+anterior', low):
         return {'kind': 'reflex', 'action': 'back', 'semantic': 'back',
                 'keys': ['Alt', 'Left'], 'command_id': 'axx.desktop.input', 'inputs': {'action': 'hotkey', 'keys': ['Alt', 'Left']},
                 'effect_class': 'input', 'risk': 'local_state', 'local_only': True, 'requires_observation': True,
@@ -943,6 +948,10 @@ def classify_interruption(text: Any, *, active_kind: str = 'speaking') -> dict[s
     if not raw or BACKCHANNEL_RE.fullmatch(low):
         return {'type': 'BACKCHANNEL', 'should_stop_tts': False, 'cancels_work': False,
                 'resume_after': True, 'text': raw, 'reason': 'backchannel_only'}
+    if INTERRUPTION_CONTINUE_RE.fullmatch(low):
+        return {'type': 'BACKCHANNEL', 'should_stop_tts': False, 'cancels_work': False,
+                'resume_after': True, 'text': raw, 'reason': 'continue_working',
+                'continue_working': True}
     if re.search(r'\b(?:emergencia|auxilio|socorro|parada\s+de\s+emergencia|deten\s+todo|det[eé]n\s+todo|'
                  r'para\s+todo|stop\s+total|cancela\s+todo|cancelar\s+todo|aborta\s+todo)\b', low):
         return {'type': 'EMERGENCY_STOP', 'should_stop_tts': True, 'cancels_work': True,
@@ -951,16 +960,34 @@ def classify_interruption(text: Any, *, active_kind: str = 'speaking') -> dict[s
                  r'\b(?:termina|cierra)\s+(?:axx|la\s+conversaci[oó]n)\b', low):
         return {'type': 'CANCEL_SESSION', 'should_stop_tts': True, 'cancels_work': True,
                 'cancel_session': True, 'resume_after': False, 'text': raw, 'reason': 'cancel_session'}
-    if re.fullmatch(r'(?:para|detente|deten|stop|cancela|cancelar|aborta|deten\s+la\s+tarea|cancela\s+la\s+tarea|'
-                    r'cancela\s+eso|olvidalo|olv[ií]dalo|d[eé]jalo)', low):
+    cancel_core = (r'(?:para(?:\s+ya)?|detente(?:\s+ya)?|deten|stop|cancela(?:r)?(?:\s+eso)?(?:\s+ya)?|'
+                   r'aborta|deten\s+la\s+tarea|cancela\s+la\s+tarea|olvidalo(?:\s+ya)?|olvidate\s+de\s+eso|'
+                   r'dejalo(?:\s+asi|\s+quieto)?|deja\s+eso|no\s+lo\s+hagas|no\s+sigas|no\s+continues)')
+    if re.fullmatch(rf'(?:(?:axx|oye|por\s+favor)[,\s]+)*{cancel_core}[\s,.!]*', low):
         return {'type': 'CANCEL_TASK', 'should_stop_tts': True, 'cancels_work': True,
                 'cancel_session': False, 'resume_after': False, 'text': raw, 'reason': 'cancel_active_task'}
-    if re.fullmatch(r'(?:pausa|pausar|espera|esperate|esp[eé]rate|un\s+momento|aguanta|hold|pausa\s+la\s+tarea|espera\s+un\s+momento)', low):
+    pause_core = (r'(?:pausa(?:r)?(?:\s+la\s+tarea)?|espera(?:te)?(?:\s+un\s+(?:chin|momento|segundito)|\s+un\s+momento)?|'
+                  r'aguanta(?:\s+un\s+chin)?|un\s+(?:momento|chin|segundito)|hold(?:\s+on)?|'
+                  r'para\s+un\s+(?:momento|chin))')
+    if re.fullmatch(rf'(?:(?:axx|oye|por\s+favor)[,\s]+)*{pause_core}[\s,.!]*', low):
         return {'type': 'PAUSE', 'should_stop_tts': True, 'cancels_work': False,
                 'pause_work': True, 'resume_after': True, 'text': raw, 'reason': 'pause'}
     if QUESTION_RE.search(raw) or '?' in raw or '¿' in raw:
         return {'type': 'QUESTION', 'should_stop_tts': True, 'cancels_work': True,
                 'resume_after': False, 'text': raw, 'reason': 'question_during_speech'}
+    if re.fullmatch(r'(?:dale\s+|ve\s+|vuelve\s+)?para\s+atras', low):
+        return {'type': 'CHANGE_TARGET', 'should_stop_tts': True, 'cancels_work': True,
+                'resume_after': False, 'text': raw, 'corrected_text': 'Ve atrás',
+                'reason': 'change_target'}
+    redirect = re.sub(r'^(?:no|mejor|perd[oó]n|corrige)\s*[,: ]+\s*', '', raw, flags=re.I).strip() or raw
+    if (re.fullmatch(r'(?:no[,: ]+)?(?:mejor\s+)?(?:abre|abrir|cierra|cerrar|ve\s+a|ve|entra\s+en|cambia\s+a|'
+                     r'selecciona|muestra)\s+(?:(?:la|el|esa|ese)\s+)?(?:otra|otro)(?:\s+.{1,80})?', low)
+            or re.fullmatch(r'(?:no[,: ]+)?(?:mejor\s+)?(?:en\s+)?la\s+otra(?:\s+.{1,80})?', low)
+            or re.fullmatch(r'(?:la\s+|el\s+)?(?:otra|otro)\s+(?:pestana|ventana|archivo|pagina|'
+                            r'aplicacion|app|carpeta|elemento)(?:\s+.{1,80})?', low)):
+        return {'type': 'CHANGE_TARGET', 'should_stop_tts': True, 'cancels_work': True,
+                'resume_after': False, 'text': raw, 'corrected_text': redirect,
+                'reason': 'change_target'}
     if re.match(r'^(?:no\b|mejor\b|corrige\b|correcci[oó]n\b|perd[oó]n\b|era\b|no\s+era\b|en\s+el\s+otro\b|'
                 r'la\s+otra\b|eso\s+no\b)', low) or active_kind in ('executing', 'preparing'):
         if re.match(r'^(?:no\b|mejor\b|corrige\b|correcci[oó]n\b|perd[oó]n\b|era\b|no\s+era\b)', low):
