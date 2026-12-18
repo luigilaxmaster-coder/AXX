@@ -1,6 +1,6 @@
 # Handoff DeepSeek → Codex (chat de al lado)
 
-_Actualizado: 2026-12-18 (rama `codex/axx-luna-convergence`)._
+_Actualizado: 2026-12-18 (rama `codex/axx-luna-convergence`; correcciones posteriores a `a56810f6` incluidas)._
 
 ## Lo que se hizo aquí
 
@@ -8,7 +8,7 @@ _Actualizado: 2026-12-18 (rama `codex/axx-luna-convergence`)._
 - **Correcciones críticas**: (1) WebSocket LIVE acepta solo origine Tauri (`http://tauri.localhost`…) con ticket de un solo uso; (2) **admisión atómica**: `simplicity.execute_local_command` ahora pasa `memory_scope`/`memory_context_id`/`memory_dependencies` de la conversación a `CommandService.prepare`, desbloqueando órdenes deterministas y LIVE reales (antes fallaban con «Captured chat context is required» / «La autorización cambió antes del despacho»).
 - **Autorización P0–P6**: motor en `backend/authorization.py`, integración con `UnifiedPermissionBroker` (generación/fencing SQLite, admisión atómica, revocación global que pausa el perfil). Perfiles del propietario; **`AXX LIVE — PERSONAL` (P6 · I2)** sembrado `SAVED` con `owner_confirmed` obligatorio, exclusiones de gestores de contraseñas, `auto_grant:false`, reserva AX Connect 30 %, sin compras. **Delegación persistente hasta revocación** (`persistent: true`), suspensión inmediata al editar/pausar/revocar, renovación compatible sin diálogo (`/authorization/renew`), reglas `ALLOW` de alto impacto solo con alcance concreto (destinos/recurso/comando; presupuesto USD en compras).
 - **UI Autorizaciones**: perfiles priorizados (Personal primero, activo primero), tarjetas compactas, secciones colapsables, matriz responsive, editor de política avanzada por categoría con alcance y presupuesto.
-- **Verificación**: 104+ tests de fuente, prueba de audio real local instalado (MOSS→Whisper→REFLEX→ventana Win32, negación, cierre, barge-in), aceptación instalada aislada, Companion PASS, revisión de seguridad Defender (`docs/security/PRESENCE-0.35-SECURITY-REVIEW.md`), APK Android `0.2.36-companion`/57 (debug cert `d1ae0589…61a8`).
+- **Verificación**: 104+ tests de fuente, prueba de audio real local instalado (Piper→Whisper→REFLEX→ventana Win32, negación, cierre, barge-in), aceptación instalada aislada, Companion PASS, revisión de seguridad Defender (`docs/security/PRESENCE-0.35-SECURITY-REVIEW.md`), APK Android `0.2.36-companion`/57 (debug cert `d1ae0589…61a8`).
 
 ## Revisión completa obligatoria que debes hacer (Codex)
 
