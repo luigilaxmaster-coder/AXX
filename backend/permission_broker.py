@@ -714,7 +714,7 @@ class UnifiedPermissionBroker:
             effect = 'system'
         elif risk in authz.IRREVERSIBLE_EFFECTS or risk == 'external_communication':
             effect = risk
-        elif risk == 'read':
+        elif risk in ('read', 'local_file_read', 'local_content_read'):
             effect = 'read'
         else:
             effect = 'local_state'

@@ -141,6 +141,15 @@ class PresenceAuthorizationTests(unittest.TestCase):
         tool.execute_admitted.assert_not_called()
         tool.execute.assert_not_called()
 
+    def test_local_file_and_content_reads_map_to_read_effect_without_target_identity(self):
+        self.enable('P3')
+        for command, risk in (('axx.file.find', 'local_file_read'),
+                              ('axx.desktop.window.read', 'local_content_read')):
+            request = self.broker._command_request(command, {}, risk, None)
+            self.assertEqual(request['effect'], 'read', request)
+            decided = self.broker.evaluate('c', request)
+            self.assertEqual(decided['decision'], 'ALLOW', (command, decided))
+
     def test_audit_drops_speech_and_bad_policy_cannot_widen_scope(self):
         self.broker.evaluate('c', dict(self.req, clause='PRIVATE_MARKER'))
         self.assertNotIn('PRIVATE_MARKER', str(self.broker.policy_store.audit_entries()))

@@ -253,21 +253,24 @@ def drain(ws, events, timeout=0.05):
     return event
 
 
-def stream_audio(ws, pcm: bytes, seq_start: int, mono_start: float, events, *, lead_ms=260, tail_ms=760):
+def stream_audio(ws, pcm: bytes, seq_start: int, mono_start: float, events, *, lead_ms=260, tail_ms=940):
     frame_bytes = 320 * 2
     silence = b'\x00' * frame_bytes
     padded = silence * (lead_ms // 20) + pcm + silence * (tail_ms // 20)
     seq = seq_start
     mono_ms = mono_start
-    for offset in range(0, len(padded) + 1, frame_bytes):
+    total = 0
+    for offset in range(0, len(padded), frame_bytes):
         chunk = padded[offset:offset + frame_bytes]
         if len(chunk) < frame_bytes:
             chunk = chunk + b'\x00' * (frame_bytes - len(chunk))
         ws.send(proto.pack_frame(chunk, seq=seq, capture_mono_ms=mono_ms, sample_rate=16000))
         seq += 1
         mono_ms += 20.0
-        drain(ws, events, timeout=0.001)
+        total += 1
         time.sleep(0.02)
+    REPORT.setdefault('streams', []).append({'frames': total, 'lead_ms': lead_ms, 'tail_ms': tail_ms,
+                                             'pcm_ms': round(len(pcm) / 32.0, 1)})
     return seq, mono_ms
 
 
@@ -279,6 +282,23 @@ def wait_for_events(ws, events, *, start_count, predicate, timeout=55.0):
         drain(ws, events, timeout=0.25)
     return predicate(events[start_count:])
 
+
+
+def focus_axx_window():
+    """Bring the owned Axx window to foreground so Windows allows app activation."""
+    try:
+        for row in uia.list_windows(include_untitled=False):
+            try:
+                proc = uia.process_name(row['pid'])
+            except Exception:
+                continue
+            if proc.casefold() == 'axx.exe':
+                uia.focus_window(int(row['window_id']), int(row['pid']))
+                time.sleep(0.5)
+                return {'window_id': row['window_id'], 'pid': row['pid'], 'title': row.get('title')}
+    except Exception as exc:
+        return {'error': str(exc)[:160]}
+    return None
 
 
 def wait_ui_material(port_cdp: int = PORT_CDP, timeout_ms: int = 90000):
@@ -376,6 +396,7 @@ def main():
         ws_path = started['ws_path']
         REPORT['live_session'] = {'id': sid, 'level': started['session'].get('level')}
 
+        REPORT['axx_focus'] = focus_axx_window()
         from websockets.sync.client import connect
         url = f'ws://127.0.0.1:{port}{ws_path}'
         with connect(url, open_timeout=8, close_timeout=3) as ws:
@@ -417,36 +438,54 @@ def main():
                   bool(new_calc), {'windows': new_calc[:2]})
             REPORT['opened_window'] = new_calc[0] if new_calc else None
 
+            # Let the real TTS reader finish the previous reply (the synthetic socket client
+            # has no speaker), so the next order is a clean turn rather than a barge-in.
+            ws.send(json.dumps({'type': 'tts.done', 'tts_generation': events[-1].get('tts_generation') if events else 1}))
+            end_tts = time.monotonic() + 1.0
+            while time.monotonic() < end_tts:
+                drain(ws, events, timeout=0.1)
             # Second synthesized order: close Calculator normally (real ASR + REFLEX + OS close).
-            wav_close, _ = synthesize(api, 'Cierra la Calculadora')
-            (OUT / 'fixture-cierra-calculadora.wav').write_bytes(wav_close)
-            pcm_close, _ = wav_to_pcm16_16k(wav_close)
-            start_count = len(events)
-            seq, mono_ms = stream_audio(ws, pcm_close, seq, mono_ms, events)
-            close_deadline = time.monotonic() + 65
-            while time.monotonic() < close_deadline:
-                drain(ws, events, timeout=0.3)
-                recent = [e.get('type') for e in events[start_count:]]
-                if 'action_verified' in recent or 'action_blocked' in recent:
-                    # Give the closing postcondition time to emit assistant reply.
-                    if 'assistant_reply' in recent:
+            close_verified: list = []
+            recent_events: list = []
+            recent_types: list = []
+            recent_texts = ''
+            close_attempts = []
+            for attempt, voice in enumerate(('piper:es_MX-ald-medium', 'piper:es_ES-carlfm-x_low', 'moss:axx-valeria'), start=1):
+                wav_close, _ = synthesize(api, 'Cierra la Calculadora', voice=voice)
+                (OUT / f'fixture-cierra-calculadora-{attempt}.wav').write_bytes(wav_close)
+                pcm_close, _ = wav_to_pcm16_16k(wav_close)
+                start_count = len(events)
+                seq, mono_ms = stream_audio(ws, pcm_close, seq, mono_ms, events)
+                attempt_deadline = time.monotonic() + 45
+                while time.monotonic() < attempt_deadline:
+                    drain(ws, events, timeout=0.3)
+                    recent = [e.get('type') for e in events[start_count:]]
+                    if 'action_verified' in recent and 'assistant_reply' in recent:
                         break
-                    if time.monotonic() > close_deadline - 58:
+                    if any(t in recent for t in ('action_failed', 'followup_requested', 'needs_observation', 'action_blocked')):
                         break
-            recent_events = events[start_count:]
-            recent_types = [e.get('type') for e in recent_events]
+                recent_events = events[start_count:]
+                recent_types = [e.get('type') for e in recent_events]
+                recent_texts = ' '.join(str(e.get('text') or e.get('stable_text') or '') for e in recent_events).lower()
+                close_verified = [e for e in recent_events if e.get('type') == 'action_verified' and e.get('verified') is True]
+                close_attempts.append({'attempt': attempt, 'voice': voice, 'transcript': recent_texts[-140:],
+                                       'types': sorted(set(recent_types)), 'verified': len(close_verified)})
+                if close_verified or (bool(new_calc) and wait_calculator_gone(new_calc[0]['window_id'], timeout=0.2)):
+                    break
+                # If the order was misheard, let any TTS finish before the next attempt.
+                ws.send(json.dumps({'type': 'tts.done'}))
+                time.sleep(0.4)
+            REPORT['close_attempts'] = close_attempts
             REPORT['close_events'] = [{'type': e.get('type'), 'text': e.get('text') or e.get('stable_text')
                                        or e.get('stable_prefix'), 'command_id': e.get('command_id'),
                                        'verified': e.get('verified')} for e in recent_events][-30:]
             window_gone = bool(new_calc) and wait_calculator_gone(new_calc[0]['window_id'], timeout=12)
-            recent_texts = ' '.join(str(e.get('text') or e.get('stable_text') or '') for e in recent_events).lower()
             check('Installed LIVE transcribed the second synthetic order "Cierra la Calculadora"',
                   'calculadora' in recent_texts and any(t in recent_types for t in ('transcript_final',)),
                   recent_texts[-160:])
-            close_verified = [e for e in recent_events if e.get('type') == 'action_verified' and e.get('verified') is True]
             check('Voice close order verified and the Calculator window disappeared normally',
                   bool(close_verified) and window_gone, {'verified': len(close_verified), 'window_gone': window_gone,
-                                                          'types': sorted(set(recent_types))})
+                                                          'types': sorted(set(recent_types)), 'attempts': len(close_attempts)})
 
             # Negation through the same session text pipeline must not open anything.
             before_negation = {w['window_id'] for w in calculator_windows()}

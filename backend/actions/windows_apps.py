@@ -23,8 +23,14 @@ def installed_apps(refresh=False):
         # Fixed inventory query only. User text never becomes PowerShell source.
         script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $ErrorActionPreference='Stop'; @(Get-StartApps | Select-Object Name,AppID) | ConvertTo-Json -Compress"
         try:
+            # Get-StartApps must resolve the real signed-in user's Start menu.
+            # A redirected/inherited LOCALAPPDATA (packaged hosts, per-task
+            # profiles, tests) otherwise hides classic desktop applications.
+            query_env = os.environ.copy()
+            query_env.pop('LOCALAPPDATA', None)
             result = subprocess.run([str(executable), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
-                                    capture_output=True, timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
+                                    capture_output=True, timeout=12, env=query_env,
+                                    creationflags=subprocess.CREATE_NO_WINDOW)
             if result.returncode:
                 raise ValueError('Windows no pudo consultar las aplicaciones instaladas.')
             rows = json.loads(result.stdout.decode('utf-8-sig'))
