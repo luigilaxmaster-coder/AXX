@@ -23,9 +23,12 @@ import base64
 import copy
 import json
 import math
+import os
 import re
 import threading
 import time
+import uuid
+import weakref
 from collections import deque
 from typing import Any, Callable
 
@@ -210,15 +213,25 @@ def validate_native_live_config(native: dict[str, Any], engine: dict[str, Any] |
     return native
 
 
+_LIVE_METERS: weakref.WeakValueDictionary[str, Any] = weakref.WeakValueDictionary()
+
+
 class NativeLiveMeter:
     """Local estimated cost/usage ledger for Native Live (never account balance)."""
 
     def __init__(self, state_path: str, *, clock: Callable[[], float] = time.time,
-                 connection: Any = None):
+                 connection: Any = None, identity_probe: Callable[..., dict[str, Any]] | None = None):
+        from backend.workspaces.coordination import process_identity
         self.state_path = str(state_path)
         self.clock = clock
         self._lock = threading.RLock()
         self._available = True
+        self._meter_closed = False
+        self._owner_token = uuid.uuid4().hex
+        self._identity_probe = identity_probe or process_identity
+        identity = self._identity_probe()
+        # Keep process identity only; never persist executable paths/command lines.
+        self._owner_identity = {'pid': identity.get('pid'), 'create_time': identity.get('create_time')}
         if connection is not None:
             self._db = connection
             self._owns = False
@@ -228,30 +241,166 @@ class NativeLiveMeter:
                                        cached_statements=0)
             self._db.row_factory = sqlite3.Row
             self._owns = True
-        with self._lock:
-            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_native_live_usage (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, interaction_id TEXT,
-                at REAL NOT NULL, model TEXT NOT NULL, event TEXT NOT NULL,
-                audio_seconds REAL NOT NULL DEFAULT 0, video_seconds REAL NOT NULL DEFAULT 0,
-                thinking_input_tokens INTEGER NOT NULL DEFAULT 0,
-                thinking_output_tokens INTEGER NOT NULL DEFAULT 0,
-                estimated_cost_usd REAL NOT NULL DEFAULT 0,
-                billing_plan TEXT NOT NULL DEFAULT 'unverified',
-                verification_ref TEXT NOT NULL DEFAULT '')''')
-            self._db.execute('CREATE INDEX IF NOT EXISTS idx_native_usage_at ON axx_native_live_usage(at)')
-            self._db.commit()
+        schema_transaction = False
+        try:
+            with self._lock:
+                # Schema inspection and additive migration share the same writer lock
+                # across instances/processes; no constructor can race PRAGMA/ALTER.
+                self._db.execute('BEGIN IMMEDIATE')
+                schema_transaction = True
+                self._db.execute('''CREATE TABLE IF NOT EXISTS axx_native_live_usage (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, interaction_id TEXT,
+                    at REAL NOT NULL, model TEXT NOT NULL, event TEXT NOT NULL,
+                    audio_seconds REAL NOT NULL DEFAULT 0, video_seconds REAL NOT NULL DEFAULT 0,
+                    thinking_input_tokens INTEGER NOT NULL DEFAULT 0,
+                    thinking_output_tokens INTEGER NOT NULL DEFAULT 0,
+                    estimated_cost_usd REAL NOT NULL DEFAULT 0,
+                    billing_plan TEXT NOT NULL DEFAULT 'unverified',
+                    verification_ref TEXT NOT NULL DEFAULT '')''')
+                self._db.execute('CREATE INDEX IF NOT EXISTS idx_native_usage_at ON axx_native_live_usage(at)')
+                self._db.execute('''CREATE TABLE IF NOT EXISTS axx_native_live_reservations (
+                    reservation_id TEXT PRIMARY KEY, live_session_id TEXT NOT NULL,
+                    at REAL NOT NULL, reserved_usd REAL NOT NULL, consumed_usd REAL NOT NULL DEFAULT 0,
+                    state TEXT NOT NULL DEFAULT 'held')''')
+                self._db.execute('''CREATE TABLE IF NOT EXISTS axx_native_live_accounting (
+                    id INTEGER PRIMARY KEY CHECK(id=1), failed INTEGER NOT NULL DEFAULT 0)''')
+                self._db.execute('INSERT OR IGNORE INTO axx_native_live_accounting(id,failed) VALUES(1,0)')
+                columns = {row[1] for row in self._db.execute('PRAGMA table_info(axx_native_live_reservations)')}
+                for name in ('owner_token', 'owner_identity', 'usage_checkpoint'):
+                    if name not in columns:
+                        self._db.execute(f"ALTER TABLE axx_native_live_reservations ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+                self._db.commit()
+        except Exception:
+            try:
+                if schema_transaction:
+                    self._db.rollback()
+            finally:
+                if self._owns:
+                    self._db.close()
+            raise
+        _LIVE_METERS[self._owner_token] = self
+
+    def _unknown_reservations(self) -> int:
+        """Pre-spend owner evidence survives even failure of the error-latch write.
+
+        No timeout expires debt. Missing identity (including old-schema holds),
+        dead/closed owners and unavailable identity probes require reconciliation.
+        """
+        from backend.workspaces.coordination import record_owner_alive
+        unknown = 0
+        for row in self._db.execute("SELECT owner_token,owner_identity FROM axx_native_live_reservations WHERE state='held'"):
+            try:
+                identity = json.loads(row['owner_identity'])
+                if identity.get('pid') == os.getpid():
+                    owner = _LIVE_METERS.get(row['owner_token'])
+                    alive = owner is not None and owner._available and not owner._meter_closed
+                else:
+                    current = self._identity_probe(identity.get('pid'))
+                    expected = identity.get('create_time')
+                    observed = current.get('create_time')
+                    alive = (type(expected) in (int, float) and type(observed) in (int, float)
+                             and math.isfinite(expected) and math.isfinite(observed)
+                             and abs(expected - observed) <= 1.0
+                             and record_owner_alive({'identity': identity}))
+            except Exception:
+                alive = False
+            unknown += not alive
+        return unknown
 
     @property
     def available(self) -> bool:
         with self._lock:
+            if self._meter_closed:
+                return False
+            if self._available:
+                try:
+                    self._available = not bool(self._db.execute(
+                        'SELECT failed FROM axx_native_live_accounting WHERE id=1').fetchone()[0])
+                    self._available = self._available and not self._unknown_reservations()
+                except Exception:
+                    self._available = False
             return self._available
 
     def mark_unavailable(self) -> None:
         """Latch accounting failure; never silently reset incomplete cost history."""
         with self._lock:
             self._available = False
+            try:
+                self._db.rollback()
+                self._db.execute('UPDATE axx_native_live_accounting SET failed=1 WHERE id=1')
+                self._db.commit()
+            except Exception:
+                # Existing durable holds remain conservative even if storage fails.
+                pass
+
+    def reserve(self, *, reservation_id: str, live_session_id: str,
+                reserve_usd: float, daily_cap_usd: float) -> dict[str, Any]:
+        """Serialize admissions across processes; never expire unresolved holds.
+
+        Reserve the entire session cap, including unknown token consumption.
+        No provider content, credentials or billing references enter this table.
+        """
+        if (not isinstance(reservation_id, str) or not 1 <= len(reservation_id) <= 160
+                or type(reserve_usd) not in (int, float) or not math.isfinite(reserve_usd)
+                or type(daily_cap_usd) not in (int, float) or not math.isfinite(daily_cap_usd)
+                or reserve_usd <= 0 or daily_cap_usd <= 0):
+            return {'allowed': False, 'reason': 'SESSION_BUDGET_EXHAUSTED'}
+        try:
+            with self._lock:
+                if not self.available:
+                    return {'allowed': False, 'reason': 'METER_UNAVAILABLE'}
+                self._db.execute('BEGIN IMMEDIATE')
+                # Recheck inside the write transaction: another meter may have failed.
+                if not self.available:
+                    self._db.rollback()
+                    return {'allowed': False, 'reason': 'METER_UNAVAILABLE'}
+                row = self._db.execute('SELECT * FROM axx_native_live_reservations WHERE reservation_id=?',
+                                       (reservation_id,)).fetchone()
+                if row is not None:
+                    matches = (row['state'] == 'held' and row['live_session_id'] == str(live_session_id)[:160]
+                               and abs(row['reserved_usd'] - reserve_usd) < 1e-9)
+                    self._db.rollback()
+                    return {'allowed': matches, 'reason': 'RESERVED' if matches else 'RESERVATION_CLOSED'}
+                daily = self.daily_usage()
+                if daily['budget_committed_usd'] + reserve_usd > daily_cap_usd + 1e-9:
+                    self._db.rollback()
+                    return {'allowed': False, 'reason': 'DAILY_BUDGET_EXCEEDED'}
+                self._db.execute('''INSERT INTO axx_native_live_reservations
+                    (reservation_id,live_session_id,at,reserved_usd,owner_token,owner_identity) VALUES(?,?,?,?,?,?)''',
+                    (reservation_id, str(live_session_id)[:160], self.clock(), reserve_usd,
+                     self._owner_token, json.dumps(self._owner_identity)))
+                self._db.commit()
+                return {'allowed': True, 'reason': 'RESERVED', 'reserved_usd': reserve_usd}
+        except Exception:
+            self.mark_unavailable()
+            return {'allowed': False, 'reason': 'METER_UNAVAILABLE'}
+
+    def _finish_reservation(self, reservation_id: str, *, unused: bool) -> None:
+        try:
+            with self._lock:
+                self._db.execute('BEGIN IMMEDIATE')
+                if (not self._available or self._db.execute(
+                        'SELECT failed FROM axx_native_live_accounting WHERE id=1').fetchone()[0]):
+                    raise NativeLiveError('METER_UNAVAILABLE')
+                self._db.execute('''UPDATE axx_native_live_reservations SET state=?
+                    WHERE reservation_id=? AND state='held' ''' + ('AND consumed_usd=0' if unused else ''),
+                    ('released' if unused else 'settled', reservation_id))
+                self._db.commit()
+        except Exception:
+            self.mark_unavailable()
+            raise
+
+    def release(self, reservation_id: str) -> None:
+        """Release a known unused connection; never call after a paid create attempt."""
+        self._finish_reservation(reservation_id, unused=True)
+
+    def settle(self, reservation_id: str) -> None:
+        """Release hold after final usage was persisted; do not record it twice."""
+        self._finish_reservation(reservation_id, unused=False)
 
     def close(self) -> None:
+        self._meter_closed = True
+        _LIVE_METERS.pop(self._owner_token, None)
         if self._owns:
             try:
                 self._db.close()
@@ -260,12 +409,36 @@ class NativeLiveMeter:
 
     def record(self, *, live_session_id: str, interaction_id: str | None, model: str,
                event: str, estimate: dict[str, Any] | None = None, estimated_cost_usd: float = 0.0,
-               billing_plan: str = 'unverified', verification_ref: str = '') -> dict[str, Any]:
+               billing_plan: str = 'unverified', verification_ref: str = '',
+               reservation_id: str | None = None,
+               cumulative_usage: dict[str, Any] | None = None) -> dict[str, Any]:
         estimate = estimate if isinstance(estimate, dict) else {}
         cost = round(max(0.0, float(estimated_cost_usd)), 6)
         now = self.clock()
         try:
             with self._lock:
+                self._db.execute('BEGIN IMMEDIATE')
+                if self._db.execute('SELECT failed FROM axx_native_live_accounting WHERE id=1').fetchone()[0]:
+                    raise NativeLiveError('METER_UNAVAILABLE')
+                checkpoint = None
+                if reservation_id and cumulative_usage is not None:
+                    row = self._db.execute('''SELECT usage_checkpoint FROM axx_native_live_reservations
+                        WHERE reservation_id=? AND state='held' ''', (reservation_id,)).fetchone()
+                    if row is None:
+                        raise NativeLiveError('reservation_not_held')
+                    prior = json.loads(row['usage_checkpoint'] or '{}')
+                    checkpoint = {}
+                    for key in ('estimated_cost_usd', 'audio_seconds', 'video_seconds',
+                                'thinking_input_tokens', 'thinking_output_tokens'):
+                        value = cumulative_usage.get(key, 0)
+                        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                            raise NativeLiveError('invalid_usage')
+                        checkpoint[key] = max(prior.get(key, 0), value)
+                    cost = round(checkpoint['estimated_cost_usd'] - prior.get('estimated_cost_usd', 0), 6)
+                    estimate = {key: checkpoint[key] - prior.get(key, 0) for key in checkpoint if key != 'estimated_cost_usd'}
+                    if not cost and not any(estimate.values()):
+                        self._db.commit()
+                        return {'recorded': False, 'duplicate': True, 'estimated_cost_usd': 0.0, 'at': now}
                 cur = self._db.execute(
                     '''INSERT INTO axx_native_live_usage
                        (live_session_id, interaction_id, at, model, event, audio_seconds, video_seconds,
@@ -276,6 +449,15 @@ class NativeLiveMeter:
                      float(estimate.get('audio_seconds') or 0.0), float(estimate.get('video_seconds') or 0.0),
                      int(estimate.get('thinking_input_tokens') or 0), int(estimate.get('thinking_output_tokens') or 0),
                      cost, str(billing_plan)[:40], str(verification_ref)[:160]))
+                if reservation_id:
+                    updated = self._db.execute('''UPDATE axx_native_live_reservations
+                        SET consumed_usd=consumed_usd+? WHERE reservation_id=? AND state='held' ''',
+                        (cost, reservation_id))
+                    if updated.rowcount != 1:
+                        raise NativeLiveError('reservation_not_held')
+                    if checkpoint is not None:
+                        self._db.execute('UPDATE axx_native_live_reservations SET usage_checkpoint=? WHERE reservation_id=?',
+                                         (json.dumps(checkpoint, sort_keys=True), reservation_id))
                 self._db.commit()
                 return {'recorded': True, 'id': cur.lastrowid, 'estimated_cost_usd': cost, 'at': now}
         except Exception:
@@ -297,13 +479,21 @@ class NativeLiveMeter:
                     '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
                               COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
                        FROM axx_native_live_usage WHERE at >= ? AND at < ?''', (start, end)).fetchone()
+                held = self._db.execute('''SELECT COALESCE(SUM(MAX(reserved_usd-consumed_usd,0)),0)
+                    FROM axx_native_live_reservations WHERE state='held' ''').fetchone()[0]
+                holds = self._db.execute("SELECT COUNT(*) FROM axx_native_live_reservations WHERE state='held'").fetchone()[0]
+                unknown = self._unknown_reservations()
         except Exception:
             self.mark_unavailable()
             raise
 
         return {'estimated_cost_usd': round(float(row['usd']), 6), 'events': int(row['events']),
                 'audio_seconds': round(float(row['audio_s']), 3), 'video_seconds': round(float(row['video_s']), 3),
-                'window_start': start, 'window_end': end, 'basis': 'local_estimate_not_provider_invoice'}
+                'window_start': start, 'window_end': end, 'basis': 'local_estimate_not_provider_invoice',
+                'reserved_usd': round(float(held), 6),
+                'unresolved_reservations': int(holds),
+                'unknown_owner_reservations': unknown,
+                'budget_committed_usd': round(float(row['usd']) + float(held), 6)}
 
     def session_usage(self, live_session_id: str) -> dict[str, Any]:
         try:
@@ -419,13 +609,13 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
     minutes = float(budget.get('max_session_minutes', 10))
     session_cap = float(budget.get('max_session_usd', 0.0))
     daily_cap = float(budget.get('max_daily_usd', 0.0))
-    reserve = round(min(minutes * rate, session_cap), 6)
+    reserve = session_cap
     if plan != 'free_tier':
         if session_cap <= 0:
             return {**base, 'reason': 'SESSION_BUDGET_EXHAUSTED', 'model': model}
         if meter is not None:
             try:
-                daily = meter.daily_usage(now)['estimated_cost_usd']
+                daily = meter.daily_usage(now)['budget_committed_usd']
             except Exception:
                 meter.mark_unavailable()
                 return {**base, 'reason': 'METER_UNAVAILABLE', 'model': model}
@@ -434,7 +624,8 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
                         'daily_estimated_usd': daily, 'reserve_usd': reserve, 'daily_cap_usd': daily_cap}
     # Keep the secret out of the admission record; the caller resolves it again when starting.
     return {**base, 'allowed': True, 'reason': 'ADMITTED', 'model': model,
-            'credentials_state': 'VAULT_READY', 'estimated_reserve_usd': reserve,
+            'credentials_state': 'VAULT_READY', 'estimated_reserve_usd': round(min(minutes * rate, session_cap), 6),
+            'budget_reservation_usd': reserve,
             'max_session_minutes': minutes, 'max_session_usd': session_cap,
             'max_daily_usd': daily_cap, 'with_video': with_video,
             'billing_plan_unverified': plan == 'unverified',
@@ -533,6 +724,7 @@ class NativeLiveBridge:
                  on_ended: Callable[[str], None] | None = None,
                  on_budget_exceeded: Callable[[str, dict[str, Any]], None] | None = None,
                  meter: NativeLiveMeter | None = None,
+                 reservation_id: str | None = None,
                  clock: Callable[[], float] = time.monotonic,
                  wall_clock: Callable[[], float] = time.time,
                  sleeper: Callable[[float], None] = time.sleep,
@@ -552,6 +744,10 @@ class NativeLiveBridge:
         self.on_ended = on_ended
         self.on_budget_exceeded = on_budget_exceeded
         self.meter = meter
+        self.reservation_id = reservation_id or uuid.uuid4().hex
+        self._reserved = False
+        self._settled = False
+        self._settlement_uncertain = False
         self.clock = clock
         self.wall_clock = wall_clock
         self.sleeper = sleeper
@@ -584,6 +780,8 @@ class NativeLiveBridge:
         self.audio_video_seconds = 0.0
         self.thinking_input_tokens = 0
         self.thinking_output_tokens = 0
+        self.text_input_tokens = 0
+        self.text_output_tokens = 0
         self.estimated_cost_usd = 0.0
         self._metered_usage: dict[str, float] = {}
         self._metered_cost_usd = 0.0
@@ -612,8 +810,31 @@ class NativeLiveBridge:
         with self._lock:
             if self.state != 'created':
                 return self.snapshot()
-            self.state = 'connecting'
-            self.started_at = self.clock()
+            budget = self.config.get('budget') or {}
+            if self.meter is not None and budget.get('billing_plan') != 'free_tier':
+                result = self.meter.reserve(
+                    reservation_id=self.reservation_id, live_session_id=self.live_session_id,
+                    reserve_usd=budget.get('max_session_usd', 0.0),
+                    daily_cap_usd=budget.get('max_daily_usd', 0.0))
+                if not result['allowed']:
+                    self.state = 'failed'
+                    self.last_error = result['reason']
+                else:
+                    self._reserved = True
+            if self.state == 'failed':
+                failure = self.last_error
+            else:
+                failure = None
+                self.state = 'connecting'
+                self.started_at = self.clock()
+        if failure:
+            try:
+                self.transport.close()
+            finally:
+                self.emit('native.budget_exceeded', {'reason': failure, 'usage': self._usage_snapshot()})
+                if self.on_budget_exceeded is not None:
+                    self.on_budget_exceeded(failure, self._usage_snapshot())
+            return self.snapshot()
         payload = build_create_payload(self.config)
         if not self._send(payload):
             self.state = 'failed'
@@ -627,6 +848,9 @@ class NativeLiveBridge:
         with self._lock:
             if self._closed:
                 return self.snapshot()
+            clean = self.state not in ('failed',) and self.last_error is None and not self._settlement_uncertain
+            if clean:
+                clean = not bool(self._capture_usage({}))
             self._closed = True
             self._ended = True
             self.output_active = False
@@ -637,11 +861,15 @@ class NativeLiveBridge:
             try:
                 self.transport.send_json({'event_type': 'interaction.complete'})
             except Exception:
-                pass
+                clean = False
         try:
             self.transport.close()
         except Exception:
-            pass
+            clean = False
+        if clean:
+            self._settle_budget()
+        else:
+            self._settlement_uncertain = True
         self.emit('native.stopped', {'reason': reason, 'interaction_id': self.interaction_id})
         return self.snapshot()
 
@@ -649,6 +877,7 @@ class NativeLiveBridge:
         with self._lock:
             if self._closed or self._ended:
                 return self.snapshot()
+            clean = self.last_error is None and not self._settlement_uncertain and not bool(self._capture_usage({}))
             self.state = 'cancelled'
             self._ended = True
             self.output_active = False
@@ -656,14 +885,18 @@ class NativeLiveBridge:
         try:
             self.transport.send_json({'event_type': 'interaction.cancel'})
         except Exception:
-            pass
+            clean = False
         finally:
             # Cancellation is terminal locally; late server events are ignored,
             # so release the socket without waiting for a cancellation reply.
             try:
                 self.transport.close()
             except Exception:
-                pass
+                clean = False
+        if clean:
+            self._settle_budget()
+        else:
+            self._settlement_uncertain = True
         self.emit('native.cancelled', {'reason': reason, 'interaction_id': self.interaction_id})
         return self.snapshot()
 
@@ -860,6 +1093,8 @@ class NativeLiveBridge:
                     callbacks.append(('ended', 'reconnect_failed'))
             elif kind in ('interaction.completed', 'interaction.cancelled'):
                 callbacks.extend(self._capture_usage(event))
+                if not callbacks and self.last_error is None:
+                    self._settle_budget()
                 self.state = 'completed' if kind == 'interaction.completed' else 'cancelled'
                 self._ended = True
                 if self.output_active:
@@ -1118,6 +1353,19 @@ class NativeLiveBridge:
     # ------------------------------------------------------------------
     # Usage / budget
     # ------------------------------------------------------------------
+    def _settle_budget(self) -> None:
+        """Persisted observed estimate closes normal local lifecycle, never an invoice.
+
+        Errors/crashes keep holds; successful close uses existing local audio,
+        video and provider token observations. No additional cost row is added.
+        """
+        if self._reserved and not self._settled and not self._settlement_uncertain and self.meter is not None:
+            try:
+                self.meter.settle(self.reservation_id)
+                self._settled = True
+            except Exception:
+                self._meter_failure()
+
     def _meter_failure(self) -> list[tuple[str, Any]]:
         if self.meter is not None:
             self.meter.mark_unavailable()
@@ -1149,13 +1397,13 @@ class NativeLiveBridge:
             self.input_audio_seconds = max(self.input_audio_seconds, number('total_audio_seconds', 'audio_seconds'))
             self.output_audio_seconds = max(self.output_audio_seconds, number('output_audio_seconds', 'total_output_audio_seconds'))
             self.video_seconds = max(self.video_seconds, number('total_video_seconds', 'video_seconds'))
-            text_in = int(number('total_input_tokens', 'input_tokens', 'text_input_tokens'))
-            text_out = int(number('total_output_tokens', 'output_tokens', 'text_output_tokens', 'thinking_output_tokens'))
+            self.text_input_tokens = max(self.text_input_tokens, int(number('total_input_tokens', 'input_tokens', 'text_input_tokens')))
+            self.text_output_tokens = max(self.text_output_tokens, int(number('total_output_tokens', 'output_tokens', 'text_output_tokens', 'thinking_output_tokens')))
             cost = estimate_cost_usd(self.model,
                                      audio_input_seconds=self.input_audio_seconds,
                                      audio_output_seconds=self.output_audio_seconds,
                                      video_seconds=self.video_seconds,
-                                     text_input_tokens=text_in, text_output_tokens=text_out)
+                                     text_input_tokens=self.text_input_tokens, text_output_tokens=self.text_output_tokens)
         previous = self.estimated_cost_usd
         self.estimated_cost_usd = max(previous, cost)
         delta = round(max(0.0, self.estimated_cost_usd - self._metered_cost_usd), 6)
@@ -1177,7 +1425,9 @@ class NativeLiveBridge:
                 # stops Native and remains latched until explicit repair.
                 self.meter.record(live_session_id=self.live_session_id, interaction_id=self.interaction_id,
                                   model=self.model, event='usage', estimate=increments,
-                                  estimated_cost_usd=delta, billing_plan=plan, verification_ref=ref)
+                                  estimated_cost_usd=delta, billing_plan=plan, verification_ref=ref,
+                                  reservation_id=self.reservation_id if self._reserved and not self._settled else None,
+                                  cumulative_usage={**totals, 'estimated_cost_usd': self.estimated_cost_usd})
                 self._metered_usage = totals
                 self._metered_cost_usd = self.estimated_cost_usd
             except Exception:
@@ -1190,7 +1440,7 @@ class NativeLiveBridge:
                 reason = 'SESSION_BUDGET_EXCEEDED'
             elif self.meter is not None and daily_cap > 0:
                 try:
-                    if self.meter.daily_usage()['estimated_cost_usd'] > daily_cap:
+                    if self.meter.daily_usage()['budget_committed_usd'] > daily_cap + 1e-9:
                         reason = 'DAILY_BUDGET_EXCEEDED'
                 except Exception:
                     return self._meter_failure()
