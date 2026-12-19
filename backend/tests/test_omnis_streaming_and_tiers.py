@@ -19,6 +19,22 @@ class StreamingAndTierTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name) / 'state.db'
 
+    def _start_server(self, handler):
+        srv = HTTPServer(('127.0.0.1', 0), handler)
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+
+        def stop_server():
+            # Closing the socket before shutdown races the Windows selector.
+            # One cleanup keeps the order explicit despite unittest's LIFO stack.
+            srv.shutdown()
+            thread.join(timeout=5)
+            self.assertFalse(thread.is_alive(), 'SSE fixture server did not stop')
+            srv.server_close()
+
+        self.addCleanup(stop_server)
+        return srv
+
     def test_openai_sse_streaming_and_complete_tool_calls(self):
         events = [
             b'data: {"model":"gemma4:31b","choices":[{"delta":{"content":"Hola "}}]}\n\n',
@@ -41,10 +57,7 @@ class StreamingAndTierTests(unittest.TestCase):
                     self.wfile.write(chunk)
                     self.wfile.flush()
 
-        srv = HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
+        srv = self._start_server(Handler)
 
         deltas = []
         os.environ['TEST_STREAM_KEY'] = 'synthetic-only'
@@ -87,10 +100,7 @@ class StreamingAndTierTests(unittest.TestCase):
                 self.wfile.write(b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"bad","arguments":"{\\"cut\\":"}}]}}]}\n\n')
                 self.wfile.write(b'data: [DONE]\n\n')
 
-        srv = HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
+        srv = self._start_server(Handler)
 
         provider = {
             'base_url': f'http://127.0.0.1:{srv.server_port}/v1',
@@ -123,10 +133,7 @@ class StreamingAndTierTests(unittest.TestCase):
                     self.wfile.write(chunk)
                     self.wfile.flush()
 
-        srv = HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
+        srv = self._start_server(Handler)
 
         provider = {
             'base_url': f'http://127.0.0.1:{srv.server_port}/v1',
