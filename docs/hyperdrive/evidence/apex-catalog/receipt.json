@@ -1,0 +1,553 @@
+{
+  "page_errors": [],
+  "avatar_settings_preserved": true,
+  "radial_favorites_preserved": true,
+  "scope": "BROWSER_FIXTURE",
+  "motion": "reduced",
+  "dpi": "emulated device_scale_factor, not physical Windows DPI",
+  "interaction_checks": [
+    "search",
+    "escape_clear",
+    "keyboard_tabs",
+    "empty_search",
+    "clear_refocus",
+    "failed_write_preserves_accesses",
+    "save_restart",
+    "empty_restart",
+    "five_new_access_limit",
+    "existing_notes_route"
+  ],
+  "chromium": "156.0.8078.4",
+  "native": false,
+  "source_sha256": "2c7dcc03280201074b31007425becaaf6e20e1a3006008a248764692d4ce349c",
+  "inputs": {
+    "1.AXX/Axx.html": "2c7dcc03280201074b31007425becaaf6e20e1a3006008a248764692d4ce349c",
+    "1.AXX/scripts/feature-catalog.css": "0d0ea2be5d66f3ee488ea2944993796b3954ffdd7a2f4eeab1a01cd33983a0e4",
+    "1.AXX/scripts/transfer.js": "d5e94f166bb139aebc01bdc1d72c1d523f1b4447dbe5d8d408584c055cc8a767",
+    "scripts/test-apex-catalog.py": "3f354e8abe143473ed2f72411e5e67fbc184c4a93971541eb67b4c8993191331"
+  },
+  "kind": "APEX_CATALOG_SOURCE_EVIDENCE_V1",
+  "source_commit": "e3b8d4eb99d61ce26993564a19e6f6998ab00ca6",
+  "before_source_sha256": "e84e40e4f4e0949d28c35a2ac1af0b8ea604eb066a8f30b8268df8015dd2d5b2",
+  "registered_features": [
+    {
+      "id": "layout11",
+      "title": "Ajustar espacio",
+      "view": "layout11"
+    },
+    {
+      "id": "screen",
+      "title": "Grabar pantalla",
+      "view": "screen"
+    },
+    {
+      "id": "music",
+      "title": "Música",
+      "view": "music"
+    },
+    {
+      "id": "organic",
+      "title": "Espacio orgánico",
+      "view": "organic"
+    },
+    {
+      "id": "dictation",
+      "title": "Dictar donde escribes",
+      "view": "dictation"
+    },
+    {
+      "id": "reader",
+      "title": "Lector en voz alta",
+      "view": "reader"
+    },
+    {
+      "id": "voices",
+      "title": "Voces de Axx",
+      "view": "voices"
+    },
+    {
+      "id": "translation",
+      "title": "Traducir texto",
+      "view": "translation"
+    },
+    {
+      "id": "transcript",
+      "title": "Conversación y subtítulos",
+      "view": "transcript"
+    },
+    {
+      "id": "morphui",
+      "title": "Presencia y materiales",
+      "view": "morphui"
+    },
+    {
+      "id": "roadmap",
+      "title": "Qué funciona y qué falta",
+      "view": "roadmap"
+    },
+    {
+      "id": "computeruse",
+      "title": "Computer Use · Asistencia universal",
+      "view": "computeruse"
+    },
+    {
+      "id": "magicpen",
+      "title": "Magic Pen",
+      "view": "magicpen"
+    },
+    {
+      "id": "converter",
+      "title": "Convertidor y PDF",
+      "view": "converter"
+    },
+    {
+      "id": "experience",
+      "title": "Probar Axx",
+      "view": "experience"
+    },
+    {
+      "id": "stopwatch",
+      "title": "Cronómetro con vueltas",
+      "view": "stopwatch"
+    },
+    {
+      "id": "textstudio",
+      "title": "Taller de texto",
+      "view": "textstudio"
+    },
+    {
+      "id": "images",
+      "title": "Preparar imágenes",
+      "view": "images"
+    },
+    {
+      "id": "reach",
+      "title": "Alcance · objetos y apps",
+      "view": "reach-info"
+    },
+    {
+      "id": "chat",
+      "title": "Conversación",
+      "view": "chat"
+    },
+    {
+      "id": "timer",
+      "title": "Temporizador",
+      "view": "timer"
+    },
+    {
+      "id": "notes",
+      "title": "Notas",
+      "view": "notes"
+    },
+    {
+      "id": "todos",
+      "title": "Lista de tareas",
+      "view": "todos"
+    },
+    {
+      "id": "calculator",
+      "title": "Calculadora y unidades",
+      "view": "calculator"
+    },
+    {
+      "id": "files",
+      "title": "Biblioteca y archivos",
+      "view": "files"
+    },
+    {
+      "id": "focus",
+      "title": "Sesión de concentración",
+      "view": "timer"
+    },
+    {
+      "id": "focusNow",
+      "title": "Enfocar 25 minutos ahora",
+      "view": "timer"
+    },
+    {
+      "id": "appearance",
+      "title": "Formas y superficie",
+      "view": "appearance"
+    },
+    {
+      "id": "studio",
+      "title": "Estudio 3D",
+      "view": "appearance"
+    },
+    {
+      "id": "lab",
+      "title": "Laboratorio visual",
+      "view": "lab"
+    },
+    {
+      "id": "audio",
+      "title": "Audio reactivo",
+      "view": "audio"
+    },
+    {
+      "id": "tour",
+      "title": "Las tres aperturas",
+      "view": "lab"
+    },
+    {
+      "id": "sound",
+      "title": "Sonido y silencio",
+      "view": "sound"
+    },
+    {
+      "id": "ai",
+      "title": "Inteligencia y asistencia",
+      "view": "ai"
+    },
+    {
+      "id": "agent",
+      "title": "Personalizar agente",
+      "view": "agent"
+    },
+    {
+      "id": "commands",
+      "title": "Comandos",
+      "view": "commands"
+    },
+    {
+      "id": "settings",
+      "title": "Sistema y datos",
+      "view": "settings"
+    },
+    {
+      "id": "inbox",
+      "title": "Actividad",
+      "view": "inbox"
+    },
+    {
+      "id": "help",
+      "title": "Controles y alcance",
+      "view": "help"
+    },
+    {
+      "id": "learn",
+      "title": "Aprende esto",
+      "view": "files"
+    },
+    {
+      "id": "acts",
+      "title": "Acts · agentes personales",
+      "view": "agent"
+    },
+    {
+      "id": "codestudio",
+      "title": "Code Studio",
+      "view": "agent"
+    },
+    {
+      "id": "mcp",
+      "title": "Conexiones MCP",
+      "view": "settings"
+    },
+    {
+      "id": "applications",
+      "title": "Aplicaciones y comandos",
+      "view": "settings"
+    },
+    {
+      "id": "telegram",
+      "title": "Telegram",
+      "view": "settings"
+    },
+    {
+      "id": "transfer",
+      "title": "Archivos",
+      "view": "transfer"
+    },
+    {
+      "id": "personalize",
+      "title": "Personalizar AXX",
+      "view": "personalize"
+    }
+  ],
+  "cases": [
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 1,
+      "theme": "dark",
+      "box": {
+        "x": 72,
+        "y": 72,
+        "width": 520,
+        "height": 624
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 1,
+      "theme": "light",
+      "box": {
+        "x": 72,
+        "y": 72,
+        "width": 520,
+        "height": 624
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "theme": "dark",
+      "box": {
+        "x": 12,
+        "y": 102,
+        "width": 366,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "theme": "light",
+      "box": {
+        "x": 12,
+        "y": 102,
+        "width": 366,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "scale": 1,
+      "theme": "dark",
+      "box": {
+        "x": 12,
+        "y": 80,
+        "width": 336,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "scale": 1,
+      "theme": "light",
+      "box": {
+        "x": 12,
+        "y": 80,
+        "width": 336,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 412,
+      "height": 915,
+      "scale": 1,
+      "theme": "dark",
+      "box": {
+        "x": 12,
+        "y": 137.5,
+        "width": 388,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 412,
+      "height": 915,
+      "scale": 1,
+      "theme": "light",
+      "box": {
+        "x": 12,
+        "y": 137.5,
+        "width": 388,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "scale": 1.25,
+      "theme": "dark",
+      "box": {
+        "x": 72,
+        "y": 72,
+        "width": 520,
+        "height": 624
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "scale": 1.25,
+      "theme": "light",
+      "box": {
+        "x": 72,
+        "y": 72,
+        "width": 520,
+        "height": 624
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scale": 1.5,
+      "theme": "dark",
+      "box": {
+        "x": 326.796875,
+        "y": 220,
+        "width": 520,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scale": 1.5,
+      "theme": "light",
+      "box": {
+        "x": 326.796875,
+        "y": 220,
+        "width": 520,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 2,
+      "theme": "dark",
+      "box": {
+        "x": 72,
+        "y": 72,
+        "width": 520,
+        "height": 624
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 2,
+      "theme": "light",
+      "box": {
+        "x": 72,
+        "y": 72,
+        "width": 520,
+        "height": 624
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "theme": "dark",
+      "box": {
+        "x": 12,
+        "y": 102,
+        "width": 366,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "theme": "light",
+      "box": {
+        "x": 12,
+        "y": 102,
+        "width": 366,
+        "height": 640
+      },
+      "legibility_checks": {
+        "overflow": [],
+        "small": [],
+        "badContrast": []
+      }
+    }
+  ],
+  "images": {
+    "before-light-390.png": "b8e2125a8475bf0680cd5453ba0765c9a26abdfeb972f977e966b77eedd74077",
+    "after-light-390.png": "79e9a34b8c6c7f0c3080f68ead184acf04153cb3d894084e2921344a126b7ebf",
+    "after-dark-390.png": "e4b5810e04c782298ce76481f2b780ff50a58381bc43e8e3c1dfaa5fb951b174",
+    "after-light-360.png": "9a20b9af718b92c202ca101affa0e358eaa39f0bbfd5e35a51cff9f186d5a977",
+    "after-light-412.png": "252390db576ad595f5405a139672d4e3d6f6a90be47e3dba77af640589eab8a6",
+    "before-dark-1366.png": "ae1cdd47bf994b0b69235bf805fad05ef78c06fcbe8c5305974530ab3a1a4d90",
+    "after-dark-1366.png": "7e0f3ac4448428905d41eba3c78e9e20655ca5632e21d74467e8aeb3a8544b62",
+    "after-mobile-code-studio.png": "eaf67080912258a74e025a3b9fc2f51f5b27f4b5d80dbf34289d513ea44d94c1"
+  }
+}

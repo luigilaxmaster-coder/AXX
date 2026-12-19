@@ -1,11 +1,19 @@
-# PROJECT INFINITY — estado OMEGA canónico
+# PROJECT INFINITY — estado OMEGA / APEX canónico
 
-Este es el único estado operativo actual. La convergencia aceptada parte de `ca6032157fb85ee9b940d7d23de378abb272afb7`; el cierre delta conserva sus funcionalidades, ajustes y evidencia válida.
+Este es el único estado operativo actual. La convergencia OMEGA y su delta aceptado se conservan; APEX continúa desde `4fa8d206` sin repetir sus auditorías ni promover evidencia histórica a aceptación nueva.
 
 - Rama: `codex/axx-omega-final-convergence`.
 - Worktree: `C:/Users/luigi/.codex/worktrees/axx-omega-final-convergence/axx2`.
-- HEAD de implementación verificado: `4b133bfe` (el commit documental posterior incorpora este checkpoint). Localizar entrega exacta con `git log -6 --oneline` y `build/omega-final/delta-delivery.json`.
-- Estado: cierre de defectos de fuente verificado; aceptación instalada y física pendiente. Desktop sigue en 0.37.0; Android mantiene su versión independiente.
+- HEAD de implementación APEX: `e3b8d4eb` (los commits documentales posteriores conservan este checkpoint). Catálogo: `3f550350`; SENTINEL: `b3b4cdb4`; handoff rev2 conservado en `bf78bbc6`. Localizar entrega exacta con `git log -6 --oneline` y `build/omega-final/apex-delivery.json`; `delta-delivery.json` corresponde al cierre OMEGA anterior.
+- Estado: catálogo ampliado e incremento SENTINEL implementados en fuente; compatibilidad final PASS, aceptación instalada y física pendiente. Desktop sigue en 0.37.0; Android mantiene su versión independiente.
+
+## Incremento APEX — 2026-12-19
+
+- El alcance visual confirmado es el catálogo ampliado de seis puntos. Se conservan avatar Obsidian, radial, tentáculos y las demás vistas. 47 entradas del registro real, nombres/descripciones legibles, búsqueda y filtros; 360/390/412 CSS px en claro/oscuro y escritorio. Favoritos persistentes sin reinsertar los eliminados, errores de escritura sin falsa confirmación y arrastre sin salto al soltar.
+- Evidencia: 16 combinaciones de catálogo, 12 pruebas de interacción, 4 de recursos gráficos y paridad de Design Studio en navegador. [Registro APEX](PROJECT-APEX.md) y [recibo visual](evidence/apex-catalog/receipt.json). El DPR es emulado; no sustituye DPI de Windows ni validación telefónica.
+- SENTINEL rev2 aplicado: dependencias, Tokio, exclusiones y gate de lock/venv/hashes integrado con los recibos de build/publicación. 19 pruebas focalizadas y 33 de contrato de entrega pasan. El lock Windows completo, bundle, CSP y otros gates de distribución permanecen pendientes, detallados en APEX. No se compiló ningún binario ni se ejecutó candidata cuestionada; el gate Companion extrae el renderer compartido como parte de su validación de fuente.
+- Recibo Companion final PASS con hashes coincidentes: 16 contrato, 155 backend (1 skip), 90 navegador y 8 selector; 268 aprobadas y una exclusión. `build/omega-final/companion-apex-final.json`, copia conservada en [evidencia APEX](evidence/companion-apex-source.json). El recibo anterior fallido/obsoleto queda como historia, sin reutilizar su estado. No APK ni aceptación física nueva.
+- R01–R89, FF01–FF30 y los arreglos OMEGA de Native/Hybrid, routing, consentimiento y presupuesto permanecen conservados. Sus resultados anteriores no se vuelven a etiquetar con el HEAD nuevo. Sin inferencias facturables ni cambios de perfil, Vault o reserva AX Connect 30%.
 
 ## Delta cerrado
 
@@ -15,7 +23,7 @@ Este es el único estado operativo actual. La convergencia aceptada parte de `ca
 4. **Routing efectivo:** ONE TOUCH utiliza los modelos guardados por sesión. DeepSeek Flash es el predeterminado rápido; MiMo Pro, el complejo; Gemini Live 1 usa minimal; REFLEX conserva R0 sin inferencia; Ollama Cloud sigue como motor operativo y Laya es opcional. El seguimiento Hybrid lleva la ruta al envío real del turno sin cambiar preferencias del chat. El seguimiento Hybrid rechaza conexiones candidatas o sin capacidad suficiente. No hubo nuevas inferencias facturables.
 5. **ONE TOUCH:** reapertura de setup completo y uso de credencial Vault existente comprobados con transporte inerte, sin repetir configuración ni escribir secretos. Se reserva antes del transporte y se impide el doble inicio concurrente. Native conserva las barreras de consentimiento audiovisual y presupuesto autorizado; sin ellas permanece Hybrid.
 
-## Validación y recibos
+## Validación y recibos OMEGA anteriores — conservados
 
 - Regresión afectada: **175 passed, 135 subtests**, con `-W error`; `build/omega-final/delta-regressions-final.log`.
 - UI LIVE: envío de ruta, preferencias globales preservadas, falta de modelo bloqueada y AudioWorklet real en dispositivo falso; 0 errores de página. `build/omega-final/delta-routing-ui.log`.
@@ -32,7 +40,7 @@ Este es el único estado operativo actual. La convergencia aceptada parte de `ca
 
 ## Continuación y trazabilidad
 
-El próximo paso externo es resolver el incidente Defender. Antes de usar recibos, verificar HEAD y sus hashes; si cambian inputs, regenerar solamente la evidencia invalidada. El agregador `scripts/omega_v5_acceptance.py` recibe un manifiesto de la revisión exacta y una ruta de salida nueva; `--require-complete` mantiene el fallo mientras falten gates de producto.
+La entrega exacta y su confirmación remota quedan en `build/omega-final/apex-delivery.json`; el agregado revisado usa `apex-input-final.json` y `apex-acceptance-v5.json`. OpenCode revisa en paralelo; sus hallazgos todavía no se han recibido. Integrar únicamente defectos concretos cuando lleguen, conservando esta evidencia. El próximo gate externo sigue siendo resolver Defender; los pendientes de distribución están detallados en APEX. Antes de usar recibos, verificar HEAD y sus hashes; si cambian inputs, regenerar solamente la evidencia invalidada. `scripts/omega_v5_acceptance.py --require-complete` conserva el exit 1 mientras falten gates de producto, aunque las regresiones de fuente pasen.
 
 Historial íntegro: [snapshot anterior al delta](PROJECT_INFINITY_HISTORY-20261218.md), blob original de `ca603215:docs/hyperdrive/PROJECT_INFINITY.md`, SHA-256 `9ab0987ee6748914f59b4e386916712d3c06bc534f5e74b6c1a400d4e6acb98c`. Sus estados Current State, afirmaciones de entregas y pasajes con pérdida previa de caracteres son históricos. Se preservaron literalmente; este estado operativo usa UTF-8 válido y no reconstruye información perdida por conjetura.
 

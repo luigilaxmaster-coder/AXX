@@ -22,10 +22,10 @@ Base OMEGA aceptada `4fa8d206`; handoff SENTINEL rev2 `6ecdec33` conservado medi
 | Interacción | PASS, 12 casos | `build/omega-final/apex-radial.log`; arrastre, límites, escala simulada, avatar y tentáculos. La base con fallos queda en `apex-radial-baseline.log`. |
 | Design Studio | PASS navegador | `build/omega-final/apex-design-parity.log`; preview, aplicación y recarga, sin prueba WebView2 nueva. |
 | Recursos gráficos | PASS, 4 casos | `build/omega-final/apex-graphics-perf.log`; ciclo de recursos y visibilidad. No mide CPU/GPU ni latencia física. |
-| Dependencias | PASS, 18 pruebas focalizadas | `build/sentinel-targeted-result.json`, lock mínimo de 14 paquetes, pip check y AST PowerShell. La suite Vault aislada carece de win32api; no se declara aprobada. |
-| Companion integrado | EN CURSO | Se regenerará tras estabilizar los inputs; un recibo previo o con cambios durante su ejecución no es válido. |
+| Dependencias | PASS, 19 pruebas focalizadas + 33 de entrega | `build/sentinel-targeted-result.json`, lock mínimo de 14 paquetes, pip check y AST PowerShell. La suite Vault aislada carece de win32api; no se declara aprobada. |
+| Companion integrado | PASS, 268 aprobadas y 1 skip | [Recibo](evidence/companion-apex-source.json), `build/omega-final/companion-apex-final.log`; 16 contrato, 155 backend (1 skip), 90 navegador, 8 selector. Hashes de inputs finales comprobados; sin APK ni teléfono físico. |
 
-Capturas antes/después e inventario de rutas: `build/apex-catalog/`. El `before.json` conserva el SHA del HTML anterior; `after.json` identifica los inputs finales. Las imágenes corresponden al renderer real con frontera nativa simulada, sin datos privados ni inferencias. La revisión visual es propia.
+Capturas antes/después e inventario de rutas: [recibo conservado](evidence/apex-catalog/receipt.json), [antes móvil](evidence/apex-catalog/before-light-390.png), [después móvil](evidence/apex-catalog/after-light-390.png), [360px](evidence/apex-catalog/after-light-360.png), [412px](evidence/apex-catalog/after-light-412.png), [oscuro](evidence/apex-catalog/after-dark-390.png) y [escritorio](evidence/apex-catalog/after-dark-1366.png). Los originales y casos DPR están en `build/apex-catalog/`. El `before.json` conserva el SHA del HTML anterior; `after.json` identifica los inputs finales. Las imágenes corresponden al renderer real con frontera nativa simulada, sin datos privados ni inferencias. La revisión visual es propia.
 
 ## Límites y continuidad
 
@@ -35,4 +35,4 @@ Capturas antes/después e inventario de rutas: `build/apex-catalog/`. El `before
 - Se conservan Ollama Cloud, Gemini Native, Hybrid independiente, REFLEX, MOSS, Laya opcional y la reserva AX Connect del 30%; no se cambian rutas ni se hacen inferencias facturables en este incremento.
 - [R01–R89](PRESENCE-ACCEPTANCE.csv), [FF01–FF30](FREEFALL-PARITY.md) y OMEGA V mantienen su clasificación histórica. Las nuevas pruebas se añaden como evidencia de fuente; no promueven aceptación instalada, humana, telefónica ni de ocho horas.
 
-Siguiente gate: terminar el recibo Companion de los inputs finales, commit/push sin force y recepción de hallazgos OpenCode. Tras resolución externa legítima se podrá preparar otra candidata y ejecutar aceptación nativa/física; no queda autorizada aquí una compilación, instalación o publicación.
+Implementación: `3f550350` (catálogo), `b3b4cdb4` (SENTINEL) y `e3b8d4eb` (contrato/recibos). Confirmación exacta del push y agregado OMEGA V: `build/omega-final/apex-delivery.json`. La matriz añade evidencia de fuente sin cambiar sus estados. Siguiente entrada: hallazgos concretos de OpenCode. Tras resolución externa legítima se podrá preparar otra candidata y ejecutar aceptación nativa/física; no queda autorizada aquí una compilación, instalación o publicación.
