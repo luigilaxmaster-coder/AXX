@@ -5,7 +5,16 @@ Este es el único estado operativo actual. La convergencia OMEGA y su delta acep
 - Rama: `codex/axx-omega-final-convergence`.
 - Worktree: `C:/Users/luigi/.codex/worktrees/axx-omega-final-convergence/axx2`.
 - HEAD de implementación APEX: `e3b8d4eb` (los commits documentales posteriores conservan este checkpoint). Catálogo: `3f550350`; SENTINEL: `b3b4cdb4`; handoff rev2 conservado en `bf78bbc6`. Localizar entrega exacta con `git log -6 --oneline` y `build/omega-final/apex-delivery.json`; `delta-delivery.json` corresponde al cierre OMEGA anterior.
-- Estado: catálogo ampliado e incremento SENTINEL implementados en fuente; compatibilidad final PASS, aceptación instalada y física pendiente. Desktop sigue en 0.37.0; Android mantiene su versión independiente.
+- Estado: APEX conservado y candidata personal 0.37.1 en preparación; instalación registrada todavía 0.37.0. Android mantiene su versión independiente. La validación APEX anterior es histórica; el recibo nuevo requiere fuentes estables.
+
+## Actualización personal 0.37.1 — en preparación
+
+- El usuario reiteró «pero actualiza mi version» y «y que funcione». Se prepara una candidata nueva desde fuentes corregidas, sin publicar/main ni restaurar o ejecutar artefactos 0.37.0 cuestionados. Esto no es un veredicto de Microsoft ni consentimiento audiovisual/presupuestario.
+- Entorno aislado `build/update-0371-env`: 117 distribuciones instaladas con hashes, lock completo `requirements-windows-cp312.lock.txt`, manifiesto e informe; verificación de inventario y `pip check` PASS. NTgCalls 3.0.6 resuelve la ausencia de rueda Windows 3.0.5. Pyaes 1.6.1 admite únicamente el archivo oficial exacto revisado; setuptools 81 fijado. 12 pruebas helper, 33 de entrega y 25 funcionales PASS.
+- El modo AnalysisBuild ahora omite también `cargo test` del worker y registra el skip; solo compila. Prueba de comandos reales con Cargo simulado verifica modo análisis, modo normal y fallo cerrado. No se transforma un recibo de análisis en recibo instalable.
+- OpenCode continúa editando el catálogo en el worktree principal (confirmado por el usuario). Sus cambios no se revierten ni se incorporan sin cierre/verificación. El backend se prepara en worktree separado `C:/Users/luigi/.codex/worktrees/axx-0371-package/axx2`; allí no debe editarse el catálogo en paralelo.
+- El usuario desactivó la protección en tiempo real durante esta preparación; lectura actual: servicio y antivirus activos, `RealTimeProtectionEnabled=false`. No se cambió Defender desde herramientas. La ejecución/prueba nativa e instalación permanecen bloqueadas hasta protección activa y análisis de los artefactos nuevos. No exclusiones ni restauración de cuarentena.
+- Evidencia de este incremento: `build/release-0.37.1-personal/` y `build/update-0371-*`. Companion iniciado antes del cierre de OpenCode detectó cambios durante validación: recibo inválido, a regenerar una sola vez sobre la fuente final.
 
 ## Incremento APEX — 2026-12-19
 
@@ -36,7 +45,7 @@ Este es el único estado operativo actual. La convergencia OMEGA y su delta acep
 
 - Defender Bearfoos sigue sin resolución: [expediente Microsoft](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md). Firma sola no acredita seguridad. Sin exclusiones, restauraciones, reinstalación ni ejecución de candidatos cuestionados.
 - Tras la resolución legítima: candidata segura y aceptación instalada, voz/AEC/barge-in humanos, Companion físico y FF30 de ocho horas. Las pruebas de fuente no sustituyen esas evidencias.
-- No recompilar, instalar, publicar ni modificar main en este cierre. Sin compras, modelos pesados locales ni cambios del perfil real.
+- El cierre OMEGA/APEX anterior fue solo fuente. La solicitud posterior de actualización prepara 0.37.1; siguen prohibidos publicación/main, candidatos cuestionados, compras, modelos pesados y cambios del perfil real. Antes de ejecución e instalación nueva se exige protección activa y análisis de artefactos.
 
 ## Continuación y trazabilidad
 

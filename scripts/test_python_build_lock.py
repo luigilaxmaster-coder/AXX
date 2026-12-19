@@ -103,6 +103,53 @@ class PythonBuildLockTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             helper.packages(self.data)
 
+    def pyaes_entry(self):
+        return {'metadata': {'name': 'pyaes', 'version': '1.6.1'},
+                'download_info': {'url': helper.REVIEWED_PYAES_URL,
+                                  'archive_info': {'hashes': {'sha256': helper.REVIEWED_PYAES_SHA256}}}}
+
+    def test_exact_reviewed_pyaes_sdist_is_allowed(self):
+        entry = self.pyaes_entry()
+        self.assertEqual(helper.packages({'install': [entry]}), {
+            'pyaes': {'version': '1.6.1', 'sha256': helper.REVIEWED_PYAES_SHA256}})
+
+    def test_reviewed_pyaes_sdist_roundtrip_keeps_input_and_inventory_checks(self):
+        self.requirements.write_text('pyaes==1.6.1\n', encoding='utf-8')
+        self.report.write_text(json.dumps({'install': [self.pyaes_entry()]}), encoding='utf-8')
+        self.create()
+        installed = [SimpleNamespace(metadata={'Name': 'pyaes'}, version='1.6.1')]
+        self.assertEqual(self.verify(installed)['result'], 'PASS')
+        self.assertIn('pyaes==1.6.1 --hash=sha256:' + helper.REVIEWED_PYAES_SHA256,
+                      self.lock.read_text())
+        with self.assertRaisesRegex(ValueError, 'inventory differs'):
+            self.verify([])
+        before = (self.lock.read_bytes(), Path(str(self.lock) + '.json').read_bytes())
+        self.requirements.write_text('pyaes==1.6.2\n')
+        with self.assertRaisesRegex(ValueError, 'exact requirement'):
+            self.create()
+        self.assertEqual(before, (self.lock.read_bytes(), Path(str(self.lock) + '.json').read_bytes()))
+
+    def test_pyaes_sdist_whitelist_has_no_host_path_hash_or_version_fallback(self):
+        for field, replacement in (
+                ('name', 'other'), ('name', 'PyAES'), ('version', '1.6.2'),
+                ('sha256', 'b' * 64), ('sha256', ''),
+                ('url', helper.REVIEWED_PYAES_URL.replace('https:', 'http:')),
+                ('url', helper.REVIEWED_PYAES_URL.replace('files.pythonhosted.org', 'example.org')),
+                ('url', helper.REVIEWED_PYAES_URL.replace('/44/66/', '/44/67/')),
+                ('url', helper.REVIEWED_PYAES_URL + '?download=1'),
+                ('url', helper.REVIEWED_PYAES_URL + '#fragment'),
+                ('url', helper.REVIEWED_PYAES_URL.replace('.tar.gz', '.zip'))):
+            with self.subTest(field=field, replacement=replacement):
+                entry = self.pyaes_entry()
+                if field in ('name', 'version'):
+                    entry['metadata'][field] = replacement
+                elif field == 'sha256':
+                    entry['download_info']['archive_info']['hashes'][field] = replacement
+                else:
+                    entry['download_info'][field] = replacement
+                with self.assertRaises(ValueError):
+                    helper.packages({'install': [entry]})
+
 
 if __name__ == '__main__':
     unittest.main()

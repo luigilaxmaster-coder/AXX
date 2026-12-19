@@ -1,4 +1,4 @@
-"""Create/verify a platform-specific wheel lock from a reviewed pip install report.
+"""Create/verify a platform-specific archive lock from a reviewed pip install report.
 
 Generate a report in a disposable clean venv with pip --report, create the lock,
 then reinstall in a second clean venv using pip install --require-hashes --no-deps
@@ -18,6 +18,12 @@ import sys
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+# Reviewed packaging exception only: PyPI supplies no wheel for Telethon's
+# pyaes dependency. No other source archive, version, URL or hash is authorized.
+REVIEWED_PYAES_URL = ('https://files.pythonhosted.org/packages/44/66/'
+                     '2c17bae31c906613795711fc78045c285048168919ace2220daa372c7d72/'
+                     'pyaes-1.6.1.tar.gz')
+REVIEWED_PYAES_SHA256 = '02c1b1405c38d3c370b085fb952dd8bea3fadcee6411ad99f312cc129c536d8f'
 
 
 def canonical(name):
@@ -31,11 +37,15 @@ def packages(report):
         url = urlsplit(info['url'])
         digest = info.get('archive_info', {}).get('hashes', {}).get('sha256', '')
         name, version = entry['metadata']['name'], entry['metadata']['version']
+        reviewed_source = (name == 'pyaes' and version == '1.6.1'
+                           and info['url'] == REVIEWED_PYAES_URL
+                           and digest == REVIEWED_PYAES_SHA256)
         if (url.scheme != 'https' or url.hostname != 'files.pythonhosted.org'
-                or not url.path.endswith('.whl') or not re.fullmatch('[0-9a-f]{64}', digest)
+                or (not url.path.endswith('.whl') and not reviewed_source)
+                or not re.fullmatch('[0-9a-f]{64}', digest)
                 or not re.fullmatch(r'[A-Za-z0-9_.-]+', name)
                 or not re.fullmatch(r'[A-Za-z0-9_.+!-]+', version)):
-            raise ValueError('Only versioned PyPI wheels with SHA256 are permitted')
+            raise ValueError('Only versioned PyPI wheels with SHA256 or the exact reviewed pyaes archive are permitted')
         key = canonical(name)
         if key in result:
             raise ValueError('Duplicate package in report')

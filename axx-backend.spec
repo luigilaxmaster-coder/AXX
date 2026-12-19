@@ -12,10 +12,10 @@ for package in ('cadquery', 'cadquery-ocp', 'vtk'):
     if not files:
         raise RuntimeError(f'Missing CAD dependency license for {package}')
     cad_licenses += [(str(dist.locate_file(item)), f'licenses/cad/{package}') for item in files]
-for package in ('telethon', 'py-tgcalls', 'ntgcalls'):
+for package in ('telethon', 'py-tgcalls', 'ntgcalls', 'pyaes'):
     dist = distribution(package)
     files = [item for item in dist.files or () if '/licenses/' in str(item).replace('\\', '/')]
-    if not any(Path(str(item)).name == 'LICENSE' for item in files):
+    if not any(Path(str(item)).name.upper().startswith('LICENSE') for item in files):
         raise RuntimeError(f'Missing installed license for {package}')
     if package == 'ntgcalls' and not any(Path(str(item)).name == 'THIRD_PARTY_NOTICES.md' for item in files):
         raise RuntimeError('Missing NTgCalls third-party notices')
@@ -62,7 +62,7 @@ a = Analysis(
            + collect_data_files('faster_whisper', excludes=['assets/*.onnx']) + collect_data_files('mcp') + collect_data_files('jsonschema_specifications')
            + collect_data_files('rapidocr_onnxruntime', excludes=['models/*'])
            + collect_data_files('telethon') + collect_data_files('pytgcalls')
-           + sum((copy_metadata(package) for package in ('telethon', 'py-tgcalls', 'ntgcalls')), [])
+           + sum((copy_metadata(package) for package in ('telethon', 'py-tgcalls', 'ntgcalls', 'pyaes')), [])
            + telegram_licenses + cad_licenses + agent_licenses + copy_metadata('cadquery') + copy_metadata('claude-agent-sdk'),
     hiddenimports=collect_submodules('backend', filter=lambda name: '.tests' not in name and '.test_' not in name)
         + collect_submodules('mcp', filter=lambda name: not name.startswith('mcp.cli')) + collect_submodules('uvicorn')

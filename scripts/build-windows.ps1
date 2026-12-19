@@ -176,7 +176,12 @@ try {
     $savedLocalAppData = $env:LOCALAPPDATA; $savedTemp = $env:TEMP
     Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue; Remove-Item Env:TEMP -ErrorAction SilentlyContinue
     try {
-    foreach ($workerCommand in @(@('test','--release', '--locked', '--manifest-path', $workerManifest, '--target-dir', $workerBuildTarget), @('build', '--release', '--locked', '--manifest-path', $workerManifest, '--target-dir', $workerBuildTarget))) {
+    foreach ($workerAction in @('test', 'build')) {
+        if ($AnalysisBuild -and $workerAction -eq 'test') {
+            $steps += @{command='NOT RUN (analysis build): cargo test dictation worker'; exit_code=0; skipped=$true}
+            continue
+        }
+        $workerCommand = @($workerAction, '--release', '--locked', '--manifest-path', $workerManifest, '--target-dir', $workerBuildTarget)
         $ErrorActionPreference = 'Continue'
         & cargo @workerCommand *>> (Join-Path $evidencePath 'dictation-worker-build.log')
         $ErrorActionPreference = 'Stop'
