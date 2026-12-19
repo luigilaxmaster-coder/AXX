@@ -17,10 +17,11 @@ def exercise(page, port):
     page.wait_for_function('() => !!Axx.flow && Axx.FEATURES.length > 20')
     identity = page.evaluate('JSON.stringify(Axx.app.store.data.settings)')
     favorites = page.evaluate('localStorage.getItem("axx.flow.favorites")')
+    appearance = page.evaluate('() => ({form: Axx.app.renderer.form, palette: Axx.app.renderer.palette})')
     rows = []
     cases = [(1366, 768, 1), (390, 844, 1)]
     if ARGS.stage == 'after':
-        cases += [(360, 800, 1), (412, 915, 1), (1024, 768, 1.25),
+        cases += [(320, 568, 1), (360, 800, 1), (412, 915, 1), (1024, 768, 1.25),
                   (1920, 1080, 1.5), (1366, 768, 2), (390, 844, 2)]
     original_page = page
     for width, height, scale in cases:
@@ -61,7 +62,7 @@ def exercise(page, port):
                     assert inventory['box']['width'] >= width-26, inventory
                 checks = page.evaluate("""() => {
                   const root=document.querySelector('#flow-library');
-                  const overflow=[root,...root.querySelectorAll('button,strong,.flow-tool-description')]
+                  const overflow=[root,...root.querySelectorAll('button,strong,.flow-tool-description,.flow-tool-availability')]
                     .filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.textContent.trim());
                   const tabs=[...document.querySelectorAll('#flow-tabs button')];
                   const targets=[...tabs,document.querySelector('#flow-back'),document.querySelector('#flow-collapse'),
@@ -73,14 +74,25 @@ def exercise(page, port):
                     return colors.reduce((b,a)=>a.length>=3?over(a,b):b,[255,255,255]);};
                   const lum=a=>a.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
                     .reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
-                  const badContrast=[...root.querySelectorAll('h2,.flow-catalog-intro,.flow-catalog-summary,.flow-library-foot,#flow-tabs span,.flow-tool strong,.flow-tool-description')]
+                  const badContrast=[...root.querySelectorAll('h2,.flow-catalog-intro,.flow-catalog-summary,.flow-library-foot,#flow-tabs span,.flow-tool strong,.flow-tool-description,.flow-tool-availability')]
                     .map(n=>{const a=lum(rgba(getComputedStyle(n).color)),b=lum(background(n));return {text:n.textContent.trim(),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};})
                     .filter(x=>x.ratio<4.5);
-                  return {overflow,small,badContrast};
+                  const badIconContrast=[...root.querySelectorAll('#flow-grid .flow-tool > [data-tool] > svg')]
+                    .map(n=>{const fg=rgba(getComputedStyle(n).color);const bg=background(n.parentElement);
+                      const a=lum([fg[0]*(fg[3]??1)+bg[0]*(1-(fg[3]??1)),fg[1]*(fg[3]??1)+bg[1]*(1-(fg[3]??1)),fg[2]*(fg[3]??1)+bg[2]*(1-(fg[3]??1))]),b=lum(bg);
+                      return {text:n.closest('[data-tool]')?.getAttribute('aria-label')||'',ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};})
+                    .filter(x=>x.ratio<3);
+                  const availability=[...root.querySelectorAll('#flow-grid .flow-tool-availability')].map(n=>n.textContent.trim());
+                  const clipped=[...root.querySelectorAll('#flow-grid .flow-tool')].filter(card=>card.scrollHeight>card.clientHeight+2)
+                    .map(card=>card.querySelector('[data-tool]')?.getAttribute('aria-label')||'');
+                  return {overflow,small,badContrast,badIconContrast,missingAvailability:availability.filter(x=>!x).length,clipped};
                 }""")
                 assert not checks['overflow'], checks
                 assert not checks['small'], checks
                 assert not checks['badContrast'], checks
+                assert not checks['badIconContrast'], checks
+                assert checks['missingAvailability'] == 0, checks
+                assert not checks['clipped'], checks
                 inventory['legibility_checks'] = checks
             rows.append({'width': width, 'height': height, 'scale': scale, 'theme': theme, **inventory})
         if extra_context:
@@ -89,15 +101,39 @@ def exercise(page, port):
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate('JSON.stringify(Axx.app.store.data.settings)') == identity, 'Avatar settings changed'
     assert page.evaluate('localStorage.getItem("axx.flow.favorites")') == favorites, 'Quick access changed'
+    assert page.evaluate('() => ({form: Axx.app.renderer.form, palette: Axx.app.renderer.palette})') == appearance, 'Avatar renderer changed'
     if ARGS.stage == 'after':
         check_interactions(page)
     assert not errors, errors
     return {'rows': rows, 'page_errors': errors, 'avatar_settings_preserved': True,
             'radial_favorites_preserved': True, 'scope': 'BROWSER_FIXTURE',
             'motion': 'reduced', 'dpi': 'emulated device_scale_factor, not physical Windows DPI',
-            'interaction_checks': ['search', 'escape_clear', 'keyboard_tabs', 'empty_search',
-                'clear_refocus', 'failed_write_preserves_accesses', 'save_restart',
-                'empty_restart', 'five_new_access_limit', 'existing_notes_route'] if ARGS.stage == 'after' else []}
+            'interaction_checks': ['search', 'escape_clear', 'title_aliases', 'search_tab_clears',
+                'keyboard_tabs', 'empty_search', 'clear_refocus', 'failed_write_preserves_accesses',
+                'save_restart', 'empty_restart', 'five_new_access_limit', 'category_coverage',
+                'availability_labels', 'icon_contrast', 'avatar_renderer_preserved',
+                'existing_notes_route'] if ARGS.stage == 'after' else []}
+
+
+def check_catalog_coverage(page):
+    page.evaluate("() => { Axx.flow.openCatalogGroup('all'); }")
+    all_ids = set(page.locator('#flow-grid [data-tool]').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.tool)'))
+    assert all_ids, 'Todo must show registered functions'
+    meta = page.locator('#flow-grid .flow-tool-availability').evaluate_all('(nodes)=>nodes.map(n=>n.textContent.trim())')
+    assert len(meta) == len(all_ids) and all(meta), 'Every card needs a real availability label'
+    unresolved = page.evaluate("""() => Axx.FEATURES.filter(f => !document.getElementById('view-' + f.view)
+        && !['reach','focusNow','tour','magicpen','dictation'].includes(f.id)).map(f => f.id)""")
+    assert not unresolved, f'Tools without a real navigation target: {unresolved}'
+    assert page.locator('#flow-tabs [aria-label]').count() >= 4
+    grouped = set()
+    for group in ('create', 'work', 'assist'):
+        page.locator(f'#flow-tabs [data-group="{group}"]').click()
+        assert page.locator('#flow-tabs [aria-selected="true"]').get_attribute('data-group') == group
+        ids = set(page.locator('#flow-grid [data-tool]').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.tool)'))
+        assert ids, f'{group} must show functions'
+        grouped |= ids
+    page.locator('#flow-tabs [data-group="all"]').click()
+    assert grouped == all_ids, f'Category coverage differs: {sorted(all_ids - grouped)}'
 
 
 def check_interactions(page):
@@ -108,11 +144,22 @@ def check_interactions(page):
     page.locator('#flow-search').press('Escape')
     assert page.locator('#flow-search').input_value() == ''
     assert page.locator('#flow-library').is_visible()
+    for query, target in (('Taller de texto', 'textstudio'), ('Preparar imágenes', 'images'),
+                          ('Conversación', 'chat'), ('transcribir subtítulos', 'transcript')):
+        page.locator('#flow-search').fill(query)
+        assert page.locator(f'#flow-grid [data-tool="{target}"]').count() == 1, (query, target)
+        page.locator('#flow-search').press('Escape')
     page.locator('#flow-tabs [data-group="all"]').focus()
     page.keyboard.press('End')
     assert page.locator('#flow-tabs [aria-selected="true"]').get_attribute('data-group') == 'assist'
     page.keyboard.press('Home')
     assert page.locator('#flow-tabs [aria-selected="true"]').get_attribute('data-group') == 'all'
+    page.locator('#flow-search').fill('Code Studio')
+    page.locator('#flow-tabs [data-group="work"]').click()
+    assert page.locator('#flow-search').input_value() == ''
+    assert page.locator('#flow-tabs [aria-selected="true"]').get_attribute('data-group') == 'work'
+    assert page.locator('#flow-grid [data-tool="codestudio"]').count() == 0
+    page.locator('#flow-tabs [data-group="all"]').click()
     page.locator('#flow-search').fill('zzzz-no-such-feature')
     assert page.locator('#flow-grid [data-tool]').count() == 0
     assert page.locator('#flow-grid .flow-empty').is_visible()
@@ -158,6 +205,7 @@ def check_interactions(page):
     target.scroll_into_view_if_needed()
     target.click()
     assert len(page.evaluate('Axx.flow.favorites')) == 5
+    check_catalog_coverage(page)
     # Navigation goes to the actual existing Notes view, not a copied mock panel.
     page.locator('#flow-search').fill('Notas')
     page.locator('#flow-grid [data-tool="notes"]').click()

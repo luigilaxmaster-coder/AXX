@@ -195,6 +195,9 @@ def check_main(page, base):
     assert page.locator('#ffl-mic-toggle').count() == 1
     assert page.locator('#ffl-mute-reply').count() == 1
     assert page.locator('#ffl-share-screen').count() == 1
+    assert page.locator('#ffl-text-input').count() == 1
+    assert page.locator('#ffl-text-send').count() == 1
+    assert page.locator('#ffl-takeover').count() == 1
     assert page.locator('#ffl-quick-settings').count() == 1
     assert page.locator('#ffl-setup-open').count() == 1
     # Frames are packed as AXL1 binary 16 kHz/20 ms; first frame transitions to listening.

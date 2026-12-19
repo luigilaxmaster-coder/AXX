@@ -1175,6 +1175,24 @@ class LiveServiceTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_reply_mute_stops_hybrid_tts_and_reports_native_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, clock = make_service(tmp, asr=FakeASR(final='Abre Chrome'))
+            try:
+                sid = create_attached(svc, events)
+                svc.handle_text(sid, 'Abre Chrome')
+                session = svc.session(sid)
+                self.assertTrue(session.tts_active)
+                result = svc.handle_control(sid, {'type': 'reply.mute'})
+                self.assertTrue(result['silent_mode'])
+                self.assertFalse(session.tts_active)
+                muted = [e for e in events if e['type'] == 'reply_muted'][-1]
+                self.assertIn('Hybrid y Native Live', muted['note'])
+                self.assertTrue(any(e['type'] == 'tts_stop' and e.get('reason') == 'reply_muted' for e in events))
+                self.assertFalse(svc.handle_control(sid, {'type': 'reply.unmute'})['silent_mode'])
+            finally:
+                svc.close()
+
 
 class LiveHttpWsTests(unittest.TestCase):
     def _start_server(self, tmp):

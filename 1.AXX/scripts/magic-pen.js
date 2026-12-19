@@ -101,6 +101,7 @@
             A.nativeVoice?.attach?.(this.voiceOwner);
             $('mp-voice').onclick=()=>{if(this.voiceOwner.state==='listening')this.voiceOwner.finish?.();else if(A.nativeVoice?.activeCapture)this.status('Termina el dictado activo antes de dictar esta pregunta.');else this.voiceOwner.start?.('es-ES');};
             $('mp-voice').hidden=!this.voiceOwner.start;this.chooseTool($('mp-tool').value||'rect');this.updateControls();
+            window.addEventListener('axx-magic-pen-point', event => { this.annotateLivePoint(event.detail); });
         }
         mountDesktop(){
             this.root=document.createElement('section');this.root.id='mp-desktop';this.root.hidden=true;
@@ -454,6 +455,17 @@
             this.run(async()=>{await this.refresh();if(!current()||!await this.capture({isCurrent:current}))return;$('mp-status').textContent='Selecciona una región o dibuja para empezar.';this.widget.hidden=true;this.state='selecting';this.setInput(true);});
         }
         isOpen(){return this.active;}
+        annotateLivePoint(detail){
+            if(!this.active||!this.doc||!this.viewport||this.historyMode)return false;
+            const x=Number(detail?.x),y=Number(detail?.y),v=this.viewport,s=this.doc.source;
+            if(![x,y].every(Number.isFinite)||!s||!Number.isFinite(v.scale)||v.scale<=0)return false;
+            const px=(x-v.x+s.x)/v.scale,py=(y-v.y+s.y)/v.scale;
+            if(![px,py].every(Number.isFinite)||px<0||py<0||px>s.width||py>s.height)return false;
+            if((this.doc.strokes?.length||0)>=1000)return false;
+            this.undoStack.push(this.inkSnapshot());if(this.undoStack.length>50)this.undoStack.shift();this.redoStack=[];
+            this.doc.strokes.push({tool:'marker',points:[[px,py]],color:'#b8aaff',width:Math.max(8,10*v.scale)});
+            this.answerDirty=true;this.queueSave();this.render();this.status('Punto LIVE anotado en Magic Pen.');return true;
+        }
         session(active){
             const leased=!active&&this.focusLeased;if(!active)this.focusLeased=false;
             if(A.isNative())this.sessionChain=this.sessionChain.catch(()=>{}).then(()=>A.nativeInvoke('magic_pen_session',{active})).then(()=>leased&&$('panel')?.hidden!==false&&A.app.bridge.action('close_panel')).catch(e=>this.status(String(e)));

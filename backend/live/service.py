@@ -370,6 +370,8 @@ class LiveSession:
         self.native_bridge: Any = None
         self.native_starting = False
         self.native_status: dict[str, Any] = {'active': False, 'mode': 'hybrid', 'model': None}
+        self.native_reply_muted = False
+        self.screen_shared = False
         self.native_tool_calls: dict[str, dict[str, Any]] = {}
         self.native_transcript: dict[str, dict[str, Any]] = {}
         self.systemone_last: dict[str, Any] | None = None
@@ -400,6 +402,7 @@ class LiveSession:
                     'heard': self.tts_heard, 'barge_in_count': self.barge_in_count},
             'duplex_degraded': self.duplex_degraded, 'client_info': dict(self.client_info),
             'paused': self.paused, 'emergency_stopped': self.emergency_stopped,
+            'screen_shared': self.screen_shared, 'native_reply_muted': self.native_reply_muted,
             'perception': {'mode': self.perception_mode, 'frames': self.perception_frames,
                            'changed': self.perception_changed, 'deduped': self.perception_deduped,
                            'skip_backpressure': self.perception_skip_backpressure,
@@ -1419,6 +1422,9 @@ class LiveService:
         with self._lock:
             if session.closed:
                 return
+            if event_type in ('native.audio_start', 'native.audio.append') and (
+                    session.native_reply_muted or session.profile.get('tts', {}).get('silent_mode') is True):
+                return
             if event_type in ('native.audio_start', 'native.audio_stop'):
                 # Output state is owned by _native_output_state (single transition).
                 pass
@@ -1452,6 +1458,9 @@ class LiveService:
         with self._lock:
             if session.closed:
                 return
+            if active and (session.native_reply_muted or session.profile.get('tts', {}).get('silent_mode') is True):
+                active = False
+                data = {**data, 'muted': True}
             if active:
                 session.tts_active = True
                 session.tts_generation = max(session.tts_generation + 1,
@@ -2649,14 +2658,30 @@ class LiveService:
             return self._control_tool_fragment(session, message,
                                                _expected_generation=_expected_generation, _cancelled=_cancelled)
         if kind in ('reply.mute', 'reply.unmute'):
+            native_bridge = None
+            native_active = False
             with self._lock:
                 muted = kind == 'reply.mute'
                 session.profile.setdefault('tts', {})['silent_mode'] = muted
+                session.native_reply_muted = muted
+                if muted:
+                    old_generation = session.tts_generation
+                    session.tts_active = False
+                    session.tts_generation += 1
+                    self._emit(session, 'tts_stop', {'tts_generation': old_generation, 'reason': 'reply_muted'})
+                    native_bridge = session.native_bridge
+                    native_active = self._native_active(session)
                 self._emit(session, 'reply_muted', {
                     'silent_mode': muted, 'tts_generation': session.tts_generation,
-                    'note': 'La voz local se silencia; Native Live conserva su propia voz.' if not muted
-                            else 'Respuestas silenciadas localmente; Native Live conserva su propia voz.'})
-            return {'ok': True, 'silent_mode': muted}
+                    'native_reply_muted': muted,
+                    'note': 'Respuesta activada en Hybrid y Native Live.' if not muted
+                            else 'Respuestas silenciadas en Hybrid y Native Live.'})
+            if muted and native_bridge is not None and native_active:
+                try:
+                    native_bridge.interrupt(reason='reply_mute')
+                except Exception:
+                    pass
+            return {'ok': True, 'silent_mode': muted, 'native_reply_muted': muted}
         if kind == 'session.pause':
             with self._lock:
                 session.paused = True
@@ -4688,6 +4713,24 @@ class LiveService:
             session = self.session(live_session_id)
             return session.snapshot()['perception']
 
+    def set_screen_share(self, live_session_id: str, enabled: bool) -> dict[str, Any]:
+        if type(enabled) is not bool:
+            raise ValueError('enabled debe ser booleano.')
+        with self._lock:
+            session = self.session(live_session_id)
+            if session.closed:
+                raise ValueError('Sesión LIVE cerrada.')
+            native_cfg = session.profile.get('native_live') if isinstance(session.profile.get('native_live'), dict) else {}
+            privacy = native_cfg.get('privacy') if isinstance(native_cfg.get('privacy'), dict) else {}
+            consented = privacy.get('consent_confirmed') is True and privacy.get('send_screen') is True
+            if enabled and not consented:
+                session.screen_shared = False
+                self._emit(session, 'screen_share', {'shared': False, 'reason': 'screen_consent_required'})
+                return {'ok': False, 'screen_shared': False, 'reason': 'screen_consent_required'}
+            session.screen_shared = enabled
+            self._emit(session, 'screen_share', {'shared': enabled, 'reason': 'user_toggle'})
+            return {'ok': True, 'screen_shared': enabled, 'live_session_id': live_session_id}
+
     def perceive(self, live_session_id: str, *, mode: str | None = None,
                  capture: bool | None = None, sampler: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
         with self._lock:
@@ -4702,18 +4745,23 @@ class LiveService:
             if session.perception_inflight:
                 session.perception_skip_backpressure += 1
                 return {'sampled': False, 'reason': 'backpressure'}
-            session.perception_inflight = True
             mode_now = session.perception_mode
             context = copy.deepcopy(session.context)
             conversation_id = session.conversation_id
             profile = session.profile
             native_cfg = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
+            privacy = native_cfg.get('privacy') if isinstance(native_cfg.get('privacy'), dict) else {}
+            screen_consented = (privacy.get('consent_confirmed') is True
+                                and privacy.get('send_screen') is True)
+            if capture is True and not screen_consented:
+                return {'sampled': False, 'reason': 'screen_consent_required', 'captured': False,
+                        'image_sent_to_model': False}
             native_vision = bool(self._native_active(session)
                                  and (native_cfg.get('vision') or {}).get('enabled') is True
-                                 and (native_cfg.get('privacy') or {}).get('consent_confirmed') is True
-                                 and (native_cfg.get('privacy') or {}).get('send_screen') is True)
+                                 and screen_consented and session.screen_shared)
             should_capture = ((mode_now == 'action' and profile.get('perception', {}).get('capture_in_action', True))
                               or native_vision) if capture is None else bool(capture)
+            session.perception_inflight = True
         started = self.clock()
         frame: dict[str, Any] = {}
         try:
@@ -4821,7 +4869,7 @@ class LiveService:
             privacy = native_cfg.get('privacy') if isinstance(native_cfg.get('privacy'), dict) else {}
             vision = native_cfg.get('vision') if isinstance(native_cfg.get('vision'), dict) else {}
             if (vision.get('enabled') is True and privacy.get('consent_confirmed') is True
-                    and privacy.get('send_screen') is True):
+                    and privacy.get('send_screen') is True and session.screen_shared):
                 try:
                     jpeg = base64.b64decode(native_jpeg_b64, validate=True)
                     native_video_sent = bool(session.native_bridge.send_video(jpeg, stream_id='screen').get('sent'))

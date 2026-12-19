@@ -11594,9 +11594,44 @@ var Axx;
     const GROUPS = {
         all: { label: 'Todo', icon: 'dots', ids: [] },
         create: { label: 'Crear', icon: 'note', ids: ['acts', 'codestudio', 'magicpen', 'converter', 'chat', 'dictation', 'screen', 'notes', 'organic', 'textstudio', 'images'] },
-        work: { label: 'Organizar', icon: 'timer', ids: ['transfer','commands','applications','timer', 'todos', 'focus', 'calculator', 'stopwatch', 'reach', 'files'] },
-        assist: { label: 'Asistencia', icon: 'sparkle', ids: ['computeruse','personalize','music', 'reader', 'voices', 'layout11', 'translation', 'transcript', 'ai', 'morphui', 'studio', 'settings', 'audio', 'lab', 'inbox', 'help', 'roadmap', 'experience', 'tour'] }
+        work: { label: 'Organizar', icon: 'timer', ids: ['transfer','commands','applications','timer', 'todos', 'focus', 'focusNow', 'calculator', 'stopwatch', 'reach', 'files'] },
+        assist: { label: 'Asistencia', icon: 'sparkle', ids: ['computeruse','personalize','music', 'reader', 'voices', 'layout11', 'translation', 'transcript', 'ai', 'morphui', 'studio', 'appearance', 'sound', 'agent', 'learn', 'mcp', 'telegram', 'settings', 'audio', 'lab', 'inbox', 'help', 'roadmap', 'experience', 'tour'] }
     };
+    const CATALOG_AVAILABILITY = {
+        acts: 'Axx Desktop · agentes', codestudio: 'Axx Desktop · Git', magicpen: 'Axx Desktop · captura',
+        converter: 'Axx Desktop · PNG/JPEG/PDF', computeruse: 'Permiso explícito', personalize: 'Axx Desktop',
+        commands: 'Axx Desktop · catálogo', mcp: 'Axx Desktop · conexiones', applications: 'Windows · observación',
+        telegram: 'Windows · conexión local', transfer: 'Teléfono vinculado', dictation: 'Micrófono y voz compatible',
+        screen: 'Permiso de pantalla', reader: 'Voz del sistema', voices: 'Voz local', translation: 'Requiere conexión',
+        transcript: 'Micrófono o archivo', ai: 'Requiere proveedor', reach: 'Local · Windows opcional',
+        images: 'Requiere seleccionar imagen', audio: 'Micrófono o archivo', sound: 'Disponible tras interacción',
+        lab: 'Muestra sin tareas', tour: 'Muestra sin permisos', focusNow: 'Acción inmediata', appearance: 'Vista 3D local'
+    };
+    const CATALOG_DESKTOP_ONLY = ['acts', 'codestudio', 'magicpen', 'personalize', 'commands', 'mcp', 'applications', 'telegram', 'computeruse', 'transfer'];
+    const CATALOG_ALIASES = {
+        textstudio: 'taller de texto limpiar ordenar json enlaces', images: 'preparar imágenes redimensionar convertir png jpg webp',
+        chat: 'conversación preguntar chat', organic: 'espacio orgánico cuadernos libretas', dictation: 'dictar donde escribes voz a texto',
+        acts: 'agentes personales', codestudio: 'code studio código editor git', music: 'música reproductor canciones',
+        screen: 'grabar pantalla captura vídeo', layout11: 'ajustar espacio ventanas paneles', files: 'biblioteca archivos sha256 huella',
+        reach: 'alcance objetos apps archivos', learn: 'aprende esto demostración', focus: 'concentración pomodoro',
+        focusNow: 'enfocar 25 minutos enfoque', ai: 'inteligencia asistencia conectar ia', computeruse: 'controlar pc asistencia ordenador',
+        personalize: 'personalizar aXX apariencia ajustes', translation: 'traducir texto idioma', transcript: 'transcribir subtítulos vídeo audio',
+        reader: 'leer voz alta lector', voices: 'voces voz', todos: 'tareas lista pendientes', timer: 'temporizador cuenta atrás',
+        stopwatch: 'cronómetro vueltas', converter: 'convertidor pdf png jpeg', mcp: 'conexiones mcp servidores', telegram: 'mensajería telegram'
+    };
+    function catalogAvailability(feature) {
+        const explicit = CATALOG_AVAILABILITY[feature.id];
+        if (explicit) {
+            if (CATALOG_DESKTOP_ONLY.includes(feature.id) && !(Axx.isNative && Axx.isNative()))
+                return 'Requiere Axx Desktop';
+            return explicit;
+        }
+        return String(feature.availability || 'Local').split('·')[0].trim() || 'Disponible';
+    }
+    function catalogSearchText(feature) {
+        return Axx.plain([LABELS[feature.id] || '', feature.title || '', feature.description || '',
+            feature.availability || '', CATALOG_ALIASES[feature.id] || ''].join(' '));
+    }
     /** Small presentation layer over the existing application and real tools. */
     class FlowExperience {
         app;
@@ -11725,7 +11760,7 @@ var Axx;
                 b.setAttribute('aria-label', value.label);
                 b.title = value.label;
                 b.innerHTML = icon(value.icon) + '<span>' + value.label + '</span>';
-                b.onclick = () => { this.nav.catalog(key); this.renderLibrary(); };
+                b.onclick = () => this.openCatalogGroup(key);
                 fx('flow-tabs').append(b);
             }
             const nav = document.createElement('div');
@@ -11868,6 +11903,10 @@ var Axx;
             return true;
         }
         select(id) {
+            if (CATALOG_DESKTOP_ONLY.includes(id) && !(Axx.isNative && Axx.isNative())) {
+                this.app.toast('Esta función requiere Axx Desktop.');
+                return;
+            }
             if (id === 'magicpen') {
                 Axx.magicPen?.open();
                 return;
@@ -11976,17 +12015,30 @@ var Axx;
             }
             this.onQuickRender?.();
         }
+        openCatalogGroup(key) {
+            if (!GROUPS[key]) return;
+            const search = fx('flow-search');
+            if (search && search.value) search.value = '';
+            this.nav.catalog(key);
+            this.renderLibrary();
+        }
         renderLibrary() {
             const query = Axx.plain(fx('flow-search').value);
             if (!GROUPS[this.nav.category]) this.nav.category = 'all';
             const activeFavorite = document.activeElement?.classList.contains('flow-favorite') ? document.activeElement.dataset.favorite : null;
             const previousScroll = fx('flow-grid').scrollTop;
             fx('flow-tabs').querySelectorAll('[data-group]').forEach(b => { const active = b.dataset.group === this.nav.category; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
-            fx('flow-grid').setAttribute('aria-labelledby', 'flow-tab-' + this.nav.category);
+            if (query) {
+                fx('flow-grid').removeAttribute('aria-labelledby');
+                fx('flow-grid').setAttribute('aria-label', 'Resultados de búsqueda en todas las funciones');
+            } else {
+                fx('flow-grid').removeAttribute('aria-label');
+                fx('flow-grid').setAttribute('aria-labelledby', 'flow-tab-' + this.nav.category);
+            }
             fx('flow-search-clear').hidden = !query;
             fx('flow-tabs').onkeydown = e => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
-                return; e.preventDefault(); const groups = Object.keys(GROUPS), i = groups.indexOf(this.nav.category), n = e.key === 'Home' ? 0 : e.key === 'End' ? groups.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length; this.nav.catalog(groups[n]); this.renderLibrary(); fx('flow-tabs').querySelector('[data-group="' + groups[n] + '"]')?.focus(); };
-            const features = Axx.FEATURES.filter(f => query ? Axx.plain((LABELS[f.id] || f.title) + ' ' + f.description).includes(query) : this.nav.category === 'all' || GROUPS[this.nav.category].ids.includes(f.id));
+                return; e.preventDefault(); const groups = Object.keys(GROUPS), i = groups.indexOf(this.nav.category), n = e.key === 'Home' ? 0 : e.key === 'End' ? groups.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length; this.openCatalogGroup(groups[n]); fx('flow-tabs').querySelector('[data-group="' + groups[n] + '"]')?.focus(); };
+            const features = Axx.FEATURES.filter(f => query ? catalogSearchText(f).includes(query) : this.nav.category === 'all' || GROUPS[this.nav.category].ids.includes(f.id));
             if (!query && this.nav.category !== 'all')
                 features.sort((a, b) => GROUPS[this.nav.category].ids.indexOf(a.id) - GROUPS[this.nav.category].ids.indexOf(b.id));
             const purpose = { all: 'Todas tus herramientas, en un solo lugar.', create: 'Escribe, diseña y crea.', work: 'Organiza tu tiempo, archivos y aplicaciones.', assist: 'Lee, escucha y configura cómo te ayuda AXX.' };
@@ -11998,13 +12050,18 @@ var Axx;
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.tool = f.id;
-                b.innerHTML = icon(TOOL_ICONS[f.id] || 'sparkle') + '<strong></strong><span class="flow-tool-description"></span>';
+                b.innerHTML = icon(TOOL_ICONS[f.id] || 'sparkle') + '<strong></strong><span class="flow-tool-description"></span><span class="flow-tool-availability"></span>';
                 b.querySelector('strong').textContent = LABELS[f.id] || f.title;
                 const description = String(f.description || '').split(/\.(?:\s|$)/)[0].trim();
                 const detail = b.querySelector('.flow-tool-description');
                 detail.id = 'flow-description-' + f.id;
                 detail.textContent = description.length > 140 ? description.slice(0, 136).replace(/\s+\S*$/, '') + '…' : description;
-                b.setAttribute('aria-describedby', detail.id);
+                const available = catalogAvailability(f);
+                const meta = b.querySelector('.flow-tool-availability');
+                meta.id = 'flow-availability-' + f.id;
+                meta.textContent = available;
+                b.dataset.availability = available;
+                b.setAttribute('aria-describedby', detail.id + ' ' + meta.id);
                 b.setAttribute('aria-label', LABELS[f.id] || f.title);
                 b.title = (LABELS[f.id] || f.title) + ' · ' + f.description;
                 b.onclick = () => this.select(f.id);
@@ -12018,7 +12075,9 @@ var Axx;
                 fav.onclick = () => {
                     const next = this.favorites.includes(f.id) ? this.favorites.filter(x => x !== f.id) : [...this.favorites, f.id];
                     if (next.length > 5 && next.length > this.favorites.length) {
-                    this.app.toast('Hay cinco accesos. Quita una estrella antes de fijar otro.');
+                    this.app.toast(this.favorites.length > 5
+                        ? 'Ya hay más de cinco accesos guardados. Quita uno antes de fijar otro.'
+                        : 'Hay cinco accesos. Quita una estrella antes de fijar otro.');
                     return;
                 } try {
                     localStorage.setItem('axx.flow.favorites', JSON.stringify(next));
@@ -12038,6 +12097,7 @@ var Axx;
                 fx('flow-grid').scrollTop = previousScroll;
                 [...fx('flow-grid').querySelectorAll('[data-favorite]')].find(b => b.dataset.favorite === activeFavorite)?.focus({ preventScroll: true });
             }
+            else fx('flow-grid').scrollTop = 0;
         }
         layout() {
             if (this.layoutDelegate?.())

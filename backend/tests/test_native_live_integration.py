@@ -544,11 +544,14 @@ class NativeIntegrationTests(unittest.TestCase):
                              'frame_sha256': 'hash-v1', 'identity': {'window_id': 'w1', 'pid': 1}}
                     return frame
 
-                result = svc.perceive(sid, capture=True, sampler=sampler)
-                self.assertTrue(result.get('sampled'))
+                denied = svc.perceive(sid, capture=True, sampler=sampler)
+                self.assertFalse(denied.get('sampled'))
+                self.assertEqual(denied.get('reason'), 'screen_consent_required')
+                denied_share = svc.set_screen_share(sid, True)
+                self.assertFalse(denied_share.get('ok'))
+                self.assertEqual(denied_share.get('reason'), 'screen_consent_required')
                 self.assertFalse(transport.events('input.video.append'))
                 self.assertNotIn('native_jpeg_base64', json.dumps(events, ensure_ascii=False))
-                self.assertNotIn('jpeg', json.dumps(result.get('frame') or {}, ensure_ascii=False))
 
                 # Enable authorized vision with explicit consent and start a new session with that profile.
                 patch = native_profile_patch(vision={'enabled': True, 'max_fps': 1},
@@ -560,6 +563,20 @@ class NativeIntegrationTests(unittest.TestCase):
                 wait_for(lambda: len(transports) == 2)
                 transport2 = transports[1]
                 transport2.emit({'event_type': 'interaction.created', 'interaction_id': 'int-v2'})
+                clock.advance(2.0)
+                seen = {}
+                def probe(**kwargs):
+                    seen['capture'] = kwargs.get('capture')
+                    return {'observed_at_mono': clock.t, 'mode': kwargs.get('mode'), 'source': 'probe'}
+                svc.perceive(sid, mode='rest', sampler=probe)
+                self.assertFalse(seen.get('capture'))
+                self.assertTrue(svc.set_screen_share(sid, True).get('screen_shared'))
+                svc.perceive(sid, mode='rest', sampler=probe)
+                self.assertTrue(seen.get('capture'))
+                self.assertFalse(svc.set_screen_share(sid, False).get('screen_shared'))
+                svc.perceive(sid, mode='rest', sampler=probe)
+                self.assertFalse(seen.get('capture'))
+                self.assertTrue(svc.set_screen_share(sid, True).get('screen_shared'))
                 clock.advance(2.0)
                 result = svc.perceive(sid, capture=True, sampler=lambda **k: {**sampler(**k), 'frame_sha256': 'hash-v2'})
                 self.assertTrue(result.get('sampled'))

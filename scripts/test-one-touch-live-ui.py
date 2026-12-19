@@ -122,6 +122,7 @@ INIT_SCRIPT = r"""
     }
     emit(event) { this.onmessage?.({ data: JSON.stringify(event) }); }
     close() { this.readyState = 3; }
+    drop() { this.readyState = 3; this.onclose?.(); }
   }
   window.__installOtTransport = async () => {
     window.__axxLiveTransport = {
@@ -211,9 +212,22 @@ def check(page, base):
     page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/profile' && r.body?.patch?.tts?.silent_mode === true)")
     page.click('#ffl-mute-reply')
     page.wait_for_function("() => window.__ot.controls.some(c => c.type === 'reply.unmute')")
-    # Share screen only via authorized perception endpoint (no fake capture).
+    # Text composer enters the same persistent LIVE session.
+    page.fill('#ffl-text-input', 'Hola desde texto')
+    page.click('#ffl-text-send')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/text' && r.body?.text === 'Hola desde texto' && r.body?.live_session_id === 'live-ot-1')")
+    assert page.locator('#ffl-text-input').input_value() == ''
+    # Manual takeover interrupts the current response/action and returns control.
+    page.click('#ffl-takeover')
+    page.wait_for_function("() => window.__ot.controls.some(c => c.type === 'barge_in.manual')")
+    # Share window only via server-authorized share + perception endpoints; stop is effective.
     page.click('#ffl-share-screen')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/share' && r.body?.enabled === true && r.body?.live_session_id === 'live-ot-1')")
     page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/perceive' && r.body?.live_session_id === 'live-ot-1')")
+    page.wait_for_function("() => document.querySelector('#ffl-share-screen').textContent === 'Dejar de compartir'")
+    page.click('#ffl-share-screen')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/share' && r.body?.enabled === false && r.body?.live_session_id === 'live-ot-1')")
+    page.wait_for_function("() => document.querySelector('#ffl-share-screen').textContent === 'Compartir ventana'")
 
     # Pointing from a real verified event drives virtual cursor + Magic Pen event + presence dataset.
     page.evaluate("""() => {
@@ -298,6 +312,13 @@ def check(page, base):
     assert 'guardados' in page.locator('#ffl-settings-status').inner_text().lower()
     page.click('#ffl-settings-center .ffl-dialog-close')
     assert not page.locator('#ffl-settings-center').is_visible()
+    # An unexpected socket close resumes the same LIVE session without restarting effects.
+    starts_before = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length")
+    page.evaluate("() => window.__ot.socket.drop()")
+    page.wait_for_function("(n) => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length > n", arg=starts_before, timeout=8000)
+    page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
+    resumed = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').slice(-1)[0]")
+    assert resumed['body'].get('resume_session_id') == 'live-ot-1', resumed
     page.evaluate("() => Axx.freefallLive.stop()")
     page.wait_for_function("() => !Axx.freefallLive.active")
     assert page.evaluate("() => document.body.dataset.axxLiveState") == 'idle'

@@ -346,6 +346,13 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         result = live.restore_profile()
         handler._send_json(200, result)
         return True
+    if path == '/axx-api/live/session/share':
+        if set(body) != {'live_session_id', 'enabled'} or not isinstance(body.get('live_session_id'), str):
+            raise ValueError('Indica live_session_id y enabled.')
+        if type(body.get('enabled')) is not bool:
+            raise ValueError('enabled debe ser booleano.')
+        handler._send_json(200, live.set_screen_share(body['live_session_id'], body['enabled']))
+        return True
     if path == '/axx-api/live/perceive':
         if set(body) - {'live_session_id', 'mode', 'capture'} or not isinstance(body.get('live_session_id'), str):
             raise ValueError('Indica live_session_id.')

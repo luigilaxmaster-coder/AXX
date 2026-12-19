@@ -75,10 +75,15 @@
       return button;
     };
     add('ffl-mic-toggle', 'Micrófono', 'Silenciar o reactivar el micrófono local');
-    add('ffl-mute-reply', 'Silenciar respuesta', 'Silenciar la voz local de Axx');
-    add('ffl-share-screen', 'Compartir pantalla', 'Compartir la ventana autorizada con la percepción de AXX');
+    add('ffl-mute-reply', 'Silenciar respuesta', 'Silenciar la voz de Axx en Hybrid y Native Live');
+    add('ffl-share-screen', 'Compartir ventana', 'Compartir la ventana autorizada con la percepción de AXX');
+    add('ffl-takeover', 'Tomar control', 'Interrumpe la respuesta o acción actual y devuelve el control');
     add('ffl-quick-settings', 'Ajustes rápidos', 'Centro de configuración LIVE');
     add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
+    const composer = document.createElement('form');
+    composer.id = 'ffl-text-form'; composer.className = 'ffl-text-form';
+    composer.innerHTML = '<input id="ffl-text-input" type="text" maxlength="4000" autocomplete="off" placeholder="Escribe a Axx…" aria-label="Mensaje de texto para Axx LIVE"><button type="submit" id="ffl-text-send">Enviar</button>';
+    panel.querySelector('.ffl-controls')?.before(composer);
     const hint = document.createElement('p');
     hint.id = 'ffl-setup-hint'; hint.className = 'ffl-detail'; hint.hidden = true;
     hint.textContent = 'Configuración inicial pendiente. Pulse «Configuración inicial» para preparar LIVE una sola vez.';
@@ -87,8 +92,10 @@
     $('ffl-mic-toggle').addEventListener('click', () => toggleMic());
     $('ffl-mute-reply').addEventListener('click', () => { void toggleReplyMute(); });
     $('ffl-share-screen').addEventListener('click', () => { void shareScreen(); });
+    $('ffl-takeover').addEventListener('click', () => { void takeoverControl(); });
     $('ffl-quick-settings').addEventListener('click', () => { void openSettings(state.activeTab || 'general'); });
     $('ffl-setup-open').addEventListener('click', () => { void openSetup(); });
+    composer.addEventListener('submit', event => { event.preventDefault(); void sendHudText(); });
     return true;
   }
 
@@ -111,10 +118,12 @@
     }
     const share = $('ffl-share-screen');
     if (share) {
-      const on = Boolean(st?.screenShared);
+      const on = Boolean(st?.screenShared || st?.session?.screen_shared);
       share.setAttribute('aria-pressed', String(on));
-      share.textContent = on ? 'Dejar de compartir' : 'Compartir pantalla';
+      share.textContent = on ? 'Dejar de compartir' : 'Compartir ventana';
     }
+    const takeover = $('ffl-takeover');
+    if (takeover) takeover.disabled = !(st && st.active);
     const hint = $('ffl-setup-hint');
     if (hint) hint.hidden = !state.setup || state.setup.completed === true;
     const openSetupBtn = $('ffl-setup-open');
@@ -168,26 +177,76 @@
       });
     } catch {}
     syncHud();
-    detail(next ? 'Respuestas silenciadas localmente. Native Live conserva su propia voz.' : 'Respuesta local reactivada.');
+    detail(next ? 'Respuestas silenciadas en Hybrid y Native Live.' : 'Respuesta reactivada.');
+  }
+
+  async function sendHudText() {
+    const st = liveState();
+    const input = $('ffl-text-input');
+    const text = String(input?.value || '').trim();
+    if (!st || !st.active || !activeSessionId()) { detail('Inicia LIVE para escribir a Axx.'); return; }
+    if (!text) return;
+    try {
+      const sent = await live()?.sendText?.(text);
+      if (!sent) throw new Error('No se pudo enviar el texto a la sesión LIVE.');
+      if (input) input.value = '';
+      detail('Texto enviado a la misma sesión LIVE.');
+    } catch (error) {
+      detail(String(error?.message || error).slice(0, 220));
+    }
+  }
+
+  async function takeoverControl() {
+    const st = liveState();
+    if (!st || !st.active) { detail('Inicia LIVE para tomar el control.'); return; }
+    try {
+      if (typeof live()?.interrupt === 'function') live().interrupt();
+      detail('Control devuelto: respuesta y acciones pendientes interrumpidas.');
+    } catch (error) {
+      detail(String(error?.message || error).slice(0, 220));
+    }
   }
 
   async function shareScreen() {
     const st = liveState();
     if (!st || !st.active || !activeSessionId()) { detail('Inicia LIVE para compartir la ventana autorizada.'); return; }
+    const currently = Boolean(st.screenShared || st.session?.screen_shared);
+    if (currently) {
+      try {
+        const result = await request('POST', '/axx-api/live/session/share', {
+          live_session_id: activeSessionId(), enabled: false
+        });
+        if (!result?.ok) throw new Error('No se pudo detener la captura.');
+        st.screenShared = false;
+        if (st.session) st.session.screen_shared = false;
+        syncHud();
+        detail('Captura detenida. No se enviarán más imágenes de la ventana.');
+      } catch (error) {
+        detail(String(error?.message || error).slice(0, 220));
+      }
+      return;
+    }
     const profile = st.profile || {};
     const privacy = profile.native_live?.privacy || {};
     if (privacy.send_screen !== true || privacy.consent_confirmed !== true) {
-      detail('Compartir pantalla requiere consentimiento en Ajustes > Visión. Aún no se envía ninguna imagen.');
+      detail('Compartir ventana requiere consentimiento en Ajustes > Visión. Aún no se envía ninguna imagen.');
       void openSettings('vision');
       return;
     }
     try {
+      const shared = await request('POST', '/axx-api/live/session/share', {
+        live_session_id: activeSessionId(), enabled: true
+      });
+      if (!shared?.ok) throw new Error('El servidor denegó la captura: falta consentimiento vigente.');
+      st.screenShared = true;
+      if (st.session) st.session.screen_shared = true;
+      syncHud();
       const result = await request('POST', '/axx-api/live/perceive', {
         live_session_id: activeSessionId(), mode: 'interaction', capture: true
       });
-      st.screenShared = result?.sampled === true;
-      syncHud();
-      detail(st.screenShared ? 'Captura autorizada enviada a la percepción de AXX.' : 'No se pudo capturar la ventana autorizada; no se compartió imagen.');
+      detail(result?.sampled === true
+        ? 'Ventana autorizada compartida. Pulsa «Dejar de compartir» para detener la captura.'
+        : 'Captura autorizada, pero no se obtuvo imagen de la ventana.');
     } catch (error) {
       detail(String(error?.message || error).slice(0, 220));
     }

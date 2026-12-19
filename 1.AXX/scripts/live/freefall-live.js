@@ -34,6 +34,7 @@
     local: { noise: 0.008, calibrated: 0, voiceRun: 0, voiceOnsetAt: 0, duckLatency: null,
              stopLatency: null, lastRms: 0, meter: 0 },
     ui: {}, resumeRequested: false, resetTimer: null, authNoticeShown: false,
+    reconnect: { attempts: 0, timer: null, max: 3 },
     policyProfiles: [], activePolicyProfile: null, authData: null, profileApplyError: null,
     capturing: false, replyMuted: false, pointingTimer: null,
     native: { active: false, ctx: null, sources: new Set(), nextTime: 0, generation: 0,
@@ -1557,6 +1558,26 @@
   // -----------------------------------------------------------------------
   // Start / stop / resume
   // -----------------------------------------------------------------------
+  function clearReconnect() {
+    if (S.reconnect.timer) clearTimeout(S.reconnect.timer);
+    S.reconnect.timer = null;
+  }
+  function resetReconnect() {
+    clearReconnect();
+    S.reconnect.attempts = 0;
+  }
+  function scheduleReconnect(reason = 'reconnect') {
+    if (S.reconnect.timer || S.reconnect.attempts >= S.reconnect.max) return false;
+    const attempt = ++S.reconnect.attempts;
+    setState('offline', `Canal LIVE interrumpido. Reconectando (${attempt}/${S.reconnect.max}) sin repetir acciones…`);
+    S.reconnect.timer = setTimeout(() => {
+      S.reconnect.timer = null;
+      if (S.active || S.starting) return;
+      void start({ resume: true, reconnect: true }).catch(() => {});
+    }, 400 * attempt);
+    return true;
+  }
+
   async function start(options = {}) {
     if (S.active || S.starting) { show(); return; }
     buildUi();
@@ -1726,7 +1747,8 @@
         if (S.active) {
           S.lastSessionId = S.sessionId;
           void cleanupLocal({ keepSessionId: true, reason: 'socket_closed' });
-          setDetail('Se perdió el canal LIVE. Vuelve a pulsar AXX LIVE para recuperar la sesión sin repetir efectos.');
+          if (!scheduleReconnect('socket_closed'))
+            setDetail('Se perdió el canal LIVE. Vuelve a pulsar AXX LIVE para recuperar la sesión sin repetir efectos.');
         }
       };
       ws.onerror = () => { if (S.active) setDetail('Error en el canal LIVE local.'); };
@@ -1734,6 +1756,8 @@
       S.starting = false;
       S.sessionId = started.session.live_session_id;
       S.lastSessionId = S.sessionId;
+      resetReconnect();
+      if (options.reconnect) setDetail('Sesión LIVE recuperada sin repetir acciones verificadas.');
       render();
       sendControl('client.info', clientInfo);
       if (mic) {
@@ -1760,10 +1784,11 @@
       try { S.ws?.close?.(); } catch {}
       S.ws = null;
       stopLocalResources();
-      if (S.sessionId) {
+      if (S.sessionId && !options.reconnect) {
         try { await request('POST', '/axx-api/live/session/stop', { live_session_id: S.sessionId, reason: 'start_failed' }); } catch {}
       }
       S.sessionId = null;
+      if (options.reconnect && scheduleReconnect('start_failed')) return;
       setState('idle', '');
       const message = String(error?.message || error || 'No se pudo iniciar AXX LIVE.');
       setDetail(message);
@@ -1784,6 +1809,7 @@
   }
 
   async function cleanupLocal({ keepSessionId = false, reason = 'user_stop', stopBackend = false } = {}) {
+    if (reason !== 'socket_closed' && reason !== 'start_failed') resetReconnect();
     const ws = S.ws;
     const oldSession = S.sessionId;
     S.active = false;
