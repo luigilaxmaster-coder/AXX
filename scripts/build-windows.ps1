@@ -3,6 +3,9 @@ param([string]$PythonExecutable = 'python', [switch]$SkipBackend, [switch]$Backe
       # candidate backend. The receipt is marked analysis_only; installation and
       # publication reject it, because its packaged checks were not run.
       [switch]$AnalysisBuild,
+      # A complete transitive wheel lock and the clean --require-hashes install
+      # report are required. The helper rejects shared/global build environments.
+      [string]$PythonDependencyLock = '', [string]$PythonInstallReport = '',
       [string]$CargoTargetDirectory = '', [string]$WorkerTargetDirectory = '',
       [string]$EvidenceDirectory = 'evidence\resident-20261019')
 $ErrorActionPreference = 'Stop'
@@ -26,9 +29,28 @@ try {
     $sourceTreeClean = -not (git status --porcelain --untracked-files=normal)
     if ($LASTEXITCODE) { throw 'Cannot identify build source status' }
     if (-not $sourceTreeClean) { throw 'Commit the complete build source before creating a delivery receipt' }
+    if (-not $PythonDependencyLock -or -not $PythonInstallReport) { throw 'Supply -PythonDependencyLock and -PythonInstallReport from a clean hash-verified venv; see python_build_lock.py --help' }
+    $pythonEnvironment = @{schema=1; result='PASS'; files=@{}}
+    foreach ($role in @('lock', 'manifest', 'install_report')) {
+        $file = switch ($role) { 'lock' { $PythonDependencyLock } 'manifest' { "$PythonDependencyLock.json" } 'install_report' { $PythonInstallReport } }
+        $absolute = [IO.Path]::GetFullPath($file)
+        $prefix = $projectRoot.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+        if (-not $absolute.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Python environment evidence must stay inside this checkout' }
+        $relative = $absolute.Substring($prefix.Length).Replace('\','/')
+        $pythonEnvironment.files[$role] = @{path=$relative; sha256=(Get-FileHash -LiteralPath $absolute -Algorithm SHA256).Hash.ToLowerInvariant()}
+    }
+    $pythonRequirementFiles = @('requirements-build.txt', 'requirements-converter.txt', 'requirements-mobile.txt', 'requirements-cad.txt', 'requirements-speech.txt', 'requirements-computer-use.txt', 'requirements-telegram.txt', 'requirements-coding-agents.txt', 'requirements-axx-connect.txt')
+    $pythonLockArgs = @('verify', '--lock', $PythonDependencyLock, '--report', $PythonInstallReport)
+    foreach ($requirement in $pythonRequirementFiles) { $pythonLockArgs += @('--input', $requirement) }
+    & $PythonExecutable (Join-Path $PSScriptRoot 'python_build_lock.py') @pythonLockArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Python build environment is not isolated and locked to verified wheel hashes' }
+    & $PythonExecutable -m pip check
+    if ($LASTEXITCODE -ne 0) { throw 'Python build environment has incompatible dependencies' }
+    & $PythonExecutable -c "import importlib.metadata as m; assert m.version('pyinstaller') == '6.22.3'; assert m.version('cryptography') == '50.0.0'"
+    if ($LASTEXITCODE -ne 0) { throw 'Install exact requirements-build.txt and requirements-mobile.txt before packaging' }
     $dependency = Get-Content -LiteralPath 'resources\dependency-manifest.json' -Raw | ConvertFrom-Json
-    & $PythonExecutable -c 'import PIL, pypdf'
-    if ($LASTEXITCODE -ne 0) { throw 'Install requirements-converter.txt before building the Axx backend' }
+    & $PythonExecutable -c 'import PIL, pypdf, importlib.metadata as m, pathlib; requirements=[line.strip().split("==") for line in pathlib.Path("requirements-converter.txt").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]; assert requirements and all(len(x)==2 and m.version(x[0])==x[1] for x in requirements)'
+    if ($LASTEXITCODE -ne 0) { throw 'Install exact requirements-converter.txt before building the Axx backend' }
     & $PythonExecutable -c "import cadquery, importlib.metadata as m; assert m.version('cadquery') == '2.8.0'"
     if ($LASTEXITCODE -ne 0) { throw 'Install requirements-cad.txt in the selected build Python before packaging the CAD worker' }
     & $PythonExecutable -c "import importlib.metadata as m, pathlib, faster_whisper, ctranslate2, tokenizers; requirements=[line.strip().split('==') for line in pathlib.Path('requirements-speech.txt').read_text().splitlines() if line.strip() and not line.lstrip().startswith('#')]; assert all(len(x)==2 and m.version(x[0])==x[1] for x in requirements)"
@@ -57,6 +79,7 @@ try {
     $sourceFiles += @('workers\dictation-asr\Cargo.toml', 'workers\dictation-asr\Cargo.lock', 'workers\dictation-asr\src\main.rs') + @(Get-ChildItem -LiteralPath 'docs\phase-8\licenses' -File -Recurse | ForEach-Object FullName)
     $sourceFiles += @('LICENSE', 'scripts\configure-native-gateway.py', 'scripts\anythingmcp-local.py', 'scripts\backend_bundle.py', 'scripts\build-windows.ps1', 'src-tauri\windows\backend-bundle.nsh', 'requirements-telegram.txt', 'requirements-speech.txt', 'requirements-cad.txt', 'requirements-coding-agents.txt', 'scripts\prepare-monaco.cjs', 'package-lock.json')
     $sourceFiles += @('src-tauri\Cargo.lock', 'src-tauri\build.rs', 'requirements-computer-use.txt', 'requirements-mobile.txt', 'requirements-converter.txt', 'requirements-axx-connect.txt', 'scripts\install-verified-windows.ps1', 'scripts\windows-security-preflight.ps1', 'scripts\verify-installed-files.py', 'scripts\release.py')
+    $sourceFiles += @('requirements-build.txt', 'scripts\python_build_lock.py')
     $before = @{}
     foreach ($file in $sourceFiles) { $before[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
     $steps = @()
@@ -69,12 +92,19 @@ try {
     foreach ($file in @('requirements-computer-use.txt', 'requirements-mobile.txt', 'requirements-converter.txt', 'requirements-axx-connect.txt')) {
         $backendInputs[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
     }
+    foreach ($file in @('requirements-build.txt', 'scripts\python_build_lock.py')) {
+        $backendInputs[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    }
     $backendRoot = Join-Path $projectRoot 'dist\axx-backend'
     $backendExecutable = Join-Path $backendRoot 'axx-backend.exe'
     $bundleHelper = Join-Path $PSScriptRoot 'backend_bundle.py'
     $bundleManifestPath = Join-Path $evidencePath 'backend-bundle.json'
     if ($SkipBackend) {
         $receipt = Get-Content -LiteralPath $backendReceiptPath -Raw | ConvertFrom-Json
+        if (-not $receipt.python_environment) { throw 'Backend receipt lacks Python environment evidence; rebuild without -SkipBackend' }
+        foreach ($role in @('lock', 'manifest', 'install_report')) {
+            if ($receipt.python_environment.files.$role.path -ne $pythonEnvironment.files[$role].path -or $receipt.python_environment.files.$role.sha256 -ne $pythonEnvironment.files[$role].sha256) { throw 'Backend Python environment evidence changed; rebuild without -SkipBackend' }
+        }
         if (-not $receipt.bundle) { throw 'Backend receipt has no onedir bundle inventory; rebuild without -SkipBackend' }
         if ((Get-FileHash -LiteralPath $backendExecutable -Algorithm SHA256).Hash -ne $receipt.sha256) { throw 'Packaged backend hash differs from its build receipt' }
         if (@($receipt.inputs.PSObject.Properties).Count -ne $backendInputs.Count) { throw 'Backend source inventory changed; rebuild without -SkipBackend' }
@@ -97,7 +127,7 @@ try {
         & $PythonExecutable $bundleHelper inventory $backendRoot --output $bundleManifestPath
         if ($LASTEXITCODE -ne 0) { throw 'Backend onedir bundle inventory failed' }
         $backendBundle = Get-Content -LiteralPath $bundleManifestPath -Raw | ConvertFrom-Json
-        @{inputs=$backendInputs; sha256=(Get-FileHash -LiteralPath $backendExecutable -Algorithm SHA256).Hash; bundle=$backendBundle} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $backendReceiptPath -Encoding UTF8
+        @{inputs=$backendInputs; python_environment=$pythonEnvironment; sha256=(Get-FileHash -LiteralPath $backendExecutable -Algorithm SHA256).Hash; bundle=$backendBundle} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $backendReceiptPath -Encoding UTF8
     }
     $backendBundle = Get-Content -LiteralPath $bundleManifestPath -Raw | ConvertFrom-Json
     if ($AnalysisBuild) {
@@ -128,6 +158,9 @@ try {
     Copy-Item -LiteralPath $backendExecutable -Destination (Join-Path $resourceRoot 'axx-backend.exe') -Force
     & $PythonExecutable $bundleHelper verify $resourceRoot $bundleManifestPath
     if ($LASTEXITCODE -ne 0) { throw 'Staged Tauri backend resources differ from the verified onedir bundle' }
+    foreach ($entry in $pythonEnvironment.files.Values) {
+        if ((Get-FileHash -LiteralPath (Join-Path $projectRoot $entry.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.sha256) { throw 'Python environment evidence changed during backend packaging' }
+    }
     if ($BackendOnly) {
         Get-Item -LiteralPath $backendExecutable | Select-Object FullName,Length
         Get-FileHash -LiteralPath $backendExecutable -Algorithm SHA256
@@ -173,6 +206,9 @@ try {
     foreach ($file in $sourceFiles) {
         if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $before[$file]) { throw "Source changed during build: $file" }
     }
+    foreach ($entry in $pythonEnvironment.files.Values) {
+        if ((Get-FileHash -LiteralPath (Join-Path $projectRoot $entry.path) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.sha256) { throw 'Python environment evidence changed during packaging' }
+    }
     & $PythonExecutable $bundleHelper verify $backendRoot $bundleManifestPath
     if ($LASTEXITCODE -ne 0) { throw 'Backend bundle changed during Tauri packaging' }
     & $PythonExecutable $bundleHelper verify $resourceRoot $bundleManifestPath
@@ -186,7 +222,7 @@ try {
     $finalSourceStatus = git status --porcelain --untracked-files=normal
     if ($LASTEXITCODE) { throw 'Cannot verify final build source status' }
     if ($finalSourceStatus) { throw 'Build source became dirty during packaging' }
-    @{source_commit=$sourceCommit; source_tree_clean=$sourceTreeClean; analysis_only=[bool]$AnalysisBuild; started=$started.ToString('o'); completed=[DateTimeOffset]::Now.ToString('o'); steps=$steps; artifacts=$artifacts; backend_bundle=$backendBundle; source_hashes=$before} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidencePath 'build-result.json') -Encoding UTF8
+    @{source_commit=$sourceCommit; source_tree_clean=$sourceTreeClean; analysis_only=[bool]$AnalysisBuild; started=$started.ToString('o'); completed=[DateTimeOffset]::Now.ToString('o'); steps=$steps; artifacts=$artifacts; backend_bundle=$backendBundle; source_hashes=$before; python_environment=$pythonEnvironment} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidencePath 'build-result.json') -Encoding UTF8
     $artifacts | ConvertTo-Json -Depth 4
 } finally {
     Exit-AxxCoordination -Lock $coordination

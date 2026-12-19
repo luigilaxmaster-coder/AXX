@@ -1,0 +1,2 @@
+# Build tooling only; install with all runtime requirement files in a clean venv.
+PyInstaller==6.22.3

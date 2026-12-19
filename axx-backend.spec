@@ -77,7 +77,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['torch', 'torchaudio', 'transformers', 'tensorflow', 'fairseq', 'pandas', 'matplotlib', 'pytest', 'IPython'],
+    excludes=['torch', 'torchaudio', 'transformers', 'tensorflow', 'fairseq', 'pandas', 'matplotlib', 'pytest', 'IPython', 'jax', 'jaxlib', 'safetensors', 'diffractsim'],
     noarchive=False,
     optimize=0,
 )

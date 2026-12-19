@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 from backend_bundle import verify as verify_backend_bundle
 from companion_contract import validate_receipt as validate_companion_receipt
+from python_build_lock import packages as locked_packages, lock_text, check_input_pins
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -157,6 +158,7 @@ def source_inventory(root: Path) -> set[Path]:
     paths = {root / p for p in ("LICENSE", "axx-backend.spec", "scripts/backend_bundle.py", "scripts/build-windows.ps1", "scripts/setup-freellmapi.ps1", "scripts/configure-native-gateway.py", "scripts/anythingmcp-local.py", "src-tauri/tauri.conf.json",
                                 "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/build.rs", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt",
                                 "requirements-computer-use.txt", "requirements-mobile.txt", "requirements-converter.txt", "requirements-axx-connect.txt",
+                                "requirements-build.txt", "scripts/python_build_lock.py",
                                 "scripts/install-verified-windows.ps1", "scripts/windows-security-preflight.ps1", "scripts/verify-installed-files.py", "scripts/release.py",
                                 "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js",
                                 "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js",
@@ -174,6 +176,45 @@ def source_inventory(root: Path) -> set[Path]:
                      not {"tests", "__pycache__"}.intersection(p.relative_to(root).parts) and
                      not p.name.startswith("test_"))
     return {p.resolve() for p in paths}
+
+
+PYTHON_REQUIREMENTS = ('requirements-build.txt', 'requirements-converter.txt', 'requirements-mobile.txt',
+                       'requirements-cad.txt', 'requirements-speech.txt', 'requirements-computer-use.txt',
+                       'requirements-telegram.txt', 'requirements-coding-agents.txt', 'requirements-axx-connect.txt')
+
+
+def validate_python_environment(build: dict, built_root: Path) -> None:
+    """Verify private build evidence in its original checkout, not a public clone."""
+    evidence = build.get('python_environment')
+    if (not isinstance(evidence, dict) or set(evidence) != {'schema', 'result', 'files'}
+            or evidence.get('schema') != 1 or evidence.get('result') != 'PASS'
+            or not isinstance(evidence.get('files'), dict)
+            or set(evidence['files']) != {'lock', 'manifest', 'install_report'}):
+        raise ValueError('Missing complete Python environment evidence')
+    paths = {}
+    for role, entry in evidence['files'].items():
+        if not isinstance(entry, dict) or set(entry) != {'path', 'sha256'}:
+            raise ValueError('Invalid Python environment evidence entry')
+        name = entry['path']
+        if (not isinstance(name, str) or not name or '\\' in name or ':' in name
+                or Path(name).is_absolute() or '..' in Path(name).parts
+                or not re.fullmatch('[0-9a-f]{64}', str(entry['sha256']))):
+            raise ValueError('Invalid Python environment evidence path/hash')
+        path = (built_root / name).resolve()
+        if not path.is_relative_to(built_root.resolve()) or not path.is_file() or digest(path) != entry['sha256']:
+            raise ValueError('Python environment evidence missing or changed outside its checkout')
+        paths[role] = path
+    if (paths['manifest'] != Path(str(paths['lock']) + '.json')
+            or len(set(paths.values())) != 3):
+        raise ValueError('Python lock manifest path mismatch')
+    manifest = read_json(paths['manifest'])
+    expected_inputs = {name: digest(built_root / name) for name in PYTHON_REQUIREMENTS}
+    if (manifest.get('schema') != 1 or manifest.get('inputs') != expected_inputs
+            or manifest.get('lock_sha256') != digest(paths['lock'])
+            or locked_packages(read_json(paths['install_report'])) != manifest.get('packages')
+            or paths['lock'].read_text(encoding='utf-8') != lock_text(manifest['packages'])):
+        raise ValueError('Python lock/report/source input evidence mismatch')
+    check_input_pins([built_root / name for name in PYTHON_REQUIREMENTS], manifest['packages'])
 
 
 def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Path:
@@ -220,6 +261,7 @@ def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Pat
                 or not built.is_file() or digest(built) != sha.lower()
                 or (root / name).read_bytes().replace(b'\r\n', b'\n') != built.read_bytes().replace(b'\r\n', b'\n')):
             raise ValueError(f"Source changed since build: {name}")
+    validate_python_environment(build, built_root)
     item = installers[0]
     if (installed.get("result") != "INSTALLED_RUNTIME_STARTED" or installed.get("version") != current
             or installed.get("installer_sha256", "").lower() != item["sha256"].lower()
@@ -271,6 +313,8 @@ def validate_backend_delivery(root: Path, built_root: Path, build: dict,
     backend_receipt = built_root / "build/backend-build-receipt.json"
     if not backend_receipt.is_file() or read_json(backend_receipt).get("bundle") != bundle:
         raise ValueError("Backend build receipt does not match the complete bundle manifest")
+    if read_json(backend_receipt).get('python_environment') != build.get('python_environment'):
+        raise ValueError('Backend Python environment evidence differs from build receipt')
     # Verify both the packaged build output and the resources actually fed to
     # Tauri. When publishing from another checkout, check its staging too.
     for directory in {built_root / "dist/axx-backend", built_root / "src-tauri/resources",
