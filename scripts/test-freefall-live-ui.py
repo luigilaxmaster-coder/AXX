@@ -273,6 +273,30 @@ def check_main(page, base):
     page.wait_for_function('() => window.__fflTest.followups.length === 1')
     time.sleep(0.15)
     assert len(page.evaluate('() => window.__fflTest.followups')) == 1
+    # Exercise the production sender beyond the interception hook.
+    page.evaluate("""() => {
+      window.__routingHook = window.__axxLiveTest.onFollowup;
+      delete window.__axxLiveTest.onFollowup;
+      window.__routingSend = Axx.companion.send;
+      window.__routingCalls = [];
+      Axx.companion.send = async (text, options) => window.__routingCalls.push({text, options});
+      window.__fflTest.socket.emit({type:'followup_requested', text:'Analiza estas alternativas',
+        intent_revision:30, live_session_id:'live-test-1', routing:{available:true,route:'R2',
+          model:'saved-pro',provider_name:'saved-cloud',selection_mode:'manual'}});
+    }""")
+    page.wait_for_function('() => window.__routingCalls.length === 1')
+    call = page.evaluate('() => window.__routingCalls[0]')
+    assert call['options']['liveRoute']['model'] == 'saved-pro'
+    assert call['options']['source'] == 'voice'
+    page.evaluate("""() => window.__fflTest.socket.emit({type:'followup_requested',
+      text:'Modelo no disponible', intent_revision:31, live_session_id:'live-test-1',
+      routing:{available:false,route:'R2',model:null}})""")
+    page.wait_for_function("() => document.querySelector('#ffl-detail').textContent.includes('capacidades necesarias')")
+    assert page.evaluate('() => window.__routingCalls.length') == 1
+    page.evaluate("""() => {
+      Axx.companion.send = window.__routingSend;
+      window.__axxLiveTest.onFollowup = window.__routingHook;
+    }""")
     # Intent change cancels preparation and negation never executes.
     page.evaluate("""() => {
       const ws = window.__fflTest.socket;
@@ -299,7 +323,33 @@ def check_main(page, base):
     page.wait_for_function('() => window.__fflTest.controls.filter(c => c.type === "barge_in.manual").length >= 2')
     page.evaluate('() => Axx.freefallLive.stop()')
     page.wait_for_function('() => !Axx.freefallLive.active')
-    # No page errors caused by the new surface.
+    # Real companion.send, disconnected global chat, inert inference only.
+    routed = page.evaluate("""async () => {
+      const c=Axx.companion, keys=['provider','model','apiConnection','voiceModel','selection_mode'];
+      const original=Object.fromEntries(keys.map(k=>[k,c.data.prefs[k]]));
+      const brain=c.brain.chat, connected=c.brain.connected, speak=c.speakReply;
+      const calls=[];
+      try {
+        Object.assign(c.data.prefs,{provider:'none',model:'original-chat',apiConnection:'original-cloud',
+          voiceModel:'not-on-global-catalog',selection_mode:'automatic_free'});
+        c.brain.connected=false; c.speakReply=()=>{};
+        c.brain.chat=async p=>{calls.push({provider:p.provider,model:p.model,
+          apiConnection:p.apiConnection,selection_mode:p.selection_mode,allow_fallback:p.allow_fallback});
+          return {text:'Respuesta fixture',route:{model:p.model}};};
+        const before=Object.fromEntries(keys.map(k=>[k,c.data.prefs[k]]));
+        // The history wrapper is unready in this transport-only harness. Exercise
+        // its production Companion method; hand-off metadata was checked above.
+        await Object.getPrototypeOf(c).send.call(c, 'Compara dos estrategias de ingeniería para darme una recomendación',
+          {source:'voice',liveRoute:{available:true,route:'R2',model:'saved-pro',provider_name:'saved-cloud'}});
+        return {calls,before,after:Object.fromEntries(keys.map(k=>[k,c.data.prefs[k]])),
+          diagnostics:{native:Axx.isNative(),pending:Boolean(c.pending),connecting:Boolean(c.connecting),
+            externalBusy:c.externalBusy,messages:c.data.messages?.slice(-2).map(m=>m.text)}};
+      } finally {Object.assign(c.data.prefs,original);c.brain.chat=brain;c.brain.connected=connected;c.speakReply=speak;}
+    }""")
+    assert len(routed['calls']) == 1, routed
+    assert routed['calls'][0] == {'provider': 'bridge', 'model': 'saved-pro', 'apiConnection': 'saved-cloud',
+                                  'selection_mode': 'manual', 'allow_fallback': False}, routed
+    assert routed['before'] == routed['after'], routed
     return page.evaluate('() => window.__fflTest.requests.length')
 
 

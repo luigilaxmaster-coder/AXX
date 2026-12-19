@@ -7633,6 +7633,12 @@ var Axx;
             this.save(); await this.send(text); }
         async send(raw, options = {}) {
             raw = raw.trim();
+            const requestedLiveRoute = options?.liveRoute;
+            const liveRoute = options?.source === 'voice' && Axx.isNative()
+                && requestedLiveRoute?.available === true && ['R1', 'R2', 'R3'].includes(requestedLiveRoute.route)
+                && typeof requestedLiveRoute.model === 'string' && requestedLiveRoute.model.length > 0 && requestedLiveRoute.model.length <= 120
+                && typeof requestedLiveRoute.provider_name === 'string' && requestedLiveRoute.provider_name.length > 0 && requestedLiveRoute.provider_name.length <= 80
+                ? requestedLiveRoute : null;
             const memoryToken = options.memoryToken || Axx.chatWorkspace?.captureMemoryToken?.();
             if (memoryToken && !Axx.chatWorkspace?.isMemoryTokenCurrent(memoryToken)) return;
             if (!raw || this.pending || this.connecting)
@@ -7726,7 +7732,7 @@ var Axx;
                 this.renderChat(); this.save(); this.speakReply(shortVoiceReply);
                 return;
             }
-            const backendBridge = Axx.isNative() && this.data.prefs.provider === 'bridge';
+            const backendBridge = Axx.isNative() && (liveRoute || this.data.prefs.provider === 'bridge');
             if (!this.brain.connected && this.data.prefs.provider !== 'none' && !backendBridge) {
                 const origin = Axx.chatWorkspace?.active?.id;
                 await this.connect();
@@ -7751,8 +7757,8 @@ var Axx;
             }
             const isVoiceTurn = Boolean(options?.source === 'voice' || this._forceVoiceReplyOnce || Axx.symbiosis?.liveActive);
             const isSpokenReply = isVoiceTurn || Boolean(this.data.prefs.voiceRead && !this.data.prefs.mutedAll);
-            const effectiveModel = (isVoiceTurn && this.data.prefs.voiceModel) ? this.data.prefs.voiceModel : this.data.prefs.model;
-            if (isVoiceTurn && this.data.prefs.voiceModel && (this.data.prefs.selection_mode === 'automatic_free' || !this.brain.models.includes(this.data.prefs.voiceModel))) {
+            const effectiveModel = liveRoute?.model || ((isVoiceTurn && this.data.prefs.voiceModel) ? this.data.prefs.voiceModel : this.data.prefs.model);
+            if (!liveRoute && isVoiceTurn && this.data.prefs.voiceModel && (this.data.prefs.selection_mode === 'automatic_free' || !this.brain.models.includes(this.data.prefs.voiceModel))) {
                 const available = this.data.prefs.selection_mode === 'automatic_free' ? '' : this.brain.models.slice(0, 5).join(', ');
                 const explanation = 'El modelo de voz «' + this.data.prefs.voiceModel + '» no está disponible en la conexión actual. ' +
                     (available ? 'Puedes elegir: ' + available + '. ' : 'El modo automático no fija un modelo de voz individual. ') +
@@ -7761,7 +7767,7 @@ var Axx;
                 this.renderChat(); this.save(); this.sayStatus(explanation, true); this.speakReply(explanation);
                 return;
             }
-            const effectiveApiConn = this.data.prefs.apiConnection;
+            const effectiveApiConn = liveRoute?.provider_name || this.data.prefs.apiConnection;
             const response = this.message('assistant', '', 'model', 'pending');
             response.model = effectiveModel;
             this.renderChat();
@@ -7846,6 +7852,8 @@ var Axx;
                 }, 4200) : null;
             try {
                 const chatPrefs = { ...this.data.prefs, prompt_mode: isVoiceTurn ? 'voice' : 'conversation', model: effectiveModel, ...(memoryToken ? { memoryToken, memory_scope:{...memoryToken.memory_scope}, memory_context_id:memoryToken.memory_context_id } : {}), ...(effectiveApiConn ? { apiConnection: effectiveApiConn } : {}), ...(isVoiceTurn ? { max_tokens: 384, voice_turn: true } : {}) };
+                if (liveRoute) Object.assign(chatPrefs, { provider: 'bridge', selection_mode: 'manual', allow_fallback: false,
+                    max_tokens: liveRoute.route === 'R2' ? 512 : 384 });
                 if (memoryToken && (this.chatToolsEnabled() || Axx.simplicity?.allowsTools?.(Axx.chatWorkspace?.active?.id))) chatPrefs.axx_tools = true;
                 Axx.sentinel?.prepare(chatPrefs, Axx.chatWorkspace?.active?.id);
                 const result = await this.brain.chat(chatPrefs, context, ctrl.signal, text => { if (this.pending !== ctrl)

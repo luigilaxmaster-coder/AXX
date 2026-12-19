@@ -170,6 +170,20 @@ def _validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
         raise ValueError('AXX LIVE nunca compra créditos automáticamente.')
     if profile.get('budget', {}).get('ax_connect_reserve_percent') != 30:
         raise ValueError('La reserva de AX Connect debe permanecer en 30 %.')
+    provider = profile.get('provider')
+    if not isinstance(provider, dict) or type(provider.get('auto_model')) is not bool:
+        raise ValueError('provider.auto_model debe ser booleano.')
+    manual = provider.get('manual_model', '')
+    if not isinstance(manual, str) or len(manual) > 120:
+        raise ValueError('provider.manual_model inválido.')
+    routing = profile.get('routing')
+    if not isinstance(routing, dict):
+        raise ValueError('routing debe ser un objeto.')
+    for route in ('R1', 'R2', 'R3'):
+        row = routing.get(route)
+        model = row.get('model', '') if isinstance(row, dict) else None
+        if not isinstance(model, str) or len(model) > 120:
+            raise ValueError(f'routing.{route}.model inválido.')
     audio = profile.get('audio', {})
     if audio.get('sample_rate') != proto.SAMPLE_RATE or audio.get('frame_ms') != proto.FRAME_MS:
         raise ValueError('El perfil LIVE usa PCM mono 16 kHz en frames de 20 ms.')
@@ -354,6 +368,7 @@ class LiveSession:
         self.asr_model = 'faster-whisper-base'
         self.barge_in_event_at: float | None = None
         self.native_bridge: Any = None
+        self.native_starting = False
         self.native_status: dict[str, Any] = {'active': False, 'mode': 'hybrid', 'model': None}
         self.native_tool_calls: dict[str, dict[str, Any]] = {}
         self.native_transcript: dict[str, dict[str, Any]] = {}
@@ -475,7 +490,6 @@ class LiveService:
         self._credential_resolver_injected = credential_resolver
         self.reasoner = reasoner
         self.speech_getter = speech_getter
-        self._policy = unified_policy.UnifiedIntelligencePolicy()
         self._catalog_probe_lock = threading.Lock()
         self._catalog_probe_running = False
         self._native_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-native')
@@ -710,14 +724,14 @@ class LiveService:
                 if listing_ok and item['status'] != 'VERIFIED':
                     continue
                 if item['configured']:
-                    return {'model': model, 'status': item['status'], 'capabilities': item['declared_capabilities'],
+                    return {'model': model, 'status': item['status'], 'capabilities': item['declared_capabilities'], 'providers': item['providers'],
                             'tasks': item['declared_tasks'], 'reason': 'configured and selected by route'}
             # Fallback dinámico: primer modelo realmente listado por el proveedor
             # que también esté configurado y declare la tarea requerida.
             if listing_ok:
                 for item in candidates:
                     if item['configured'] and item['status'] == 'VERIFIED':
-                        return {'model': item['id'], 'status': 'VERIFIED', 'capabilities': item['declared_capabilities'],
+                        return {'model': item['id'], 'status': 'VERIFIED', 'capabilities': item['declared_capabilities'], 'providers': item['providers'],
                                 'tasks': item['declared_tasks'], 'reason': 'first verified configured catalog candidate'}
             for model in preferred:
                 item = by_id.get(model)
@@ -732,6 +746,7 @@ class LiveService:
                 return {'schema_version': 1, 'closed': True, 'routes': {},
                         'candidates': [], 'api_probe': api_listing}
             engine_snapshot = self.engine_status()
+        selected_models = engine_snapshot['unified']['routing']
         matrix = {
             'schema_version': 1, 'generated_at': self.wall_clock(),
             'profile': PROFILE_NAME, 'provider_kind': 'ollama_cloud',
@@ -742,12 +757,12 @@ class LiveService:
                 'R0': {'name': 'REFLEX determinista', 'inference': False, 'model': None,
                        'latency_target_ms': 10},
                 'R1': {'name': 'Rápida', 'inference': True, 'candidate': 'deepseek-v4.1-flash:1214',
-                       **pick(('deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash'))},
+                       **pick((selected_models['R1'], 'deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash'))},
                 'R2': {'name': 'Razonamiento', 'inference': True, 'candidate': 'mimo-v2.6-pro',
-                       **pick(('mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4.1-flash:1214'))},
+                       **pick((selected_models['R2'], 'mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4.1-flash:1214'))},
                 'R3': {'name': 'Visión y herramientas', 'inference': True,
                        'candidates': ['kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b'],
-                       **pick(('kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b', 'deepseek-v4.1-flash:1214'))},
+                       **pick((selected_models['R3'], 'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b', 'deepseek-v4.1-flash:1214'))},
             },
             'manual_selection_preserved': True, 'ax_connect_reserve_percent': 30,
             'auto_purchase_credits': False,
@@ -843,13 +858,20 @@ class LiveService:
                 errors.append(type(exc).__name__)
         return {'attempted': True, 'ok': False, 'models': [], 'error': ','.join(errors) or 'PROBE_FAILED'}
 
-    def route_model(self, route: str, *, needs_vision: bool = False, needs_tools: bool = False) -> dict[str, Any]:
+    def route_model(self, route: str, *, needs_vision: bool = False, needs_tools: bool = False,
+                    preferred_model: str | None = None) -> dict[str, Any]:
         if route not in ('R0', 'R1', 'R2', 'R3'):
             raise ValueError('Ruta LIVE inválida.')
         matrix = self.provider_matrix(probe=False)
         if route == 'R0':
             return {'route': 'R0', 'model': None, 'inference': False, 'reason': 'REFLEX determinista local'}
         info = dict(matrix['routes'][route])
+        if preferred_model:
+            preferred = next((c for c in matrix['candidates'] if c['id'] == preferred_model
+                              and c['configured'] and c['status'] in ('VERIFIED', 'DECLARED_ONLY')), None)
+            if preferred is not None:
+                info.update(model=preferred['id'], status=preferred['status'],
+                            capabilities=preferred['declared_capabilities'], providers=preferred['providers'])
         if needs_vision or needs_tools:
             caps = set(info.get('capabilities') or [])
             if needs_vision and 'vision' not in caps or needs_tools and 'tools' not in caps:
@@ -864,6 +886,7 @@ class LiveService:
                             and (not needs_tools or 'tools' in candidate['declared_capabilities'])):
                         info.update(model=candidate['id'], status=candidate['status'],
                                     capabilities=candidate['declared_capabilities'],
+                                    providers=candidate['providers'],
                                     reason='first configured candidate with declared required capabilities')
                         break
         info['route'] = route
@@ -1181,7 +1204,7 @@ class LiveService:
                 'meter': self.native_meter.snapshot(),
             },
             'systemone': self.systemone_status(),
-            'unified': self._policy.describe(),
+            'unified': unified_policy.UnifiedIntelligencePolicy.from_profile(profile).describe(),
             'ax_connect_reserve_percent': 30, 'auto_purchase_credits': False,
             'source_of_cost': 'estimated local ledger; official consumption lives in Google AI Studio billing',
         }
@@ -1193,7 +1216,7 @@ class LiveService:
 
     def _unified_plan_event(self, session: LiveSession, text: str, update: dict[str, Any],
                             systemone_decision: dict[str, Any] | None) -> dict[str, Any]:
-        plan = self._policy.decide_task(
+        plan = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_task(
             text, semantic=update.get('semantic'), analysis=update.get('analysis'),
             systemone=systemone_decision)
         self._emit(session, 'unified.plan', {
@@ -1211,6 +1234,20 @@ class LiveService:
         return plan
 
     def start_native_session(self, live_session_id: str) -> dict[str, Any]:
+        # Claim the existing session before resolving credentials or constructing
+        # a transport. Concurrent clicks must not leave an overwritten socket.
+        with self._lock:
+            session = self.session(live_session_id)
+            if session.native_starting:
+                return {'started': False, 'allowed': False, 'reason': 'ALREADY_STARTING'}
+            session.native_starting = True
+        try:
+            return self._start_native_session(live_session_id)
+        finally:
+            with self._lock:
+                session.native_starting = False
+
+    def _start_native_session(self, live_session_id: str) -> dict[str, Any]:
         with self._lock:
             session = self.session(live_session_id)
             if session.closed:
@@ -1256,6 +1293,19 @@ class LiveService:
             return {'started': False, **admission}
         cfg = copy.deepcopy(profile.get('native_live') or {})
         cfg['model'] = admission['model']
+        reservation_id = uuid.uuid4().hex
+        paid = (cfg.get('budget') or {}).get('billing_plan') != 'free_tier'
+        if paid:
+            reservation = self.native_meter.reserve(
+                reservation_id=reservation_id, live_session_id=live_session_id,
+                reserve_usd=admission['budget_reservation_usd'],
+                daily_cap_usd=admission['max_daily_usd'])
+            if not reservation.get('allowed'):
+                with self._lock:
+                    if not session.closed:
+                        self._emit(session, 'native.blocked', {
+                            'reason': reservation['reason'], 'model': cfg['model'], 'fallback': 'hybrid'})
+                return {'started': False, 'allowed': False, 'reason': reservation['reason']}
         secret = secrets.get('key')
         holder: dict[str, Any] = {}
 
@@ -1270,6 +1320,11 @@ class LiveService:
             else:
                 transport = native_proto.GeminiLiveWebSocketTransport(api_key=secret or '', on_event=on_event)
         except Exception as exc:
+            if paid:
+                try:
+                    self.native_meter.release(reservation_id)  # No interaction.create was sent.
+                except Exception:
+                    pass  # Failed accounting stays latched; never silently retry spending.
             with self._lock:
                 current = self._sessions.get(live_session_id)
                 if current is not None and not current.closed:
@@ -1283,6 +1338,7 @@ class LiveService:
                     'model': cfg['model']}
         bridge = native_proto.NativeLiveBridge(
             live_session_id=live_session_id, config=cfg, transport=transport,
+            reservation_id=reservation_id,
             emit=lambda event_type, data: self._native_bridge_emit(session, holder.get('bridge'), event_type, data),
             execute_tool=lambda name, arguments, call_id: self._native_tool_call(session, name, arguments, call_id),
             on_output_state=lambda active, data: self._native_output_state(session, active, data),
@@ -1299,6 +1355,11 @@ class LiveService:
                     transport.close()
                 except Exception:
                     pass
+                if paid:
+                    try:
+                        self.native_meter.release(reservation_id)
+                    except Exception:
+                        pass
                 return {'started': False, 'allowed': True, 'reason': 'SESSION_CLOSED'}
             current.native_bridge = bridge
             current.native_status = {'active': True, 'mode': admission.get('mode'), 'model': cfg['model'],
@@ -1321,7 +1382,7 @@ class LiveService:
                                          'model': cfg['model'], 'state': bridge.state,
                                          'interaction_id': bridge.interaction_id}
                 self._persist_session(current)
-        if snapshot.get('state') == 'failed':
+        if snapshot.get('state') not in ('connecting', 'connected', 'reconnecting'):
             self._native_ended(session, bridge, 'start_failed')
             return {'started': False, 'allowed': True, 'reason': 'START_FAILED', 'model': cfg['model']}
         return {'started': True, 'allowed': True, 'model': cfg['model'], 'mode': admission.get('mode'),
@@ -1549,7 +1610,7 @@ class LiveService:
                             systemone_decision = self._systemone_advisory(
                                 session, 'quick_decision', text,
                                 state={'active_tts': session.tts_active, 'engine': 'native'})
-                        decision = self._policy.decide_reasoning(
+                        decision = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_reasoning(
                             text, task=task_map.get(task_arg), systemone=systemone_decision,
                             needs_vision=(task_arg == 'vision'))
                         if decision.get('route') == 'REVIEW':
@@ -3730,9 +3791,16 @@ class LiveService:
 
     def _request_followup(self, session: LiveSession, text: str, *, source: str,
                           intent_revision: int, primary: Any = None) -> None:
+        plan = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_reasoning(text)
+        route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
+                                 preferred_model=plan.get('model'))
+        names = route.get('providers') or []
+        routing = {'available': bool(route.get('inference') and names), 'route': plan['route'],
+                   'model': route.get('model'), 'provider_name': names[0] if names else None,
+                   'selection_mode': 'manual', 'reason': route.get('reason')}
         followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
                     'primary': primary, 'conversation_id': session.conversation_id,
-                    'live_session_id': session.live_session_id, 'at': self.wall_clock()}
+                    'live_session_id': session.live_session_id, 'at': self.wall_clock(), 'routing': routing}
         session.followups = (session.followups + [followup])[-8:]
         session.state = 'understanding'
         self._presence.attention(session.presence_session_id, mode='understanding')

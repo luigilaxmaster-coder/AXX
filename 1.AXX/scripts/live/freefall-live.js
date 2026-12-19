@@ -1539,9 +1539,13 @@
       return;
     }
     if (!Axx.companion?.send) { setDetail('No pude enviar el seguimiento al chat.'); return; }
+    if (event.routing && event.routing.available !== true) {
+      setDetail('No hay un modelo operativo habilitado con las capacidades necesarias. Revisa Inteligencia en ONE TOUCH.');
+      return;
+    }
     try {
       Axx.companion._forceVoiceReplyOnce = true;
-      await Axx.companion.send(text, { source: 'voice' });
+      await Axx.companion.send(text, { source: 'voice', liveRoute: event.routing });
     } catch (error) {
       setDetail(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {

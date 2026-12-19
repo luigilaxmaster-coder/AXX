@@ -51,6 +51,28 @@ class UnifiedIntelligencePolicy:
         self.models = {**DEFAULT_MODELS, **(models or {})}
         self.provider_kind = provider_kind
 
+    @classmethod
+    def from_profile(cls, profile: dict[str, Any]) -> 'UnifiedIntelligencePolicy':
+        """Resolve the existing saved LIVE profile, without global mutable state."""
+        setup = profile.get('setup') or {}
+        provider = profile.get('provider') or {}
+        routing = profile.get('routing') or {}
+        models = dict(DEFAULT_MODELS)
+        for route, key in (('R1', 'fast_model'), ('R2', 'reasoning_model')):
+            value = setup.get(key)
+            if isinstance(value, str) and value.strip():
+                models[route] = value.strip()
+        for route in models:
+            value = (routing.get(route) or {}).get('model')
+            if isinstance(value, str) and value.strip():
+                models[route] = value.strip()
+        # A manual operational model applies to textual reasoning only. Vision
+        # retains its own capability-specific route; REFLEX is never disabled.
+        if setup.get('auto_model') is False or provider.get('auto_model') is False:
+            manual = provider.get('manual_model') or models['R1']
+            models.update(R1=manual, R2=manual)
+        return cls(models=models)
+
     def describe(self) -> dict[str, Any]:
         return {
             'roles': {
@@ -58,8 +80,8 @@ class UnifiedIntelligencePolicy:
                 'deterministic_actions': 'axx-reflex/deterministic (R0, priority)',
                 'system_one_classifier': 'convaiinnovations/laya-multilingual via /v1/systemone (optional)',
                 'operational_reasoning': 'Ollama Cloud (primary)',
-                'task_execution': f"DeepSeek ({self.models['R1']}, R1)",
-                'complex_reasoning': f"MiMo ({self.models['R2']}, R2)",
+                'task_execution': f"Tareas ({self.models['R1']}, R1)",
+                'complex_reasoning': f"Razonamiento complejo ({self.models['R2']}, R2)",
                 'vision_tools': f"R3 ({self.models['R3']})",
             },
             'fan_out': False,
@@ -174,7 +196,8 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
     def reason(text: str, decision: dict[str, Any], context: dict[str, Any] | None = None) -> dict[str, Any]:
         config = getattr(adapter, 'config', None)
         providers = [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)]
-        ollama = [p for p in providers if p.get('kind') == 'ollama_cloud' and p.get('enabled') is True]
+        ollama = [p for p in providers if p.get('kind') == 'ollama_cloud' and p.get('enabled') is True
+                  and not p.get('candidate_only') and not p.get('native_only')]
         wanted_model = str(decision.get('model') or '').strip()
 
         def declared(p: dict) -> bool:

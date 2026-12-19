@@ -94,6 +94,10 @@ def validate_setup(setup: Any) -> dict[str, Any]:
         raise SetupError('Versión de configuración inicial no compatible.')
     if type(setup.get('completed')) is not bool:
         raise SetupError('setup.completed debe ser booleano.')
+    for key in ('fast_model', 'reasoning_model'):
+        value = setup.get(key)
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= 120:
+            raise SetupError(f'setup.{key} inválido.')
     if setup.get('recommended_profile') != 'personal':
         raise SetupError('AXX LIVE — PERSONAL conserva su identidad recomendada.')
     if setup.get('authorization_preset') != 'P6':
