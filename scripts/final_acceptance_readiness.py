@@ -8,9 +8,13 @@ in docs/hyperdrive/FINAL-ACCEPTANCE-PROCEDURE.md can proceed.
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
+import hashlib
 import json
+import math
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -19,6 +23,61 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / 'scripts') not in sys.path:
     sys.path.insert(0, str(ROOT / 'scripts'))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from backend import authorization as authz
+
+
+def validate_profile_policy(record: dict, now: float) -> dict:
+    """Use pure broker policy parsing, never construct a store or issue grants.
+
+    This checks the persisted policy, not a human audit or a conversation grant.
+    The broker binds conversation grants to this revision and preset separately.
+    """
+    if record['profile_id'] != 'personal' or record['principal_id'] != 'owner':
+        raise ValueError('PERSONAL must identify profile_id personal and principal_id owner')
+    if type(record['revision']) is not int or record['revision'] < 1:
+        raise ValueError('profile revision must be a positive integer')
+    raw_scope = json.loads(record['scope_json'])
+    if not isinstance(raw_scope, dict):
+        raise ValueError('profile scope must be a JSON object')
+    profile = authz.profile_from_row(record)
+    scope = profile['scope']
+    # Preserve baseline password/credential-manager exclusions. Only standalone
+    # app exclusions cover the baseline: app+path would narrow that protection.
+    excluded_apps = {app.casefold() for entry in scope.get('exclusions', [])
+                     if isinstance(entry, dict) and set(entry) == {'app'}
+                     for app in entry['app']}
+    required_apps = {app.casefold() for entry in authz.DEFAULT_PROFILE_EXCLUSIONS
+                     for app in entry.get('app', [])}
+    if not required_apps.issubset(excluded_apps):
+        raise ValueError('PERSONAL credential-manager baseline exclusions missing or narrowed')
+    # Match UnifiedPermissionBroker._profile_deadline: absent scope.minutes
+    # means until revoked; limits.duration is descriptive, not a numeric lease.
+    minutes = (scope.get('duration') or {}).get('minutes')
+    accepted_at = record['accepted_at']
+    deadline = None
+    if minutes is not None and type(accepted_at) in (int, float) and math.isfinite(accepted_at):
+        deadline = float(accepted_at) + float(minutes) * 60.0
+    expired = minutes is not None and (deadline is None or now >= deadline)
+    policy_hash = hashlib.sha256(json.dumps({
+        key: profile[key] for key in ('profile_id', 'principal_id', 'preset', 'initiative',
+                                     'revision', 'scope', 'rules', 'limits')
+    }, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+    return {
+        'policy_valid': True, 'principal_id': profile['principal_id'],
+        'preset': profile['preset'], 'initiative': profile['initiative'],
+        'scope_valid': True, 'rules_valid': True,
+        'credential_exclusions_preserved': True, 'revision_valid': True,
+        'scope_dimensions': sorted(scope), 'scope_all_apps': scope.get('all_apps', False),
+        'scope_exclusion_count': len(scope.get('exclusions', [])),
+        'rules_count': len(profile['rules']), 'persisted_policy_sha256': policy_hash,
+        'scope_deadline_at': deadline, 'scope_expired': expired,
+        'validity_basis': 'broker scope.duration.minutes; absent means until revoked',
+        'grant_validity': 'NOT_VERIFIED: conversation grants, revision binding, leases and target identity require runtime broker admission',
+        'consent_audit': 'NOT_INDEPENDENTLY_VERIFIED: acceptance timestamp/ref are persisted metadata only',
+    }
 
 
 def run(args: list[str], timeout: int = 90) -> dict:
@@ -59,37 +118,80 @@ def read_real_profile() -> dict:
     if not path.is_file():
         return result
     try:
-        con = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
-        cols = {r[1] for r in con.execute('PRAGMA table_info(axx_authorization_profiles)')}
-        if not {'profile_id', 'status'}.issubset(cols):
-            result['error'] = 'authorization profiles table missing expected columns'
-            con.close()
-            return result
-        select = ['profile_id', 'name', 'status', 'accepted_at', 'acceptance_ref']
-        select += [c for c in ('limits_json', 'rules_json', 'revision') if c in cols]
-        row = con.execute('SELECT ' + ','.join(select) + " FROM axx_authorization_profiles WHERE profile_id='personal'").fetchone()
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as con:
+            # One read snapshot; no broker construction (which seeds/writes tables).
+            con.execute('BEGIN')
+            cols = {r[1] for r in con.execute('PRAGMA table_info(axx_authorization_profiles)')}
+            required = {'profile_id', 'principal_id', 'name', 'preset', 'initiative', 'status',
+                        'scope_json', 'rules_json', 'limits_json', 'revision', 'created_at',
+                        'updated_at', 'accepted_at', 'acceptance_ref', 'source'}
+            if not required.issubset(cols):
+                result['error'] = 'authorization profiles table missing expected columns'
+                return result
+            select = sorted(required)
+            row = con.execute('SELECT ' + ','.join(select) + " FROM axx_authorization_profiles WHERE profile_id='personal'").fetchone()
         if row:
             record = dict(zip(select, row))
-            limits = {}
-            try:
-                limits = json.loads(record.get('limits_json') or '{}')
-            except Exception:
-                pass
+            limits = json.loads(record.get('limits_json') or '{}')
+            if not isinstance(limits, dict):
+                raise ValueError('authorization profile limits must be a JSON object')
+            now = time.time()
+            policy = validate_profile_policy(record, now)
+            accepted_at = record['accepted_at']
+            acceptance_ref = record['acceptance_ref']
+            # activate_profile writes time.time() and a sanitized, bounded ref
+            # only after owner_confirmed is True. These are persisted metadata,
+            # not independent proof of consent and never a grant to execute.
+            timestamp_valid = (type(accepted_at) in (int, float)
+                               and math.isfinite(accepted_at) and 0 < accepted_at <= now)
+            ref_valid = (isinstance(acceptance_ref, str)
+                         and re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}', acceptance_ref) is not None)
+            pending = accepted_at is None and acceptance_ref is None
+            status = record['status']
+            acceptance_valid = timestamp_valid and ref_valid
+            if status == 'SAVED' and pending:
+                state = 'SAVED_PENDING_OWNER_ACCEPTANCE'
+            elif status == 'ACTIVE' and acceptance_valid:
+                state = 'ACTIVE_ACCEPTED_METADATA'
+            elif status == 'PAUSED' and timestamp_valid and (ref_valid or acceptance_ref is None):
+                # pause_active_profile/revoke_all clear the ref deliberately.
+                # Retained timestamp is history only; resume requires owner action.
+                state = 'PAUSED_ACCEPTANCE_HISTORY'
+            else:
+                state = 'AMBIGUOUS_OR_UNSUPPORTED'
             result.update({
                 'profile_id': 'personal', 'name': record.get('name'), 'status': record.get('status'),
-                'accepted_at': record.get('accepted_at'), 'acceptance_ref': record.get('acceptance_ref'),
+                'accepted_at': accepted_at, 'acceptance_ref': acceptance_ref,
                 'revision': record.get('revision'),
                 'status_saved': record.get('status') == 'SAVED',
-                'pending_owner_acceptance': record.get('accepted_at') is None and record.get('acceptance_ref') is None,
+                'pending_owner_acceptance': pending,
+                'preservation_state': state,
+                'preservable_state': state != 'AMBIGUOUS_OR_UNSUPPORTED',
+                'acceptance_metadata_valid': acceptance_valid,
+                'acceptance_provenance': 'persisted_broker_metadata_only',
+                'requires_owner_resume': status == 'PAUSED',
+                'execution_authorized_by_preflight': False,
+                'profile_eligible_for_broker_admission': status == 'ACTIVE' and acceptance_valid and not policy['scope_expired'],
+                **policy,
                 'ax_connect_reserve_percent': limits.get('ax_connect_reserve_percent'),
-                'reserve_30_present': limits.get('ax_connect_reserve_percent') == 30,
+                'reserve_30_present': type(limits.get('ax_connect_reserve_percent')) in (int, float) and limits.get('ax_connect_reserve_percent') == 30,
                 'auto_purchase_credits': limits.get('auto_purchase_credits'),
                 'auto_purchase_false': limits.get('auto_purchase_credits') is False,
             })
-        con.close()
+        else:
+            result['error'] = 'personal authorization profile missing'
     except Exception as exc:
         result['error'] = str(exc)[:240]
     return result
+
+
+def profile_preservation_gate(profile: dict) -> str:
+    """Preserve valid state, never activate or infer an execution grant."""
+    return ('READY' if not profile.get('error') and profile.get('preservable_state')
+            and profile.get('policy_valid')
+            and (profile.get('status') != 'ACTIVE' or not profile.get('scope_expired'))
+            and profile.get('reserve_30_present') and profile.get('auto_purchase_false')
+            else 'BLOCKED_PROFILE_STATE')
 
 
 def defender_state() -> dict:
@@ -191,7 +293,14 @@ def main() -> int:
         'no_active_axx_threat': 'READY' if report['defender']['active_axx_or_bearfoos_threats'] == 0 else 'BLOCKED_ACTIVE_THREAT',
         'microsoft_or_owner_resolution': 'READY' if (owner_evidence and owner_evidence.get('provided') and not owner_evidence.get('error')) else 'WAITING_OWNER_EVIDENCE',
         'installer_authenticode_valid': 'READY' if report['installer'].get('valid') else 'WAITING_SIGNED_INSTALLER',
-        'personal_profile_preserved_saved': 'READY' if profile.get('status_saved') and profile.get('pending_owner_acceptance') and profile.get('reserve_30_present') and profile.get('auto_purchase_false') else 'BLOCKED_PROFILE_STATE',
+        # Legacy key retained for report consumers. READY now means preserve a
+        # supported existing state, not force an accepted profile back to SAVED.
+        'personal_profile_preserved_saved': profile_preservation_gate(profile),
+    }
+    report['profile_gate_semantics'] = {
+        'legacy_gate': 'personal_profile_preserved_saved',
+        'meaning': 'Preserve validated owner PERSONAL policy: SAVED pending, ACTIVE with acceptance metadata and unexpired profile scope, or PAUSED with acceptance history; reserve 30 and no auto purchase required.',
+        'limitation': 'Metadata consistency is not independent consent verification or execution authority. PAUSED requires explicit owner resume through the broker.',
     }
     report['gates'] = gates
     pending = [name for name, state in gates.items() if state != 'READY']
