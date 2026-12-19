@@ -1,0 +1,124 @@
+/* The expanded tools catalog only. Avatar, radial and feature views keep their owners. */
+@layer axx.base {
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library {
+    container: feature-catalog / inline-size;
+    padding: 20px !important;
+    min-width: 0;
+    max-height: 100%;
+    background: var(--surface);
+    color: var(--ink);
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-library-head {
+    display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-library-head > div {
+    flex: 1; min-width: 0;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library :is(#flow-back, #flow-collapse) {
+    width: 44px; height: 44px; min-width: 44px; padding: 12px !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library h2 {
+    margin: 0; font-size: 21px !important; line-height: 1.3; letter-spacing: -.02em;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-catalog-intro {
+    margin: 5px 0 0; font-size: 13px; line-height: 1.5; color: var(--secondary);
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px; padding: 4px; margin-bottom: 14px; border: 0;
+    background: var(--field); border-radius: 12px;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs button {
+    display: flex; align-items: center; justify-content: center; min-height: 44px !important;
+    min-width: 44px !important; gap: 6px; padding: 8px 4px !important; border-radius: 9px;
+    white-space: nowrap; line-height: 1.3;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [role="tab"] {
+    color: var(--secondary) !important; background: transparent !important;
+    font-size: 13px; box-shadow: none !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [aria-selected="true"] {
+    color: var(--ink) !important; background: var(--surface-raised) !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [role="tab"] :is(span, svg) {
+    color: inherit !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-search {
+    margin-bottom: 0; min-height: 46px; border-radius: 12px;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-search::-webkit-search-cancel-button {
+    display: none;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-search-clear {
+    flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; padding: 12px;
+    color: var(--ink); background: transparent; border: 0;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-search-clear[hidden] {
+    display: none;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-catalog-summary {
+    flex: none; margin: 12px 0; font-size: 12px; line-height: 1.5; color: var(--secondary);
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-content: start; gap: 8px !important; min-height: 0; overflow-y: auto;
+    overscroll-behavior: contain; padding: 3px !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool {
+    position: relative; min-height: 116px !important; min-width: 0;
+    background: var(--surface-raised); border: 0; border-radius: 13px !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool > [data-tool] {
+    display: grid !important; grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-rows: auto 1fr; align-content: start; align-items: start !important;
+    gap: 6px 10px !important; min-height: 116px !important; height: 100%;
+    width: 100%; padding: 15px 40px 15px 14px !important; border-radius: 13px !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool > [data-tool] > svg {
+    width: 22px !important; height: 22px !important; grid-row: 1; grid-column: 1;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool strong {
+    grid-column: 2; font-size: 14px !important; line-height: 1.4; font-weight: 600;
+    min-width: 0; white-space: normal; word-break: normal; overflow-wrap: normal;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool-description {
+    grid-column: 1 / -1; min-width: 0; font-size: 13px; line-height: 1.5;
+    font-weight: 400; color: var(--secondary); text-align: left;
+    white-space: normal; word-break: normal; overflow-wrap: break-word;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-favorite {
+    width: 44px !important; height: 44px !important; min-width: 44px !important;
+    top: 0 !important; right: 0 !important; padding: 14px !important; opacity: 1 !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library :is(button, input):focus-visible {
+    outline: 2px solid var(--accent); outline-offset: -2px;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-library-foot {
+    margin: 12px 0 0; text-align: left; font-size: 12px; line-height: 1.5;
+  }
+  @container feature-catalog (max-width: 420px) {
+    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs button svg { display: none; }
+    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool,
+    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool > [data-tool] {
+      min-height: 96px !important;
+    }
+  }
+  @media (max-width: 600px) {
+    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library {
+      width: 100% !important; height: 100% !important; padding: 16px !important;
+    }
+  }
+}
+/* legacy-base.css is imported into axx.base and declares that layer again.
+ * Match its existing sublayer for scoped important colors; leave other views alone. */
+@layer axx.base.axx.base {
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [role="tab"] {
+    color: var(--secondary) !important;
+  }
+  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [aria-selected="true"] {
+    color: var(--ink) !important;
+  }
+}

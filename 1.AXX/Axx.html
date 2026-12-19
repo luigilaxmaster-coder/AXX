@@ -1362,7 +1362,7 @@ var Axx;
     /** Navigation is independent from its animation; the latest request wins. */
     class FlowDock {
         step = 0;
-        category = 'create';
+        category = 'all';
         tool = '';
         tap() { this.step = this.step ? 0 : 2; this.tool = ''; }
         expand() { this.step = 2; this.tool = ''; }
@@ -6972,6 +6972,10 @@ var Axx;
             if (e.key === 'Escape' && Axx.magicPen?.isOpen()) {
                 e.preventDefault(); e.stopImmediatePropagation(); Axx.magicPen.close(); return;
             }
+            if (e.key === 'Escape' && Axx.flow?.nav.step === 3 && e.target?.id === 'flow-search' && e.target.value) {
+                e.preventDefault(); e.stopImmediatePropagation();
+                e.target.value = ''; e.target.dispatchEvent(new Event('input', { bubbles: true })); return;
+            }
             if (e.key === 'Escape')
                 this.recallGesture18.reset();
             if (e.key === 'Escape' && this.data.prefs.follow) {
@@ -11588,8 +11592,9 @@ var Axx;
     const LABELS = { acts: 'Acts', codestudio: 'Code Studio', transfer: 'Archivos', computeruse: 'Computer Use · Controlar PC', converter: 'Convertidor', magicpen: 'Magic Pen', music: 'Música', screen: 'Grabar pantalla', layout11: 'Ajustar espacio', chat: 'Chat', dictation: 'Dictar', reader: 'Leer', voices: 'Voces de Axx', translation: 'Traducir', notes: 'Notas', timer: 'Temporizador', todos: 'Tareas', calculator: 'Calcular', stopwatch: 'Cronómetro', textstudio: 'Editar texto', images: 'Imágenes', reach: 'Archivos y apps', files: 'Huella de archivo', organic: 'Cuadernos', appearance: 'Apariencia', morphui: 'Modos y materia', studio: 'Girar en 3D', focus: 'Concentración', focusNow: 'Enfocar 25 min', transcript: 'Transcribir / vídeo', ai: 'Conectar IA', personalize: 'Personalizar AXX', sound: 'Sonidos', settings: 'Datos y sistema', inbox: 'Actividad', help: 'Ayuda', roadmap: 'Próximamente', experience: 'Probar Axx', lab: 'Animaciones', audio: 'Audio reactivo', tour: 'Cómo se abre' };
     const TOOL_ICONS = { acts: 'dots', codestudio: 'code', transfer: 'file', computeruse: 'screen', converter: 'file', magicpen: 'pen', music: 'music', screen: 'screen', layout11: 'app', chat: 'chat', dictation: 'mic', reader: 'read', voices: 'read', translation: 'translate', notes: 'note', timer: 'timer', todos: 'task', calculator: 'calculator', stopwatch: 'timer', textstudio: 'edit', images: 'image', reach: 'file', files: 'hash', organic: 'book', ai: 'sparkle', sound: 'read', settings: 'settings', morphui: 'cube', transcript: 'waveform', appearance: 'palette', studio: 'rotate', focus: 'focus', focusNow: 'focus', inbox: 'activity', help: 'help', roadmap: 'route', experience: 'play', lab: 'lab', audio: 'waveform', tour: 'route' };
     const GROUPS = {
+        all: { label: 'Todo', icon: 'dots', ids: [] },
         create: { label: 'Crear', icon: 'note', ids: ['acts', 'codestudio', 'magicpen', 'converter', 'chat', 'dictation', 'screen', 'notes', 'organic', 'textstudio', 'images'] },
-        work: { label: 'Productividad', icon: 'timer', ids: ['transfer','commands','applications','timer', 'todos', 'focus', 'calculator', 'stopwatch', 'reach', 'files'] },
+        work: { label: 'Organizar', icon: 'timer', ids: ['transfer','commands','applications','timer', 'todos', 'focus', 'calculator', 'stopwatch', 'reach', 'files'] },
         assist: { label: 'Asistencia', icon: 'sparkle', ids: ['computeruse','personalize','music', 'reader', 'voices', 'layout11', 'translation', 'transcript', 'ai', 'morphui', 'studio', 'settings', 'audio', 'lab', 'inbox', 'help', 'roadmap', 'experience', 'tour'] }
     };
     /** Small presentation layer over the existing application and real tools. */
@@ -11620,6 +11625,7 @@ var Axx;
         navClock = 0;
         activeAnimations = [];
         favorites = ['magicpen', 'dictation', 'music', 'screen', 'timer', 'chat', 'converter'];
+        hasSavedFavorites = false;
         synchronizing = false;
         lastKey = '';
         history = [];
@@ -11639,14 +11645,14 @@ var Axx;
             try {
                 const f = JSON.parse(localStorage.getItem('axx.flow.favorites') || 'null');
                 if (Array.isArray(f)) {
-                    const valid = f.filter((id) => typeof id === 'string' && Axx.FEATURES.some(x => x.id === id));
-                    if (valid.length)
-                        this.favorites = [...new Set(valid)].slice(0, 5);
+                    // Some features register after Flow (for example Transfer).
+                    const valid = f.filter(id => typeof id === 'string' && /^[a-z][a-z0-9_-]{0,63}$/i.test(id));
+                    // Preserve the legacy eight-access radial and deliberate empty choices.
+                    this.favorites = [...new Set(valid)].slice(0, 8);
+                    this.hasSavedFavorites = true;
                 }
             }
             catch { }
-            if (!this.favorites.includes('magicpen')) this.favorites.push('magicpen');
-            if (!this.favorites.includes('converter')) this.favorites.push('converter');
             companion.onAvatarTap = () => this.tap();
             companion.onNavigation = () => this.navigationChanged();
             symbiosis.onReviewDictation = () => this.openReview();
@@ -11682,11 +11688,12 @@ var Axx;
         <section id="flow-sheet" aria-label="Herramientas de Axx" hidden>
           <div id="flow-quick" hidden><div class="flow-fan" id="flow-fan" role="toolbar" aria-label="Accesos rápidos"></div><button id="flow-all">Todas las herramientas ${icon('arrow')}</button></div>
           <div id="flow-library" hidden>
-            <header class="flow-library-head"><button id="flow-back" aria-label="Volver a accesos">${icon('back')}</button><h2>¿Qué necesitas?</h2><button id="flow-collapse" aria-label="Recoger herramientas">${icon('close')}</button></header>
+            <header class="flow-library-head"><button id="flow-back" aria-label="Volver a accesos">${icon('back')}</button><div><h2>Todas las funciones</h2><p class="flow-catalog-intro">Elige qué quieres hacer con AXX.</p></div><button id="flow-collapse" aria-label="Recoger herramientas">${icon('close')}</button></header>
             <div id="flow-tabs" role="tablist" aria-label="Grupos de herramientas"></div>
-            <label class="flow-search">${icon('search')}<input id="flow-search" type="search" placeholder="Buscar herramienta" aria-label="Buscar herramienta"></label>
+            <label class="flow-search">${icon('search')}<input id="flow-search" type="search" placeholder="Buscar una función…" aria-label="Buscar herramienta"><button type="button" id="flow-search-clear" aria-label="Borrar búsqueda" hidden>${icon('close')}</button></label>
+            <p id="flow-result-summary" class="flow-catalog-summary" role="status" aria-live="polite"></p>
             <div id="flow-grid" role="tabpanel"></div>
-            <p class="flow-library-foot">☆ Fija hasta cinco accesos · el resto sigue aquí</p>
+            <p class="flow-library-foot">La estrella guarda tus accesos en el radial.</p>
           </div>
         </section>
         <aside id="ink-review" hidden aria-label="Revisar texto antes de colocarlo">
@@ -11704,12 +11711,17 @@ var Axx;
         <aside id="ink-receipt" hidden role="status"><span>${icon('check')}Texto colocado · sin enviar</span><button id="ink-undo">Deshacer</button><button id="ink-receipt-close" aria-label="Cerrar confirmación">${icon('close')}</button></aside>
       `;
             document.body.append(wrap);
+            const catalogStyle = document.createElement('link');
+            catalogStyle.rel = 'stylesheet'; catalogStyle.href = 'scripts/feature-catalog.css';
+            catalogStyle.dataset.axxCatalog = '1'; document.head.append(catalogStyle);
             this.delivery.canvas.id = 'flow-tendrils';
             for (const [key, value] of Object.entries(GROUPS)) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.group = key;
+                b.id = 'flow-tab-' + key;
                 b.setAttribute('role', 'tab');
+                b.setAttribute('aria-controls', 'flow-grid');
                 b.setAttribute('aria-label', value.label);
                 b.title = value.label;
                 b.innerHTML = icon(value.icon) + '<span>' + value.label + '</span>';
@@ -11765,6 +11777,7 @@ var Axx;
             fx('flow-back').onclick = () => { this.nav.expand(); this.render(); };
             fx('flow-collapse').onclick = () => this.fold();
             fx('flow-search').oninput = () => this.renderLibrary();
+            fx('flow-search-clear').onclick = () => { fx('flow-search').value = ''; this.renderLibrary(); fx('flow-search').focus(); };
             fx('flow-help').onclick = () => this.select('help');
             fx('flow-detail-back').onclick = () => { this.cancelReview(); this.companion.closeSurface(); this.nav.catalog(); this.render(); };
             fx('flow-detail-close').onclick = () => { this.cancelReview(); this.companion.closeSurface(); this.nav.step = 1; this.render(); };
@@ -11965,12 +11978,19 @@ var Axx;
         }
         renderLibrary() {
             const query = Axx.plain(fx('flow-search').value);
-            document.querySelectorAll('[data-group]').forEach(b => { const active = b.dataset.group === this.nav.category; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
+            if (!GROUPS[this.nav.category]) this.nav.category = 'all';
+            const activeFavorite = document.activeElement?.classList.contains('flow-favorite') ? document.activeElement.dataset.favorite : null;
+            const previousScroll = fx('flow-grid').scrollTop;
+            fx('flow-tabs').querySelectorAll('[data-group]').forEach(b => { const active = b.dataset.group === this.nav.category; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
+            fx('flow-grid').setAttribute('aria-labelledby', 'flow-tab-' + this.nav.category);
+            fx('flow-search-clear').hidden = !query;
             fx('flow-tabs').onkeydown = e => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
-                return; e.preventDefault(); const groups = ['create', 'work', 'assist'], i = groups.indexOf(this.nav.category), n = e.key === 'Home' ? 0 : e.key === 'End' ? 2 : (i + (e.key === 'ArrowRight' ? 1 : -1) + 3) % 3; this.nav.catalog(groups[n]); this.renderLibrary(); document.querySelector('[data-group="' + groups[n] + '"]')?.focus(); };
-            const features = Axx.FEATURES.filter(f => query ? Axx.plain((LABELS[f.id] || f.title) + ' ' + f.description).includes(query) : GROUPS[this.nav.category].ids.includes(f.id));
-            if (!query)
+                return; e.preventDefault(); const groups = Object.keys(GROUPS), i = groups.indexOf(this.nav.category), n = e.key === 'Home' ? 0 : e.key === 'End' ? groups.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length; this.nav.catalog(groups[n]); this.renderLibrary(); fx('flow-tabs').querySelector('[data-group="' + groups[n] + '"]')?.focus(); };
+            const features = Axx.FEATURES.filter(f => query ? Axx.plain((LABELS[f.id] || f.title) + ' ' + f.description).includes(query) : this.nav.category === 'all' || GROUPS[this.nav.category].ids.includes(f.id));
+            if (!query && this.nav.category !== 'all')
                 features.sort((a, b) => GROUPS[this.nav.category].ids.indexOf(a.id) - GROUPS[this.nav.category].ids.indexOf(b.id));
+            const purpose = { all: 'Todas tus herramientas, en un solo lugar.', create: 'Escribe, diseña y crea.', work: 'Organiza tu tiempo, archivos y aplicaciones.', assist: 'Lee, escucha y configura cómo te ayuda AXX.' };
+            fx('flow-result-summary').textContent = query ? features.length + (features.length === 1 ? ' resultado en todas las funciones' : ' resultados en todas las funciones') : purpose[this.nav.category];
             fx('flow-grid').replaceChildren();
             for (const f of features) {
                 const card = document.createElement('div');
@@ -11978,39 +11998,45 @@ var Axx;
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.tool = f.id;
-                const required = ['dictation', 'transcript', 'reader'].includes(f.id) ? 'Voz del navegador' : ['ai', 'translation'].includes(f.id) ? 'Requiere conexión' : f.id === 'reach' ? 'Local · Windows opcional' : '';
-                b.innerHTML = icon(TOOL_ICONS[f.id] || 'sparkle') + '<strong></strong>' + (required ? '<small></small>' : '');
+                b.innerHTML = icon(TOOL_ICONS[f.id] || 'sparkle') + '<strong></strong><span class="flow-tool-description"></span>';
                 b.querySelector('strong').textContent = LABELS[f.id] || f.title;
-                if (required)
-                    b.querySelector('small').textContent = required;
+                const description = String(f.description || '').split(/\.(?:\s|$)/)[0].trim();
+                const detail = b.querySelector('.flow-tool-description');
+                detail.id = 'flow-description-' + f.id;
+                detail.textContent = description.length > 140 ? description.slice(0, 136).replace(/\s+\S*$/, '') + '…' : description;
+                b.setAttribute('aria-describedby', detail.id);
                 b.setAttribute('aria-label', LABELS[f.id] || f.title);
                 b.title = (LABELS[f.id] || f.title) + ' · ' + f.description;
                 b.onclick = () => this.select(f.id);
                 const fav = document.createElement('button');
                 fav.className = 'flow-favorite';
+                fav.dataset.favorite = f.id;
                 fav.type = 'button';
                 fav.innerHTML = icon('star');
                 fav.setAttribute('aria-label', (this.favorites.includes(f.id) ? 'Quitar de accesos: ' : 'Fijar acceso: ') + (LABELS[f.id] || f.title));
                 fav.setAttribute('aria-pressed', String(this.favorites.includes(f.id)));
-                fav.onclick = () => { if (this.favorites.includes(f.id))
-                    this.favorites = this.favorites.filter(x => x !== f.id);
-                else if (this.favorites.length < 5)
-                    this.favorites.push(f.id);
-                else {
+                fav.onclick = () => {
+                    const next = this.favorites.includes(f.id) ? this.favorites.filter(x => x !== f.id) : [...this.favorites, f.id];
+                    if (next.length > 5 && next.length > this.favorites.length) {
                     this.app.toast('Hay cinco accesos. Quita una estrella antes de fijar otro.');
                     return;
                 } try {
-                    localStorage.setItem('axx.flow.favorites', JSON.stringify(this.favorites));
+                    localStorage.setItem('axx.flow.favorites', JSON.stringify(next));
                 }
-                catch { } this.renderLibrary(); };
+                catch { this.app.toast('No se pudieron guardar los accesos. Tus accesos anteriores se conservan.'); return; }
+                this.favorites = next; this.hasSavedFavorites = true; this.renderLibrary(); };
                 card.append(b, fav);
                 fx('flow-grid').append(card);
             }
             if (!features.length) {
                 const p = document.createElement('p');
                 p.className = 'flow-empty';
-                p.textContent = 'No hay coincidencias.';
+                p.textContent = 'No encontramos esa función. Prueba otro nombre o borra la búsqueda.';
                 fx('flow-grid').append(p);
+            }
+            if (activeFavorite) {
+                fx('flow-grid').scrollTop = previousScroll;
+                [...fx('flow-grid').querySelectorAll('[data-favorite]')].find(b => b.dataset.favorite === activeFavorite)?.focus({ preventScroll: true });
             }
         }
         layout() {
@@ -18192,6 +18218,11 @@ var Axx;
         }
         bindDrag() {
             const isBody = target => target instanceof Element && (target.id === 'avatar' || target.closest('#a11-main-button'));
+            const freezePanelMotion = el => {
+                const previous = { value: el.style.getPropertyValue('transition'), priority: el.style.getPropertyPriority('transition') };
+                el.style.setProperty('transition', 'none', 'important');
+                return previous;
+            };
             const finishPanel = () => {
                 const gesture = this.panelDrag || this.panelResize;
                 if (!gesture) return;
@@ -18203,7 +18234,12 @@ var Axx;
                         gesture.el.style.setProperty('left', (gesture.clientLeft + gesture.currentDx) + 'px', 'important');
                         gesture.el.style.setProperty('top', (gesture.clientTop + gesture.currentDy) + 'px', 'important');
                         gesture.el.style.setProperty('transform', 'none', 'important');
+                        // Commit the equivalent final frame while transitions are disabled.
+                        // Otherwise restoring transitions interpolates the old drag offset twice.
+                        void gesture.el.getBoundingClientRect();
                     }
+                    if (gesture.motionTransition?.value) gesture.el.style.setProperty('transition', gesture.motionTransition.value, gesture.motionTransition.priority);
+                    else gesture.el.style.removeProperty('transition');
                     gesture.el.classList.remove('resident-manipulating');
                 }
                 if (gesture.target?.hasPointerCapture?.(gesture.id)) gesture.target.releasePointerCapture(gesture.id);
@@ -18250,6 +18286,7 @@ var Axx;
                         startY: event.clientY,
                         initialWidth: currentBox.width || panelEl.offsetWidth || 420,
                         initialHeight: currentBox.height || panelEl.offsetHeight || 560,
+                        motionTransition: freezePanelMotion(panelEl),
                         moved: false
                     };
                     panelEl?.classList.add('resident-manipulating');
@@ -18265,6 +18302,8 @@ var Axx;
                     const panelId = panelEl?.id || 'panel';
                     const currentBox = this.boxes.find(b => b.id === panelId) || { x: 0, y: 0 };
                     if (panelEl?.dataset.windowLocked === 'true') { event.stopImmediatePropagation(); return; }
+                    const motionTransition = freezePanelMotion(panelEl);
+                    panelEl.classList.add('resident-manipulating');
                     const rect = panelEl.getBoundingClientRect();
                     this.layoutRevision++;
                     this.panelDrag = {
@@ -18280,9 +18319,9 @@ var Axx;
                         clientTop: rect.top,
                         currentDx: 0,
                         currentDy: 0,
+                        motionTransition,
                         moved: false
                     };
-                    panelEl.classList.add('resident-manipulating');
                     head.setPointerCapture?.(event.pointerId);
                     void Axx.app?.bridge?.command('desktop_activity', { active: true, follow: false, panelDrag: true }).catch(() => {});
                     event.preventDefault();
@@ -18469,7 +18508,10 @@ var Axx;
                     geo.spaceLeft ??= geo.anchorX ?? gw / 2; geo.spaceRight ??= gw - geo.spaceLeft;
                     geo.spaceAbove ??= geo.anchorY ?? gh / 2; geo.spaceBelow ??= gh - geo.spaceAbove;
                 }
-                const g = this.geometry, size = this.size, half = size / 2, margin = 72;
+                const g = this.geometry, size = this.size, half = size / 2;
+                // Only the expanded catalog uses compact work-area gutters.
+                // The avatar and radial retain their existing layout paths.
+                const margin = Axx.flow.nav.step === 3 && (g.workWidth || 1920) <= 600 ? 12 : 72;
                 const boxes = [{ id: 'stage', x: -half, y: -half, width: size, height: size }];
                 if (Axx.reach?.sequence?.active || this.visible('reach-delivery') || this.visible('reach-progress')) {
                     const reachBox = Math.round(size * 1.45), reachHalf = Math.round(reachBox / 2);
