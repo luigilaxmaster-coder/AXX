@@ -35,6 +35,10 @@ Base OMEGA aceptada `4fa8d206`; handoff SENTINEL rev2 `6ecdec33` conservado medi
 
 Capturas antes/después e inventario de rutas: [recibo conservado](evidence/apex-catalog/receipt.json), [antes móvil](evidence/apex-catalog/before-light-390.png), [después móvil](evidence/apex-catalog/after-light-390.png), [360px](evidence/apex-catalog/after-light-360.png), [412px](evidence/apex-catalog/after-light-412.png), [oscuro](evidence/apex-catalog/after-dark-390.png) y [escritorio](evidence/apex-catalog/after-dark-1366.png). Los originales y casos DPR están en `build/apex-catalog/`. El `before.json` conserva el SHA del HTML anterior; `after.json` identifica los inputs finales. Las imágenes corresponden al renderer real con frontera nativa simulada, sin datos privados ni inferencias. La revisión visual es propia.
 
+## Continuación VERTEX
+
+El refinamiento posterior (BYOK sin tope local con autorización por conexión, paleta Obsidian, Inteligencia, Música y Spaces) se registra en [PROJECT-VERTEX](PROJECT-VERTEX.md). No modifica el catálogo APEX ni sus recibos.
+
 ## Límites y continuidad
 
 - Defender Bearfoos/Microsoft sigue pendiente. Sin exclusiones, restauración de cuarentena, ejecución de candidatos cuestionados, instaladores nuevos ni publicación.
