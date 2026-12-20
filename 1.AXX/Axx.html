@@ -8624,7 +8624,7 @@ var Axx;
             p.className = 'empty-list';
             p.textContent = 'Aún no hay acontecimientos en esta sesión.';
             list.append(p);
-        } node('unread-count').hidden = this.unread === 0; node('unread-count').textContent = String(this.unread); }
+        } node('unread-count').hidden = this.unread === 0; node('unread-count').textContent = String(this.unread); node('mark-read').hidden = this.unread === 0; }
         startTour() { this.stopTour(false); this.tourPrevious = { level: this.dock.level, family: this.dock.family, selected: this.dock.selected }; this.tourStep = 1; this.applyTour(); }
         nextTour() { if (this.tourStep >= 3) {
             this.stopTour();
