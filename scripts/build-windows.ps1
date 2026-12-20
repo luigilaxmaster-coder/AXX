@@ -49,7 +49,8 @@ try {
     & $PythonExecutable -c "import importlib.metadata as m; assert m.version('pyinstaller') == '6.22.3'; assert m.version('cryptography') == '50.0.0'"
     if ($LASTEXITCODE -ne 0) { throw 'Install exact requirements-build.txt and requirements-mobile.txt before packaging' }
     $dependency = Get-Content -LiteralPath 'resources\dependency-manifest.json' -Raw | ConvertFrom-Json
-    & $PythonExecutable -c 'import PIL, pypdf, importlib.metadata as m, pathlib; requirements=[line.strip().split("==") for line in pathlib.Path("requirements-converter.txt").read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]; assert requirements and all(len(x)==2 and m.version(x[0])==x[1] for x in requirements)'
+    # Windows PowerShell 5.1 drops inner double quotes from native arguments, so the Python code uses single quotes.
+    & $PythonExecutable -c "import PIL, pypdf, importlib.metadata as m, pathlib; requirements=[line.strip().split('==') for line in pathlib.Path('requirements-converter.txt').read_text(encoding='utf-8').splitlines() if line.strip() and not line.lstrip().startswith('#')]; assert requirements and all(len(x)==2 and m.version(x[0])==x[1] for x in requirements)"
     if ($LASTEXITCODE -ne 0) { throw 'Install exact requirements-converter.txt before building the Axx backend' }
     & $PythonExecutable -c "import cadquery, importlib.metadata as m; assert m.version('cadquery') == '2.8.0'"
     if ($LASTEXITCODE -ne 0) { throw 'Install requirements-cad.txt in the selected build Python before packaging the CAD worker' }
