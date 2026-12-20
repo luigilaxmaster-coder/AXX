@@ -22,8 +22,10 @@ from backend.agents.syndicate_catalog import (
     PACKS,
 )
 
-PREFERENCES = ('fast', 'balanced', 'max', 'manual')
+PREFERENCES = ('auto', 'fast', 'balanced', 'max', 'economy', 'manual')
 PREFERENCE_LABELS = {
+    'auto': 'Automático',
+    'economy': 'Económico',
     'fast': 'Rápido',
     'balanced': 'Equilibrado',
     'max': 'Máxima inteligencia',
@@ -40,9 +42,21 @@ MAX_MODEL_ORDER = (
     'minimax-m3.1-flash', 'mimo-v2.6-flash', *LOCAL_PREFERRED_MODELS,
 )
 BALANCED_MODEL_ORDER = (*CLOUD_PREFERRED_MODELS, *LOCAL_PREFERRED_MODELS)
+# Lowest cost first: local/free routes, then the light cloud tiers. Never a paid pro tier ahead of them.
+ECONOMY_MODEL_ORDER = (*LOCAL_PREFERRED_MODELS, 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash', 'minimax-m3.1-flash')
+COMPLEX_TASKS = frozenset({'plan', 'code', 'repair', 'reasoning', 'analysis', 'vision', 'parameters', 'architecture'})
+MODEL_ORDERS = {'fast': FAST_MODEL_ORDER, 'max': MAX_MODEL_ORDER, 'economy': ECONOMY_MODEL_ORDER}
+
+
+def effective_preference(preference: str | None, task: str = 'chat') -> str:
+    """'auto' picks per task: deep work escalates, everything else stays fast. Other modes are literal."""
+    preference = preference or 'balanced'
+    if preference == 'auto':
+        return 'max' if task in COMPLEX_TASKS else 'fast'
+    return preference
 DEFAULT_PROFILE = {
     'version': 1,
-    'preference': 'balanced',
+    'preference': 'auto',  # new profiles only; a saved preference is never rewritten
     'primary_provider': '',
     'primary_model': '',
     'allowed_providers': [],
@@ -104,7 +118,7 @@ CLOUD_KNOWN_SUFFIXES = (
 
 
 def _provider_models(provider: dict, preference: str) -> list[str]:
-    order = {'fast': FAST_MODEL_ORDER, 'max': MAX_MODEL_ORDER}.get(preference, BALANCED_MODEL_ORDER)
+    order = MODEL_ORDERS.get(preference, BALANCED_MODEL_ORDER)
     configured = str(provider.get('model') or '').strip()
     declared = []
     for key in ('fallback_models', 'models', 'supported_models'):
@@ -198,10 +212,10 @@ class UnifiedIntelligenceProfile:
             # The explicit allowlist may reference a removed provider: fall
             # back to every enabled provider already authorized in providers.json.
             ready = [p for p in providers if provider_is_ready(p, budget_mode=mode)]
-        preference = profile.get('preference') or 'balanced'
+        preference = effective_preference(profile.get('preference'))
         primary = resolve_provider_name(config, profile.get('primary_provider')) if profile.get('primary_provider') else ''
 
-        order = {'fast': FAST_MODEL_ORDER, 'max': MAX_MODEL_ORDER}.get(preference, BALANCED_MODEL_ORDER)
+        order = MODEL_ORDERS.get(preference, BALANCED_MODEL_ORDER)
 
         def model_rank(p: dict) -> int:
             models = _provider_models(p, preference)
@@ -230,6 +244,8 @@ class UnifiedIntelligenceProfile:
                 return (1, cloud_rank, caps, best, idx)
             if preference == 'max':
                 return (1, 0 if kind == 'ollama_cloud' else 1, caps, best, idx)
+            if preference == 'economy':
+                return (1, 0 if kind in ('ollama', 'compat') or p.get('free_confirmed') else 1, best, caps, idx)
             if preference == 'balanced':
                 return (1, 0 if kind == 'ollama_cloud' else 1 if kind in ('ollama', 'compat') else 2, caps, best, idx)
             return (1, idx)
@@ -251,7 +267,10 @@ class UnifiedIntelligenceProfile:
         chosen = chosen or ordered[0]
         model = (profile.get('primary_model') or '').strip() if chosen.get('name') == named else ''
         if not model:
-            model = str(chosen.get('model') or '')
+            # No explicit owner choice: the effective model follows the active mode among the models this
+            # connection declares, instead of always leading with whatever id the connection was saved with.
+            ranked = _provider_models(chosen, effective_preference(profile.get('preference')))
+            model = ranked[0] if ranked else str(chosen.get('model') or '')
         return chosen, issue, model
 
     def public(self, config: dict | None = None) -> dict[str, Any]:
@@ -313,7 +332,7 @@ class UnifiedIntelligenceProfile:
                    preference: str | None = None) -> list[dict[str, str]]:
         profile = self._load()
         config = config or {}
-        mode = preference or profile.get('preference') or 'balanced'
+        mode = effective_preference(preference or profile.get('preference'), task)
         scratch = {**profile, 'preference': mode}
         ordered = self._ordered_providers(config, scratch)
         primary, _issue, primary_model = self._resolve_primary(config, scratch) if ordered else (None, 'NO_AUTHORIZED_PROVIDER', '')
@@ -386,7 +405,7 @@ class UnifiedIntelligenceProfile:
         model = primary_model
         if provider is not None:
             preferred = [pack.get('primary'), pack.get('secondary')]
-            available = _provider_models(provider, profile.get('preference') or 'balanced')
+            available = _provider_models(provider, effective_preference(profile.get('preference')))
             norm_available = {_norm_model(item): item for item in available}
             for wanted in preferred:
                 if not wanted:

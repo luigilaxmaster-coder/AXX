@@ -387,9 +387,11 @@
         `<option value="${esc(c.name)}"${c.name === state.primaryProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(c.model || '')}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
       const ready = readyConnections();
       const allowedChecked = state.allowed.length ? new Set(state.allowed) : new Set(ready.map(c => c.name));
-      const labels = [{ id: 'fast', label: 'Rápido', desc: 'Respuesta rápida y rutas locales o ligeras.' },
+      const labels = [{ id: 'auto', label: 'Automático', desc: 'Elige el modelo según la tarea.' },
+        { id: 'fast', label: 'Rápido', desc: 'Respuesta rápida y rutas locales o ligeras.' },
         { id: 'balanced', label: 'Equilibrado', desc: 'Equilibra calidad, velocidad y especialidad.' },
-        { id: 'max', label: 'Máxima inteligencia', desc: 'Prioriza los modelos más capaces disponibles.' }];
+        { id: 'max', label: 'Máxima inteligencia', desc: 'Prioriza los modelos más capaces disponibles.' },
+        { id: 'economy', label: 'Económico', desc: 'Primero rutas locales y gratuitas.' }];
       const manualActive = state.preference === 'manual';
       $('sp-intelligence-body').innerHTML = `
         <div class="sp-field-row">
