@@ -704,6 +704,15 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'keys': ['Alt', 'Left'], 'command_id': 'axx.desktop.input', 'inputs': {'action': 'hotkey', 'keys': ['Alt', 'Left']},
                 'effect_class': 'input', 'risk': 'local_state', 'local_only': True, 'requires_observation': True,
                 'speech': 'Voy atrás.'}
+    # Reuse the existing bounded generic UIA resolver through LiveActionRuntime.
+    # This semantic is not a coordinate binding and cannot execute speculatively.
+    from backend.simplicity import _is_generic_pointing
+    if _is_generic_pointing(low):
+        return {'kind': 'reflex', 'action': 'point', 'semantic': 'point',
+                'command_id': 'axx.desktop.pointer.move', 'inputs': {},
+                'effect_class': 'input', 'risk': 'local_state', 'local_only': True,
+                'requires_observation': True, 'executable_on_partial': False,
+                'speech': 'Buscaré un elemento observado para señalar.'}
     # Click / point at grounded target; coordinates never invented here.
     if re.fullmatch(r'(?:haz|hacer|da|dar)\s+(?:clic|click|tap)\s+(?:ah[ií]|all[ií]|en\s+eso|sobre\s+eso)|'
                     r'clic\s+ah[ií]|click\s+ah[ií]', low):

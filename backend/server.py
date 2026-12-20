@@ -85,6 +85,28 @@ LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
 
 
+def _live_permission_context(server, chats, computer_use, adapter, conversation_id):
+    """Wire LIVE controls to the same authorities as /permission/pause/resume."""
+    runtime = getattr(server, 'evolution_runtime', None)
+    if runtime is None or getattr(runtime, 'permissions', None) is None:
+        raise ValueError('Broker de permisos no disponible')
+    chat = chats.get(conversation_id) if chats is not None else None
+    if chats is not None and not chat:
+        raise ValueError('La conversación no existe.')
+    return {'computer_use': computer_use or getattr(runtime, 'computer_use', None),
+            'sentinel': getattr(runtime, 'sentinel', None),
+            'connect_id': chat.get('connect_id') if chat else None,
+            'config': adapter.config if adapter is not None else {}}
+
+
+def _live_revoke_host_input(server):
+    runtime = getattr(server, 'evolution_runtime', None)
+    guardian = getattr(runtime, 'focus_guard', None)
+    if guardian is None:
+        raise ValueError('Attention Guardian no disponible')
+    return guardian.trigger_emergency_hotkey_revocation()
+
+
 def _local_act_event(outcome: dict[str, Any] | None) -> tuple[str, str]:
     """Describe the command effect independently of successful chat delivery."""
     if outcome is None:
@@ -2876,6 +2898,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         live = LiveService(
             state_dir, state_path, transcription=transcription,
             action_executor=live_runtime.execute, cancel_operation=live_runtime.cancel,
+            host_input_revoker=lambda: _live_revoke_host_input(server),
+            permission_context_getter=lambda cid: _live_permission_context(server, chats, computer_use, adapter, cid),
             action_resolver=live_runtime.resolve,
             broker_getter=lambda: getattr(getattr(server, 'evolution_runtime', None), 'permissions', None),
             config_getter=lambda: adapter.config if adapter is not None else None,

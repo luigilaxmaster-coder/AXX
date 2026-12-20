@@ -271,8 +271,18 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         message = body.get('message') if isinstance(body.get('message'), dict) else body.get('control')
         if not isinstance(message, dict):
             raise ValueError('message debe ser un objeto.')
+        if message.get('type') in ('control.takeover', 'control.release'):
+            # Initialize/access the existing runtime owner before its injected
+            # broker/Guardian callbacks run; no new authority is constructed here.
+            try:
+                _runtime(handler)
+            except Exception:
+                # A failed runtime initialization must still reach LIVE's hold.
+                # Injected callbacks report unavailable authorities explicitly.
+                pass
         result = live.handle_control(body['live_session_id'], message)
-        handler._send_json(200, {'ok': True, 'result': result,
+        ok = result.get('ok', False) if message.get('type') in ('control.takeover', 'control.release') else True
+        handler._send_json(200, {'ok': ok, 'result': result,
                                  'session': live.get_session(body['live_session_id'])})
         return True
     if path == '/axx-api/live/profile':

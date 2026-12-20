@@ -481,6 +481,7 @@ def _generic_pointing_result(commands: Any, text: str, conversation_id: str) -> 
         'inputs': {'x': int(target['point']['x']), 'y': int(target['point']['y'])},
         'parameters': commands.commands['axx.desktop.pointer.move'].get('parameters', {}),
         'pointing': target,
+        'observation': observed.get('observation'),
         'overlay_annotation': target.get('overlay_annotation'),
         'target_window': _window_identity_payload(window),
     }
@@ -912,6 +913,7 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
             extra['axx_pointing'] = {
                 'label': label, 'source': pointing.get('source'), 'control_id': pointing.get('control_id'),
                 'bounds': pointing.get('bounds'), 'point': pointing.get('point'),
+                'observation': resolved.get('observation'),
                 'verified_target': True, 'target_window': resolved.get('target_window'),
             }
         if command_id in ('axx.desktop.installed_app', 'axx.desktop.open_app', 'axx.app.open'):
