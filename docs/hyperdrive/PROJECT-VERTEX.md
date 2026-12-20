@@ -73,6 +73,8 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 
 - Recibo Companion regenerado sobre la fuente VERTEX actual: **PASS**. Incluye 16 pruebas de contrato, 155 de backend (1 omitida), 90 de navegador y 8 del selector (`evidence/vertex/companion-validation-vertex.json`). Las entradas, incluido `sentinel.js`, no cambiaron durante la ejecución. Sigue sin APK ni validación física. Tras el merge con Codex habrá que regenerarlo otra vez.
 
+- `0474aef6`: el Inicio del Notch no permitía iniciar Live. Ahora el primer acceso es Live (`Axx.freefallLive.toggle()`, la misma entrada que el chat), con estado real y desactivado si no hay API. Seis destinos en dos filas de tres. El harness Obsidian verifica la llamada y las 5 suites del Notch pasan. El recibo Companion sigue siendo válido: `notch-ui.js` no forma parte de sus entradas.
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.
