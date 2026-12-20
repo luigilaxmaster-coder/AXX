@@ -5179,6 +5179,8 @@ var Axx;
         return invoke(name, args);
     };
     Axx.isNative = () => Boolean(window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke);
+    // Per-tick sync loops rewrote identical text ~20x/s, churning text nodes, style and the hit-map observer.
+    Axx.setText = (node, value) => { if (!node) return; const text = value == null ? '' : String(value); if (node.textContent !== text) node.textContent = text; };
     Axx.backendRequest = async (method, path, body = null, signal = null) => {
         if (!/^\/axx-api\/[a-z0-9/?=&_.%+-]+$/i.test(path) || /%(?![a-f0-9]{2})/i.test(path) || !['GET', 'POST'].includes(method))
             throw new Error('Solicitud de Axx no admitida.');
@@ -8648,13 +8650,16 @@ var Axx;
                     this.follower.snap();
                 }
             }
-            const now = new Date(), time = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(now);
+            // Formatters are costly to build; this runs every 200 ms, so build them once.
+            this.timeFormat ??= new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' });
+            this.dateFormat ??= new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'short' });
+            const now = new Date(), time = this.timeFormat.format(now);
             if (time !== this.minute) {
                 this.minute = time;
                 node('today-time').textContent = time;
-                node('today-date').textContent = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'short' }).format(now).toUpperCase();
+                node('today-date').textContent = this.dateFormat.format(now).toUpperCase();
             }
-            node('pending-count').textContent = String(this.data.todos.filter(t => !t.done).length);
+            Axx.setText(node('pending-count'), String(this.data.todos.filter(t => !t.done).length));
             if (this.panelName === 'settings' && !node('diagnostics').hidden) {
                 const snap = this.app.snapshot(), render = this.app.renderer.diagnostics(), sound = this.audio.diagnostics();
                 node('diagnostics').textContent = 'Axx ' + Axx.VERSION + '\n' + render.renderer + '\n' + render.width + ' × ' + render.height + ' píxeles · ' + render.fps + ' FPS medidos\nEstado: ' + snap.state + (snap.demo ? ' · MUESTRA' : ' · REAL') + '\nDock: ' + this.dock.level + ' · ' + this.dock.family + '\nAudio: ' + sound.context + ' · ' + sound.effects + ' efecto(s)\nProveedor: ' + (this.brain.connected ? this.brain.providerName : 'no conectado') + '\nInferencia real completada en esta sesión: ' + this.brain.inferenceVerified + '\nNavegador: atajo limitado a la página\nNo hay medición del consumo físico de CPU/GPU.';
@@ -13042,8 +13047,8 @@ var Axx;
                 const key = k + '/' + phase + '/' + hasNext;
                 if (key !== this.lastControl) {
                     this.lastControl = key;
-                    ac('a11-action-name').textContent = ACTION_NAMES[k];
-                    ac('a11-action-verb').textContent = c.label;
+                    Axx.setText(ac('a11-action-name'), ACTION_NAMES[k]);
+                    Axx.setText(ac('a11-action-verb'), c.label);
                     ac('a11-main-button').disabled = c.disabled;
                     ac('a11-main-button').setAttribute('aria-label', c.label + ' · ' + ACTION_NAMES[k]);
                     ac('a11-prev').hidden = !['music', 'reader'].includes(k);
@@ -13055,34 +13060,34 @@ var Axx;
                     ac('a11-action').dataset.phase = phase;
                     ac('a11-action').dataset.kind = k;
                 }
-                ac('a11-action-detail').textContent = this.detail(k);
+                Axx.setText(ac('a11-action-detail'), this.detail(k));
             }
             if (this.musicViewSync)
                 this.musicViewSync();
             else {
-                ac('a11-track-name').textContent = this.music.name;
-                ac('a11-track-index').textContent = this.music.tracks.length ? (this.music.index + 1) + ' / ' + this.music.tracks.length + ' canciones' : 'Cola vacía';
-                ac('a11-music-time').textContent = this.time(this.music.audio.currentTime);
-                ac('a11-music-duration').textContent = this.time(this.music.audio.duration);
+                Axx.setText(ac('a11-track-name'), this.music.name);
+                Axx.setText(ac('a11-track-index'), this.music.tracks.length ? (this.music.index + 1) + ' / ' + this.music.tracks.length + ' canciones' : 'Cola vacía');
+                Axx.setText(ac('a11-music-time'), this.time(this.music.audio.currentTime));
+                Axx.setText(ac('a11-music-duration'), this.time(this.music.audio.duration));
                 if (document.activeElement !== ac('a11-seek'))
                     ac('a11-seek').value = String(Number.isFinite(this.music.audio.duration) && this.music.audio.duration > 0 ? this.music.audio.currentTime / this.music.audio.duration * 1000 : 0);
                 ac('a11-music-toggle').innerHTML = smallIcon(this.music.audio.paused ? 'play' : 'pause');
-                ac('a11-music-error').textContent = this.music.error;
+                Axx.setText(ac('a11-music-error'), this.music.error);
                 ac('a11-music-next').disabled = !this.music.canNext;
                 ac('a11-music-prev').disabled = !this.music.tracks.length;
                 document.querySelectorAll('[data-track]').forEach(b => b.setAttribute('aria-current', String(Number(b.dataset.track) === this.music.index)));
             }
             const s = this.screen;
-            ac('a11-record-time').textContent = this.time(s.clock.elapsed() / 1000);
-            ac('a11-record-status').textContent = ({ ready: 'Lista para elegir pantalla', requesting: 'Elige una pantalla en el navegador', countdown: 'Preparando · la pantalla ya está compartida', running: 'Grabando · ' + (s.audioIncluded ? 'con audio compartido' : 'sin pista de audio'), paused: 'Grabación pausada · pantalla aún compartida', stopping: 'Finalizando el vídeo…', finished: 'Vídeo listo · guárdalo antes de cerrar', error: 'No hay grabación activa' })[s.state];
-            ac('a11-record-error').textContent = s.error;
+            Axx.setText(ac('a11-record-time'), this.time(s.clock.elapsed() / 1000));
+            Axx.setText(ac('a11-record-status'), ({ ready: 'Lista para elegir pantalla', requesting: 'Elige una pantalla en el navegador', countdown: 'Preparando · la pantalla ya está compartida', running: 'Grabando · ' + (s.audioIncluded ? 'con audio compartido' : 'sin pista de audio'), paused: 'Grabación pausada · pantalla aún compartida', stopping: 'Finalizando el vídeo…', finished: 'Vídeo listo · guárdalo antes de cerrar', error: 'No hay grabación activa' })[s.state]);
+            Axx.setText(ac('a11-record-error'), s.error);
             ac('a11-record-start').hidden = s.active;
-            if (!Axx.capture19) ac('a11-record-start').textContent = s.blob ? 'Nueva grabación' : 'Grabar pantalla';
+            if (!Axx.capture19 && !Axx.nativeCapture) Axx.setText(ac('a11-record-start'), s.blob ? 'Nueva grabación' : 'Grabar pantalla');
             ac('a11-record-pause').hidden = !['running', 'paused'].includes(s.state);
-            ac('a11-record-pause').textContent = s.state === 'paused' ? 'Continuar' : 'Pausar';
+            if (!Axx.nativeCapture) Axx.setText(ac('a11-record-pause'), s.state === 'paused' ? 'Continuar' : 'Pausar');
             ac('a11-record-stop').hidden = !s.active;
             ac('a11-record-result').hidden = !s.url;
-            ac('a11-record-size').textContent = s.blob ? (s.blob.size / 1048576).toFixed(1) + ' MB · ' + (s.saved ? 'Descarga solicitada' : 'Sin guardar') : '';
+            Axx.setText(ac('a11-record-size'), s.blob ? (s.blob.size / 1048576).toFixed(1) + ' MB · ' + (s.saved ? 'Descarga solicitada' : 'Sin guardar') : '');
             const video = ac('a11-record-preview');
             if (s.url && video.dataset.source !== s.url) {
                 video.src = s.url;
@@ -13093,7 +13098,7 @@ var Axx;
                 delete video.dataset.source;
             }
             ac('a11-capture-indicator').hidden = !['countdown', 'running', 'paused', 'stopping'].includes(s.state);
-            ac('a11-capture-text').textContent = (s.state === 'paused' ? 'Captura pausada · compartiendo' : 'Grabando pantalla') + ' · ' + this.time(s.clock.elapsed() / 1000);
+            Axx.setText(ac('a11-capture-text'), (s.state === 'paused' ? 'Captura pausada · compartiendo' : 'Grabando pantalla') + ' · ' + this.time(s.clock.elapsed() / 1000));
             this.activities();
             this.sessionSync19?.();
             if (!Axx.resident) this.geometryDirty = true;
@@ -15195,12 +15200,12 @@ var Axx;
         sync() {
             const m = this.music, a = m.audio, track = m.tracks[m.index], playing = !a.paused && !a.ended;
             m15('view-music').dataset.playing = String(playing);
-            m15('m15-status').textContent = playing ? 'AHORA SUENA' : track ? 'LISTO PARA TI' : 'TU REPRODUCTOR LOCAL';
-            m15('a11-track-name').textContent = track ? this.title(track.name) : 'Tu próxima canción';
-            m15('a11-track-index').textContent = track ? 'Archivo local · ' + (track.name.split('.').at(-1) || 'audio').toUpperCase() : 'Añade audio o prueba el pulso de Axx';
-            m15('m15-signal-label').textContent = playing ? (a.muted ? 'Silenciado' : m.analysisAvailable ? 'Espectro en directo' : 'Reproduciendo · sin analizador') : 'Toca a Axx para ' + (track ? 'reproducir' : 'elegir música');
-            m15('a11-music-time').textContent = this.time(a.currentTime);
-            m15('a11-music-duration').textContent = this.time(a.duration);
+            Axx.setText(m15('m15-status'), playing ? 'AHORA SUENA' : track ? 'LISTO PARA TI' : 'TU REPRODUCTOR LOCAL');
+            Axx.setText(m15('a11-track-name'), track ? this.title(track.name) : 'Tu próxima canción');
+            Axx.setText(m15('a11-track-index'), track ? 'Archivo local · ' + (track.name.split('.').at(-1) || 'audio').toUpperCase() : 'Añade audio o prueba el pulso de Axx');
+            Axx.setText(m15('m15-signal-label'), playing ? (a.muted ? 'Silenciado' : m.analysisAvailable ? 'Espectro en directo' : 'Reproduciendo · sin analizador') : 'Toca a Axx para ' + (track ? 'reproducir' : 'elegir música'));
+            Axx.setText(m15('a11-music-time'), this.time(a.currentTime));
+            Axx.setText(m15('a11-music-duration'), this.time(a.duration));
             const progress = Number.isFinite(a.duration) && a.duration > 0 ? a.currentTime / a.duration : 0;
             if (document.activeElement !== m15('a11-seek'))
                 m15('a11-seek').value = String(progress * 1000);
@@ -15226,17 +15231,17 @@ var Axx;
             const vol = Math.round(a.volume * 100);
             m15('a11-volume').value = String(vol);
             m15('a11-volume').style.setProperty('--fill', vol + '%');
-            m15('m15-volume-value').textContent = a.muted ? '0%' : vol + '%';
+            Axx.setText(m15('m15-volume-value'), a.muted ? '0%' : vol + '%');
             const mute = m15('m15-mute');
             if (mute.dataset.muted !== String(a.muted)) {
                 mute.innerHTML = Axx.mi(a.muted ? 'mute' : 'volume');
                 mute.dataset.muted = String(a.muted);
             }
             mute.setAttribute('aria-label', a.muted ? 'Restaurar volumen' : 'Silenciar');
-            m15('a11-music-error').textContent = m.error;
+            Axx.setText(m15('a11-music-error'), m.error);
             m15('a11-music-error').hidden = !m.error;
             m15('m15-empty').hidden = !!m.tracks.length;
-            m15('m15-count').textContent = String(m.tracks.length);
+            Axx.setText(m15('m15-count'), String(m.tracks.length));
             m15('m15-edit-queue').hidden = !m.tracks.length;
             const image = m15('m15-cover-img');
             if (track?.cover) {
@@ -15250,14 +15255,14 @@ var Axx;
             }
             m15('m15-react').checked = this.prefs.react;
             m15('m15-strength').value = String(this.prefs.strength * 100);
-            m15('m15-strength-value').textContent = Math.round(this.prefs.strength * 100) + '%';
+            Axx.setText(m15('m15-strength-value'), Math.round(this.prefs.strength * 100) + '%');
             m15('m15-rate').value = String(a.playbackRate);
             const size = this.companion.bodySizePreference;
             if (document.activeElement !== m15('m15-size'))
                 m15('m15-size').value = String(size || m15('stage').getBoundingClientRect().width);
-            m15('m15-size-value').textContent = size ? size + ' px' : 'Auto';
+            Axx.setText(m15('m15-size-value'), size ? size + ' px' : 'Auto');
             if (this.actions.selected === 'music' && track)
-                m15('a11-action-name').textContent = this.title(track.name);
+                Axx.setText(m15('a11-action-name'), this.title(track.name));
             this.renderQueue();
         }
         renderQueue() {
@@ -16112,24 +16117,24 @@ var Axx;
                 if (source !== 'local')
                     m16('m16-' + source).hidden = source !== this.source;
             }
-            m16('m16-source-status').textContent = this.source === 'local' ? 'Local · disponible' : this.pending ? 'Conectando…' : s.connected ? sourceNames16[this.source] + ' · conectado' : 'Sin vincular';
+            if (!(this.source === 'system' && Axx.nativeMusic)) Axx.setText(m16('m16-source-status'), this.source === 'local' ? 'Local · disponible' : this.pending ? 'Conectando…' : s.connected ? sourceNames16[this.source] + ' · conectado' : 'Sin vincular');
             m16('m16-source-status').classList.toggle('is-connected', s.connected || this.source === 'local');
             m16('m16-now').hidden = !remote || !s.connected;
             m16('m16-sp-connect').hidden = this.spotify.connected;
             m16('m16-sp-device-row').hidden = !this.spotify.connected;
             m16('m16-share').disabled = this.spotifyTab();
             m16('m16-sharing').hidden = this.shared.state !== 'active' && this.shared.state !== 'requesting';
-            m16('m16-share').textContent = this.shared.state === 'active' ? 'Desconectar' : this.shared.state === 'requesting' ? 'Cancelar' : 'Compartir';
-            m16('m16-sharing').querySelector('span').textContent = this.shared.state === 'requesting' ? 'Esperando selección de audio' : 'Audio compartido · sin grabación';
-            m16('m16-share-info').textContent = (this.spotifyTab() ? 'Spotify se controla sin analizar su audio.' : '') || this.shared.error || (this.shared.state === 'active' ? 'Señal conectada. No se graba ni se reproduce una segunda copia del sonido.' : 'Opcional. No graba ni sube audio. Compartir sonido no concede control de reproducción.');
+            Axx.setText(m16('m16-share'), this.shared.state === 'active' ? 'Desconectar' : this.shared.state === 'requesting' ? 'Cancelar' : 'Compartir');
+            Axx.setText(m16('m16-sharing').querySelector('span'), this.shared.state === 'requesting' ? 'Esperando selección de audio' : 'Audio compartido · sin grabación');
+            Axx.setText(m16('m16-share-info'), (this.spotifyTab() ? 'Spotify se controla sin analizar su audio.' : '') || this.shared.error || (this.shared.state === 'active' ? 'Señal conectada. No se graba ni se reproduce una segunda copia del sonido.' : 'Opcional. No graba ni sube audio. Compartir sonido no concede control de reproducción.'));
             const error = this.notice || (this.source === 'youtube' ? this.youtube.error : '');
-            m16('m16-error').textContent = error;
+            Axx.setText(m16('m16-error'), error);
             m16('m16-error').hidden = !error;
             if (!remote)
                 return;
-            m16('m16-title').textContent = s.title || 'Sin reproducción';
-            m16('m16-subtitle').textContent = s.subtitle;
-            m16('m16-label').textContent = sourceNames16[this.source] + ' · ' + (s.playing ? 'reproduciendo' : 'pausado');
+            Axx.setText(m16('m16-title'), s.title || 'Sin reproducción');
+            Axx.setText(m16('m16-subtitle'), s.subtitle);
+            Axx.setText(m16('m16-label'), sourceNames16[this.source] + ' · ' + (s.playing ? 'reproduciendo' : 'pausado'));
             const img = m16('m16-cover-img');
             if (s.art && /^https:\/\/(i|mosaic)\.scdn\.co\//.test(s.art)) {
                 if (img.src !== s.art)
@@ -16147,8 +16152,8 @@ var Axx;
                 link.href = s.link;
                 link.textContent = 'Abrir en ' + sourceNames16[this.source] + ' ↗';
             }
-            m16('m16-time').textContent = this.time(s.time);
-            m16('m16-duration').textContent = this.time(s.duration);
+            Axx.setText(m16('m16-time'), this.time(s.time));
+            Axx.setText(m16('m16-duration'), this.time(s.duration));
             const seek = m16('m16-seek');
             if (document.activeElement !== seek)
                 seek.value = String(s.duration ? Axx.clamp(s.time / s.duration, 0, 1) * 1000 : 0);
@@ -16157,7 +16162,7 @@ var Axx;
             if (document.activeElement !== vol)
                 vol.value = String((s.volume || 0) * 100);
             vol.disabled = !s.canVolume || this.pending;
-            m16('m16-volume-value').textContent = s.volume === null ? '—' : Math.round(s.volume * 100) + '%';
+            Axx.setText(m16('m16-volume-value'), s.volume === null ? '—' : Math.round(s.volume * 100) + '%');
             for (const [id, can] of [['m16-prev', s.canPrevious], ['m16-next', s.canNext], ['m16-back', s.canSeek], ['m16-forward', s.canSeek]])
                 m16(id).disabled = !can || this.pending;
             const btn = m16('m16-play');
@@ -16168,9 +16173,9 @@ var Axx;
             m16('m16-spectrum').hidden = this.shared.state !== 'active' || this.source !== 'tabs';
             if (this.actions.selected === 'music') {
                 const c = s.connected ? (s.playing ? 'Pausar' : 'Continuar') : this.source === 'youtube' ? 'Cargar vídeo' : this.source === 'spotify' ? 'Conectar Spotify' : 'Elegir pestaña';
-                m16('a11-action-name').textContent = sourceNames16[this.source];
-                m16('a11-action-verb').textContent = this.pending ? 'Aplicando…' : c;
-                m16('a11-action-detail').textContent = s.connected ? s.title : 'Elige una fuente autorizada';
+                Axx.setText(m16('a11-action-name'), sourceNames16[this.source]);
+                Axx.setText(m16('a11-action-verb'), this.pending ? 'Aplicando…' : c);
+                Axx.setText(m16('a11-action-detail'), s.connected ? s.title : 'Elige una fuente autorizada');
                 m16('a11-main-button').disabled = this.pending;
                 m16('a11-main-button').setAttribute('aria-label', c + ' · ' + sourceNames16[this.source]);
                 m16('a11-prev').disabled = !s.canPrevious || this.pending;
@@ -16637,10 +16642,10 @@ var Axx;
             document.querySelectorAll('[data-t19-mode]').forEach(b => b.disabled = active);
             const completed = t?.status === 'completed' && !this.prepared;
             const duration = active ? t.durationMs : this.prefs.seconds * 1000, rem = active ? Axx.remaining(t, now) : completed ? 0 : duration;
-            t19('t19-clock').textContent = Axx.formatTime(rem);
-            t19('t19-phase').textContent = active ? (t.status === 'paused' ? 'EN PAUSA' : 'EN CURSO') : this.routine?.awaiting ? 'SIGUIENTE FASE LISTA' : completed ? 'SESIÓN COMPLETADA' : 'LISTO PARA EMPEZAR';
-            t19('t19-label').textContent = active || completed ? this.labelById.get(t.id) || (t.kind === 'focus' ? 'Concentración' : 'Temporizador') : this.prefs.label || 'Tu próxima sesión';
-            t19('t19-estimate').textContent = active ? (t.status === 'paused' ? 'Continúa exactamente donde lo dejaste' : 'Termina a las ' + new Date(now + rem).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })) : 'Próxima duración: ' + Axx.formatTime(this.prefs.seconds * 1000);
+            Axx.setText(t19('t19-clock'), Axx.formatTime(rem));
+            Axx.setText(t19('t19-phase'), active ? (t.status === 'paused' ? 'EN PAUSA' : 'EN CURSO') : this.routine?.awaiting ? 'SIGUIENTE FASE LISTA' : completed ? 'SESIÓN COMPLETADA' : 'LISTO PARA EMPEZAR');
+            Axx.setText(t19('t19-label'), active || completed ? this.labelById.get(t.id) || (t.kind === 'focus' ? 'Concentración' : 'Temporizador') : this.prefs.label || 'Tu próxima sesión');
+            Axx.setText(t19('t19-estimate'), active ? (t.status === 'paused' ? 'Continúa exactamente donde lo dejaste' : 'Termina a las ' + new Date(now + rem).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })) : 'Próxima duración: ' + Axx.formatTime(this.prefs.seconds * 1000));
             t19('t19-progress').style.strokeDashoffset = String(333.01 * (1 - (active ? (1 - rem / duration) : completed ? 1 : 0)));
             t19('t19-config').hidden = active;
             t19('t19-adjust').hidden = !active;
@@ -16652,8 +16657,8 @@ var Axx;
                 t19('t19-primary').innerHTML = markup;
             }
             if (this.actions.selected === 'timer' && this.routine?.awaiting) {
-                t19('a11-action-verb').textContent = 'Siguiente fase';
-                t19('a11-action-detail').textContent = this.routine.steps[this.routine.index + 1]?.label || '';
+                Axx.setText(t19('a11-action-verb'), 'Siguiente fase');
+                Axx.setText(t19('a11-action-detail'), this.routine.steps[this.routine.index + 1]?.label || '');
             }
             const key = JSON.stringify([this.routine?.id, this.routine?.index, this.routine?.awaiting]);
             if (key !== this.lastSync) {
@@ -16669,8 +16674,8 @@ var Axx;
                     }
             }
             if (this.actions.selected === 'timer' && !active && !this.routine?.awaiting) {
-                t19('a11-action-verb').textContent = 'Iniciar';
-                t19('a11-action-detail').textContent = Axx.formatTime(this.prefs.seconds * 1000) + ' · listo para empezar';
+                Axx.setText(t19('a11-action-verb'), 'Iniciar');
+                Axx.setText(t19('a11-action-detail'), Axx.formatTime(this.prefs.seconds * 1000) + ' · listo para empezar');
             }
             this.renderHistory();
         }
@@ -16974,40 +16979,40 @@ var Axx;
                 if (this.prefs.autoSave && (this.directory || (Axx.isNative() && !window.__contractCalls && !window.__calls)))
                     window.setTimeout(() => void this.save(false, true), 0);
             }
-            r19('r19-state').textContent = ({ ready: 'LISTO', requesting: 'ELIGE QUÉ COMPARTIR', countdown: 'EMPIEZA EN ' + s.countdownLeft, running: 'GRABANDO', paused: 'EN PAUSA', stopping: 'FINALIZANDO', finished: 'VÍDEO LISTO', error: 'REVISAR' })[s.state];
+            Axx.setText(r19('r19-state'), ({ ready: 'LISTO', requesting: 'ELIGE QUÉ COMPARTIR', countdown: 'EMPIEZA EN ' + s.countdownLeft, running: 'GRABANDO', paused: 'EN PAUSA', stopping: 'FINALIZANDO', finished: 'VÍDEO LISTO', error: 'REVISAR' })[s.state]);
             r19('view-screen').dataset.captureState = s.state;
-            r19('r19-format').textContent = s.mime ? s.mime.split(';')[0].replace('video/', '').toUpperCase() : 'FORMATO AUTOMÁTICO';
-            r19('r19-source').textContent = s.source || 'Todavía no se comparte ninguna superficie';
-            r19('r19-resolution').textContent = s.settings.width ? s.settings.width + ' × ' + s.settings.height + ' · ' + Math.round(s.settings.frameRate || 0) + ' fps' : 'Resolución tras seleccionar';
-            r19('r19-audio-status').textContent = [s.sourceAudioIncluded ? 'Fuente' : null, s.microphoneIncluded ? 'Micrófono' : null].filter(Boolean).join(' + ') || 'Sin audio';
-            r19('r19-size').textContent = (s.bytes / 1048576).toFixed(1) + ' MB';
+            Axx.setText(r19('r19-format'), s.mime ? s.mime.split(';')[0].replace('video/', '').toUpperCase() : 'FORMATO AUTOMÁTICO');
+            if (!Axx.nativeCapture) Axx.setText(r19('r19-source'), s.source || 'Todavía no se comparte ninguna superficie');
+            Axx.setText(r19('r19-resolution'), s.settings.width ? s.settings.width + ' × ' + s.settings.height + ' · ' + Math.round(s.settings.frameRate || 0) + ' fps' : 'Resolución tras seleccionar');
+            if (!Axx.nativeCapture) Axx.setText(r19('r19-audio-status'), [s.sourceAudioIncluded ? 'Fuente' : null, s.microphoneIncluded ? 'Micrófono' : null].filter(Boolean).join(' + ') || 'Sin audio');
+            Axx.setText(r19('r19-size'), (s.bytes / 1048576).toFixed(1) + ' MB');
             r19('r19-config').disabled = s.active;
             r19('r19-name').disabled = s.active || this.saving;
-            r19('r19-folder-name').textContent = this.directory?.name || 'Elegir al guardar';
-            r19('r19-folder-help').textContent = this.pickers.showDirectoryPicker ? 'Carpeta autorizada durante esta sesión' : 'Usa Guardar como o la descarga del navegador';
+            Axx.setText(r19('r19-folder-name'), this.directory?.name || 'Elegir al guardar');
+            Axx.setText(r19('r19-folder-help'), this.pickers.showDirectoryPicker ? 'Carpeta autorizada durante esta sesión' : 'Usa Guardar como o la descarga del navegador');
             r19('r19-folder').disabled = !this.pickers.showDirectoryPicker || this.saving;
-            r19('r19-save-status').textContent = this.saveStatus;
+            Axx.setText(r19('r19-save-status'), this.saveStatus);
             for (const id of ['a11-record-save', 'r19-save-as', 'r19-download'])
                 r19(id).disabled = this.saving || !s.blob;
             if (this.saveStatus.startsWith('Guardado:'))
-                r19('a11-record-size').textContent = 'Guardado en el destino autorizado';
-            r19('a11-record-save').textContent = this.saving ? 'Guardando…' : this.directory ? 'Guardar en ' + this.directory.name : 'Guardar vídeo';
-            { const label = r19('a11-record-start'), text = s.blob ? 'Nueva grabación' : 'Elegir pantalla y grabar'; const span = label.querySelector('span') || label; if (span.textContent !== text) span.textContent = text; }
+                Axx.setText(r19('a11-record-size'), 'Guardado en el destino autorizado');
+            Axx.setText(r19('a11-record-save'), this.saving ? 'Guardando…' : this.directory ? 'Guardar en ' + this.directory.name : 'Guardar vídeo');
+            if (!Axx.nativeCapture) { const label = r19('a11-record-start'), text = s.blob ? 'Nueva grabación' : 'Elegir pantalla y grabar'; const span = label.querySelector('span') || label; if (span.textContent !== text) span.textContent = text; }
             const pauseMarkup = Axx.mi(s.state === 'paused' ? 'play' : 'pause') + '<span>' + (s.state === 'paused' ? 'Continuar' : 'Pausar') + '</span>';
-            if (pauseMarkup !== this.pauseMarkup) {
+            if (!Axx.nativeCapture && pauseMarkup !== this.pauseMarkup) {
                 this.pauseMarkup = pauseMarkup;
                 r19('a11-record-pause').innerHTML = pauseMarkup;
             }
             r19('r19-indicator-pause').hidden = !['running', 'paused'].includes(s.state);
-            r19('r19-indicator-pause').textContent = s.state === 'paused' ? 'Continuar' : 'Pausar';
+            Axx.setText(r19('r19-indicator-pause'), s.state === 'paused' ? 'Continuar' : 'Pausar');
             r19('a11-capture-indicator').dataset.state = s.state;
             if (s.state === 'countdown')
-                r19('a11-capture-text').textContent = 'Preparación ' + s.countdownLeft + ' · compartiendo, aún sin grabar';
+                Axx.setText(r19('a11-capture-text'), 'Preparación ' + s.countdownLeft + ' · compartiendo, aún sin grabar');
             else if (s.state === 'stopping')
-                r19('a11-capture-text').textContent = 'Finalizando grabación…';
+                Axx.setText(r19('a11-capture-text'), 'Finalizando grabación…');
             r19('r19-mark').disabled = !['running', 'paused'].includes(s.state);
             r19('r19-export-markers').disabled = !this.markers.length;
-            r19('r19-marker-count').textContent = String(this.markers.length);
+            Axx.setText(r19('r19-marker-count'), String(this.markers.length));
             const markerKey = JSON.stringify(this.markers);
             if (markerKey !== this.lastMarkers) {
                 this.lastMarkers = markerKey;
@@ -17026,13 +17031,13 @@ var Axx;
             }
             if (this.actions.selected === 'screen') {
                 if (s.state === 'countdown') {
-                    r19('a11-action-verb').textContent = String(s.countdownLeft);
-                    r19('a11-action-detail').textContent = 'Preparando · todavía no graba';
+                    Axx.setText(r19('a11-action-verb'), String(s.countdownLeft));
+                    Axx.setText(r19('a11-action-detail'), 'Preparando · todavía no graba');
                 }
                 else if (s.state === 'stopping')
-                    r19('a11-action-verb').textContent = 'Finalizando';
+                    Axx.setText(r19('a11-action-verb'), 'Finalizando');
                 else if (s.state === 'finished')
-                    r19('a11-action-verb').textContent = this.saving ? 'Guardando…' : 'Guardar vídeo';
+                    Axx.setText(r19('a11-action-verb'), this.saving ? 'Guardando…' : 'Guardar vídeo');
             }
             if (s.state !== this.lastPhase) {
                 this.lastPhase = s.state;
