@@ -21,6 +21,15 @@ from backend.memory import ai_memory_adapter as adapter_module
 from backend.memory.ai_memory_adapter import AiMemoryAdapter
 
 
+def _same_process_alive(pid: int, created: float) -> bool:
+    import psutil
+    try:
+        proc = psutil.Process(pid)
+        return proc.is_running() and abs(proc.create_time() - created) < 0.01 and proc.status() != psutil.STATUS_ZOMBIE
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
 def _alive(pid: int) -> bool:
     if os.name != 'nt':
         try:
@@ -43,7 +52,9 @@ class OwnedMemoryLifecycleTests(unittest.TestCase):
             adapter._startup_timeout = 0.2
             process = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self.addCleanup(lambda: process.poll() is None and process.kill())
+            # Kill *and reap*: an unreaped Popen warns 'still running' whenever GC later collects it,
+            # which surfaced as an intermittent failure in whichever test ran next under load.
+            self.addCleanup(lambda: process.poll() is None and (process.kill(), process.wait(10)))
             job = process_manager.WindowsJobObject()
             self.addCleanup(job.close)
             spawned, terminated = [], []
@@ -77,10 +88,12 @@ class AbruptExitTests(unittest.TestCase):
             receipt = Path(directory) / 'pid.json'
             parent = textwrap.dedent('''
                 import json, os, sys, time
+                import psutil
                 from backend.inference.process_manager import spawn_managed_process
                 child, job = spawn_managed_process([sys.executable, '-c', 'import time; time.sleep(120)'])
+                created = psutil.Process(child.pid).create_time()
                 with open(sys.argv[1], 'w') as handle:
-                    handle.write(json.dumps({'pid': child.pid, 'job': bool(job and job.handle)}))
+                    handle.write(json.dumps({'pid': child.pid, 'created': created, 'job': bool(job and job.handle)}))
                     handle.flush(); os.fsync(handle.fileno())
                 time.sleep(0.3)
                 os._exit(0)  # the backend dies without running any shutdown path
@@ -89,11 +102,13 @@ class AbruptExitTests(unittest.TestCase):
                            check=True, timeout=60, capture_output=True)
             state = json.loads(receipt.read_text(encoding='utf-8'))
             self.assertTrue(state['job'], 'the managed spawn must own a Job Object')
-            pid = state['pid']
+            pid, created = state['pid'], state['created']
+            # Identity, not just the PID: under a busy suite Windows reuses a dead child's PID for an unrelated
+            # process, which a bare PID lookup reported as a surviving child.
             deadline = time.monotonic() + 15
-            while _alive(pid) and time.monotonic() < deadline:
+            while _same_process_alive(pid, created) and time.monotonic() < deadline:
                 time.sleep(0.25)
-            self.assertFalse(_alive(pid), f'owned child {pid} survived an abrupt parent exit')
+            self.assertFalse(_same_process_alive(pid, created), f'owned child {pid} survived an abrupt parent exit')
 
 
 if __name__ == '__main__':

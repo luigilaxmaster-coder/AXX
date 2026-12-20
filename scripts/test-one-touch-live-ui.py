@@ -227,12 +227,13 @@ def check(page, base):
       t.request=async(m,p,b)=>{
         if(p!=='/axx-api/live/control') return original(m,p,b);
         __otControl.push(structuredClone(b));
+        // Mirrors backend/live/http_api.py: {ok, result: handle_control(...), session: get_session(...)}.
         const s=Axx.freefallLive._state.session, release=b.message.type==='control.release';
-        return {ok:true,result:{state:release?'waiting_approval':'manual'},
-          session:{...s,live_session_id:b.live_session_id,generation:(s.generation||0)+1,manual_mode:!release,
-            control_owner:release?'waiting_approval':'user',
-            control:{epoch:release?s.control.epoch:(s.control?.epoch||0)+1,state:release?'waiting_approval':'manual',
-              cancellation_pending:false,physical_control:'NOT_VERIFIED'}}};
+        const generation=(s.generation||0)+1, epoch=release?s.control.epoch:(s.control?.epoch||0)+1;
+        const state=release?'waiting_approval':'manual', owner=release?'waiting_approval':'user';
+        return {ok:true,result:{ok:true,manual_mode:!release,control_owner:owner,state,takeover_epoch:epoch,generation,cancellation_pending:false,receipt:null},
+          session:{...s,live_session_id:b.live_session_id,generation,manual_mode:!release,control_owner:owner,
+            control:{epoch,state,cancellation_pending:false,physical_control:'NOT_VERIFIED'}}};
       };
     }''')
     page.click('#ffl-takeover')
