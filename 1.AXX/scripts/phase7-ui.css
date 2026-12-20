@@ -579,3 +579,5 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .a
 #view-help .help-keys dt{font-size:14px;color:var(--ink,#f3f4f6)}
 #view-help .help-keys dd{margin:0;font-size:13px;color:var(--secondary,#a5a9b2);text-align:right}
 #view-help .help-keys kbd{display:inline-block;padding:3px 8px;border:1px solid var(--line,#ffffff1f);border-radius:6px;background:var(--surface,#191b1f);font:inherit;font-size:12px;color:var(--ink,#f3f4f6)}
+/* Timer: an idle estimate would repeat the dial; an empty one takes no space. */
+#t19-estimate:empty{display:none}

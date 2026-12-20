@@ -16492,8 +16492,7 @@ var Axx;
             legacy.hidden = true;
             while (host.firstChild)
                 legacy.append(host.firstChild);
-            host.innerHTML = `<div class="s19-lead"><span class="s19-eyebrow">TIEMPO · A TU RITMO</span><h3>Haz espacio para lo importante.</h3><p>Una cuenta clara. El control está en Axx.</p></div>
-        <div class="s19-tabs" role="group" aria-label="Tipo de temporizador"><button data-t19-mode="countdown">Cuenta</button><button data-t19-mode="focus">Enfoque</button><button data-t19-mode="interval">Intervalos</button></div>
+            host.innerHTML = `<div class="s19-tabs" role="group" aria-label="Tipo de temporizador"><button data-t19-mode="countdown">Cuenta</button><button data-t19-mode="focus">Enfoque</button><button data-t19-mode="interval">Intervalos</button></div>
         <div class="t19-hero s19-card"><div class="t19-dial"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="t19-gradient"><stop stop-color="#85e2ff"/><stop offset=".55" stop-color="#8d9bff"/><stop offset="1" stop-color="#cb93e7"/></linearGradient></defs><circle class="track" cx="60" cy="60" r="53"/><circle id="t19-progress" cx="60" cy="60" r="53"/></svg><div><span id="t19-phase">LISTO PARA EMPEZAR</span><strong id="t19-clock">25:00</strong><small id="t19-label">Tu próxima sesión</small></div></div><p id="t19-estimate">Elige una duración</p><div id="t19-plan-dots" aria-label="Fases de la rutina"></div></div>
         <div id="t19-config"><label class="s19-field">Nombre de la sesión<input id="t19-title" maxlength="80" placeholder="Por ejemplo: revisar planos"></label>
         <div class="t19-duration" role="group" aria-label="Duración de la sesión"><label><input id="t19-hours" type="number" min="0" max="24" value="0" aria-label="Horas">horas</label><b>:</b><label><input id="t19-minutes" type="number" min="0" max="59" value="25" aria-label="Minutos">minutos</label><b>:</b><label><input id="t19-seconds" type="number" min="0" max="59" value="0" aria-label="Segundos">segundos</label></div>
@@ -16677,7 +16676,7 @@ var Axx;
             Axx.setText(t19('t19-clock'), Axx.formatTime(rem));
             Axx.setText(t19('t19-phase'), active ? (t.status === 'paused' ? 'EN PAUSA' : 'EN CURSO') : this.routine?.awaiting ? 'SIGUIENTE FASE LISTA' : completed ? 'SESIÓN COMPLETADA' : 'LISTO PARA EMPEZAR');
             Axx.setText(t19('t19-label'), active || completed ? this.labelById.get(t.id) || (t.kind === 'focus' ? 'Concentración' : 'Temporizador') : this.prefs.label || 'Tu próxima sesión');
-            Axx.setText(t19('t19-estimate'), active ? (t.status === 'paused' ? 'Continúa exactamente donde lo dejaste' : 'Termina a las ' + new Date(now + rem).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })) : 'Próxima duración: ' + Axx.formatTime(this.prefs.seconds * 1000));
+            Axx.setText(t19('t19-estimate'), active ? (t.status === 'paused' ? 'Continúa exactamente donde lo dejaste' : 'Termina a las ' + new Date(now + rem).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })) : ''); // idle, the dial already shows the duration
             t19('t19-progress').style.strokeDashoffset = String(333.01 * (1 - (active ? (1 - rem / duration) : completed ? 1 : 0)));
             t19('t19-config').hidden = active;
             t19('t19-adjust').hidden = !active;
