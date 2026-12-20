@@ -17,7 +17,7 @@
   const S = {open: false, view: 'overview', spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
     thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: '',
     lifecycle: 0, loadRevision: 0, detailRevision: 0};
-  let root = null, lastFocus = null;
+  let root = null, lastFocus = null, previewing = false;
 
   const el = (tag, props = {}, ...kids) => {
     const n = document.createElement(tag);
@@ -34,21 +34,21 @@
   const plural = (n, one, many) => n === 1 ? '1 ' + one : n + ' ' + many;
   const ago = ms => { if (!ms) return 'Sin actividad'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'Ahora' : m < 60 ? 'Hace ' + m + ' min' : m < 1440 ? 'Hace ' + Math.round(m / 60) + ' h' : new Date(ms).toLocaleDateString(); };
   const current = () => S.spaces.find(s => s.space_id === S.selected) || null;
-  const isCurrent = epoch => S.open && epoch === S.lifecycle;
+  const isCurrent = epoch => S.open && !previewing && !A.designLabPreview && epoch === S.lifecycle;
   const detailFor = (value, id) => value?.space?.space_id === id ? value : null;
   const actOf = id => S.acts.find(a => String(a.agent_id).toUpperCase().replace(/^SYNDICATE-/, '') === id) || null;
   const order = () => { try { const v = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const sorted = () => { const o = order(); return [...S.spaces].sort((a, b) => ((o.indexOf(a.space_id) + 1 || 1e9) - (o.indexOf(b.space_id) + 1 || 1e9))); };
 
   async function perform(fn, done) {
-    if (S.busy) return;
+    if (S.busy || previewing || A.designLabPreview) return;
     const epoch = S.lifecycle;
     S.busy = true; S.message = ''; render();
     try { await fn(); if (done && isCurrent(epoch)) S.message = done; } catch (e) { if (isCurrent(epoch)) S.message = e?.message || String(e); }
     finally { S.busy = false; render(); }
   }
   async function load() {
-    if (!S.open) return;
+    if (!S.open || previewing || A.designLabPreview) return;
     const epoch = S.lifecycle, revision = ++S.loadRevision;
     const [list, profiles] = await Promise.all([api('GET', base), api('GET', '/axx-api/agents/v1/profiles').catch(() => ({profiles: []}))]);
     if (!isCurrent(epoch) || revision !== S.loadRevision) return;
@@ -67,7 +67,7 @@
   }
   function thumb(space) {
     // Only a bound browser has a real frame to show; everything else shows its type, never a fake screen.
-    if (!S.open || space.space_type !== 'BROWSER' || !space.occupancy?.browser_bound) return null;
+    if (!S.open || previewing || A.designLabPreview || space.space_type !== 'BROWSER' || !space.occupancy?.browser_bound) return null;
     const cached = S.thumbs.get(space.space_id);
     if (!cached || Date.now() - cached.at > 30000) {
       if (document.hidden) return cached?.src || null;
@@ -82,7 +82,7 @@
     return cached?.src || null;
   }
   async function select(id, view) {
-    if (!S.open) return;
+    if (!S.open || previewing || A.designLabPreview) return;
     const epoch = S.lifecycle, revision = ++S.detailRevision;
     S.selected = id; S.detail = null; if (view) S.view = view; render();
     const detail = await api('GET', base + '/' + id).catch(() => null);
@@ -244,7 +244,7 @@
 
   /* ---------------- shell ---------------- */
   function render() {
-    if (!root || !S.open) return;
+    if (!root || (!S.open && !previewing)) return;
     const focused = document.activeElement?.getAttribute?.('aria-label');
     const tabs = el('div', {class: 'ss-tabs', role: 'tablist', 'aria-label': 'Vistas de Spaces'}, VIEWS.map(([id, label]) => {
       const t = el('button', {type: 'button', role: 'tab', class: 'ss-tab', 'aria-selected': String(S.view === id), tabindex: S.view === id ? '0' : '-1', 'aria-label': label, dataset: {view: id}}, label);
@@ -257,17 +257,18 @@
     }));
     const sel = current();
     const head = el('header', {class: 'ss-head'},
-      el('div', {class: 'ss-title'}, el('h1', {text: 'Spaces'}), el('span', {class: 'ss-sub', text: S.spaces.length ? plural(S.spaces.filter(s => s.lifecycle_state === 'READY').length, 'listo', 'listos') + (sel ? ' · ' + (sel.display_name || sel.owner_act_id) : '') : 'Cargando…'})),
+      el('div', {class: 'ss-title'}, el('h1', {text: 'Spaces'}), el('span', {class: 'ss-sub', text: S.spaces.length ? plural(S.spaces.filter(s => s.lifecycle_state === 'READY').length, 'listo', 'listos') + (sel ? ' · ' + (sel.display_name || sel.owner_act_id) : '') : previewing ? 'Sin datos cargados' : S.loadedAt ? 'Sin Spaces' : 'Cargando…'})),
       tabs, btn('Cerrar', close, 'ss-close'));
     const body = {overview, live, flow, focus}[S.view]();
     const status = el('p', {class: 'ss-status', role: 'status', 'aria-live': 'polite', text: S.error || S.message || ''});
     root.replaceChildren(head, status, body);
     root.setAttribute('aria-busy', String(S.busy));
+    if (!previewing) A.liveUiBridge?.applySavedSurfaceStyles?.();
     if (focused) root.querySelector(`[aria-label="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
   }
   function tick() {  // on-demand refresh: only while open and visible, never a per-frame loop
     clearTimeout(S.timer);
-    if (!S.open) return;
+    if (!S.open || previewing || A.designLabPreview) return;
     const epoch = S.lifecycle;
     S.timer = setTimeout(async () => {
       if (!isCurrent(epoch)) return;
@@ -275,7 +276,7 @@
       if (isCurrent(epoch)) tick();
     }, 5000);
   }
-  async function open(view) {
+  function ensureRoot() {
     if (!root) {
       root = el('div', {id: 'axx-spaces-studio', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Spaces', hidden: true});
       root.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } });
@@ -283,6 +284,11 @@
       const css = el('link', {rel: 'stylesheet', href: 'scripts/spaces/spaces-studio.css'});
       if (!document.querySelector('link[href="scripts/spaces/spaces-studio.css"]')) document.head.append(css);
     }
+    return root;
+  }
+  async function open(view) {
+    if (previewing || A.designLabPreview) return;
+    ensureRoot();
     if (!S.open) lastFocus = document.activeElement;
     const epoch = ++S.lifecycle;
     S.open = true; if (view) S.view = view; root.hidden = false; render();
@@ -291,11 +297,52 @@
     render(); root.querySelector('.ss-tab[aria-selected="true"]')?.focus(); tick();
   }
   function close() {
+    if (previewing || A.designLabPreview) return;
     S.open = false; ++S.lifecycle; ++S.loadRevision; ++S.detailRevision;
     clearTimeout(S.timer); S.timer = 0;
     S.thumbs.clear(); S.frame = null; S.detail = null;
     if (root) { root.hidden = true; root.replaceChildren(); }
+    A.liveUiBridge?.applySavedSurfaceStyles?.(true);
     lastFocus?.focus?.({preventScroll: true});
   }
-  A.spacesStudio = {open, close, get state() { return S; }, render};
+  // Borrow the original DOM for the existing Design Lab. No requests, previews,
+  // polling or actions run here; an in-flight mutation keeps its backend owner.
+  function preview(host) {
+    if (!host || previewing || S.busy) throw Error('Espera a que termine la operación de Spaces antes de personalizarlo.');
+    ensureRoot();
+    const parent = root.parentNode, next = root.nextSibling, hidden = root.hidden;
+    ++S.lifecycle; ++S.loadRevision; ++S.detailRevision;
+    clearTimeout(S.timer); S.timer = 0; previewing = true;
+    root.classList.add('ss-design-preview'); root.removeAttribute('aria-modal');
+    host.append(root); root.hidden = false; render();
+    return () => {
+      if (!previewing) return;
+      previewing = false;
+      root.classList.remove('ss-design-preview'); root.setAttribute('aria-modal', 'true');
+      parent.insertBefore(root, next?.parentNode === parent ? next : null);
+      root.hidden = hidden;
+      if (S.open) { render(); queueMicrotask(() => { if (S.open) tick(); }); }
+      else root.replaceChildren();
+    };
+  }
+  A.spacesStudio = {open, close, preview, get state() { return S; }, render};
+  // Index this existing studio through the shared catalogue, not another router.
+  if (Array.isArray(A.FEATURES) && !A.FEATURES.some(feature => feature.id === 'spaces')) {
+    A.FEATURES.push({id: 'spaces', family: 'actions', title: 'Spaces', view: 'spaces',
+      description: 'Entornos de trabajo, equipos y misiones. Resumen, actividad y controles del entorno real.',
+      availability: 'CONEXIÓN CON AXX · PERMISOS POR ACCIÓN'});
+  }
+  const panel = document.getElementById('panel');
+  if (panel && !document.getElementById('view-spaces')) {
+    const view = el('section', {id: 'view-spaces', class: 'panel-view', hidden: true},
+      el('h2', {text: 'Spaces'}), el('p', {text: 'Entornos, especialistas y misiones en un solo lugar.'}),
+      btn('Abrir Spaces', () => void open()));
+    panel.append(view);
+  }
+  const openFeature = A.companion?.openFeature?.bind(A.companion);
+  if (openFeature) A.companion.openFeature = id => {
+    const result = openFeature(id);
+    if (id === 'spaces' && !A.designLabPreview) void open();
+    return result;
+  };
 })();

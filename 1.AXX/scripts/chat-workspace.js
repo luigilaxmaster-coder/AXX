@@ -144,7 +144,10 @@
         select.value=selected || '';
     }
     async function refresh() {
-        listing=await api('conversations');
+        const next=await api('conversations');
+        // Keep the last valid listing: readers such as the notch run before and between refreshes.
+        if(!Array.isArray(next?.conversations))throw new Error('El servidor no devolvió las conversaciones.');
+        listing={groups:[],default_mode:'ask',...next};
         options($('cw-filter'),'Todos los grupos',$('cw-filter').value);
         options($('cw-group'),'Sin grupo',active?.group_id);
         $('cw-default').value=listing.default_mode;

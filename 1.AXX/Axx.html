@@ -13076,8 +13076,11 @@ var Axx;
                 }
                 Axx.setText(ac('a11-action-detail'), this.detail(k));
             }
-            if (this.musicViewSync)
-                this.musicViewSync();
+            if (this.musicViewSync) {
+                // Hidden, idle music changes only through events that sync themselves; skip the per-tick rewrite.
+                if (k === 'music' || !this.music.audio.paused || this.remoteMusic?.active || document.getElementById('view-music')?.closest('[hidden]') === null)
+                    this.musicViewSync();
+            }
             else {
                 Axx.setText(ac('a11-track-name'), this.music.name);
                 Axx.setText(ac('a11-track-index'), this.music.tracks.length ? (this.music.index + 1) + ' / ' + this.music.tracks.length + ' canciones' : 'Cola vacía');

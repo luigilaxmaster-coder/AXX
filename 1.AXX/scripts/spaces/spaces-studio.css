@@ -6,6 +6,8 @@
   font: 14px/1.45 var(--interface-font, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
 }
 #axx-spaces-studio[hidden] { display: none; }
+#axx-spaces-studio.ss-design-preview { position: relative; inset: auto; z-index: auto; height: min(68vh, 680px); min-height: 320px; border-radius: inherit; }
+#view-spaces:has(> .ss-design-preview) > :not(.ss-design-preview) { display: none; }
 #axx-spaces-studio * { box-sizing: border-box; }
 #axx-spaces-studio .ss-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; }
 #axx-spaces-studio .ss-title h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 680; letter-spacing: -.01em; }

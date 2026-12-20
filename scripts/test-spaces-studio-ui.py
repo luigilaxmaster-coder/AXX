@@ -18,7 +18,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-INIT = ("window.Axx=window.Axx||{};window.__TAURI__={core:{invoke:async(n,a)=>{const d={workWidth:1440,workHeight:900,spaceLeft:900,spaceRight:540,spaceAbove:500,spaceBelow:400};"
+INIT = ("window.Axx=window.Axx||{};window.__TAURI__={core:{invoke:async(n,a)=>{const d={workWidth:innerWidth,workHeight:innerHeight,spaceLeft:900,spaceRight:540,spaceAbove:500,spaceBelow:400};"
         "if(n==='native_status')return{native:true,backendReady:false,desktop:d};if(n==='desktop_layout')return{...d,...a};return null;}},event:{listen:async()=>()=>{}}};"
         "window.chrome={webview:{postMessage(){},addEventListener(){},removeEventListener(){}}};")
 FIXTURE = r"""() => {
@@ -119,6 +119,61 @@ def check_lifecycle(page):
     assert page.locator('#axx-spaces-studio').is_hidden()
 
 
+def check_design_integration(page, out):
+    """The original studio DOM is inert in the Lab; saved styles survive reopening."""
+    ev = page.evaluate
+    ev('''async () => {
+      await Axx.spacesStudio.open('overview');
+      window.__ssDesign={original:Axx.backendRequest,calls:[],
+        root:document.getElementById('axx-spaces-studio'),
+        avatar:localStorage.getItem('axx-studio-v2'),posts:__ss.posts.length};
+      Axx.backendRequest=async(m,p,b)=>{const stack=new Error().stack;if(stack.includes('spaces-studio.js'))__ssDesign.calls.push({method:m,path:p});return __ssDesign.original(m,p,b);};
+      await Axx.liveUiBridge.openDesignLab();
+    }''')
+    page.wait_for_selector('#dl-preview-slot #view-spaces #axx-spaces-studio')
+    assert ev('document.getElementById("axx-spaces-studio")===__ssDesign.root && Axx.spacesStudio.state.timer===0')
+    assert page.locator('#dl-surface-list [data-feature=spaces][aria-current=page]').count() == 1
+    page.locator('#axx-spaces-studio [data-view=focus]').click()
+    assert ev('Axx.spacesStudio.state.view') == 'overview', 'Preview must not execute tab actions'
+    page.wait_for_timeout(5100)
+    assert ev('__ssDesign.calls.length===0'), ev('__ssDesign.calls')
+    page.click('[data-scope=surface]')
+    page.select_option('#dl-controls [data-setting=fontFamily]', 'serif')
+    ev('() => Axx.designLab.selectElement(document.querySelector("#axx-spaces-studio [data-view=overview]"))')
+    page.locator('#dl-controls [data-setting=fontSize]').fill('18')
+    page.locator('#dl-controls [data-setting=fontSize]').dispatch_event('input')
+    expected = ev('''() => ({font:getComputedStyle(__ssDesign.root).fontFamily,
+      tab:getComputedStyle(__ssDesign.root.querySelector('[data-view=overview]')).fontSize})''')
+    assert 'Georgia' in expected['font'] and expected['tab'] == '18px', expected
+    page.screenshot(path=str(out / 'spaces-design-preview.png'))
+    # Switching previews parks the same inert DOM until the Lab releases it.
+    page.click('#dl-surface-list [data-feature=settings]')
+    assert ev('__ssDesign.root.closest("#view-spaces")!==null && Axx.spacesStudio.state.timer===0')
+    page.click('#dl-surface-list [data-feature=spaces]')
+    page.click('#dl-apply')
+    page.wait_for_selector('#axx-design-lab-modal', state='detached')
+    assert ev('__ssDesign.root.parentElement===document.body && Axx.spacesStudio.state.timer!==0')
+    assert ev('localStorage.getItem("axx-studio-v2")===__ssDesign.avatar')
+    for reopen in (False, True):
+        if reopen:
+            ev('''() => { Axx.spacesStudio.close(); return Axx.spacesStudio.open('overview'); }''')
+        actual = ev('''() => ({font:getComputedStyle(__ssDesign.root).fontFamily,
+          tab:getComputedStyle(__ssDesign.root.querySelector('[data-view=overview]')).fontSize})''')
+        assert actual == expected, (reopen, actual, expected)
+    # A fresh renderer reads the same preference authority, not a UI cache.
+    ev('() => { Axx.spacesStudio.close(); Axx.backendRequest=__ssDesign.original; }')
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function('() => !!Axx.spacesStudio && !!Axx.prefs')
+    ev(FIXTURE)
+    ev('() => Axx.spacesStudio.open("overview")')
+    page.wait_for_selector('#axx-spaces-studio .ss-tile')
+    actual = ev('''() => ({font:getComputedStyle(document.getElementById('axx-spaces-studio')).fontFamily,
+      tab:getComputedStyle(document.querySelector('#axx-spaces-studio [data-view=overview]')).fontSize})''')
+    assert actual == expected, (actual, expected)
+    page.screenshot(path=str(out / 'spaces-design-restored.png'))
+    ev('() => Axx.spacesStudio.close()')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, default=ROOT / 'build' / 'spaces-studio')
@@ -146,7 +201,9 @@ def main() -> int:
                     assert page.evaluate('() => document.body.dataset.uiTheme') == theme
                     assert page.evaluate('() => Axx.interfaceTheme.value') == theme
                     page.evaluate(FIXTURE)
-                    page.evaluate('() => Axx.spacesStudio.open()')
+                    page.evaluate('() => { Axx.flow.openCatalogGroup("all"); Axx.flow.render(); }')
+                    assert page.locator('#flow-grid [data-tool=spaces]').count() == 1
+                    page.locator('#flow-grid [data-tool=spaces]').click()
                     page.wait_for_selector('#axx-spaces-studio .ss-tile')
                     assert page.locator('#axx-spaces-studio .ss-tile').count() == 3
                     accessibility = [check_accessibility(page)]
@@ -192,10 +249,19 @@ def main() -> int:
                     assert page.locator('#axx-spaces-studio').is_hidden()
                     if width == 1366 and theme == 'dark':
                         check_lifecycle(page)
+                        check_design_integration(page, args.out)
                         page.evaluate('() => Axx.spacesStudio.open("focus")')
                         selected = page.evaluate('() => Axx.spacesStudio.state.selected')
                         page.get_by_role('button', name='Abrir entorno', exact=True).click()
-                        page.wait_for_function("() => Axx.notch.getState().physical==='docked' && Axx.notch.getState().content==='spaces'")
+                        try:
+                            page.wait_for_function("() => Axx.notch?.getState?.().physical==='docked' && Axx.notch.getState().content==='spaces'")
+                        except Exception:
+                            diagnostics = page.evaluate('''() => ({notch:Axx.notch?.getState?.(),native:Axx.isNative(),
+                              status:document.querySelector('#axx-spaces-studio .ss-status')?.textContent,
+                              open:Axx.spacesStudio.state.open,selected:Axx.spacesStudio.state.selected,
+                              portal:Axx.spacesPortal?.getState?.(),visibility:document.visibilityState})''')
+                            (args.out / 'handoff-failure.json').write_text(json.dumps({**diagnostics, 'page_errors': errors}, indent=2), encoding='utf-8')
+                            raise
                         assert page.locator('#axx-spaces-studio').is_hidden()
                         page.wait_for_selector('.axx-space-portal select[aria-label="Espacio y especialista"]')
                         assert page.locator('.axx-space-portal select[aria-label="Espacio y especialista"]').input_value() == selected
@@ -209,11 +275,14 @@ def main() -> int:
     receipt = {'level': 'BROWSER_FIXTURE', 'native': False, 'rows': rows, 'page_errors': errors,
                'checks': ['four_views', 'keyboard_tabs', 'act_drag_members_fenced', 'mission_flow_lanes', 'run_control', 'focus_run_ctrl_enter', 'no_horizontal_overflow', 'escape_closes',
                           'late_reply_cannot_cross_spaces', 'closed_window_discards_preview_and_cache', 'closed_open_request_cannot_restart_polling',
-                          'environment_handoff_preserves_real_space_id', 'all_button_targets_44px', 'text_contrast_4_5', 'confirmed_theme']}
+                          'environment_handoff_preserves_real_space_id', 'all_button_targets_44px', 'text_contrast_4_5', 'confirmed_theme',
+                          'existing_catalogue_entry', 'design_lab_original_dom_inert_no_requests', 'design_lab_releases_root_and_polling',
+                          'window_and_component_preferences_survive_fresh_renderer', 'avatar_preferences_preserved']}
     receipt['inputs'] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in
                         (ROOT/'1.AXX/scripts/spaces/spaces-studio.js', ROOT/'1.AXX/scripts/spaces/spaces-studio.css',
                          ROOT/'1.AXX/scripts/notch/spaces-portal.js', ROOT/'1.AXX/scripts/notch/notch-coordinator.js',
                          ROOT/'1.AXX/scripts/interface-theme.js',
+                         ROOT/'1.AXX/scripts/design-lab.js', ROOT/'1.AXX/scripts/axx-live-ui-bridge.js',
                          ROOT/'1.AXX/Axx.html', Path(__file__).resolve())}
     (args.out / 'receipt.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
     print(json.dumps(receipt))

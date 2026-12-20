@@ -369,7 +369,8 @@ def check_launchers(page):
     page.set_viewport_size({'width': 1440, 'height': 900})
     prepare_launcher_fixtures(page)
     features = page.evaluate('() => Axx.FEATURES.map(f=>({id:f.id,title:f.title,view:f.view,availability:f.availability}))')
-    assert len(features) == len({f['id'] for f in features}) == 47, features
+    assert len(features) == len({f['id'] for f in features}) == 48, features
+    assert any(f['id'] == 'spaces' and f['view'] == 'spaces' for f in features), features
     if ARGS.feature:
         features=[f for f in features if f['id']==ARGS.feature]
         assert features, ARGS.feature
@@ -403,6 +404,7 @@ def check_launchers(page):
           const ordinary=visible('#view-'+f.view) && visible('#panel');
           let opened=ordinary, destination='#view-'+f.view;
           if(f.id==='acts'){opened=visible('#view-agent .axx-acts-studio');destination='#view-agent .axx-acts-studio';}
+          if(f.id==='spaces'){opened=visible('#axx-spaces-studio');destination='#axx-spaces-studio';}
           if(f.id==='codestudio'){opened=visible('#view-agent .axx-code-studio');destination='#view-agent .axx-code-studio';}
           if(f.id==='magicpen'){opened=visible('#mp-desktop')&&Axx.magicPen?.isOpen?.()===true;destination='#mp-desktop + isOpen';}
           if(f.id==='music'){opened=visible('#axx-notch-shell')&&Axx.notch?.getState?.().content==='media';destination='#axx-notch-shell content=media';}
@@ -428,7 +430,7 @@ def check_launchers(page):
         context.close()
     failures = [r for r in results if r['navigation']=='FAILED']
     assert not failures, json.dumps(failures, ensure_ascii=False)
-    assert len(results)==(1 if ARGS.feature else 47)
+    assert len(results)==(1 if ARGS.feature else 48)
     return results
 
 
@@ -509,7 +511,7 @@ def run_browser(test):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', choices=('before', 'after'), default='after')
-    parser.add_argument('--feature', help='One launcher probe; default exercises all 47')
+    parser.add_argument('--feature', help='One launcher probe; default exercises all 48')
     parser.add_argument('--gate', choices=('all','visual','launchers','availability','fallback','interactions'), default='all')
     parser.add_argument('--baseline-head', help='Serve HTML/CSS/phase7 from this Git revision; before captures only')
     ARGS = parser.parse_args()
@@ -522,6 +524,8 @@ if __name__ == '__main__':
     result['inputs'] = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in
                         ('1.AXX/Axx.html', '1.AXX/scripts/feature-catalog.css',
                          '1.AXX/scripts/transfer.js', '1.AXX/scripts/phase7-ui.js', 'scripts/test-apex-catalog.py') if (ROOT / name).exists()}
+    for name in ('1.AXX/scripts/spaces/spaces-studio.js', '1.AXX/scripts/spaces/spaces-studio.css'):
+        result['inputs'][name] = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
     receipt_name=f'{ARGS.stage}' + (f'-{ARGS.gate}' if ARGS.gate!='all' else '')
     (OUT / f'{receipt_name}.json').write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     print(json.dumps({'stage': ARGS.stage, 'cases': len(result['rows']), 'page_errors': result['page_errors']}))

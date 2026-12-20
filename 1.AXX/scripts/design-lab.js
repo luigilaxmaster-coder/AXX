@@ -68,7 +68,7 @@
     };
     const routeKey = feature => studios.some(studio => studio.id === feature.id) ? feature.id : feature.view;
     const surfaceKey = () => activeSurface ? 'view-' + routeKey(activeSurface) : '';
-    const liveView = () => activeSurface && root.document.getElementById(`view-${activeSurface.view}`);
+    const liveView = () => activeSurface && root.document.getElementById(activeSurface.id === 'spaces' ? 'axx-spaces-studio' : `view-${activeSurface.view}`);
     const readSurface = () => Axx.contextualProfiles?.resolveSurface?.(surfaceKey()) || {};
     const readComponent = () => Axx.contextualProfiles?.resolveComponent?.(surfaceKey(), selectedSelector, selected) || {};
 
@@ -308,6 +308,7 @@
     // Magic Pen normally sits above the desktop. Borrow the original nodes
     // only while idle, without starting capture or touching the drawing.
     let penHost = null;
+    let releaseSpaces = null;
     function releasePen() {
       if (!penHost) return;
       const { node, marker, hidden, viewHidden } = penHost;
@@ -319,6 +320,10 @@
 
     function selectSurface(feature) {
       if (!feature || !panel) return;
+      if (feature.id === 'spaces' && Axx.spacesStudio?.state.busy) {
+        status('Espera a que termine la operación de Spaces antes de personalizarlo.');
+        return;
+      }
       const pen = root.document.getElementById('mp-desktop');
       if (feature.id === 'magicpen' && (!pen?.querySelector('#mp-toolbar') || Axx.magicPen?.isOpen?.())) {
         status('Cierra Magic Pen antes de editar su barra de herramientas.');
@@ -333,6 +338,10 @@
       selected = null; selectedSelector = null; selectedLabel = '';
       try { Axx.companion.openFeature(feature.id); }
       catch (error) { status(`No se pudo abrir ${feature.title}: ${error.message}`); return; }
+      if (feature.id === 'spaces' && !releaseSpaces) {
+        try { releaseSpaces = Axx.spacesStudio.preview(root.document.getElementById('view-spaces')); }
+        catch (error) { status(error.message); return; }
+      }
       if (feature.id === 'magicpen') {
         const marker = root.document.createComment('Magic Pen');
         const view = pen.querySelector('#view-magicpen');
@@ -516,7 +525,7 @@
       const resolved = compare ? resolveBaseSurface() : readSurface();
       const source = compare ? basePrefs : Axx.prefs.get();
       const surfaceValues = Axx.contextualProfiles.windowStyle(source, surfaceKey());
-      const host = penHost?.node.querySelector('#mp-toolbar') || panel;
+      const host = penHost?.node.querySelector('#mp-toolbar') || (activeSurface.id === 'spaces' && liveView()?.querySelector('#axx-spaces-studio')) || panel;
       applyVisual(host, surfaceValues);
       // Native panels use the CSS surface when only the global finish is set.
       // Mounting another optical layer here used to hide the selected color.
@@ -1035,7 +1044,7 @@
     }
 
     function applyDefaultSurface() {
-      const current = studios.find(studio => !studio.hidden && !studioView.hidden)?.id || Axx.companion.currentFeature;
+      const current = Axx.spacesStudio?.state.open ? 'spaces' : studios.find(studio => !studio.hidden && !studioView.hidden)?.id || Axx.companion.currentFeature;
       const candidates = safeSurfaces();
       const feature = candidates.find((item) => item.id === current) || candidates.find((item) => item.id === 'settings') || candidates[0];
       if (feature) selectSurface(feature);
@@ -1150,6 +1159,7 @@
       disposeGallery?.();
       if(repaint)cancelAnimationFrame(repaint);
       releasePen();
+      releaseSpaces?.(); releaseSpaces = null;
       for (const studio of studios) {
         studio.node.hidden = studio.hidden;
         studioView.classList.toggle(studio.cls, studio.active);
