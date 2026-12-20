@@ -71,6 +71,8 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 - Native Live mantiene `gemini-live-1`, validado y presente. `gemini-3.8-live` y `gemini-4-live` existen, pero adoptarlos exige una comparación real con consentimiento audiovisual y coste: NOT_VERIFIED, sin migración automática.
 - Routing por Act: los 24 modelos declarados (principal y secundario de los 12 Acts) existen en el catálogo.
 
+- Recibo Companion regenerado sobre la fuente VERTEX actual: **PASS**. Incluye 16 pruebas de contrato, 155 de backend (1 omitida), 90 de navegador y 8 del selector (`evidence/vertex/companion-validation-vertex.json`). Las entradas, incluido `sentinel.js`, no cambiaron durante la ejecución. Sigue sin APK ni validación física. Tras el merge con Codex habrá que regenerarlo otra vez.
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.
