@@ -43,6 +43,11 @@ class PythonBuildLockTests(unittest.TestCase):
         self.assertIn('--hash=sha256:' + 'a' * 64, self.lock.read_text())
         self.assertEqual(self.verify()['result'], 'PASS')
 
+    def test_lock_and_manifest_use_portable_lf_bytes(self):
+        self.create()
+        for path in (self.lock, Path(str(self.lock) + '.json')):
+            self.assertNotIn(b'\r\n', path.read_bytes())
+
     def test_altered_lock_is_blocked(self):
         self.create()
         self.lock.write_text(self.lock.read_text() + '# changed\n')

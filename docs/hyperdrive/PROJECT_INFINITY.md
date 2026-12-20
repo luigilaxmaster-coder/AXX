@@ -7,6 +7,14 @@ Este es el único estado operativo actual. La convergencia OMEGA y su delta acep
 - HEAD de implementación APEX: `e3b8d4eb` (los commits documentales posteriores conservan este checkpoint). Catálogo: `3f550350`; SENTINEL: `b3b4cdb4`; handoff rev2 conservado en `bf78bbc6`. Localizar entrega exacta con `git log -6 --oneline` y `build/omega-final/apex-delivery.json`; `delta-delivery.json` corresponde al cierre OMEGA anterior.
 - Estado: APEX conservado y candidata personal 0.37.1 en preparación; instalación registrada todavía 0.37.0. Android mantiene su versión independiente. La validación APEX anterior es histórica; el recibo nuevo requiere fuentes estables.
 
+## PHASE II activa — fuente y pruebas aisladas
+
+- Directiva del propietario: [PROJECT-APEX-PHASE-II](PROJECT-APEX-PHASE-II.md). Prima la orden nueva de no reinstalar/publicar ni ejecutar candidatos cuestionados. Preparación binaria detenida; no hay nueva instalación ni build de backend exitoso. Mantener Defender activo; la última lectura real fue protección en tiempo real desactivada por el usuario.
+- OpenCode aportó `63ad1ac5`, integrado en la rama y remoto: catálogo y controles LIVE con recibos propios. Su evidencia válida se conserva; no prueba aún la semántica completa PHASE II. Continúan pendientes búsqueda dentro de categoría sin borrar texto, disponibilidad efectiva agrupada, clics reales de los 47 destinos, fencing de captura y reconexión/autoridad.
+- P0 identificados en el delta: tipado de capture, autorización por ventana/exclusiones, captura en vuelo frente a revocación y cola Native tras revocar. Corrección aislada en `codex/axx-apex-capture-closure`, worktree `C:/Users/luigi/.codex/worktrees/axx-apex-capture/axx2`, sin captura física ni proveedor.
+- Entorno de 117 paquetes ya verificado permanece disponible para pruebas de fuente. Los requisitos y el manifiesto usan LF explícito para que hashes y estado Git sean portables entre worktrees Windows. Normalización sin cambios de versiones; mismo lock SHA256 `da1b912676c0205bc84be635495cd948d7ded3ea92c775bca28cef65937e8329`.
+- Próximo lote: cerrar los P0 y el catálogo en fuentes estables, luego regresiones afectadas y un único Companion integrado. No recompilar mientras cambian las fuentes. Preservar avatar/radial, R01–R89/FF01–FF30, consentimiento, Vault y reserva AX Connect 30%.
+
 ## Actualización personal 0.37.1 — en preparación
 
 - El usuario reiteró «pero actualiza mi version» y «y que funcione». Se prepara una candidata nueva desde fuentes corregidas, sin publicar/main ni restaurar o ejecutar artefactos 0.37.0 cuestionados. Esto no es un veredicto de Microsoft ni consentimiento audiovisual/presupuestario.

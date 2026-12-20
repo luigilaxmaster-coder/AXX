@@ -101,7 +101,7 @@ def create(report, output, inputs):
     manifest = {'schema': 1, 'environment': environment(), 'packages': items,
                 'inputs': input_hashes(inputs), 'lock_sha256': hashlib.sha256(text.encode()).hexdigest()}
     Path(output).write_text(text, encoding='utf-8', newline='\n')
-    Path(str(output) + '.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    Path(str(output) + '.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 def verify(lock, report, inputs):
