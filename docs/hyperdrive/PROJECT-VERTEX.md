@@ -55,6 +55,15 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 - `0b3334fb`: las tarjetas de Acts muestran identidad, estado y dos acciones (Usar en el chat, Personalizar). El resto queda en «Más», con `aria-expanded`.
 - Hallazgo SENTINEL: el Monaco generado en el checkout principal (`C:/Users/luigi/Desktop/axx2`, rama de otro agente) incluye DOMPurify **3.4.15**, mientras el lockfile fija **3.5.0**. Su `node_modules` tiene 3.4.18. `prepare-monaco.cjs` rechaza un sanitizador obsoleto, así que cualquier candidata debe regenerar el bundle tras `npm ci`. En este worktree, el bundle (en `.gitignore`) no existe y `test_acts_ui` / `test_acts_complete_handoff` fallan al cargar Code Studio, también en HEAD. BLOCKED hasta autorizar `npm ci`.
 
+## Incremento 5 — superficies fuera de `Axx.html`
+
+- `6445d02c`: las tarjetas de Spaces de navegador con sesión vinculada muestran la última captura real (`browser-preview`, caché de 30 s). Las demás no muestran imagen. Harness: miniatura presente, ausente en LIGHT y caché reutilizada.
+- `fa5c73e6`: el chat mostraba el mismo estado de asistencia inactiva en tres franjas. La de Computer Use solo aparece con la asistencia activa; la barra Sentinel conserva estado y controles, con un texto más breve. Nota: `sentinel.js` forma parte de los inputs Companion; antes de publicar hay que regenerar el recibo `validate_companion`.
+- `9fb9e925`: Computer Use con lenguaje llano, sin la lista REFLEX/OMNIS. La privacidad y la parada siguen completas en su sección plegada.
+- `188fd162`: Convertidor con un solo título; «Operación» queda desactivado con un marcador hasta que la inspección ofrece operaciones reales.
+- Magic Pen vacío en el harness: es `PREVIEW_HOST_ONLY`. En la app real abre su superposición; no es un defecto.
+- Regresión consolidada: 173 PASS, 29 subtests (`build/vertex/consolidated-regression.log`).
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.
