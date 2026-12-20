@@ -32,12 +32,14 @@ PREFERENCE_LABELS = {
     'manual': 'Manual (avanzado)',
 }
 BUDGET_MODES = ('free_only', 'authorized')
+# Owner preference (VERTEX): DeepSeek Flash for quick work, MiMo Pro for complex reasoning. Every id below was
+# present in the account's Ollama Cloud /api/tags catalog on 2026-12-20 (build/vertex/catalog-check.json).
 FAST_MODEL_ORDER = (
-    'mimo-v2.6-flash', 'glm-5.3-flash', 'deepseek-v4.1-flash',
+    'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash',
     'minimax-m3.1-flash', *LOCAL_PREFERRED_MODELS,
 )
 MAX_MODEL_ORDER = (
-    'kimi-k3.1-pro', 'deepseek-v4-pro:0813', 'mimo-v2.6-pro', 'glm-5.4',
+    'mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4-pro:0813', 'glm-5.4',
     'kimi-k2.7-code', 'deepseek-v4.1-flash', 'glm-5.3-flash',
     'minimax-m3.1-flash', 'mimo-v2.6-flash', *LOCAL_PREFERRED_MODELS,
 )
@@ -134,11 +136,12 @@ def _provider_models(provider: dict, preference: str) -> list[str]:
     ranked = []
     universe = [configured, *declared]
     for wanted in order:
-        for available in universe:
-            if available and (_norm_model(available) == _norm_model(wanted)
-                              or _norm_model(available).startswith(_norm_model(wanted))):
-                if available not in ranked:
-                    ranked.append(available)
+        # Exact id first, then tagged variants of it (e.g. 'deepseek-v4.1-flash' before ':1214').
+        exact = [a for a in universe if a and _norm_model(a) == _norm_model(wanted)]
+        tagged = [a for a in universe if a and _norm_model(a).startswith(_norm_model(wanted))]
+        for available in exact + tagged:
+            if available not in ranked:
+                ranked.append(available)
     for value in universe:
         if value and value not in ranked:
             ranked.append(value)

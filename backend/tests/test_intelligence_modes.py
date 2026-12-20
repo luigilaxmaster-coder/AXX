@@ -48,6 +48,13 @@ class IntelligenceModesTests(unittest.TestCase):
         self.assertIn('flash', self.first('fast')['model'] if self.first('fast')['provider_name'] == 'cloud' else 'flash')
         self.assertNotIn('pro', chat['model'])
 
+    def test_owner_preferences_lead_fast_and_max(self):
+        cloud = {**CLOUD, 'model': 'glm-5.4'}
+        config = {'providers': [cloud]}
+        fast = self.profile.candidates(config, task='chat', preference='fast')[0]['model']
+        deep = self.profile.candidates(config, task='code', preference='max')[0]['model']
+        self.assertEqual((fast, deep), ('deepseek-v4.1-flash', 'mimo-v2.6-pro'))
+
 
 if __name__ == '__main__':
     unittest.main()
