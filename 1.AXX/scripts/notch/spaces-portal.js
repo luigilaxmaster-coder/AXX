@@ -30,6 +30,8 @@
   let correctionDraft = {};
   let viewerWidth = 1024, viewerPollMs = 600;
   let gallerySort = 'state', toolsOpen = false;
+  // Real thumbnails only for bound browser Spaces; cached so the gallery never polls every card.
+  const thumbs = new Map(); const THUMB_TTL_MS = 30000;
   const PIN_KEY = 'axx.spaces.pinned';
   const MISSION_LABELS = {STARTING: 'Iniciando', RUNNING: 'En curso', PAUSED: 'En pausa', COMPLETED: 'Completada', SUCCEEDED: 'Completada', FAILED: 'Falló', CANCELLED: 'Cancelada', UNCERTAIN: 'Por verificar'};
   // UI preference only (which Spaces float to the top); never part of the Space record.
@@ -301,6 +303,20 @@
         const footer = (missions ? plural(missions, 'misión activa', 'misiones activas') : 'Sin misiones') + ' · ' + ago(s.last_activity);
         card.title = `${s.owner_act_id || '—'} · ${footer}`;
         const stateChip = el('em', STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—', 'axx-space-state');
+        if (s.space_type === 'BROWSER' && s.occupancy?.browser_bound) {
+          const shot = el('img', '', 'axx-space-thumb'); shot.alt = 'Vista actual del navegador de ' + (s.display_name || 'este Space');
+          const cached = thumbs.get(s.space_id);
+          if (cached?.src) shot.src = cached.src; else shot.hidden = true;
+          if (!cached || Date.now() - cached.at > THUMB_TTL_MS) {
+            thumbs.set(s.space_id, {...cached, at: Date.now()});
+            api('GET', base + '/' + s.space_id + '/browser-preview').then(r => {
+              if (!r?.jpeg_base64) return;
+              thumbs.set(s.space_id, {src: 'data:image/jpeg;base64,' + r.jpeg_base64, at: Date.now()});
+              shot.src = thumbs.get(s.space_id).src; shot.hidden = false;
+            }).catch(() => {});  // no preview is shown rather than a fabricated one
+          }
+          card.append(shot);
+        }
         card.append(el('strong', (pins.includes(s.space_id) ? '★ ' : '') + (s.display_name || s.owner_act_id || 'Space')),
           el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · Act ' + (s.owner_act_id || '—'), 'notch-muted'), stateChip,
           el('small', footer, 'notch-muted'));

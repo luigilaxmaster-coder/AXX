@@ -29,7 +29,8 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
    Axx.backendRequest=async(method,p,b)=>{
     if(p.startsWith('/axx-api/agents/v1/profiles')){if(window.__uiFailure)throw Error('Conexión no disponible');return{profiles:window.__uiProfiles?['FORGE','PRISM','SCOUT'].map((name,i)=>({schema_version:'1.0',agent_id:name,revision:1,name,role:['Ingeniería y documentos','Diseño y revisión visual','Investigación y fuentes'][i],enabled:i!==2,appearance:{form_id:i,palette_id:i+2,material_preset:'optical_glass'},intelligence:{route:'manual',fallback:'none',provider_profile_ref:'ollama-cloud',model_id:'fixture-model'},workspace:{runtime:'none',foreground_policy:'deny'},permissions:{tool_grant_refs:[],delegation_enabled:false},limits:{max_concurrent_jobs:1,max_retries:0},memory_scope:'agent',collaboration:{mention:name.toLowerCase()}})):[]};}
     if(p.endsWith('governor/status'))return{profile:'balanced',telemetry:{cpu_percent:0,ram_percent:12}};
-    if(p==='/axx-api/workspaces/v1/spaces')return{spaces:[{space_id:'space-forge',display_name:'FORGE · Recherche et documents',owner_act_id:'FORGE',space_type:'LIGHT',lifecycle_state:'READY',active_missions:[]},{space_id:'space-scout',display_name:'SCOUT · Veille',owner_act_id:'SCOUT',space_type:'BROWSER',lifecycle_state:'PAUSED',active_missions:[]}]};
+    if(p.endsWith('/browser-preview')){window.__previews=(window.__previews||0)+1;return{jpeg_base64:'/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k='};}
+    if(p==='/axx-api/workspaces/v1/spaces')return{spaces:[{space_id:'space-forge',display_name:'FORGE · Recherche et documents',owner_act_id:'FORGE',space_type:'LIGHT',lifecycle_state:'READY',active_missions:[]},{space_id:'space-scout',display_name:'SCOUT · Veille',owner_act_id:'SCOUT',space_type:'BROWSER',lifecycle_state:'PAUSED',active_missions:[],occupancy:{browser_bound:true,desktop_bound:false,active_runs:0}}]};
     return original(method,p,b);
    };
   },theme);
@@ -58,6 +59,15 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'spaces',size:'expanded',activate:true}));
   await page.getByRole('button',{name:'Spaces · Galería',exact:true}).click();await page.locator('.axx-space-card').first().waitFor();
   await page.screenshot({path:path.join(out,`${tag}-spaces-${theme}-${width}.png`),animations:'disabled'});
+  if(tag!=='before'){
+   const thumb=page.locator('.axx-space-card[data-space-id="space-scout"] img.axx-space-thumb');
+   await page.waitForFunction(()=>document.querySelector('.axx-space-card[data-space-id="space-scout"] img.axx-space-thumb')?.src.startsWith('data:image/jpeg'));
+   assert.equal(await thumb.isVisible(),true);
+   assert.equal(await page.locator('.axx-space-card[data-space-id="space-forge"] img.axx-space-thumb').count(),0,'no fabricated preview for an unbound Space');
+   const calls=await page.evaluate(()=>window.__previews);
+   await page.evaluate(()=>{const host=document.querySelector('.axx-space-portal').parentElement;Axx.spacesPortal.render(host,[]);Axx.spacesPortal.render(host,[]);});
+   assert.equal(await page.evaluate(()=>window.__previews),calls,'cached thumbnail is reused within its TTL');
+  }
   const notchTheme=await page.locator('#axx-notch-root').getAttribute('data-theme');
   assert.equal(notchTheme,await page.evaluate(()=>Axx.notch.getPreferences().surfaceTheme||'obsidian'));
   assert.match(await page.getByRole('combobox',{name:'Espacio y especialista'}).locator('option:checked').innerText(),/FORGE · Recherche et documents/);

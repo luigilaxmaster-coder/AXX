@@ -2041,3 +2041,4 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
   #axx-notch-root .axx-space-card { transition: border-color .16s var(--notch-ease, ease), transform .16s var(--notch-ease, ease); }
   #axx-notch-root .axx-space-card:active { transform: scale(.985); }
 }
+#axx-notch-root .axx-space-card .axx-space-thumb { grid-column: 1 / -1; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; margin-top: 6px; background: color-mix(in srgb, var(--notch-text) 6%, transparent); }
