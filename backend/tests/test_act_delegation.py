@@ -35,6 +35,15 @@ class ParseTests(unittest.TestCase):
         self.assertEqual({p for p in pairs if p[1] == 'syndicate-sentinel'},
                          {('syndicate-forge', 'syndicate-sentinel'), ('syndicate-scout', 'syndicate-sentinel')})
 
+    def test_owner_phrase_with_elided_verb(self):
+        # The owner's literal acceptance phrase: "a PRISM en el diseño" reuses the previous verb.
+        found = parse_assignments('Pon a FORGE a trabajar en el código, a PRISM en el diseño y a SENTINEL a verificarlo, mientras seguimos hablando')
+        self.assertEqual(found, [('FORGE', 'trabajar en el código'), ('PRISM', 'trabajar en el diseño'), ('SENTINEL', 'verificarlo')])
+        graph, kinds = assignment_graph(found)
+        self.assertEqual(kinds, {'FORGE': 'produce', 'PRISM': 'produce', 'SENTINEL': 'verify'})
+        self.assertEqual(sorted((e['from'], e['to']) for e in graph['edges']), [
+            ('syndicate-forge', 'syndicate-sentinel'), ('syndicate-prism', 'syndicate-sentinel')])
+
     def test_not_an_assignment(self):
         for text in ('pon música', 'Pon a FORGE a programar', 'crea equipo X con FORGE y PRISM',
                      'Pon a FORGE a programar y a FORGE a revisar', 'Pon a NADIE a programar y a OTRO a revisar'):

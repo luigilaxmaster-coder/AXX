@@ -514,10 +514,14 @@ def parse_assignments(text):
         return []
     names = '|'.join(sorted(PACKS, key=len, reverse=True))
     body = re.split(r'\s*,?\s*\bmientras\b', text, maxsplit=1, flags=re.I)[0]
-    pattern = re.compile(rf'\ba\s+({names})\s+(?:a|para\s+que|que)\s+(.+?)(?=\s*,?\s*(?:\by\s+)?\ba\s+(?:{names})\s+(?:a|para\s+que|que)\b|[.;]?\s*$)', re.I | re.S)
+    # "a PRISM en el diseño" elides the verb of the previous clause; the preposition stays in the task.
+    link = r'(?:a|para\s+que|que|(?=(?:en|con|sobre|de)\s))'
+    pattern = re.compile(rf'\ba\s+({names})\s+({link})\s*(.+?)(?=\s*,?\s*(?:\by\s+)?\ba\s+(?:{names})\s+{link}|[.;]?\s*$)', re.I | re.S)
     found, seen = [], set()
     for match in pattern.finditer(body):
-        name, task = match[1].upper(), re.sub(r'\s+', ' ', match[2]).strip(' ,.;')
+        name, task = match[1].upper(), re.sub(r'\s+', ' ', match[3]).strip(' ,.;')
+        if not match[2]:
+            task = (found[-1][1].split(' ', 1)[0] if found else 'trabajar') + ' ' + task
         if name in seen or not 2 <= len(task) <= 600:
             return []  # ambiguous or repeated: let the regular composer decide
         seen.add(name); found.append((name, task))
