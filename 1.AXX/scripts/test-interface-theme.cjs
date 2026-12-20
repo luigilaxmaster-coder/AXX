@@ -56,7 +56,8 @@ const server = http.createServer((req, res) => {
     await page.locator('#axx-interface-theme').waitFor();
 
     const count = await page.locator('.axx-color-presets [data-preset]').count();
-    assert.equal(count, 11, 'The existing appearance editor should expose all color presets.');
+    assert.equal(count, await page.evaluate(() => Axx.interfaceTheme.presets.length), 'The existing appearance editor should expose all color presets.');
+    assert.equal(await page.evaluate(() => Axx.interfaceTheme.presets[0].id), 'obsidian', 'Neutral Obsidian is the default palette.');
     const initial = await page.evaluate(() => ({ theme: Axx.interfaceTheme.value, accent: getComputedStyle(document.body).getPropertyValue('--accent').trim() }));
     assert.equal(initial.accent, '#b0baf0', 'Fresh installations should start with the non-green Indigo accent.');
 

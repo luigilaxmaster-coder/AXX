@@ -71,8 +71,10 @@
             }
             select.disabled = this.pending;
             const audible = this.snapshot.peak > .002;
-            el('m16-system-info').textContent = this.error || this.readError || (t ? `Toca Axx para ${t.playing ? 'pausar' : 'continuar'} este reproductor.` + (list.filter(s=>s.playing).length > 1 ? ' Hay varias aplicaciones reproduciendo; selecciona cuál controlar.' : '') : this.selectedId ? 'Ese reproductor ya no está disponible. Elige otro o Automático.' : audible ? 'Sonido detectado. Esta aplicación no publica controles de pausa en Windows.' : 'Abre un vídeo, música o un reproductor. Axx lo detectará automáticamente.') + (this.snapshot.audioAvailable ? '' : ' No hay salida de audio disponible.');
+            // The alert already states the error; this line gives the concrete next step instead of repeating it.
+            el('m16-system-info').textContent = (this.error || this.readError) ? 'Abre una app de música o vídeo en Windows y Axx la detectará sola.' : (t ? `Toca Axx para ${t.playing ? 'pausar' : 'continuar'} este reproductor.` + (list.filter(s=>s.playing).length > 1 ? ' Hay varias aplicaciones reproduciendo; selecciona cuál controlar.' : '') : this.selectedId ? 'Ese reproductor ya no está disponible. Elige otro o Automático.' : audible ? 'Sonido detectado. Esta aplicación no publica controles de pausa en Windows.' : 'Abre un vídeo, música o un reproductor. Axx lo detectará automáticamente.') + (this.snapshot.audioAvailable ? '' : ' No hay salida de audio disponible.');
             el('m16-system-level').value = Math.max(0, Math.min(1, this.snapshot.peak || 0));
+            el('m16-system-level').hidden = !t && !audible;
             el('m16-no-spectrum').textContent = audible ? 'Sonido del equipo detectado · nivel real' : 'Esperando sonido del equipo';
             const enabled = !!t && (t.controlKind === 'volume' ? t.canMute : t.playing ? t.canPause : t.canPlay) && Date.now() - this.snapshot.updatedAt < 2500 && !this.pending;
             for (const id of ['m16-play','a11-main-button','m15-compact-play']) el(id).disabled = !enabled;

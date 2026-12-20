@@ -98,9 +98,8 @@
     hub.innerHTML = `
       <section class="sp-glass sp-hero">
         <div>
-          <p class="sp-eyebrow">Una inteligencia · una autorización · todos los módulos</p>
           <h3 class="sp-title">Inteligencia y asistencia</h3>
-          <p class="sp-sub">Una sola conexión alimenta el chat, los doce Acts, Magic Pen, Live Context, Computer Use, Spaces, Dive y rutinas. AXX elige la aplicación relevante y actúa con herramientas verificadas sin configuraciones repetitivas.</p>
+          <p class="sp-sub">Una conexión para Chat, Live, Acts y Magic Pen. AXX elige el modelo adecuado en cada tarea.</p>
         </div>
         <div id="sp-status-grid" class="sp-status-grid" aria-live="polite">
           <div class="sp-status"><small>Inteligencia</small><strong class="sp-skeleton">&nbsp;</strong></div>
@@ -111,9 +110,9 @@
         <div id="sp-alert"></div>
       </section>
       <section class="sp-glass sp-steps">
-        <p class="sp-section-label">A · Inteligencia</p>
+        <p class="sp-section-label">Inteligencia</p>
         <div id="sp-intelligence-body"></div>
-        <p class="sp-section-label" style="margin-top:4px">B · Asistencia</p>
+        <p class="sp-section-label" style="margin-top:4px">Asistencia</p>
         <div id="sp-assistance-body"></div>
         <div id="sp-consent-body"></div>
         <div id="sp-active"></div>
@@ -136,7 +135,7 @@
     const advanced = document.createElement('details');
     advanced.className = 'sp-glass sp-advanced-panel';
     advanced.id = 'sp-advanced';
-    advanced.innerHTML = '<summary>Avanzado · conexiones guardadas, catálogos y permisos técnicos</summary><div class="sp-advanced-body"></div>';
+    advanced.innerHTML = '<summary>Avanzado</summary><div class="sp-advanced-body"></div>';
     const advBody = advanced.querySelector('.sp-advanced-body');
     [...view.children].filter(node => node !== hub && node !== advanced && node !== desc).forEach(node => advBody.append(node));
     view.append(advanced);
