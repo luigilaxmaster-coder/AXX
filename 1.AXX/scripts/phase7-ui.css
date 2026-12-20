@@ -584,3 +584,5 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .a
 /* Files: the observed-content box and its links appear once something was read, not as an empty field. */
 #window-content-text:empty,#window-content-links:empty{display:none}
 #window-content>label{display:grid;gap:6px;margin-top:10px}
+/* Stopwatch: nothing to export until a lap exists. */
+#view-stopwatch:has(#stopwatch-laps > .empty-list) :is(.stopwatch-advanced-fold,#stopwatch-export){display:none}
