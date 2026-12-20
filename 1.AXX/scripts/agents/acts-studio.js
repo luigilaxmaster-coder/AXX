@@ -170,8 +170,10 @@
   async function load() {
     host.setAttribute('aria-busy', 'true');
     retryLoad.hidden = true;
+    // A refresh after an action must not erase that action's result message.
+    const prior = status.textContent === 'Cargando Acts…' ? '' : status.textContent;
     status.textContent = 'Cargando Acts…';
-    try { await loadData(); if (status.textContent === 'Cargando Acts…') status.textContent = ''; }
+    try { await loadData(); if (status.textContent === 'Cargando Acts…') status.textContent = prior; }
     catch (error) { say('No se pudo cargar Acts. ' + (error?.message || String(error))); retryLoad.hidden = false; throw error; }
     finally { host.setAttribute('aria-busy', 'false'); }
   }
@@ -709,6 +711,8 @@
     const role = !d.nodes.length ? 'lead' : guessRole(a);
     d.nodes.push({agent_id: a.agent_id, role, x: d.nodes.length ? 40 + GAP_X * Math.min(2, d.nodes.length) : 40, y: d.nodes.length ? y + (d.nodes.length > 2 ? GAP_Y : 0) : 40, instruction: ''});
     flow.sel = {node: a.agent_id}; markFlow(); renderFlow();
+    // The canvas sits below the editor header; keep the new Act (and its output port) inside the visible panel.
+    flow.els.main.querySelector(`.axx-flow-node[data-agent="${a.agent_id}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     say(`${a.name} añadido. Arrastra desde su salida ● hasta otro Act para conectarlos.`);
   }
   function removeSelection() {
