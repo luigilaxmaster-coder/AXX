@@ -29,6 +29,24 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
 - Rediseño · Temporizador: se quita el bloque de marketing («TIEMPO · A TU RITMO / Haz espacio para lo importante. / Una cuenta clara…»), y en reposo la línea «Próxima duración: 25:00», que repetía la esfera, queda vacía y oculta. Así los controles de duración quedan a la vista sin desplazar. El bloque de Captura (`#view-screen .s19-lead`) se conserva porque `native-capture.js` lo reescribe. Capturas: `build/skyline/timer-before-1440x900.png` y `timer-after-1440x900.png`. phase7 PASS; lanzadores del catálogo PASS en dos ejecuciones seguidas (una ejecución anterior agotó los 10 s del cargador; probado aparte, el renderer carga en 1 s y sin errores).
 - Rediseño · Archivos («Leer páginas y aplicaciones»): el cuadro del contenido observado se mostraba como un campo vacío con borde antes de leer nada; ahora aparece solo cuando hay contenido, y lo mismo con los enlaces. La introducción pasa de dos frases a una y conserva «Nunca lee contraseñas». La carpeta local queda en su propia fila, con la etiqueta encima. Capturas: `build/skyline/files-before-1440x900.png` y `files-after-1440x900.png`. `test-window-content.cjs` PASS; phase7 PASS.
 - Actividad: «Marcar avisos como leídos» aparecía aunque no hubiera avisos que marcar; ahora solo se muestra con avisos sin leer.
+- Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
+  - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).
+  - Para llegar a ese build hubo que corregir dos cosas:
+    - Cinco `requirements-*.txt` del worktree conservaban CRLF de un checkout anterior a `434504ae`. El contenido era idéntico a git, así que se restauraron.
+    - El check del convertidor de `build-windows.ps1` (b3b4cdb4) no sobrevivía al quoting de Windows PowerShell 5.1. Corregido en `7462e926`; `scripts/test_release.py` 33 PASS.
+    - El worker de dictado necesita `-WorkerTargetDirectory C:\axt\dict` por MAX_PATH; con ese directorio su `cargo test` pasa (2 PASS).
+  - Defender, con la protección activa:
+    - Preflight antes del build y del instalador: 0 amenazas AXX activas.
+    - Escaneo `MpCmdRun -ScanType 3 -DisableRemediation` del instalador, Axx.exe, axx-backend.exe, axx-dictation-asr.exe y `dist/axx-backend`: sin amenazas. Los hashes coinciden con el recibo.
+    - Sin detecciones nuevas tras la instalación.
+  - Instalador `Axx_0.37.1_x64-setup.exe` (sha256 4FFB12A0…CC98), exit 0.
+  - `installed-files.json` PASS: Axx.exe instalado 2d3b25e4… y 36 avisos de licencia.
+  - `installed-runtime.json`: INSTALLED_RUNTIME_STARTED. La ventana nativa es visible y el backend responde.
+  - Recibos en `build/release-current/` (no versionados).
+  - Pendiente:
+    - Aceptación visual nativa del propietario.
+    - Publicación en GitHub: requiere `main` y autorización expresa; la descarga pública sigue en 0.30.0.
+    - Android sin cambios.
 
 ## Próxima acción exacta
 
