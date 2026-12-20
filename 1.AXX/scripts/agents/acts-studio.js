@@ -1916,7 +1916,14 @@
       presence(multi[0], 'working', 'coordina a ' + multi.slice(1).map(a => a.name).join(', ') + '…', chatPresence,
         {startedAt: t0, model: multi.map(a => a.intelligence?.model_id).filter(Boolean).join(' + ')});
       let teamRes;
-      try { teamRes = await runTeamFromChat(lastUser.content, null, signal); }
+      // "Pon a FORGE a programar…, a PRISM a revisar… y a SENTINEL a verificarlo": the backend turns it into a mission
+      // team whose graph gives each Act its own task and dependencies; other multi-Act messages keep the plain chain.
+      const said = String(lastUser.content || '');
+      const plan = /^\s*(?:pon|pongan|ponga|asigna|asígnale|que)/i.test(said) && said.length <= 1024
+        ? await api('POST', 'profiles/syndicate', {instruction: said, conversation_id: activeConvId()}).catch(() => null) : null;
+      const planTeam = plan?.delegation?.team?.team_id || null;
+      if (planTeam) presence(multi[0], 'working', plan.delegation.assignments.map(x => x.act + ' · ' + x.task).join(' → '), chatPresence, {startedAt: t0});
+      try { teamRes = await runTeamFromChat(said, planTeam, signal); }
       catch (err) { presence(multi[0], 'failed', signal?.aborted ? 'equipo detenido' : 'el equipo no pudo terminar', chatPresence, {detail: fmtMs(performance.now() - t0)}); throw err; }
       presence(multi[0], 'completed', 'equipo terminado (' + multi.map(a => a.name).join(' → ') + ')', chatPresence,
         {detail: fmtMs(performance.now() - t0) + ' · ' + (teamRes.steps?.length || 0) + ' pasos · ' + (teamRes.run_id || '')});

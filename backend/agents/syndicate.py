@@ -496,11 +496,96 @@ def _parse_schedule_match(minutes_or_hours_count, unit, hh, mm):
     return f'{int(mm)} {int(hh)} * * *'
 
 
+_ASSIGN_STEM = re.compile(r'\b(?:pon|pongan|ponga|asigna|asignale|que)\b', re.I)
+# Review-class work waits for the producers; final verification waits for everything.
+_REVIEW_VERBS = ('revis', 'evalu', 'critic', 'compar')
+_VERIFY_VERBS = ('verific', 'valid', 'comprob', 'prob', 'audit', 'testea')
+
+
+def _fold(value):
+    return ''.join(c for c in unicodedata.normalize('NFKD', value) if not unicodedata.combining(c)).casefold()
+
+
+def parse_assignments(text):
+    """'Pon a FORGE a programar X, a PRISM a revisar Y y a SENTINEL a verificarlo' -> [('FORGE', 'programar X'), ...].
+
+    Only catalog specialists are recognized; the trailing "mientras ..." clause is conversation, not a task."""
+    if not isinstance(text, str) or not _ASSIGN_STEM.search(text[:40]):
+        return []
+    names = '|'.join(sorted(PACKS, key=len, reverse=True))
+    body = re.split(r'\s*,?\s*\bmientras\b', text, maxsplit=1, flags=re.I)[0]
+    pattern = re.compile(rf'\ba\s+({names})\s+(?:a|para\s+que|que)\s+(.+?)(?=\s*,?\s*(?:\by\s+)?\ba\s+(?:{names})\s+(?:a|para\s+que|que)\b|[.;]?\s*$)', re.I | re.S)
+    found, seen = [], set()
+    for match in pattern.finditer(body):
+        name, task = match[1].upper(), re.sub(r'\s+', ' ', match[2]).strip(' ,.;')
+        if name in seen or not 2 <= len(task) <= 600:
+            return []  # ambiguous or repeated: let the regular composer decide
+        seen.add(name); found.append((name, task))
+    return found if len(found) >= 2 else []
+
+
+def assignment_graph(assignments):
+    """Acyclic team graph: producers in parallel, reviewers after producers, verifiers last."""
+    def kind(name, task):
+        verb = _fold(task.split(' ', 1)[0])
+        if name == 'SENTINEL' or verb.startswith(_VERIFY_VERBS):
+            return 'verify'
+        return 'review' if verb.startswith(_REVIEW_VERBS) else 'produce'
+    staged = [(name, task, kind(name, task)) for name, task in assignments]
+    stage_x = {'produce': 80.0, 'review': 320.0, 'verify': 560.0}
+    rows = {'produce': 0, 'review': 0, 'verify': 0}
+    nodes, edges = [], []
+    for name, task, k in staged:
+        nodes.append({'agent_id': agent_id(name), 'x': stage_x[k], 'y': 80.0 + 160.0 * rows[k], 'instruction': f'{name}: {task}'[:600]})
+        rows[k] += 1
+    by = {k: [agent_id(n) for n, _, kk in staged if kk == k] for k in stage_x}
+    for dst in by['review']:
+        edges += [{'from': src, 'to': dst, 'label': 'review', 'transfer': 'full'} for src in by['produce']]
+    for dst in by['verify']:
+        edges += [{'from': src, 'to': dst, 'label': 'verify', 'transfer': 'full'} for src in by['produce'] + by['review']]
+    # Two verifiers verify each other's input only through the producers; keep the graph a DAG.
+    return {'nodes': nodes, 'edges': edges}, {n: k for n, _, k in staged}
+
+
+def plan_delegation(registry, text, conversation_id=None):
+    """Turn a spoken/written assignment into a persisted mission team plus the exact /teams/run request.
+
+    Uses the existing registry and TaskGraph pipeline; never runs inference or grants permissions here."""
+    assignments = parse_assignments(text)
+    if not assignments:
+        return None
+    for name, _ in assignments:
+        row = registry.get_profile(agent_id(name))
+        if identity(row['name']) != identity(name) or not row['enabled']:
+            raise ValueError(f'El especialista {name} no está disponible.')
+    graph, kinds = assignment_graph(assignments)
+    names = [n for n, _ in assignments]
+    lead = next((n for n in names if kinds[n] == 'produce'), names[0])
+    members = [{'agent_id': agent_id(n), 'role': 'lead' if n == lead else 'reviewer' if kinds[n] == 'verify' else 'member'} for n in names]
+    team_id = 'syndicate-mission-' + hashlib.sha256('\0'.join(f'{n}:{t}' for n, t in assignments).encode()).hexdigest()[:20]
+    try:
+        team = registry.get_team(team_id)
+    except Exception:
+        team = registry.create_team(team_id=team_id, title=('Misión · ' + ' + '.join(names))[:80], members=members,
+            coordinator_agent_id=agent_id(lead), purpose='Equipo de misión creado desde una asignación del propietario.',
+            shared_memory_policy='explicit_shared', budget_usd=.5, max_concurrency=2,
+            review_criteria='Cada Act entrega su parte; los revisores contrastan el resultado con la petición.', graph=graph)
+    request = {'team_id': team['team_id'], 'prompt': text.strip()[:16000]}
+    if conversation_id:
+        request['conversation_id'] = conversation_id
+    return {'team': team, 'run': request, 'endpoint': '/axx-api/agents/v1/teams/run',
+            'assignments': [{'act': n, 'task': t, 'stage': kinds[n]} for n, t in assignments],
+            'dependencies': [[e['from'], e['to']] for e in graph['edges']]}
+
+
 def compose(runtime, text, conversation_id):
     """Parse a bounded command. A new routine is always paused pending review."""
     if not isinstance(text,str) or not 1 <= len(text) <= 1024:
         raise ValueError('Indica una instrucción breve.')
     text = text.strip()
+    delegation = plan_delegation(runtime.registry, text, conversation_id)
+    if delegation:
+        return {'delegation': delegation}
     team = re.fullmatch(r'crea (?:un )?equipo (.{1,80}?) con ([a-z, ]+)',text,re.I)
     if team:
         names = re.split(r'\s*,\s*|\s+Y\s+',team[2].strip().upper())
