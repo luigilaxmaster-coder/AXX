@@ -29,6 +29,21 @@
   let createOwner = '', createType = 'LIGHT', createMembers = [], createReason = '', suggestion = null;
   let correctionDraft = {};
   let viewerWidth = 1024, viewerPollMs = 600;
+  let gallerySort = 'state', toolsOpen = false;
+  const PIN_KEY = 'axx.spaces.pinned';
+  const MISSION_LABELS = {STARTING: 'Iniciando', RUNNING: 'En curso', PAUSED: 'En pausa', COMPLETED: 'Completada', SUCCEEDED: 'Completada', FAILED: 'Falló', CANCELLED: 'Cancelada', UNCERTAIN: 'Por verificar'};
+  // UI preference only (which Spaces float to the top); never part of the Space record.
+  const pinned = () => { try { const v = JSON.parse(localStorage.getItem(PIN_KEY) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 64) : []; } catch { return []; } };
+  const setPinned = ids => { try { localStorage.setItem(PIN_KEY, JSON.stringify([...new Set(ids)].slice(0, 64))); } catch { message = 'No se pudo guardar la preferencia de fijados.'; } };
+  const plural = (n, one, many) => n === 1 ? '1 ' + one : n + ' ' + many;
+  function ago(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return 'Sin actividad';
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return 'Activo ahora';
+    if (m < 60) return 'Hace ' + m + ' min';
+    if (m < 1440) return 'Hace ' + Math.round(m / 60) + ' h';
+    return new Date(ms).toLocaleDateString();
+  }
   async function browserCommand(inputs, commandId = 'axx.spaces.browser.control') {
     if (!window.confirm('Autorizar esta operación de Space\n' + JSON.stringify(inputs, null, 2))) return false;
     const pending = await api('POST', '/axx-api/commands/prepare', {
@@ -174,6 +189,7 @@
     const image = el('img', '', 'axx-space-face');
     image.alt = ''; image.width = 32; image.height = 32;
     if (p.thumbnail?.svg) image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.thumbnail.svg);
+    image.addEventListener('error', () => image.replaceWith(el('span', String(id || 'A').slice(0, 1), 'axx-space-initial')), {once: true});
     return A.actAvatar.paint(image, p.appearance, 64);
   }
   function render(container, portalItems) {
@@ -185,17 +201,45 @@
     host = container; items = portalItems || [];
     const section = el('section', '', 'notch-surface-block axx-space-portal');
     section.setAttribute('aria-busy', String(busy));
+    let out = section;
+    const group = (title, cls) => {
+      const g = el('section', '', 'axx-space-group ' + cls);
+      if (title) g.append(el('h4', title, 'axx-space-group-title'));
+      return g;
+    };
+    const actions = () => el('div', '', 'axx-space-actions');
     const toggle = button(expanded ? 'Cerrar Spaces' : 'Spaces · Galería', () => {
       expanded = !expanded; redraw();
       if (expanded && !spaces) void perform(load);
     });
-    toggle.setAttribute('aria-expanded', String(expanded)); section.append(toggle);
+    toggle.setAttribute('aria-expanded', String(expanded));
+    const head = el('header', '', 'axx-space-header'), headActions = actions();
+    const browse = el('div', '', 'axx-space-browse');
+    const createGroup = group('Nuevo Space', 'axx-space-create');
+    const selectedGroup = group('', 'axx-space-selected'), selectedActions = actions();
+    const missionGroup = group('Nueva misión', 'axx-space-mission');
+    const tools = el('details', '', 'axx-space-group axx-space-tools');
+    tools.open = toolsOpen; tools.addEventListener('toggle', () => { toolsOpen = tools.open; });
+    const activityGroup = group('Actividad y resultados', 'axx-space-activity');
+    const tech = el('details', '', 'axx-space-tech'); tech.append(el('summary', 'Detalles técnicos'));
+    const statusSlot = el('div', '', 'axx-space-status');
+    if (expanded && spaces) {
+      const ready = spaces.filter(x => x.lifecycle_state === 'READY').length, paused = spaces.filter(x => x.lifecycle_state === 'PAUSED').length;
+      const running = spaces.reduce((n, x) => n + (x.active_missions || []).length, 0);
+      const titles = el('div', '', 'axx-space-titles');
+      // The Notch surface header already names Spaces; this line carries the live summary.
+      titles.append(el('p', [plural(ready, 'listo', 'listos'), paused ? plural(paused, 'en pausa', 'en pausa') : '', running ? plural(running, 'misión activa', 'misiones activas') : ''].filter(Boolean).join(' · ') || 'Sin Spaces todavía', 'notch-muted axx-space-summary'));
+      toggle.classList.add('axx-space-quiet');
+      head.append(titles, headActions);
+      section.append(head, statusSlot, createGroup, browse, selectedGroup, missionGroup, tools, activityGroup);
+    } else section.append(toggle);
     if (expanded && !spaces) {
       const loading = el('p', busy ? 'Cargando tus Spaces…' : 'No se pudieron cargar los Spaces.', 'notch-muted');
-      loading.setAttribute('role', 'status'); section.append(loading);
-      if (!busy) section.append(button('Reintentar', () => void perform(load)));
+      loading.setAttribute('role', 'status'); out.append(loading);
+      if (!busy) out.append(button('Reintentar', () => void perform(load)));
     }
     if (expanded && spaces) {
+      out = missionGroup;
       const select = el('select', '', 'notch-field');
       select.setAttribute('aria-label', 'Espacio y especialista');
       for (const s of spaces) {
@@ -213,8 +257,12 @@
       const face = current && portrait(current.owner_act_id);
       if (face) row.append(face);
       row.append(el('strong', current?.display_name || 'Spaces'));
-      if (current) row.append(el('span', `${TYPE_LABELS[current.space_type] || current.space_type || 'Espacio'} · ${STATE_LABELS[current.lifecycle_state] || current.lifecycle_state || '—'}`, 'notch-muted'));
-      section.append(row, select);
+      if (current) row.append(el('span', `${TYPE_LABELS[current.space_type] || current.space_type || 'Espacio'} · ${STATE_LABELS[current.lifecycle_state] || current.lifecycle_state || '—'} · Act ${current.owner_act_id || '—'}`, 'notch-muted'));
+      row.dataset.state = current?.lifecycle_state || '';
+      if (current) selectedGroup.append(row, selectedActions);
+      const target = el('label', 'Asignar a', 'axx-space-label'); target.append(select);
+      missionGroup.append(target);
+      out = browse;
       const toolbar = el('div', '', 'axx-space-toolbar');
       const search = el('input', '', 'notch-field'); search.type = 'search'; search.placeholder = 'Buscar Spaces…';
       search.setAttribute('aria-label', 'Buscar Spaces'); search.value = gallerySearch;
@@ -226,25 +274,34 @@
       stateFilter.append(new Option('Todos los estados', ''), ...Object.entries(STATE_LABELS).map(([v, l]) => new Option(l, v)));
       stateFilter.value = galleryState; stateFilter.addEventListener('change', () => { galleryState = stateFilter.value; redraw(); });
       const viewToggle = button(galleryMode === 'grid' ? 'Vista lista' : 'Vista cuadrícula', () => { galleryMode = galleryMode === 'grid' ? 'list' : 'grid'; redraw(); });
-      toolbar.append(search, typeFilter, stateFilter, viewToggle); section.append(toolbar);
+      const sort = el('select', '', 'notch-field'); sort.setAttribute('aria-label', 'Ordenar Spaces');
+      sort.append(new Option('Por estado', 'state'), new Option('Por nombre', 'name'), new Option('Actividad reciente', 'recent'));
+      sort.value = gallerySort; sort.addEventListener('change', () => { gallerySort = sort.value; redraw(); });
+      toolbar.append(search, typeFilter, stateFilter, sort, viewToggle); out.append(toolbar);
+      const pins = pinned();
       const stateRank = {READY: 0, PAUSED: 1, SUSPENDED: 2, ARCHIVED: 3};
       const visible = spaces.filter(s => {
         const text = (String(s.display_name || '') + ' ' + String(s.owner_act_id || '') + ' ' + (TYPE_LABELS[s.space_type] || '')).toLocaleLowerCase();
         return (!gallerySearch.trim() || text.includes(gallerySearch.trim().toLocaleLowerCase()))
           && (!galleryType || s.space_type === galleryType) && (!galleryState || s.lifecycle_state === galleryState);
-      }).sort((a, b) => (stateRank[a.lifecycle_state] ?? 9) - (stateRank[b.lifecycle_state] ?? 9));
+      }).sort((a, b) => (pins.includes(b.space_id) - pins.includes(a.space_id))
+        || (gallerySort === 'name' ? String(a.display_name || '').localeCompare(String(b.display_name || ''))
+          : gallerySort === 'recent' ? (b.last_activity || 0) - (a.last_activity || 0)
+          : (stateRank[a.lifecycle_state] ?? 9) - (stateRank[b.lifecycle_state] ?? 9)));
       const gallery = el('div', '', 'axx-space-gallery'); gallery.dataset.mode = galleryMode;
       gallery.setAttribute('role', 'list'); gallery.setAttribute('aria-label', 'Galería de Spaces');
       for (const s of visible) {
         const card = el('button', '', 'axx-space-card'); card.type = 'button'; card.dataset.selected = String(s.space_id === selected);
         card.setAttribute('aria-pressed', String(s.space_id === selected));
         card.dataset.spaceId = s.space_id; card.dataset.type = s.space_type || 'LIGHT';
+        card.dataset.state = s.lifecycle_state || ''; card.dataset.pinned = String(pins.includes(s.space_id));
         const cardFace = portrait(s.owner_act_id); if (cardFace) card.append(cardFace); else card.append(el('span', String(s.owner_act_id || 'A').slice(0, 1), 'axx-space-initial'));
-        const activityStamp = s.last_activity ? new Date(s.last_activity).toLocaleDateString() : 'sin actividad';
-        const footer = `${(s.active_missions || []).length || 0} misión(es) · ${activityStamp}`;
+        const missions = (s.active_missions || []).length;
+        const footer = (missions ? plural(missions, 'misión activa', 'misiones activas') : 'Sin misiones') + ' · ' + ago(s.last_activity);
         card.title = `${s.owner_act_id || '—'} · ${footer}`;
-        card.append(el('strong', s.display_name || s.owner_act_id || 'Space'),
-          el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · ' + (STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—'), 'notch-muted'),
+        const stateChip = el('em', STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—', 'axx-space-state');
+        card.append(el('strong', (pins.includes(s.space_id) ? '★ ' : '') + (s.display_name || s.owner_act_id || 'Space')),
+          el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · Act ' + (s.owner_act_id || '—'), 'notch-muted'), stateChip,
           el('small', footer, 'notch-muted'));
         card.addEventListener('click', () => {
           selected = s.space_id; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
@@ -255,12 +312,14 @@
         gallery.append(card);
       }
       if (!visible.length) gallery.append(el('p', spaces.length ? 'No hay Spaces con estos filtros. Cambia la búsqueda o elige todos los tipos y estados.' : 'Todavía no hay Spaces. Crea un espacio para organizar el trabajo de tus Acts.', 'notch-muted axx-space-empty'));
-      section.append(gallery);
+      out.append(gallery);
+      out = missionGroup;
       const input = el('textarea', '', 'notch-field');
       input.placeholder = 'Describe el objetivo para el especialista';
       input.setAttribute('aria-label', 'Objetivo de la misión');
       input.value = instruction; input.addEventListener('input', () => { instruction = input.value; });
-      section.append(input);
+      input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); missionGroup.querySelector('.axx-space-primary')?.click(); } });
+      out.append(input);
       const provider = el('select', '', 'notch-field');
       provider.setAttribute('aria-label', 'Proveedor de la misión');
       for (const [id, label] of [['ollama_cloud', 'Ollama Cloud'], ['axx-connect', 'AX Connect · reserva del 30%']]) {
@@ -268,13 +327,13 @@
       }
       provider.value = missionProvider;
       provider.addEventListener('change', () => { missionProvider = provider.value; });
-      section.append(provider);
+      out.append(provider);
       if (['DESKTOP','REMOTE'].includes(current?.space_type)) {
         const label = el('label', '', 'notch-muted'), toggle = el('input');
         toggle.type = 'checkbox'; toggle.checked = delegateDesktop;
         toggle.addEventListener('change', () => { delegateDesktop = toggle.checked; redraw(); });
         label.append(toggle, document.createTextNode(' Delegar control del escritorio al Act y compartir su estado con el proveedor. Cada acción requiere aprobación.'));
-        section.append(label);
+        out.append(label);
         if (delegateDesktop) {
           const kind = el('select', '', 'notch-field'); kind.setAttribute('aria-label', 'Condición final del escritorio');
           for (const [value, title] of [['window_title','Título exacto de ventana'], ['export_name','Nombre de archivo exportado']]) {
@@ -283,7 +342,7 @@
           kind.value = goalKind; kind.addEventListener('change', () => { goalKind = kind.value; });
           const value = el('input', '', 'notch-field'); value.value = goalValue; value.placeholder = 'Resultado esperado';
           value.setAttribute('aria-label', 'Resultado esperado del escritorio');
-          value.addEventListener('input', () => { goalValue = value.value; }); section.append(kind, value);
+          value.addEventListener('input', () => { goalValue = value.value; }); out.append(kind, value);
         }
       }
       const files = items.filter(i => i.path);
@@ -299,7 +358,8 @@
         resourcePath = files[Number(resourceSelect.value) - 1]?.path || '';
         resourceView = null; redraw();
       });
-      section.append(resourceSelect);
+      if (files.length) out.append(resourceSelect);
+      else out.append(el('p', 'Para adjuntar un archivo, arrástralo al Notch.', 'notch-muted axx-space-hint'));
       const viewResource = button('Vista previa del recurso', () => void perform(async () => {
         if (!current || !resourcePath) return;
         const path = resourcePath, sid = selected;
@@ -308,16 +368,16 @@
         await load();
       }));
       viewResource.disabled = !resourcePath || !current || current.lifecycle_state !== 'READY';
-      section.append(viewResource);
+      if (files.length) out.append(viewResource);
       if (resourceView) {
         if (resourceView.kind === 'image' && ['image/png', 'image/jpeg'].includes(resourceView.mime)) {
           const image = el('img', '', 'axx-space-browser-preview'); image.alt = 'Vista previa del recurso';
-          image.src = 'data:' + resourceView.mime + ';base64,' + resourceView.base64; section.append(image);
+          image.src = 'data:' + resourceView.mime + ';base64,' + resourceView.base64; out.append(image);
         } else if (resourceView.kind === 'text') {
-          section.append(el('pre', resourceView.text + (resourceView.truncated ? '\n…' : ''), 'notch-muted'));
+          out.append(el('pre', resourceView.text + (resourceView.truncated ? '\n…' : ''), 'notch-muted'));
         } else if (resourceView.kind === 'directory') {
-          section.append(el('pre', resourceView.entries.join('\n') + (resourceView.total > 20 ? '\n…' : ''), 'notch-muted'));
-        } else section.append(el('span', 'Vista previa no disponible para este formato o tamaño.', 'notch-muted'));
+          out.append(el('pre', resourceView.entries.join('\n') + (resourceView.total > 20 ? '\n…' : ''), 'notch-muted'));
+        } else out.append(el('span', 'Vista previa no disponible para este formato o tamaño.', 'notch-muted'));
       }
       const start = button('Iniciar misión', () => {
         const resource = files[Number(resourceSelect.value) - 1];
@@ -355,14 +415,20 @@
         const label = (activeTransfer.kind === 'handoff' ? 'Traspaso' : 'Preparación') + ' · ' +
           activeTransfer.state + ' · ' + pct + '% · ' + done + '/' + total + ' bytes · reutilizado ' +
           (p.reused || 0) + ' · copiado ' + (p.copied || 0);
-        section.append(el('span', label, 'notch-muted'));
+        out.append(el('span', label, 'notch-muted'));
         if (!transferTerminal(activeTransfer.state))
-          section.append(button('Cancelar transferencia', () => void cancelActiveTransfer()));
+          out.append(button('Cancelar transferencia', () => void cancelActiveTransfer()));
         if (['CANCELLED','INTERRUPTED','FAILED'].includes(activeTransfer.state))
-          section.append(button('Reanudar transferencia', () => void resumeActiveTransfer()));
-        if (activeTransfer.error) section.append(el('span', activeTransfer.error, 'notch-muted'));
+          out.append(button('Reanudar transferencia', () => void resumeActiveTransfer()));
+        if (activeTransfer.error) out.append(el('span', activeTransfer.error, 'notch-muted'));
       }
-      start.disabled = busy || current?.lifecycle_state !== 'READY'; section.append(start);
+      start.disabled = busy || current?.lifecycle_state !== 'READY'; start.classList.add('axx-space-primary');
+      start.title = current?.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones';
+      out.append(start);
+      if (current?.lifecycle_state && current.lifecycle_state !== 'READY') out.append(el('p', 'Este Space está ' + (STATE_LABELS[current.lifecycle_state] || current.lifecycle_state).toLowerCase() + '. Reanúdalo para iniciar misiones.', 'notch-muted axx-space-hint'));
+      out = tools;
+      if (current && ['DESKTOP','REMOTE','BROWSER'].includes(current.space_type))
+        tools.append(el('summary', current.space_type === 'BROWSER' ? 'Controles del navegador' : 'Controles del escritorio'));
       if (current) {
         if (['DESKTOP','REMOTE'].includes(current.space_type)) {
           const sid = current.space_id;
@@ -370,18 +436,18 @@
           share.type = 'checkbox'; share.checked = shareDesktop;
           share.addEventListener('change', () => { shareDesktop = share.checked; });
           shareLabel.append(share, document.createTextNode(' Guardar y compartir la lista de ventanas con el proveedor de la misión'));
-          section.append(shareLabel);
+          out.append(shareLabel);
           const desktopApi = (action, body = {}) => api('POST', base + '/' + sid + '/' + action, body);
           const command = inputs => browserCommand(inputs, 'axx.spaces.desktop.control');
           const operation = async (operation, parameters = {}) => {
             const result = await desktopApi('desktop-operation', {operation, parameters});
             return command(result.inputs);
           };
-          section.append(button('Iniciar escritorio', () => void perform(async () => {
+          out.append(button('Iniciar escritorio', () => void perform(async () => {
             const result = await desktopApi('desktop-bind');
             if (await command(result.inputs)) { desktopSpace = sid; await refreshDesktop(sid); }
           })));
-          section.append(button(desktopSpace === sid ? 'Cerrar vista de escritorio' : 'Ver escritorio', () => void perform(async () => {
+          out.append(button(desktopSpace === sid ? 'Cerrar vista de escritorio' : 'Ver escritorio', () => void perform(async () => {
             if (desktopSpace === sid) {
               if (desktopViewer?.session_id) {
                 try { await desktopApi('viewer-close', {session_id: desktopViewer.session_id}); } catch (_) {}
@@ -399,33 +465,33 @@
             const frequency = el('select', '', 'notch-field'); frequency.setAttribute('aria-label', 'Frecuencia del viewer');
             for (const [value, label] of [[600, '600 ms · fluida'], [1000, '1 s · equilibrada'], [1500, '1.5 s · bajo consumo']]) { const opt = el('option', label); opt.value = String(value); frequency.append(opt); }
             frequency.value = String(viewerPollMs); frequency.addEventListener('change', () => { viewerPollMs = Number(frequency.value) || 600; });
-            section.append(resolution, frequency);
+            out.append(resolution, frequency);
             const live = desktopViewer.state === 'human'
               ? 'LIVE · CONTROL HUMANO'
               : (desktopViewer.state === 'active' && desktopViewerLastFrame && Date.now() - desktopViewerLastFrame < 2500
                 ? 'LIVE' : (['disconnected', 'replaced', 'closed'].includes(desktopViewer.state) ? 'OFFLINE' : 'SNAPSHOT'));
-            section.append(el('span', 'Viewer · ' + live + ' · frame ' + (desktopViewer.frame_id || 0) +
+            out.append(el('span', 'Viewer · ' + live + ' · frame ' + (desktopViewer.frame_id || 0) +
               ' · generación ' + (desktopViewer.control_generation || 0), 'notch-muted'));
             if (['active', 'human'].includes(desktopViewer.state))
-              section.append(button('Pausar viewer', () => void perform(async () => {
+              out.append(button('Pausar viewer', () => void perform(async () => {
                 const r = await desktopApi('viewer-disconnect', {session_id: desktopViewer.session_id});
                 desktopViewer = r.viewer;
               })));
             if (desktopViewer.state === 'disconnected')
-              section.append(button('Reanudar viewer', () => void perform(async () => {
+              out.append(button('Reanudar viewer', () => void perform(async () => {
                 const r = await desktopApi('viewer-reconnect', {session_id: desktopViewer.session_id});
                 desktopViewer = r.viewer;
                 await refreshDesktop(sid);
               })));
             if (desktopViewer.state === 'active')
-              section.append(button('Tomar control', () => void perform(async () => {
+              out.append(button('Tomar control', () => void perform(async () => {
                 const r = await desktopApi('viewer-takeover',
                   {session_id: desktopViewer.session_id, actor: 'owner', engaged: true});
                 desktopViewer = r.viewer;
                 desktopViewerToken = r.viewer.control_token || '';
               })));
             if (desktopViewer.state === 'human')
-              section.append(button('Devolver control', () => void perform(async () => {
+              out.append(button('Devolver control', () => void perform(async () => {
                 const r = await desktopApi('viewer-takeover',
                   {session_id: desktopViewer.session_id, actor: 'owner', engaged: false,
                    control_token: desktopViewerToken});
@@ -443,13 +509,13 @@
             return command(mapped.inputs);
           };
           for (const [app, label] of [['terminal','Abrir terminal'], ['editor','Abrir editor'], ['message','Abrir ventana de prueba']])
-            section.append(button(label, () => void perform(async () => {
+            out.append(button(label, () => void perform(async () => {
               if (await operation('launch', {app})) { desktopSpace = sid; await refreshDesktop(sid); }
             })));
-          section.append(button('Detener escritorio', () => void perform(async () => {
+          out.append(button('Detener escritorio', () => void perform(async () => {
             if (await operation('stop')) { desktopSpace = desktopImage = ''; await desktopApi('desktop-release'); }
           })));
-          if (resourcePath) section.append(button('Transferir recurso al escritorio', () => {
+          if (resourcePath) out.append(button('Transferir recurso al escritorio', () => {
             const path = resourcePath;
             if (!window.confirm('Transferir una copia de este archivo al escritorio ' + current.host_device_id + '\n' + path)) return;
             void perform(async () => {
@@ -462,13 +528,13 @@
               }
             });
           }));
-          section.append(button('Listar archivos del escritorio', () => void perform(async () => {
+          out.append(button('Listar archivos del escritorio', () => void perform(async () => {
             desktopFiles = (await api('GET', base + '/' + sid + '/desktop-files')).files || [];
           })));
           if (desktopFiles.length) {
             const files = el('select', '', 'notch-field'); files.setAttribute('aria-label', 'Archivo del escritorio');
             desktopFiles.forEach((f, i) => { const opt = el('option', f.name); opt.value = String(i); files.append(opt); });
-            section.append(files, button('Copiar archivo al Space', () => {
+            out.append(files, button('Copiar archivo al Space', () => {
               const file = desktopFiles[Number(files.value)];
               if (!file || !window.confirm('Copiar al Space: ' + file.name)) return;
               void perform(async () => {
@@ -478,7 +544,7 @@
               });
             }));
           }
-          section.append(button('Reconciliar escritorio', () => void perform(async () => {
+          out.append(button('Reconciliar escritorio', () => void perform(async () => {
             const state = await desktopApi('desktop-reconcile'); message = 'Escritorio · ' + state.state;
             if (state.state === 'stopped') await desktopApi('desktop-release');
           })));
@@ -502,7 +568,7 @@
             for (const value of ['Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a','ctrl+s','ctrl+l']) {
               const option = el('option', value); option.value = value; key.append(option);
             }
-            section.append(img, text, button('Escribir texto', () => {
+            out.append(img, text, button('Escribir texto', () => {
               const value = text.value, frame_sha256 = desktopFrame;
               void perform(async () => {
                 if (desktopViewer?.state === 'human') await viewerInput('type', {text: value});
@@ -525,22 +591,22 @@
           const share = el('input'); share.type = 'checkbox'; share.checked = shareBrowser;
           share.addEventListener('change', () => { shareBrowser = share.checked; });
           shareLabel.append(share, document.createTextNode(' Guardar y compartir texto visible del navegador con el proveedor de la misión'));
-          section.append(shareLabel);
+          out.append(shareLabel);
           const browserApi = (action, body = {}) => api('POST', base + '/' + sid + '/' + action, body);
-          section.append(button('Iniciar navegador', () => void perform(async () => {
+          out.append(button('Iniciar navegador', () => void perform(async () => {
             const result = await browserApi('browser-bind');
             if (await browserCommand(result.inputs)) {
               previewSpace = sid; await refreshPreview(sid);
             }
           })));
-          section.append(button(previewSpace === sid ? 'Cerrar vista' : 'Ver navegador', () => void perform(async () => {
+          out.append(button(previewSpace === sid ? 'Cerrar vista' : 'Ver navegador', () => void perform(async () => {
             if (previewSpace === sid) { previewSpace = previewImage = ''; return; }
             previewSpace = sid;
             try { await refreshPreview(sid); } catch (e) { previewSpace = ''; throw e; }
           })));
           const address = el('input', '', 'notch-field');
           address.type = 'url'; address.placeholder = 'https://'; address.setAttribute('aria-label', 'URL del navegador');
-          section.append(address, button('Abrir URL', () => {
+          out.append(address, button('Abrir URL', () => {
             const url = address.value;
             void perform(async () => {
               const result = await browserApi('browser-operation', {operation: 'navigate', url});
@@ -549,14 +615,14 @@
               }
             });
           }));
-          section.append(button('Detener navegador', () => void perform(async () => {
+          out.append(button('Detener navegador', () => void perform(async () => {
             const result = await browserApi('browser-operation', {operation: 'stop'});
             if (await browserCommand(result.inputs)) {
               previewSpace = previewImage = '';
               await browserApi('browser-release');
             }
           })));
-          section.append(button('Liberar sesión inactiva o vencida', () => void perform(async () => {
+          out.append(button('Liberar sesión inactiva o vencida', () => void perform(async () => {
             if (!window.confirm('¿Liberar la sesión del navegador de este espacio?')) return;
             await browserApi('browser-release');
             previewSpace = previewImage = '';
@@ -565,23 +631,45 @@
             const img = el('img', '', 'axx-space-browser-preview');
             img.alt = 'Vista del navegador aislado'; img.src = previewImage;
             img.style.cssText = 'width:100%;height:auto;border-radius:8px';
-            section.append(img);
+            out.append(img);
           }
         }
+        out = selectedActions;
         const next = current.lifecycle_state === 'READY' ? 'PAUSED' : 'READY';
-        if (current.lifecycle_state !== 'ARCHIVED') section.append(button(next === 'READY' ? 'Reanudar espacio' : 'Pausar espacio',
+        if (current.lifecycle_state !== 'ARCHIVED') out.append(button(next === 'READY' ? 'Reanudar espacio' : 'Pausar espacio',
           () => void perform(async () => {
             await api('POST', base + '/' + selected + '/lifecycle', {state: next, revision: current.revision});
             await load(); detail = null;
           })));
-        section.append(button('Actividad y resultados', () => void perform(async () => {
+        out.append(button('Actividad y resultados', () => void perform(async () => {
           detail = await api('GET', base + '/' + selected);
         })));
+        const isPinned = pinned().includes(current.space_id);
+        out.append(button(isPinned ? 'Quitar de fijados' : 'Fijar arriba', () => {
+          setPinned(isPinned ? pinned().filter(id => id !== current.space_id) : [current.space_id, ...pinned()]); redraw();
+        }));
+        out.append(button('Duplicar', () => void perform(async () => {
+          const owner = current.owner_act_id;
+          const result = await api('POST', base, {owner_act_id: owner, display_name: String(current.display_name || owner).slice(0, 100) + ' (copia)',
+            member_act_ids: Array.isArray(current.member_act_ids) && current.member_act_ids.length ? current.member_act_ids : [owner],
+            space_type: current.space_type || 'LIGHT', ...(current.space_type === 'REMOTE' ? {host_device_id: current.host_device_id} : {}),
+            idempotency_key: crypto.randomUUID()});
+          selected = result.space.space_id; detail = null; message = 'Space duplicado.'; await load();
+        })));
+        if (current.lifecycle_state !== 'ARCHIVED') {
+          const archive = button('Archivar', () => {
+            if (!window.confirm('¿Archivar «' + (current.display_name || current.space_id) + '»?\n\nEs definitivo: un Space archivado no se puede reanudar. Sus resultados y recursos se conservan.')) return;
+            void perform(async () => { await api('POST', base + '/' + selected + '/lifecycle', {state: 'ARCHIVED', revision: current.revision}); detail = null; await load(); });
+          });
+          archive.classList.add('axx-space-danger'); out.append(archive);
+        }
       }
       if (detail?.space?.space_id === selected) {
+        out = activityGroup;
+        if (!(detail.missions || []).length) out.append(el('p', 'Todavía no hay misiones en este Space.', 'notch-muted'));
         const resources = detail.resources || [];
         if (resources.length) {
-          section.append(el('strong', 'Recursos del Space', 'notch-muted'));
+          out.append(el('strong', 'Recursos del Space', 'notch-muted'));
           for (const resource of resources.slice(0, 20)) {
             const namePart = String(resource.path || '').split(/[\\/]/).pop() || 'recurso';
             const info = el('span', `${namePart} · ${resource.kind || 'file'} · ${String(resource.sha256 || '').slice(0, 12)}`, 'notch-muted');
@@ -591,11 +679,14 @@
               if (selected === sid) resourceView = result.resource.preview || {kind: 'metadata'};
               redraw();
             }));
-            section.append(info, preview);
+            out.append(info, preview);
           }
         }
         for (const mission of detail.missions || []) {
-          const line = el('div', mission.mission_id + ' · ' + mission.status, 'axx-space-heading');
+          const line = el('div', '', 'axx-space-heading axx-space-mission-card');
+          line.dataset.status = mission.status || '';
+          line.append(el('strong', String(mission.instruction || 'Misión').split('\n')[0].slice(0, 90)), el('em', MISSION_LABELS[mission.status] || mission.status || '—', 'axx-space-state'));
+          line.title = mission.mission_id;
           if (mission.desktop_pending) line.append(button('Revisar paso del Act', () => void perform(async () => {
             const oid = mission.desktop_pending;
             const operation = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(oid))).operation;
@@ -610,14 +701,13 @@
               detail = await api('GET', base + '/' + selected);
             })));
           }
-          section.append(line);
-          if (mission.instruction) section.append(el('span', 'Instrucción: ' + String(mission.instruction).slice(0, 240), 'notch-muted'));
+          out.append(line);
           if (['RUNNING', 'PAUSED'].includes(mission.status)) {
             const fix = el('input', '', 'notch-field'); fix.placeholder = 'Corregir instrucción y continuar';
             fix.setAttribute('aria-label', 'Corregir misión ' + mission.mission_id);
             fix.value = correctionDraft[mission.mission_id] || '';
             fix.addEventListener('input', () => { correctionDraft[mission.mission_id] = fix.value; });
-            section.append(fix, button('Corregir y continuar', () => void perform(async () => {
+            out.append(fix, button('Corregir y continuar', () => void perform(async () => {
               const text = (correctionDraft[mission.mission_id] || '').trim();
               if (!text) throw Error('Escribe la corrección para la misión.');
               await api('POST', base + '/' + selected + '/run-correct', {mission_id: mission.mission_id, instruction: text});
@@ -627,57 +717,62 @@
           }
           if (mission.result !== undefined && mission.result !== null) {
             const rendered = typeof mission.result === 'string' ? mission.result : JSON.stringify(mission.result);
-            section.append(el('span', 'Resultado: ' + rendered.slice(0, 400), 'notch-muted'));
+            out.append(el('span', 'Resultado: ' + rendered.slice(0, 400), 'notch-muted'));
           }
           for (const artifact of (mission.artifacts || []).slice(0, 6)) {
             const title = artifact && typeof artifact === 'object' ? (artifact.title || artifact.name || artifact.path || artifact.kind || 'artefacto') : String(artifact);
-            section.append(el('span', 'Entregable: ' + String(title).slice(0, 180), 'notch-muted'));
+            out.append(el('span', 'Entregable: ' + String(title).slice(0, 180), 'notch-muted'));
           }
           for (const event of (mission.activity || []).slice(-6)) {
-            section.append(el('span', [event.act_id, event.event_type, event.verification_status].filter(Boolean).join(' · '), 'notch-muted'));
+            tech.append(el('span', [event.act_id, event.event_type, event.verification_status].filter(Boolean).join(' · '), 'notch-muted'));
           }
         }
         for (const transfer of (detail.transfers || []).slice(0, 5)) {
           const p = transfer.progress || {};
-          section.append(el('span', 'transfer ' + transfer.kind + ' · ' + transfer.state + ' · ' +
+          tech.append(el('span', 'Transferencia ' + transfer.kind + ' · ' + transfer.state + ' · ' +
             (p.done || 0) + '/' + (p.total || 0) + ' bytes', 'notch-muted'));
         }
         for (const event of (detail.events || []).slice(0, 5))
-          section.append(el('span', event.kind + ' · ' + new Date(event.at_ms).toLocaleString(), 'notch-muted'));
+          tech.append(el('span', event.kind + ' · ' + new Date(event.at_ms).toLocaleString(), 'notch-muted'));
+        if (tech.children.length > 1) out.append(tech);
       }
-      if (items.some(i => i.path)) section.append(button('Crear Space con lo arrastrado', () => void perform(async () => {
+      out = headActions;
+      if (items.some(i => i.path)) out.append(button('Crear Space con lo arrastrado', () => void perform(async () => {
         await suggestCreation();
       })));
-      section.append(button(creating ? 'Cancelar creación' : 'Crear espacio', () => { creating = !creating; redraw(); }));
+      const createToggle = button(creating ? 'Cancelar creación' : 'Nuevo Space', () => { creating = !creating; redraw(); });
+      if (!creating) createToggle.classList.add('axx-space-primary');
+      out.append(createToggle, toggle);
+      out = createGroup;
       if (creating) {
-        if (suggestion) section.append(el('span', `Sugerencia: ${suggestion.type_label || TYPE_LABELS[suggestion.space_type] || suggestion.space_type} · ${suggestion.owner_act_id} · ${suggestion.reason || ''} (${suggestion.confidence || 'MEDIA'})`, 'notch-muted'));
-        if (createReason) section.append(el('span', 'Selección automática: ' + createReason, 'notch-muted'));
+        if (suggestion) out.append(el('span', `Sugerencia: ${suggestion.type_label || TYPE_LABELS[suggestion.space_type] || suggestion.space_type} · ${suggestion.owner_act_id} · ${suggestion.reason || ''} (${suggestion.confidence || 'MEDIA'})`, 'notch-muted'));
+        if (createReason) out.append(el('span', 'Selección automática: ' + createReason, 'notch-muted'));
         const field = el('input', '', 'notch-field'); field.placeholder = 'Nombre del espacio'; field.value = name;
         field.setAttribute('aria-label', 'Nombre del nuevo espacio');
-        field.addEventListener('input', () => { name = field.value; }); section.append(field);
+        field.addEventListener('input', () => { name = field.value; }); out.append(field);
         const owners = allActIds();
         if (!owners.includes(createOwner)) createOwner = owners[0] || 'ATLAS';
         const owner = el('select', '', 'notch-field'); owner.setAttribute('aria-label', 'Act responsable');
         for (const id of owners) { const option = el('option', id); option.value = id; owner.append(option); }
         owner.value = createOwner; owner.addEventListener('change', () => { createOwner = owner.value; });
-        section.append(owner);
+        out.append(owner);
         const type = el('select', '', 'notch-field');
         type.setAttribute('aria-label', 'Tipo de espacio');
         const availableTypes = ['LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', ...(remoteHosts.length ? ['REMOTE'] : []), 'TEAM'];
         for (const id of availableTypes) { const opt = el('option', TYPE_LABELS[id] || id); opt.value = id; type.append(opt); }
         if (!availableTypes.includes(createType)) createType = 'LIGHT';
         type.value = createType;
-        section.append(type);
+        out.append(type);
         const remote = el('select', '', 'notch-field'); remote.setAttribute('aria-label', 'Host remoto autorizado');
         for (const id of remoteHosts) { const opt = el('option', id); opt.value = id; remote.append(opt); }
         remote.hidden = createType !== 'REMOTE'; type.addEventListener('change', () => { createType = type.value; remote.hidden = createType !== 'REMOTE'; });
-        section.append(remote);
-        section.append(button('Sugerir configuración', () => void perform(async () => { await suggestCreation(); })));
+        out.append(remote);
+        out.append(button('Sugerir configuración', () => void perform(async () => { await suggestCreation(); })));
         const members = el('select', '', 'notch-field'); members.multiple = true;
         members.setAttribute('aria-label', 'Acts adicionales del equipo');
         for (const id of owners) { const option = el('option', id); option.value = id; option.selected = createMembers.includes(id); members.append(option); }
         members.addEventListener('change', () => { createMembers = Array.from(members.selectedOptions, o => o.value); });
-        section.append(members, button('Guardar espacio', () => {
+        out.append(members, button('Guardar espacio', () => {
           const ids = Array.from(members.selectedOptions, o => o.value).filter(id => id !== owner.value);
           const ownerId = owner.value;
           void perform(async () => {
@@ -690,7 +785,10 @@
         }));
       }
     }
-    if (message) { const status = el('div', message, 'notch-muted'); status.setAttribute('role', 'status'); section.append(status); }
+    if (message) { const status = el('div', message, 'notch-muted'); status.setAttribute('role', 'status'); (statusSlot.isConnected || section.contains(statusSlot) ? statusSlot : section).append(status); }
+    // Drop sections that ended up with nothing but their own title.
+    for (const g of [statusSlot, createGroup, selectedGroup, missionGroup, tools, activityGroup])
+      if (!g.querySelector(':scope > :not(h4,summary,.axx-space-actions:empty)')) g.remove();
     container.append(section);
     if (focusLabel) {
       const replacement = [...section.querySelectorAll('[aria-label]')]

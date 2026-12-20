@@ -1999,3 +1999,45 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 #axx-notch-root .axx-space-portal > button,
 #axx-notch-root .axx-space-portal .axx-space-toolbar > button { min-height:40px; padding:8px 14px; }
 #axx-notch-root .axx-space-portal :is(button,input,textarea,select):focus-visible { outline:2px solid var(--notch-accent); outline-offset:3px; }
+
+/* VERTEX · Spaces as a clear workspace: header with real summary, filters,
+   state-coded cards, one primary action per step, tools folded by default. */
+#axx-notch-root .axx-space-portal > :is(.axx-space-header, .axx-space-status, .axx-space-browse, .axx-space-group) { flex: 1 1 100%; min-width: 0; }
+#axx-notch-root .axx-space-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; padding: 2px 2px 4px; }
+#axx-notch-root .axx-space-title { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 680; letter-spacing: -.01em; color: var(--notch-text); }
+#axx-notch-root .axx-space-summary { margin: 0; font-size: 14px; font-weight: 600; color: var(--notch-text); }
+#axx-notch-root .axx-space-portal .axx-space-toolbar .notch-field { flex: 1 1 150px; }
+#axx-notch-root .axx-space-portal .axx-space-toolbar input[type=search] { flex-basis: 100%; }
+#axx-notch-root .axx-space-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#axx-notch-root .axx-space-actions > button { min-height: 36px; padding: 7px 14px; }
+#axx-notch-root .axx-space-browse { display: grid; gap: 10px; }
+#axx-notch-root .axx-space-group { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--notch-bg-panel); border: 1px solid var(--notch-border); }
+#axx-notch-root .axx-space-group-title { margin: 0; font-size: 14px; font-weight: 650; color: var(--notch-text); }
+#axx-notch-root .axx-space-group > :is(textarea, select, input, pre, img, .notch-muted) { width: 100%; min-width: 0; }
+#axx-notch-root .axx-space-group > button { justify-self: start; min-height: 38px; padding: 8px 14px; white-space: normal; }
+#axx-notch-root .axx-space-label { display: grid; gap: 6px; font-size: 12px; color: var(--notch-text-muted); }
+#axx-notch-root .axx-space-hint { margin: 0; font-size: 12px; }
+#axx-notch-root .axx-space-portal .axx-space-primary { background: var(--notch-accent); border-color: transparent; color: #0d0f12; font-weight: 650; }
+#axx-notch-root .axx-space-portal .axx-space-primary:disabled { opacity: .5; }
+#axx-notch-root .axx-space-portal .axx-space-quiet { background: transparent; }
+#axx-notch-root .axx-space-portal .axx-space-danger { color: var(--notch-danger); }
+#axx-notch-root .axx-space-tools > summary,
+#axx-notch-root .axx-space-tech > summary { cursor: pointer; font-size: 14px; font-weight: 650; color: var(--notch-text); list-style-position: inside; min-height: 28px; }
+#axx-notch-root .axx-space-tools[open] { display: flex; flex-wrap: wrap; gap: 8px; }
+#axx-notch-root .axx-space-tools[open] > :is(summary, select, input, label, img, .notch-muted) { flex: 1 1 100%; min-width: 0; }
+#axx-notch-root .axx-space-tech { display: grid; gap: 4px; font-size: 12px; }
+#axx-notch-root .axx-space-state { justify-self: start; font-style: normal; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--notch-text) 8%, transparent); color: var(--notch-text-muted); }
+#axx-notch-root .axx-space-card { position: relative; }
+#axx-notch-root .axx-space-card .axx-space-state { grid-column: 2; }
+#axx-notch-root :is(.axx-space-card, .axx-space-heading)[data-state="READY"] .axx-space-state,
+#axx-notch-root .axx-space-mission-card[data-status="RUNNING"] .axx-space-state { color: var(--notch-success); background: color-mix(in srgb, var(--notch-success) 14%, transparent); }
+#axx-notch-root :is(.axx-space-card, .axx-space-heading)[data-state="PAUSED"] .axx-space-state,
+#axx-notch-root .axx-space-mission-card[data-status="PAUSED"] .axx-space-state { color: var(--notch-warning); background: color-mix(in srgb, var(--notch-warning) 14%, transparent); }
+#axx-notch-root .axx-space-mission-card[data-status="FAILED"] .axx-space-state { color: var(--notch-danger); background: color-mix(in srgb, var(--notch-danger) 14%, transparent); }
+#axx-notch-root .axx-space-card[data-state="ARCHIVED"] { opacity: .62; }
+#axx-notch-root .axx-space-mission-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--notch-text) 4%, transparent); }
+#axx-notch-root .axx-space-mission-card > strong { flex: 1 1 60%; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  #axx-notch-root .axx-space-card { transition: border-color .16s var(--notch-ease, ease), transform .16s var(--notch-ease, ease); }
+  #axx-notch-root .axx-space-card:active { transform: scale(.985); }
+}

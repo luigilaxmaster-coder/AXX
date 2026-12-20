@@ -39,7 +39,7 @@
     parallel: ['Actividades en vivo', 'Supervisa procesos paralelos sin perder el foco.'],
     intent: ['Acciones rápidas', 'Busca una herramienta o escribe lo que necesitas.'],
     portal: ['Portal de archivos', 'Suelta documentos, imágenes o enlaces para usarlos al instante.'],
-    spaces: ['Spaces · centro de trabajo', 'Galería, misiones, recursos, visor y resultados de tus Acts sin abrir otra ventana.'],
+    spaces: ['Spaces', 'Entornos de trabajo de tus Acts: misiones, recursos y resultados.'],
     media: ['Ahora suena', 'Control multimedia del equipo en una vista panorámica.'],
     agents: ['Trabajo en curso', 'Operaciones, herramientas y aprobaciones de agentes.'],
     voice: ['Estudio de voz', 'Habla cuando estés listo con dictado revisable.'],
