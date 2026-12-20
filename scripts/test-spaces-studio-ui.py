@@ -37,6 +37,12 @@ FIXTURE = r"""() => {
     if (path.endsWith('/members')) { const s = spaces.find(x => path.includes(x.space_id)); s.member_act_ids = body.member_act_ids; s.revision++; return {space:s}; }
     if (path.endsWith('/run')) return {mission:{mission_id:'m2'}};
     if (path.endsWith('/run-control')) return {ok:true};
+    if (path.endsWith('/desktop-preview')) return {frame_sha256:'a'.repeat(64), png_base64:'iVBORw0KGgo='};
+    if (path.endsWith('/run-correct')) return {mission_id:body.mission_id, corrected:true, receipt:{}};
+    if (path.startsWith('/axx-api/workspaces/v1/cursors/frames')) return {next_seq:3, latest_seq:3, dropped:0, backpressure:false, frames:[
+      {seq:1, cursor_id:'forge-run1', correlating_event_id:'exec:op1', event_type:'tool.dispatched', run_id:'r1', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:412.4, y:300, action_state:'click', ts_ms:Date.now()},
+      {seq:2, cursor_id:'scout-run2', correlating_event_id:'exec:op2', event_type:'tool.dispatched', run_id:'r2', agent_id:'SCOUT', workspace_id:'space:sp-scout', surface_type:'browser', x:5, y:5, action_state:'type', ts_ms:Date.now()},
+      {seq:3, cursor_id:'ghost', correlating_event_id:'', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:1, y:1, action_state:'move', ts_ms:Date.now()}]};
     if (/\/spaces\/[^/]+$/.test(path)) return {...detail, space: spaces.find(x => path.endsWith(x.space_id)) || spaces[0]};
     return {};
   };
@@ -224,6 +230,10 @@ def main() -> int:
                     assert page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').inner_text() == 'En vivo'
                     page.wait_for_selector('#axx-spaces-studio .ss-activity li')
                     assert 'Aislamiento: lógico' in page.locator('#axx-spaces-studio .ss-facts').inner_text()
+                    # Only frames of this Space bound to a real tool event are shown (backend I-10 correlation).
+                    page.wait_for_selector('#axx-spaces-studio .ss-cursors li[data-cursor]')
+                    cursors = page.locator('#axx-spaces-studio .ss-cursors li[data-cursor]').evaluate_all('els => els.map(e => e.dataset.cursor + "|" + e.textContent)')
+                    assert len(cursors) == 1 and cursors[0].startswith('forge-run1|') and 'FORGE · click · escritorio (412, 300)' in cursors[0], cursors
                     accessibility.append(check_accessibility(page))
                     page.screenshot(path=str(args.out / f'live-{theme}-{width}.png'))
                     page.keyboard.press('ArrowRight')
@@ -235,6 +245,13 @@ def main() -> int:
                     page.screenshot(path=str(args.out / f'flow-{theme}-{width}.png'))
                     accessibility.append(check_accessibility(page))
                     page.locator('#axx-spaces-studio .ss-tab[data-view="focus"]').click()
+                    # Talk to the running team through the fenced correction endpoint.
+                    page.get_by_role('textbox', name='Indicación para el equipo').fill('Usa la API v2 del proveedor')
+                    page.get_by_role('button', name='Enviar indicación').click()
+                    page.wait_for_function("() => __ss.posts.some(p => p.path.endsWith('/sp-forge/run-correct'))")
+                    steer = page.evaluate("() => __ss.posts.find(p => p.path.endsWith('/sp-forge/run-correct')).body")
+                    assert steer == {'mission_id': 'm1', 'instruction': 'Usa la API v2 del proveedor'}, steer
+                    page.wait_for_function("() => document.querySelector('#axx-spaces-studio .ss-status').textContent.includes('Indicación entregada')")
                     page.get_by_role('textbox', name='Objetivo de la misión').fill('Añade pruebas al cobro recurrente')
                     page.keyboard.press('Control+Enter')
                     page.wait_for_function("() => __ss.posts.some(p => p.path.endsWith('/sp-forge/run'))")
@@ -248,6 +265,14 @@ def main() -> int:
                     page.keyboard.press('Escape')
                     assert page.locator('#axx-spaces-studio').is_hidden()
                     if width == 1366 and theme == 'dark':
+                        # A bound desktop shows its real frame in Live; an unbound one never draws a fake screen.
+                        page.evaluate('''() => { const s=Axx.spacesStudio.state.spaces.find(x=>x.space_id==='sp-prism');
+                          s.space_type='DESKTOP'; s.occupancy.desktop_bound=true; return Axx.spacesStudio.open('live'); }''')
+                        page.locator('.ss-tab[data-view=overview]').click()
+                        page.locator('.ss-tile[data-space-id="sp-prism"]').click()
+                        page.locator('.ss-tab[data-view=live]').click()
+                        page.wait_for_selector('#axx-spaces-studio .ss-stage img[src^="data:image/png;base64,"]')
+                        page.keyboard.press('Escape')
                         check_lifecycle(page)
                         check_design_integration(page, args.out)
                         page.evaluate('() => Axx.spacesStudio.open("focus")')
@@ -277,7 +302,7 @@ def main() -> int:
                           'late_reply_cannot_cross_spaces', 'closed_window_discards_preview_and_cache', 'closed_open_request_cannot_restart_polling',
                           'environment_handoff_preserves_real_space_id', 'all_button_targets_44px', 'text_contrast_4_5', 'confirmed_theme',
                           'existing_catalogue_entry', 'design_lab_original_dom_inert_no_requests', 'design_lab_releases_root_and_polling',
-                          'window_and_component_preferences_survive_fresh_renderer', 'avatar_preferences_preserved']}
+                          'window_and_component_preferences_survive_fresh_renderer', 'avatar_preferences_preserved', 'cursor_frames_scoped_and_event_bound', 'running_mission_steering_fenced', 'bound_desktop_real_frame']}
     receipt['inputs'] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in
                         (ROOT/'1.AXX/scripts/spaces/spaces-studio.js', ROOT/'1.AXX/scripts/spaces/spaces-studio.css',
                          ROOT/'1.AXX/scripts/notch/spaces-portal.js', ROOT/'1.AXX/scripts/notch/notch-coordinator.js',
