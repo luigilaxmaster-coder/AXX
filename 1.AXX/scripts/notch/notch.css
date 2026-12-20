@@ -692,7 +692,8 @@ body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric
 }
 
 .notch-mini-strip {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  /* Live + five destinations: two even rows of three instead of a lone sixth item. */
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   padding: 6px 0 0; border-top: 1px solid var(--notch-divider);
   background: transparent; border-radius: 0;
 }
@@ -2042,3 +2043,6 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
   #axx-notch-root .axx-space-card:active { transform: scale(.985); }
 }
 #axx-notch-root .axx-space-card .axx-space-thumb { grid-column: 1 / -1; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; margin-top: 6px; background: color-mix(in srgb, var(--notch-text) 6%, transparent); }
+
+#axx-notch-root .notch-live-pill[aria-pressed="true"] { color: var(--notch-accent); }
+#axx-notch-root .notch-live-pill[aria-pressed="true"] svg { color: var(--notch-accent); opacity: 1; }

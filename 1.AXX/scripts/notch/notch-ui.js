@@ -166,6 +166,7 @@
     pen: 'm15 4 5 5M4 20l5-1L21 7l-4-4L5 15z',
     parallel: 'M4 5h6v14H4zM14 5h6v14h-6z',
     voice: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
+    live: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
     expand: 'm7 10 5 5 5-5',
     collapse: 'm7 14 5-5 5 5',
     undock: 'M5 9V4h5M14 20h6v-6M4 4l6 6m4 4 6 6',
@@ -1737,6 +1738,14 @@
 
           if (state.size === 'expanded') {
             const quickStrip = createEl('div', 'notch-mini-strip');
+            // Live first: the same entry point as the chat's AXX LIVE button, labelled from the real session state.
+            const liveApi = window.Axx?.freefallLive;
+            const liveChip = createEl('button', 'notch-mini-pill notch-live-pill', { type: 'button', 'data-mod': 'live' });
+            liveChip.append(icon('live', 14), createEl('span', '', { text: liveApi?.active ? 'Detener Live' : 'Live' }));
+            liveChip.setAttribute('aria-pressed', String(Boolean(liveApi?.active)));
+            if (!liveApi?.toggle) { liveChip.disabled = true; liveChip.title = 'Live no está disponible en esta ventana'; }
+            liveChip.addEventListener('click', () => { playTactileChime('click'); void liveApi?.toggle?.(); });
+            quickStrip.append(liveChip);
             for (const [id, label] of [['spaces', 'Spaces'], ['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
               const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
               chip.append(icon(id, 14), createEl('span', '', { text: label }));
