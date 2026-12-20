@@ -44,13 +44,11 @@
   @media(prefers-reduced-motion:reduce){#computer-use *{animation:none!important;transition:none!important}}
  </style>
  <div id="computer-use">
-  <p class="cu-intro">AXX puede ver y usar la aplicación adecuada con tu permiso. Un solo permiso, en <strong>Inteligencia y asistencia</strong>.</p>
   <div class="cu-status"><div><strong role="status" aria-live="polite"><i class="cu-dot" aria-hidden="true"></i><span id="cu-live">Sin autorizar</span></strong><p id="cu-chat"></p><p id="cu-model"></p><p id="cu-target" hidden></p><p id="cu-diagnostic" role="alert" hidden></p></div><div class="cu-row"><button type="button" id="cu-chat-open">Ir al chat</button></div></div>
   <section class="cu-section">
-   <h3>Estado</h3>
-   <p id="cu-summary">Asistencia desactivada.</p>
-   <div class="cu-row" style="margin-top:10px">
-    <button type="button" id="cu-open-hub" class="primary">Configurar en Inteligencia y asistencia</button>
+   <p id="cu-summary" hidden></p>
+   <div class="cu-row">
+    <button type="button" id="cu-open-hub" class="primary">Autorizar en Inteligencia</button>
     <button type="button" id="cu-pause" hidden>Pausar</button>
     <button type="button" id="cu-stop" hidden>Detener ahora</button>
    </div>
@@ -143,6 +141,8 @@
     ? (paused ? 'Pulsa Reanudar para restaurar Live Context y Computer Use con el tiempo restante.' : (live.error ? 'Live Context requiere atención: ' + live.error : 'Escribe tu orden en el chat. AXX observará la aplicación relevante y usará herramientas cuando haga falta.'))
     : 'Un permiso cubre ver, señalar y actuar. Tú decides el alcance.');
   const diagnostic = cu.last_error || live.error;
+  // Inactive, the status card already says «Sin autorizar»; the summary only adds detail while active.
+  $('cu-summary').hidden = !active;
   $('cu-diagnostic').hidden = !diagnostic;
   text('cu-diagnostic', diagnostic || '');
   $('cu-pause').hidden = !active;
