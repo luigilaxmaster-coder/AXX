@@ -581,3 +581,6 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .a
 #view-help .help-keys kbd{display:inline-block;padding:3px 8px;border:1px solid var(--line,#ffffff1f);border-radius:6px;background:var(--surface,#191b1f);font:inherit;font-size:12px;color:var(--ink,#f3f4f6)}
 /* Timer: an idle estimate would repeat the dial; an empty one takes no space. */
 #t19-estimate:empty{display:none}
+/* Files: the observed-content box and its links appear once something was read, not as an empty field. */
+#window-content-text:empty,#window-content-links:empty{display:none}
+#window-content>label{display:grid;gap:6px;margin-top:10px}
