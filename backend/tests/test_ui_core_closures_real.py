@@ -67,6 +67,8 @@ public class ProbeHostWindow {
                         status.Text = string.IsNullOrWhiteSpace(input.Text) ? "Error: entrada vacia" : ("Aplicado: " + input.Text);
                     } else if (cmd == "TOGGLE_CHECK") {
                         toggle.IsChecked = !(toggle.IsChecked ?? false);
+                    } else if (cmd == "FOCUS_WINDOW") {
+                        win.Activate(); input.Focus();
                     } else if (cmd == "CLOSE") {
                         win.Close();
                     }
@@ -237,6 +239,17 @@ class RealWin32UiClosuresTests(unittest.TestCase):
         seen_ids = {row['window_id'] for row in targets['windows']}
         self.assertIn(win_a['window_id'], seen_ids)
         self.assertIn(win_b['window_id'], seen_ids)
+
+        # The second fixture owns focus after launch. LiveGuide deliberately
+        # refuses to confirm the user's steps in a background window.
+        _send_ui_cmd(proc_a, 'FOCUS_WINDOW')
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            if uia.observe_geometry(win_a['window_id'])['foreground_window_id'] == win_a['window_id']:
+                break
+            time.sleep(0.05)
+        self.assertEqual(uia.observe_geometry(win_a['window_id'])['foreground_window_id'], win_a['window_id'],
+                         'The owned fixture must gain focus; never bypass the production foreground guard')
 
         mons = monitors()
         self.assertTrue(mons and all(m['width'] > 0 and m['height'] > 0 for m in mons))

@@ -47,8 +47,17 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   assert.ok(await page.evaluate(()=>Axx.nativeMusic.level<.001),'Stale audio decays to silence');
   await page.evaluate(()=>Axx.media16.choose('local'));
   assert.equal(await page.evaluate(()=>Axx.actions.remoteMusic.active),false);
+  const stableSync=await page.evaluate(()=>{
+   const media=Axx.media16,host=document.getElementById('view-music');media.sync();
+   const observer=new MutationObserver(()=>{});observer.observe(host,{subtree:true,childList:true,attributes:true,characterData:true});
+   media.sync();media.sync();const stable=observer.takeRecords().length===0;
+   const previous=media.notice;media.notice='Fixture: estado actualizado';media.sync();
+   const refreshed=document.getElementById('m16-error').textContent===media.notice;
+   media.notice=previous;media.sync();observer.disconnect();return {stable,refreshed};
+  });
+  assert.deepEqual(stableSync,{stable:true,refreshed:true},'Stable media UI must avoid DOM writes while changed status remains immediate');
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>Axx.media16.choose('system'));await page.screenshot({path:path.join(dir,'music.png')});
-  console.log('PASS: automatic detection, avatar pause, duplicate suppression, explicit session resume, disappeared target, audio without controls, local source, no JS errors');
+  console.log('PASS: automatic detection, playback control, duplicate suppression, explicit session resume, disappeared target, audio without controls, local source, stable DOM sync, no JS errors');
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

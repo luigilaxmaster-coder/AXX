@@ -9,7 +9,7 @@ from backend.spatial.geometry_intelligence import (
     GENERATOR_CATALOG, MATERIAL_LIBRARY, synthesize_detail_budget,
     gen_spur_gear, gen_bearing, gen_shaft_stepped, gen_coil_spring,
     gen_pcb_board, gen_heatsink_finned, gen_axial_fan_rotor,
-    gen_perforated_plate, gen_ribbed_housing, gen_bezier_shell, gen_tapered_conduit,
+    gen_perforated_plate, gen_ribbed_housing, gen_bezier_shell, gen_tapered_conduit, gen_hollow_conduit,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,6 +113,7 @@ class GeometryIntelligenceTests(unittest.TestCase):
             gen_ribbed_housing('o9', 'Housing', 'Struct', [0, 0, 0]),
             gen_bezier_shell('o10', 'Shell', 'Org', [0, 0, 0]),
             gen_tapered_conduit('o11', 'Nozzle', 'Hydr', [0, 0, 0], path=[[0, 0, 0], [0, 1, 0], [0.8, 1.5, 0]]),
+            gen_hollow_conduit('o12', 'Hollow conduit', 'Hydr', [0, 0, 0], path=[[0, 0, 0], [0, 1, 0], [0.8, 1.5, 0]]),
         ]
         self.assertEqual(len(built), len(GENERATOR_CATALOG))
         jobs = [{'name': b['object']['id'], 'recipe': b['object']['geometry'], 'size': b['object']['size']} for b in built]

@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {createRequire}=require('node:module');const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
 (async()=>{
- const server=http.createServer((req,res)=>{/* Serve the real renderer tree (styles/, icons) so the fixture loads the same CSS as Axx. */const file=req.url.startsWith('/capture-overlay')?path.join(__dirname,'../capture-overlay.html'):/^\/(\?|$)/.test(req.url)?path.join(__dirname,'../Axx.html'):require('./test-static-assets.cjs').rendererPath(req.url);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':'text/html');try{res.end(fs.readFileSync(file));}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const server=http.createServer((req,res)=>{/* Serve the real renderer tree and MIME types: CSS sent as HTML is rejected by Chromium. */const file=req.url.startsWith('/capture-overlay')?path.join(__dirname,'../capture-overlay.html'):/^\/(\?|$)/.test(req.url)?path.join(__dirname,'../Axx.html'):require('./test-static-assets.cjs').rendererPath(req.url);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html');try{res.end(fs.readFileSync(file));}catch{res.statusCode=404;res.end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
  try{
   const page=await browser.newPage({viewport:{width:1920,height:1080}})/* matches the fixture's desktop work area, as the native window does */,errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -19,6 +19,7 @@ const {createRequire}=require('node:module');const {chromium}=createRequire(path
    }},event:{listen:async()=>()=>{}}};
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>Axx.nativeCapture&&Axx.resident?.firstFrame);
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('#morph-connections')).display),'none','Production CSS must load before testing capture controls');
   await page.evaluate(()=>{Axx.resident.summon(false);Axx.flow.select('screen');});
   await page.click('#a11-record-start');await page.waitForFunction(()=>Axx.nativeCapture.state==='running');
   await page.evaluate(()=>Axx.actions.sync());

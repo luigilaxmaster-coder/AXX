@@ -189,6 +189,8 @@ def main() -> int:
         'registry_origins': _origins(sbom['components']),
         'python_pins': pins,
         'python_distribution_profile': python_profile,
+        'python_environment': {'virtual_environment': sys.prefix != sys.base_prefix,
+                               'version': sys.version.split()[0], 'implementation': sys.implementation.name},
         'ai_memory_dependency': dependency,
         'lockfiles_sha256': source_files,
         'sbom': {'path': str(sbom_path), 'sha256': sha256(sbom_path)},
@@ -196,9 +198,9 @@ def main() -> int:
                           'started': build_receipt.get('started'), 'completed': build_receipt.get('completed'),
                           'artifacts': build_receipt.get('artifacts')}
                          if build_receipt else None),
-        'limits': ['Python components come from the shared build environment metadata.',
+        'limits': ['Python components describe the selected environment; packaged contents require a matching build inventory.',
                    'A registry origin, a lockfile checksum or a byte comparison with the installed package is provenance evidence, not a malware or vulnerability verdict.',
-                   'Build-only Python packages are absent from the packaged backend but can still affect the generated binary.'],
+                   'A build-only classification does not prove exclusion without a matching packaged inventory.'],
     }
     manifest_path = output / 'INTEGRITY.json'
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')

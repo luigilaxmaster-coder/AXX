@@ -5206,6 +5206,11 @@ var Axx;
         localRealtimeModels = new Set();
         signatureOf(p) { return [p.provider, p.endpoint, p.model, p.apiConnection || '', p.selection_mode || 'manual'].join('|'); }
         connectionOf(p) { return JSON.stringify([p.provider, p.endpoint, p.apiConnection || '', p.selection_mode || 'manual']); }
+        legacyLoopback(p) {
+            if (!Axx.isNative() || !['ollama', 'compat'].includes(p.provider)) return null;
+            const endpoint = Axx.localEndpoint(p.endpoint);
+            return new URL(endpoint).hostname === '[::1]' ? {kind: p.provider, base_url: endpoint} : null;
+        }
         reset() { this.connected = false; this.inferenceVerified = false; this.models = []; this.signature = ''; this.connectionSignature = ''; this.localRealtimeModels.clear(); }
         async connect(p, signal) {
             this.reset();
@@ -5250,7 +5255,14 @@ var Axx;
                 else {
                     const root = Axx.localEndpoint(p.endpoint);
                     this.providerName = p.provider === 'ollama' ? 'Ollama local' : 'API local compatible';
-                    response = await fetch(root + (p.provider === 'ollama' ? '/api/tags' : '/v1/models'), { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
+                    const local = this.legacyLoopback(p);
+                    if (local) {
+                        const discovered = await Axx.backendRequest('POST', '/axx-api/providers/discover', {legacy_local: local}, ctrl.signal);
+                        if (!Array.isArray(discovered?.models)) throw new Error('El servidor no confirmó los modelos locales.');
+                        response = {ok: true, json: async () => p.provider === 'ollama'
+                            ? {models: discovered.models.map(name => ({name}))}
+                            : {data: discovered.models.map(id => ({id}))}};
+                    } else response = await fetch(root + (p.provider === 'ollama' ? '/api/tags' : '/v1/models'), { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' });
                 }
                 if (!response.ok)
                     throw new Error('El servidor devolvió HTTP ' + response.status + '. Revisa que esté iniciado y admita la conexión.');
@@ -5335,7 +5347,8 @@ var Axx;
                     const realtime = await this.localRealtimeChat(p.model, messages, ctrl.signal, onDelta);
                     if (realtime) return realtime;
                 }
-                if (p.provider === 'bridge' || p.provider === 'chatgpt') {
+                const legacyLocal = this.legacyLoopback(p);
+                if (p.provider === 'bridge' || p.provider === 'chatgpt' || legacyLocal) {
                     const requestId = crypto.randomUUID();
                     let cancelled = false;
                     const cancelNative = () => {
@@ -5353,10 +5366,11 @@ var Axx;
                             ...(p.memory_scope ? { memory_scope: { ...p.memory_scope } } : {}),
                             ...(p.memory_context_id || p.conversation_id ? { conversation_id: p.memory_context_id || p.conversation_id } : {}),
                             provider: p.provider,
-                            selection_mode: p.selection_mode || 'manual',
+                            selection_mode: legacyLocal ? 'manual' : p.selection_mode || 'manual',
                             ...(p.max_tokens ? { max_tokens: p.max_tokens } : {}),
                             ...(p.provider === 'bridge' && p.apiConnection ? { provider_name: p.apiConnection } : {}),
-                            allow_fallback: p.allow_fallback !== false,
+                            allow_fallback: legacyLocal ? false : p.allow_fallback !== false,
+                            ...(legacyLocal ? {legacy_local: legacyLocal} : {}),
                             ...(p.live_context ? { live_context: p.live_context } : {}),
                             ...(p.axx_tools ? { axx_tools: true } : {}),
                             ...(p.act_id ? { act_id: p.act_id, act_revision: p.act_revision } : {})
@@ -8666,7 +8680,7 @@ var Axx;
             }
             const follow = node('follow-toggle').querySelector('span');
             if (follow)
-                follow.textContent = this.data.prefs.follow ? (this.dock.level >= 2 ? 'Seguimiento en pausa' : 'Siguiendo cursor') : 'Seguir cursor';
+                Axx.setText(follow, this.data.prefs.follow ? (this.dock.level >= 2 ? 'Seguimiento en pausa' : 'Siguiendo cursor') : 'Seguir cursor');
         }
         number(n) { return new Intl.NumberFormat('es', { maximumSignificantDigits: 14 }).format(n); }
         error(e) { return e instanceof Error ? e.message : String(e); }
@@ -16107,6 +16121,15 @@ var Axx;
             return '—'; const x = Math.max(0, Math.floor(n)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
         sync() {
             const s = this.state, remote = this.active;
+            // Playback and polling keep their existing owners. A stable media
+            // snapshot does not need to rewrite hidden controls every tick.
+            const syncKey = JSON.stringify([this.source, remote, this.spotify.connected, this.pending,
+                this.shared.state, this.shared.error, this.spotifyTab(), this.notice, this.youtube.error,
+                s, this.actions.selected, document.activeElement?.id || '']);
+            const syncRoot = m16('m16-remote');
+            if (syncKey === this.lastMediaSyncKey && syncRoot === this.lastMediaSyncRoot) return;
+            this.lastMediaSyncKey = syncKey;
+            this.lastMediaSyncRoot = syncRoot;
             document.body.dataset.media16Source = this.source;
             m16('m16-local').hidden = remote;
             m16('m16-remote').hidden = !remote;
@@ -18365,7 +18388,16 @@ var Axx;
             document.body.style.setProperty('--resident-y', this.anchor.y + 'px');
             document.body.style.setProperty('--resident-size', this.size + 'px');
         }
-        tap() { Axx.quickReply?.close(); if(Axx.flow.nav.step!==2)Axx.flow.fold(); Axx.flow.tap(); const isOpen = (Axx.flow.nav.step !== 0); this.invoked = isOpen; document.body.classList.toggle('resident-invoked', isOpen); this.schedule(); }
+        tap() {
+            if (Axx.actions?.selected === 'screen' && ['running', 'paused'].includes(Axx.nativeCapture?.state)) {
+                // The recorder already owns an authorized capture. Its busy
+                // guard deduplicates taps; this never starts a new recording.
+                void Axx.nativeCapture.toggle();
+                this.activity();
+                return;
+            }
+            Axx.quickReply?.close(); if(Axx.flow.nav.step!==2)Axx.flow.fold(); Axx.flow.tap(); const isOpen = (Axx.flow.nav.step !== 0); this.invoked = isOpen; document.body.classList.toggle('resident-invoked', isOpen); this.schedule();
+        }
         summon(follow = true) { Axx.app.setVisible(true); this.geometry = null; this.invoked = true; document.body.classList.add('resident-invoked'); Axx.home18.wake(); Axx.companion.data.prefs.follow = follow; Axx.flow.compactTools(); this.activity(); this.schedule(); }
         home(move = false) { this.geometry = null; this.fold(); Axx.companion.data.prefs.follow = false; this.activity(); if (move) void Axx.app.bridge.action('recenter'); }
         fold(render = true) {

@@ -10,7 +10,11 @@ import argparse
 import functools
 import http.server
 import json
+import hashlib
+import io
+import os
 import socketserver
+import subprocess
 import threading
 from pathlib import Path
 
@@ -24,8 +28,20 @@ INIT = ("window.Axx=window.Axx||{};window.Axx.designLabPreview=true;window.__TAU
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
+    overrides = {}
+
     def log_message(self, *args):
         pass
+
+    def send_head(self):
+        data = self.overrides.get(self.path.split('?', 1)[0])
+        if data is None:
+            return super().send_head()
+        self.send_response(200)
+        self.send_header('Content-Type', self.guess_type(self.path))
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        return io.BytesIO(data)
 
 
 def metrics(cdp) -> dict:
@@ -56,21 +72,32 @@ def main() -> int:
     parser.add_argument('--axx-root', type=Path, default=Path('1.AXX'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--seconds', type=float, default=8.0)
+    parser.add_argument('--baseline-head', help='Serve the four VERTEX local-change files from this revision')
+    parser.add_argument('--profile', action='store_true', help='Sample JS hotspots after the measured idle windows')
     args = parser.parse_args()
     root = args.axx_root.resolve()
+    compared = ['Axx.html', 'scripts/native-capture.js', 'scripts/native-music.js', 'scripts/test-native-capture.cjs']
+    Quiet.overrides = {}
+    if args.baseline_head:
+        revision = subprocess.check_output(['git', 'rev-parse', '--verify', args.baseline_head + '^{commit}'], text=True).strip()
+        Quiet.overrides = {'/' + name: subprocess.check_output(['git', 'show', f'{revision}:1.AXX/{name}']) for name in compared}
+    source_hashes = {name: hashlib.sha256(Quiet.overrides.get('/' + name, (root / name).read_bytes())).hexdigest() for name in compared}
     server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(root)))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     errors: list[str] = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=['--js-flags=--expose-gc'])
+            browser = p.chromium.launch(executable_path=os.environ.get('AXX_TEST_CHROMIUM') or None,
+                                        headless=True, args=['--js-flags=--expose-gc'])
             page = browser.new_page(viewport={'width': 1366, 'height': 768}, reduced_motion='reduce')
             page.add_init_script(INIT)
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.server_address[1]}/Axx.html', wait_until='domcontentloaded')
             page.wait_for_function('() => Boolean(window.Axx?.FEATURES?.length && window.Axx?.companion?.openFeature)', timeout=30000)
             page.wait_for_timeout(1500)
+            page.evaluate('() => Axx.resident.home(false)')
+            page.wait_for_timeout(800)
             cdp = page.context.new_cdp_session(page)
             cdp.send('Performance.enable')
             page.evaluate('() => window.gc?.()')
@@ -82,10 +109,29 @@ def main() -> int:
                     page.wait_for_timeout(120)
                 except Exception as error:  # an unopenable surface is reported, not hidden
                     errors.append(f'{feature}: {error}')
-            page.evaluate("() => { document.querySelector('#panel .panel-close, #panel [aria-label=Cerrar]')?.click(); Axx.companion.closePanel?.(); }")
+            # The actual Home authority closes App-owned panels and the flow.
+            # Companion has no closePanel(); the old probe left Personalize open.
+            page.evaluate('() => Axx.resident.home(false)')
             page.wait_for_timeout(800)
+            assert page.evaluate('() => document.querySelector("#panel").hidden && Axx.flow.nav.step===0'), 'Home did not close the current product surface'
             page.evaluate('() => window.gc?.()')
             after_nav = idle_window(page, cdp, args.seconds)
+            app_state = page.evaluate('''() => ({flow_step:Axx.flow?.nav?.step, selected_tool:Axx.actions?.selected,
+                panel_hidden:document.querySelector('#panel')?.hidden, panel_view:document.querySelector('#panel')?.dataset.view,
+                notch_physical:Axx.notch?.getState?.().physical, notch_content:Axx.notch?.getState?.().content,
+                pending:!!Axx.companion?.pending, renderer:Axx.app.renderer.diagnostics(),
+                tendrils:[Axx.organic?.tendrils,Axx.flow?.tendrils].filter(Boolean).map(t=>({visible:t.visibleCount,
+                  empty:t.emptyFrame,buffers:t.buffers?.size,draw_ms:t.drawMs})),
+                spaces_studio_open:Axx.spacesStudio?.state?.open})''')
+            hotspots = []
+            if args.profile:
+                cdp.send('Profiler.enable')
+                cdp.send('Profiler.start')
+                page.wait_for_timeout(2000)
+                profile = cdp.send('Profiler.stop')['profile']
+                hotspots = sorted([{'function': n['callFrame']['functionName'], 'line': n['callFrame']['lineNumber'],
+                                    'hits': n.get('hitCount', 0)} for n in profile['nodes']],
+                                  key=lambda n: n['hits'], reverse=True)[:15]
             # Accessibility labels must still be applied to controls mounted during navigation.
             unlabeled = page.evaluate("""() => { const names = Axx.accessibilityLabels?.names || {};
                 return Object.keys(names).filter(id => { const el = document.getElementById(id);
@@ -95,7 +141,9 @@ def main() -> int:
             browser.close()
     finally:
         server.shutdown(); server.server_close()
-    report = {'schema_version': 1, 'level': 'BROWSER_FIXTURE', 'environment': 'Chromium headless, software GL, 1366x768, DPR 1, reduced motion',
+    report = {'schema_version': 1, 'level': 'BROWSER_FIXTURE', 'environment': 'Chromium headless, 1366x768, DPR 1, reduced motion; physical CPU/GPU not measured',
+              'app_state': app_state, 'js_hotspots': hotspots,
+              'baseline_head': args.baseline_head, 'compared_source_sha256': source_hashes,
               'native_webview2': False, 'surfaces_opened': len(ids), 'baseline_idle': baseline, 'idle_after_all_surfaces': after_nav,
               'heap_growth_mb': round(after_nav['js_heap_mb'] - baseline['js_heap_mb'], 2),
               'visible_canvas_megapixels': round(sum(c['px'] for c in canvases if c['visible']) / 1e6, 2),

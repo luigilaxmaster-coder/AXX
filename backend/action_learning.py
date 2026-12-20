@@ -1343,11 +1343,23 @@ class ActionLearning:
         messages[1]['content'] = compact(payload)
         remaining = 24576 - len(json.dumps(messages, ensure_ascii=False).encode())
         required = {'axx.artifact.write','axx.file.sha256','axx.shell.cmd','axx.process.run'}
+        # Keep the exact capability built for this goal ahead of unrelated
+        # catalog entries. Activation changes neither admission nor permissions.
+        bound_command = None
+        ref = (plan or {}).get('capability_build') or {}
+        if self.workshop and ref.get('status') == 'available' and ref.get('id'):
+            built = self.workshop.get(ref['id'])
+            if (built and built.get('state') == 'active'
+                    and built.get('revision') == ref.get('revision')
+                    and built.get('active_revision') == ref.get('revision')
+                    and built.get('digest') == ref.get('digest')):
+                bound_command = built.get('generated_command_id') or built.get('command_id')
         query = normalized(text)
         def relevance(item):
             key = item['command_id']
             words = set(normalized(key.replace('.', ' ') + ' ' + item['description']).split())
-            return (key in required, key in query, len(words & terms), key.startswith('axx.mcp.'))
+            return (key == bound_command or key in required, key == bound_command,
+                    key in query, len(words & terms), key.startswith('axx.mcp.'))
         for item in sorted(capabilities, key=relevance, reverse=True):
             cost = len(json.dumps(compact(item), ensure_ascii=False).encode()) + 1
             if cost <= remaining or item['command_id'] in required:

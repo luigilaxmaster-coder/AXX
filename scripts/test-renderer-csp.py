@@ -126,6 +126,30 @@ POSITIVE = r"""addEventListener('load',()=>{
   worker.terminate();checks.monacoWorker=true;
   const response=await fetch('http://127.0.0.1:11434/api/tags');
   checks.legacyIpv4=(await response.json()).models.length===0;
+  // Exercise the production legacy client through inert IPC. No model request
+  // leaves this page; the raw IPv6 renderer fetch remains blocked below.
+  const previous=Axx.backendRequest, calls=[];
+  try {
+    Axx.backendRequest=async(method,path,body)=>{
+      calls.push({method,path,body});
+      if(path==='/axx-api/providers/discover')return {models:['csp-fixture']};
+      if(path==='/axx-api/prompts/compose')return {version:'fixture',text:'Fixture instructions',mode:'content'};
+      if(path==='/axx-api/chat')return {choices:[{message:{content:'Fixture answer'},finish_reason:'stop'}]};
+      return previous(method,path,body);
+    };
+    for(const kind of ['ollama','compat']) {
+      const prefs={provider:kind,endpoint:'http://[::1]:11434',model:'csp-fixture',selection_mode:'manual'};
+      const original=JSON.stringify(prefs), brain=new Axx.BrainClient(), controller=new AbortController();
+      await brain.connect(prefs,controller.signal);
+      const answer=await brain.chat(prefs,[{role:'user',content:'Fixture only'}],controller.signal,()=>{});
+      const request=calls.find(c=>c.path==='/axx-api/chat'&&c.body.legacy_local.kind===kind);
+      checks['legacyIpv6Ipc_'+kind]=answer.text==='Fixture answer'&&JSON.stringify(prefs)===original
+        &&calls.some(c=>c.path==='/axx-api/providers/discover'&&c.body.legacy_local.base_url===prefs.endpoint)
+        &&request.body.legacy_local.kind===kind&&request.body.legacy_local.base_url===prefs.endpoint
+        &&request.body.allow_fallback===false&&request.body.selection_mode==='manual'
+        &&!calls.some(c=>c.path==='/axx-api/providers/save');
+    }
+  } finally {Axx.backendRequest=previous;}
   checks.ok=Object.values(checks).every(v=>v===true);
  }catch(e){checks.ok=false;checks.error=String(e.stack||e);}
  output.textContent=JSON.stringify(checks);output.dataset.done='true';};
@@ -153,7 +177,7 @@ NEGATIVE = r"""addEventListener('load',()=>{
 
 def run(output: Path) -> int:
     receipt = {'result': 'FAIL', 'scope': 'HTTP Chromium CSP emulation',
-               'native_webview2': 'PENDING', 'legacy_ipv6': 'BLOCKED: Chromium rejects IPv6 CSP host sources',
+               'native_webview2': 'PENDING', 'legacy_ipv6': 'BROWSER_FIXTURE: native IPC path; raw renderer fetch blocked',
                'positive': {}, 'negative': {}, 'violations': {}, 'requests': [], 'errors': []}
     config_file = ROOT / 'src-tauri/tauri.conf.json'
     config = json.loads(config_file.read_text('utf-8'))

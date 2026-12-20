@@ -20,22 +20,28 @@ Exceptions follow existing renderer routes:
   assigned `ws://127.0.0.1` port. Cloud provider traffic and LRCLIB stay behind
   the existing Rust/backend bridge and need no renderer origin exception.
 
-## Known compatibility limit: IPv6 legacy fetch
+## IPv6 legacy connections through the native bridge
 
 A mocked Chromium probe rejected `http://[::1]:*` as an invalid CSP source.
 There is no IPv6 host-source exception in this candidate, and no broad `http:`
 or `https:` allowance. Legacy direct `ollama/compat` renderer fetches to an IPv6
-literal are therefore blocked, including when running natively. The browser
-test records this known limitation explicitly; its PASS does **not** certify
-legacy IPv6 compatibility. No provider or saved configuration is silently
-changed.
+literal are therefore blocked in the renderer. Native `BrainClient` now uses
+the existing typed backend discovery/chat contracts for that origin, preserving
+endpoint, model and saved preferences. It does not save a connection or select a
+different provider. The per-request backend configuration uses the existing
+router, budget, cancellation and worker; no fallback, credential forwarding or
+ambient proxy is permitted. HTTP redirects remain disabled.
 
 The existing native connection UI can discover IPv6 through
 `POST /axx-api/providers/discover` with, for example,
 `{"provider":"ollama","base_url":"http://[::1]:11434/v1"}`. Discovery returns
 `{"models":[...]}` without inference. Saving/selecting that connection uses
 the existing `bridge` path; any migration must preserve explicit user choice.
-Publication must not claim this limitation resolved by CSP alone.
+The focused test exercises both legacy `ollama` and `compat` client paths with
+inert IPC responses, and separately proves raw IPv6 fetch remains blocked.
+This is browser fixture evidence for routing; native WebView2 and a real local
+model connection remain separate acceptance gates. No new inference is run by
+the test. Publication must not claim native compatibility from CSP alone.
 
 ## Focused validation
 
