@@ -1053,6 +1053,34 @@ class LiveServiceTests(unittest.TestCase):
                 except Exception:
                     pass
 
+    def test_reasoning_route_uses_listed_catalogue_model_of_the_ollama_cloud_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = {'providers': [
+                {'name': 'axx1.1', 'kind': 'ollama_cloud', 'base_url': 'https://ollama.com/v1',
+                 'model': 'deepseek-v4.1-flash:1214', 'enabled': True, 'billing_allowed': True,
+                 'capabilities': ['text', 'vision', 'tools'], 'tasks': ['chat', 'vision']}]}
+            svc = LiveService(tmp, str(Path(tmp) / 'state.db'), transcription=FakeASR(),
+                              broker_getter=lambda: None, config_getter=lambda: config,
+                              clock=FakeClock(), wall_clock=time.time)
+            svc._ollama_cloud_key = lambda _: 'fixture-only'
+            try:
+                for listed, expected in ((['deepseek-v4.1-flash:1214', 'mimo-v2.6-pro'], 'mimo-v2.6-pro'),
+                                         (['deepseek-v4.1-flash:1214'], 'deepseek-v4.1-flash:1214')):
+                    svc._probe_ollama_models = lambda _, listed=listed: {'attempted': True, 'ok': True, 'models': listed}
+                    matrix = svc.provider_matrix(probe=True)
+                    self.assertEqual(matrix['routes']['R2']['model'], expected)
+                    self.assertEqual(svc.route_model('R2')['model'], expected)
+                mimo = next(c for c in svc.provider_matrix(probe=True)['candidates'] if c['id'] == 'mimo-v2.6-pro')
+                self.assertEqual(mimo['status'], 'NOT_LISTED_BY_PROVIDER')
+                svc._probe_ollama_models = lambda _: {'attempted': True, 'ok': True,
+                                                      'models': ['deepseek-v4.1-flash:1214', 'mimo-v2.6-pro']}
+                mimo = next(c for c in svc.provider_matrix(probe=True)['candidates'] if c['id'] == 'mimo-v2.6-pro')
+                self.assertEqual((mimo['configured'], mimo['declared_capabilities']), (True, []))
+                # A catalogue model never inherits vision/tools it does not declare.
+                self.assertNotEqual(svc.route_model('R2', needs_tools=True)['model'], 'mimo-v2.6-pro')
+            finally:
+                svc.close()
+
     def test_budget_ledger_and_provider_matrix_never_claim_unverified_models(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = {'providers': [

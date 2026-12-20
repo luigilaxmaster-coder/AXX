@@ -718,6 +718,11 @@ class LiveService:
         schedule_catalog_probe = bool(
             not probe and active_entries and not api_listing.get('attempted'))
         verified_ids = set(api_listing.get('models') or [])
+        # One Ollama Cloud key authorizes its curated catalogue (the rule intelligence_profile applies);
+        # such a model counts only once the provider really lists it, and inherits no declared capabilities.
+        from backend.inference.intelligence_profile import CLOUD_KNOWN_SUFFIXES
+        catalogue_models = ({m for m in CLOUD_KNOWN_SUFFIXES if m in verified_ids}
+                            if active_entries and api_listing.get('ok') else set())
         listed = [str(m) for m in (api_listing.get('models') or []) if isinstance(m, str)]
         candidate_models = list(dict.fromkeys([*REQUIRED_MODELS, *sorted(configured_models), *listed]))[:60]
         candidates = []
@@ -732,10 +737,11 @@ class LiveService:
                 status = 'VERIFIED' if model in verified_ids else 'NOT_LISTED_BY_PROVIDER'
             elif api_listing.get('attempted') and not api_listing.get('ok'):
                 status = 'PROBE_FAILED'
-            candidates.append({'id': model, 'configured': model in configured_models,
+            by_catalogue = model not in configured_models and model in catalogue_models
+            candidates.append({'id': model, 'configured': model in configured_models or by_catalogue,
                                'status': status, 'declared_capabilities': capabilities,
                                'declared_tasks': tasks,
-                               'providers': sorted({str(e.get('name')) for e in rows if e.get('name')}),
+                               'providers': sorted({str(e.get('name')) for e in (active_entries if by_catalogue else rows) if e.get('name')}),
                                'real_verification': 'provider /v1/models' if status in ('VERIFIED', 'NOT_LISTED_BY_PROVIDER') else None})
         def pick(preferred: tuple[str, ...]) -> dict[str, Any]:
             by_id = {c['id']: c for c in candidates}
