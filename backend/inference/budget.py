@@ -13,6 +13,7 @@ import re
 import time
 from backend.agents.resource_governor import ResourceGovernor
 from .router import RouterError, profile_id, automatic_free
+from backend.spend_budget import uncapped_authorized
 
 
 class BudgetError(RouterError):
@@ -155,6 +156,7 @@ class InferenceCostGate:
         scopes.extend(prefix + ':' + context[key] for key, prefix in
             (('project_id', 'project'), ('mission_id', 'mission'), ('subsystem', 'subsystem')) if context.get(key))
         autonomous = context.get('priority', 'autonomous') != 'human'
+        uncapped = budget_mode == 'pay_as_you_go' and uncapped_authorized(provider)
         fingerprint = hashlib.sha256(json.dumps({'profile_id': policy['profile_id'], 'request': request,
             'context': context, 'policy': policy}, sort_keys=True, allow_nan=False).encode()).hexdigest()
         with self.governor._connect() as db, db:
@@ -165,7 +167,7 @@ class InferenceCostGate:
                 raise BudgetError('Autonomous inference capacity reserved; preserve human capacity')
             for scope in scopes:
                 configured = self.policy['scopes'].get(scope, self.policy['scopes'].get('daily') if scope.startswith('daily:') else None)
-                if configured is None or budget_mode == 'pay_as_you_go': continue
+                if configured is None or uncapped: continue
                 used = db.execute('SELECT COALESCE(SUM(charged_micro_usd),0) FROM inference_cost_reservations r '
                     'WHERE EXISTS(SELECT 1 FROM json_each(r.scopes_json) WHERE value=?)', (scope,)).fetchone()[0]
                 limit = money(configured['limit_usd']) - (money(configured.get('human_reserve_usd', 0)) if autonomous else 0)
@@ -175,6 +177,7 @@ class InferenceCostGate:
                  reserved, reserved, 'reserved', int(time.time() * 1000)))
         return {'request_id': request_id, 'reserved_micro_usd': reserved, 'pricing': policy,
             'input_tokens_upper_estimate': input_upper, 'output_tokens_limit': maximum, 'scopes': scopes,
+            'local_cap': 'none_owner_authorized' if uncapped else 'enforced',
             'basis': 'configured_rates_and_conservative_text_estimate_not_billing_guarantee'}
 
     def delivered(self, reservation):

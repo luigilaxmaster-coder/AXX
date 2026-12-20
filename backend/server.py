@@ -1803,7 +1803,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             elif path == '/axx-api/ollama/settings':
                 allowed = {'plan_name', 'monthly_limit_usd', 'max_cost_per_task_usd', 'per_mission_limit_usd',
                            'per_act_limit_usd', 'alerts_enabled', 'economy_mode', 'concurrency_limit',
-                           'provider_budget_modes'}
+                           'provider_budget_modes', 'authorize_uncapped'}
                 if set(body) - allowed:
                     raise ValueError('Ajustes de Ollama inválidos')
                 cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
@@ -1863,7 +1863,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         matched = 0
                         for entry in cfg['providers']:
                             if isinstance(entry, dict) and entry.get('name') in modes:
-                                entry['budget_mode'] = modes[entry['name']]
+                                from backend.spend_budget import set_budget_mode
+                                set_budget_mode(entry, modes[entry['name']], authorize_uncapped=body.get('authorize_uncapped') is True)
                                 matched += 1
                         if not matched:
                             raise ValueError('No existe el proveedor indicado')

@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageGrab
 from backend.prompts import compose
 from backend.shape_registry import ShapeRegistry
 from backend.provider_capabilities import CapabilityTable
-from backend.spend_budget import SpendBudget
+from backend.spend_budget import SpendBudget, budget_mode_for
 from backend.spatial_pipeline import COMPARE_CONTRACT, IDENTIFY_CONTRACT, blueprint_context, catalog_matches, parse_blueprint, repair_message
 from backend.spatial.visual_intelligence import (GENERATION_CONTRACT, PATCH_EXTENSION, CODEX_ENVELOPE_SCHEMA,
     QUALITY_CONTRACT, structural_audit, validate_quality_review, plan_hash, project_scene_document, quality_manifest)
@@ -834,7 +834,7 @@ class MagicPenService:
         rows = capabilities['text_geometry'] if input_mode == 'text' else capabilities['vision']
         cloud = next((row for row in rows if row['name'] == 'AXX Ultra Geometry' and row['spatial_3d']
                       and self._connection(row).get('kind') == 'ollama_cloud'
-                      and self._connection(row).get('budget_mode') == 'pay_as_you_go'), None)
+                      and budget_mode_for(self._connection(row)) == 'pay_as_you_go'), None)
         provider = self.codex_provider
         verified_at = getattr(provider, 'verified_at', None)
         codex = next((row for row in capabilities['codex_vision'] if row['model'] == getattr(provider, 'verified_model', None)

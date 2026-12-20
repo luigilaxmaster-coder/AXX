@@ -13,6 +13,7 @@ import uuid
 
 from .router import NoRedirect, Router, parse_strict_json, profile_id, source_context_reason
 from .vault import CredentialVault, connection_binding
+from backend.spend_budget import set_budget_mode, uncapped_authorized
 
 LOCK = threading.RLock()
 ANTHROPIC_EFFORTS = {
@@ -103,7 +104,8 @@ def public_entries(config):
                                  'fallback_models', 'specialization', 'quality_profile', 'temperature', 'retries', 'budget_mode')}
             | {'cost_evidence': p.get('cost_evidence', 'unknown'), 'route_kind': p.get('route_kind', 'unknown')}
             | {'profile_id': profile_id(p), 'source_context_eligible': source_context_reason(p) == 'eligible',
-               'source_context_reason': source_context_reason(p), 'allow_sensitive': p.get('allow_sensitive') is True}
+               'source_context_reason': source_context_reason(p), 'allow_sensitive': p.get('allow_sensitive') is True,
+               'uncapped_authorized': p.get('budget_mode') == 'pay_as_you_go' and uncapped_authorized(p)}
             | {'has_key': bool(os.environ.get(p.get('api_key_env', '')))} for p in config.get('providers', [])]
 
 def describe(body):
@@ -293,6 +295,10 @@ def save(body, adapter, config_path):
         # cannot inherit consent unless the human explicitly supplied it.
         if old and profile_id(old) != profile_id(entry) and 'allow_sensitive' not in body:
             entry['allow_sensitive'] = False
+        if entry.get('budget_mode') is not None:
+            set_budget_mode(entry, entry['budget_mode'], authorize_uncapped=body.get('authorize_uncapped') is True)
+        else:
+            entry.pop('uncapped_authorization', None)
         match_name = rename_from or name
         config['providers'] = [entry if p['name'] == match_name else p for p in config.get('providers', [])]
         if not old:

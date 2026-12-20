@@ -76,8 +76,35 @@ def estimate_usd(usage: Dict[str, Any], prices: Dict[str, Any]) -> float:
 BUDGET_MODES = ('fixed_budget', 'pay_as_you_go', 'free_only', 'subscription')
 
 
+def uncapped_connection_id(connection: Dict[str, Any]) -> str:
+    """Identity an owner's no-local-cap grant binds to: endpoint, route and credential, not the model."""
+    from backend.inference.router import profile_id
+    return profile_id({**(connection or {}), 'model': None})
+
+
+def uncapped_authorized(connection: Dict[str, Any]) -> bool:
+    grant = (connection or {}).get('uncapped_authorization')
+    return isinstance(grant, dict) and grant.get('connection_id') == uncapped_connection_id(connection)
+
+
+def set_budget_mode(entry: Dict[str, Any], mode: str, *, authorize_uncapped: bool = False) -> None:
+    """Single writer for budget_mode. pay_as_you_go only lifts AXX's local cap after an explicit owner grant;
+    provider quotas, 429s, concurrency, loop guards and the ledger are untouched."""
+    if mode not in BUDGET_MODES:
+        raise ValueError('Modo de presupuesto inválido')
+    entry['budget_mode'] = mode
+    if mode == 'pay_as_you_go' and authorize_uncapped is True:
+        entry['uncapped_authorization'] = {'connection_id': uncapped_connection_id(entry), 'authorized_at': int(time.time()),
+                                           'scope': 'local_budget_only', 'auto_purchase_credits': False}
+    elif mode != 'pay_as_you_go' or not uncapped_authorized(entry):
+        entry.pop('uncapped_authorization', None)
+
+
 def budget_mode_for(connection: Dict[str, Any]) -> str:
     mode = str((connection or {}).get('budget_mode') or '').strip()
+    if mode == 'pay_as_you_go' and not uncapped_authorized(connection):
+        # Missing or stale grant (credential/endpoint changed): keep the local cap.
+        return 'fixed_budget'
     if mode in BUDGET_MODES:
         return mode
     if not is_metered(connection):

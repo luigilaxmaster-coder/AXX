@@ -471,6 +471,12 @@
       const data = payload();
       if (!data.name || !data.model) throw new Error('Escribe el nombre de la conexión y el modelo.');
       if (misplacedKey(data.model)) throw new Error('La clave va en Clave de API. Selecciona un modelo de la lista.');
+      const saved = entries.find(p => p.name === ($('provider-saved').value || data.name));
+      // A new key, endpoint or route invalidates the grant server-side; ask again only when it is not in force.
+      if (data.budget_mode === 'pay_as_you_go' && (!saved?.uncapped_authorized || data.api_key)) {
+        if (!confirm(`Sin tope local para «${data.name}» (${data.model}).\n\nAXX dejará de bloquear por presupuesto interno en esta conexión. El proveedor factura a tu cuenta; sus cuotas, errores 429, concurrencia, cancelación y registro de gasto siguen activos. Nunca se compran créditos automáticamente.\n\n¿Autorizas el uso sin tope local?`)) throw new Error('Sin autorización: la conexión mantiene el tope local.');
+        data.authorize_uncapped = true;
+      }
       status('Guardando conexión…');
       await Axx.backendRequest('POST', '/axx-api/providers/save', data);
       await refresh(); $('provider-saved').value = data.name;
