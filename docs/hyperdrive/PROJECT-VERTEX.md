@@ -64,6 +64,13 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 - Magic Pen vacío en el harness: es `PREVIEW_HOST_ONLY`. En la app real abre su superposición; no es un defecto.
 - Regresión consolidada: 173 PASS, 29 subtests (`build/vertex/consolidated-regression.log`).
 
+## Incremento 6 — catálogo real y preferencias del propietario
+
+- Catálogo oficial consultado con las credenciales ya autorizadas en Vault (solo lectura, sin inferencia ni secretos en logs; `evidence/vertex/catalog-check-20261220.json`). Ollama Cloud ofrece `deepseek-v4.1-flash`, `mimo-v2.6-pro`, `mimo-v2.6-flash`, `kimi-k2.7-code`, `deepseek-v4-pro:0813`, `glm-5.4` y `kimi-k3.1-pro`, entre 27. Gemini lista `gemini-live-1`, `gemini-live-duplex-1`, `gemini-3.8-live`, `gemini-4-live` y `gemini-3.1-flash-live-preview`.
+- `35c1de84`: Rápido empieza por DeepSeek Flash y Máxima por MiMo Pro, como pidió el propietario. Los identificadores exactos van antes que sus variantes etiquetadas. 105 pruebas de routing PASS.
+- Native Live mantiene `gemini-live-1`, validado y presente. `gemini-3.8-live` y `gemini-4-live` existen, pero adoptarlos exige una comparación real con consentimiento audiovisual y coste: NOT_VERIFIED, sin migración automática.
+- Routing por Act: los 24 modelos declarados (principal y secundario de los 12 Acts) existen en el catálogo.
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.
