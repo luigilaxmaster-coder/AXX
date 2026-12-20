@@ -41,6 +41,17 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 - Música Windows: `media_probe.exe` sale de código propio, `src-tauri/examples/media_probe.rs`, con `cargo build --example media_probe`. No se compila ni ejecuta porque controla sesiones multimedia reales del propietario. Aceptación nativa: BLOCKED.
 - Defecto previo detectado: `test_team_flow_ui` falla igual en HEAD; el arrastre desde el puerto de salida no crea conexiones en el lienzo de equipos. Pendiente.
 
+## Incremento 3 — Spaces, Acts y rendimiento
+
+- `012b73e3`: `test_team_flow_ui` vuelve a pasar. Había dos defectos reales: el lienzo de equipos quedaba recortado bajo el editor, de modo que soltar una conexión caía en `<body>`; y `load()` borraba el resultado de aprobar o ejecutar una rutina.
+- `749d1194`: «Hibernar» en un paso. `listing()` expone una ocupación derivada (navegador, escritorio, misiones activas) con las mismas consultas que los guardas. El portal libera con las operaciones aprobadas existentes y suspende. Prueba nueva: guarda, reinicio, reanudación y registro sin el campo derivado.
+- `8e3c130c`: «Conversar con <ACT>» desde el Space vincula el chat a ese Act mediante `chooseForChat`; sus misiones siguen corriendo. El harness lo pulsa y lo verifica.
+- `1649e1f4`: el etiquetado accesible reescaneaba todo el documento en cada tick. Ocupación del hilo principal en reposo: 23,75 % → 19,72 % (BROWSER_FIXTURE, CDP, `evidence/vertex/renderer-idle-{before,after}.json`), sin controles sin nombre. Nuevo `scripts/measure-renderer-idle.py`.
+
+### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
+
+Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.
+
 ## Matriz de aceptación Spaces/Acts (lista del propietario, 2026-12-20)
 
 `build/vertex/spaces-acceptance.log`: 82 PASS en 15 módulos. Niveles: UNIT/FIXTURE salvo que se indique; nada es NATIVE ni PHYSICAL.
@@ -50,17 +61,17 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 | Crear y recuperar un Space tras reiniciar | PASS (UNIT) | `persistent_spaces_and_handoff`, `create_idempotency` |
 | Asignar una misión real a un Act | PASS (FIXTURE) | `test_act_delegation` (pipeline real, modelo falso), `test_space_mission_context` |
 | Dos misiones independientes | PASS (UNIT) | `parallel_spaces_and_cooperative_controls`, productores paralelos en el grafo |
-| Conversar mientras un Act trabaja | PARTIAL | El chat espera el recibo del equipo. LIVE como canal no bloqueante depende del lote LIVE de Codex |
+| Conversar mientras un Act trabaja | PARTIAL (FIXTURE) | «Conversar con <ACT>» desde el Space (harness). LIVE no bloqueante depende del lote LIVE de Codex |
 | Preview del entorno real | PARTIAL | `test_space_resource_preview`, `viewer_*` con fuentes simuladas; sin captura nativa |
 | Transferir archivos entre Spaces | PASS (UNIT) | `persistent_handoff_progress_and_idempotency`, transferencias por bloques |
 | Detectar conflictos entre agentes | PASS (UNIT) | `pc02_monotonic_fencing_tokens…`, `revision_and_changed_source_rejected`, `human_takeover_blocks_agent_desktop_actions_at_dispatch` |
 | Tomar control y devolverlo | PASS (UNIT) | `human_takeover_exclusive_token_and_generation`, `test_live_manual_control` |
 | Cancelar sin efectos duplicados | PASS (UNIT) | `cancel_during_inference_never_applies_late_patch_or_runs_next_act`, `durable_retry_returns_original_result…` |
 | Recuperarse de una desconexión | PASS (UNIT) | `viewer_disconnect_reconnect_and_browser_mode`, `cancelled_transfer_survives_restart_and_resumes_from_blocks` |
-| Hibernar y liberar recursos | PARTIAL | `SUSPENDED` exige liberar navegador/escritorio antes; falta la liberación guiada en un paso |
+| Hibernar y liberar recursos | PASS (UNIT + FIXTURE) | `test_occupancy_matches_hibernation_guards`; «Hibernar» libera y suspende en un paso |
 | Reanudar sin repetir acciones | PASS (UNIT) | `scheduler_…does_not_replay_a_completed_slot`, recibos idempotentes de equipo |
 | Permisos y aislamiento efectivo | PARTIAL | Fencing/consentimiento en pruebas; aislamiento físico no verificado (Windows Home, sin VM) |
-| CPU, RAM y latencia | NOT_VERIFIED | Sin medición nativa en este incremento |
+| CPU, RAM y latencia | PARTIAL (BROWSER_FIXTURE) | Reposo: 19,7 % de hilo ocupado, 60 fps, heap 6–7 MB estable tras 42 superficies. Sin medición nativa: la app instalada 0.37.0 está en cuarentena por Defender |
 | Diseño claro, oscuro y responsive | PASS (FIXTURE) | 36 superficies × 2 temas, Spaces 1440/390; DPR emulado, no DPI físico |
 
 ## Requiere al propietario
