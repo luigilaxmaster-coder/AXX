@@ -71,7 +71,7 @@
       ? (app ? `${app}${title && app.toLowerCase() !== title.toLowerCase() ? ' · ' + title : ''}` : 'Auto Window · esperando aplicación relevante')
       : `Computer Use ${perms.computer_use?.active ? 'activo' : 'preparado'} · sin observación automática`;
   } else {
-    $('slc-bar-source').textContent = 'Inactiva · configura en Inteligencia y asistencia';
+    $('slc-bar-source').textContent = 'Toca para configurar';
   }
   $('slc-bar-source').title = $('slc-bar-source').textContent;
   $('slc-pause').hidden = !(active && liveEnabled);

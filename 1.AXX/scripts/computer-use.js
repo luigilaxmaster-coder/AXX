@@ -124,6 +124,8 @@
     : (live.enabled ? 'Live Context activo · Computer Use preparado' : 'Asistencia activa');
   text('cu-live', liveState);
   text('cu-chat-status', 'Asistencia · ' + liveState);
+  // The Sentinel bar already shows the inactive state with its controls; this strip only adds value while active.
+  const chatEntry = document.querySelector('.cu-chat-entry'); if (chatEntry) chatEntry.hidden = !active;
   $('computer-use').dataset.active = String(Boolean(active && !paused));
   $('computer-use').dataset.paused = String(Boolean(active && paused));
   text('cu-model', modelText);
