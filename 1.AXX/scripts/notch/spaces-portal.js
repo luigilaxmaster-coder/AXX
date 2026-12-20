@@ -223,6 +223,7 @@
     const activityGroup = group('Actividad y resultados', 'axx-space-activity');
     const tech = el('details', '', 'axx-space-tech'); tech.append(el('summary', 'Detalles técnicos'));
     const statusSlot = el('div', '', 'axx-space-status');
+    const intakeGroup = group('Recibido en el Notch', 'axx-space-intake');
     if (expanded && spaces) {
       const ready = spaces.filter(x => x.lifecycle_state === 'READY').length, paused = spaces.filter(x => x.lifecycle_state === 'PAUSED').length;
       const running = spaces.reduce((n, x) => n + (x.active_missions || []).length, 0);
@@ -231,7 +232,7 @@
       titles.append(el('p', [plural(ready, 'listo', 'listos'), paused ? plural(paused, 'en pausa', 'en pausa') : '', running ? plural(running, 'misión activa', 'misiones activas') : ''].filter(Boolean).join(' · ') || 'Sin Spaces todavía', 'notch-muted axx-space-summary'));
       toggle.classList.add('axx-space-quiet');
       head.append(titles, headActions);
-      section.append(head, statusSlot, createGroup, browse, selectedGroup, missionGroup, tools, activityGroup);
+      section.append(head, statusSlot, intakeGroup, createGroup, browse, selectedGroup, missionGroup, tools, activityGroup);
     } else section.append(toggle);
     if (expanded && !spaces) {
       const loading = el('p', busy ? 'Cargando tus Spaces…' : 'No se pudieron cargar los Spaces.', 'notch-muted');
@@ -346,6 +347,26 @@
         }
       }
       const files = items.filter(i => i.path);
+      if (files.length) {
+        // Smart Intake: dropped files never run; each action is explicit and uses the verified resource intake.
+        intakeGroup.append(el('p', files.slice(-6).map(f => f.name).join(' · ') + (files.length > 6 ? ` · y ${files.length - 6} más` : ''), 'notch-muted'));
+        const row = actions();
+        const add = button('Añadir al Space', () => void perform(async () => {
+          if (!current || current.lifecycle_state !== 'READY') throw Error('Elige un Space listo para recibir archivos.');
+          const sid = current.space_id, failed = [];
+          for (const f of files) { try { await api('POST', base + '/' + sid + '/resources', {path: f.path}); } catch (e) { failed.push(f.name + ': ' + (e.message || e)); } }
+          message = failed.length ? 'No se añadieron: ' + failed.join('; ') : plural(files.length, 'archivo añadido', 'archivos añadidos') + ' a ' + (current.display_name || 'el Space') + ' con huella SHA-256.';
+          await load();
+        }));
+        add.disabled = !current || current.lifecycle_state !== 'READY';
+        const prepare = verb => button(verb, () => {
+          const f = files.at(-1); resourcePath = f.path; lastResourcePath = f.path; resourceView = null;
+          instruction = `${verb} el archivo «${f.name}».`; redraw();
+          host?.querySelector('[aria-label="Objetivo de la misión"]')?.focus();
+        });
+        row.append(add, prepare('Resumir'), prepare('Analizar'), button('Crear Space con esto', () => void perform(async () => { await suggestCreation(); })));
+        intakeGroup.append(row);
+      }
       const resourceSelect = el('select', '', 'notch-field');
       resourceSelect.setAttribute('aria-label', 'Recurso para copiar');
       const none = el('option', 'Sin archivo'); none.value = ''; resourceSelect.append(none);
@@ -768,9 +789,6 @@
         if (tech.children.length > 1) out.append(tech);
       }
       out = headActions;
-      if (items.some(i => i.path)) out.append(button('Crear Space con lo arrastrado', () => void perform(async () => {
-        await suggestCreation();
-      })));
       const createToggle = button(creating ? 'Cancelar creación' : 'Nuevo Space', () => { creating = !creating; redraw(); });
       if (!creating) createToggle.classList.add('axx-space-primary');
       out.append(createToggle, toggle);
@@ -818,7 +836,7 @@
     }
     if (message) { const status = el('div', message, 'notch-muted'); status.setAttribute('role', 'status'); (statusSlot.isConnected || section.contains(statusSlot) ? statusSlot : section).append(status); }
     // Drop sections that ended up with nothing but their own title.
-    for (const g of [statusSlot, createGroup, selectedGroup, missionGroup, tools, activityGroup])
+    for (const g of [statusSlot, intakeGroup, createGroup, selectedGroup, missionGroup, tools, activityGroup])
       if (!g.querySelector(':scope > :not(h4,summary,.axx-space-actions:empty)')) g.remove();
     container.append(section);
     if (focusLabel) {

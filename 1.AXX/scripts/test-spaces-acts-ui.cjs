@@ -78,6 +78,17 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
    assert.equal(await page.locator('.axx-acts-studio').getAttribute('aria-busy'),'false');
    assert.equal(await page.getByRole('button',{name:'Reintentar carga',exact:true}).count(),1);
    await page.evaluate(()=>window.__uiFailure=false);
+   // Smart Intake: a dropped file is listed, can be prepared as a mission and added through the verified intake.
+   await page.evaluate(()=>{window.__intake=[];const prev=Axx.backendRequest;Axx.backendRequest=async(m,p,b)=>{if(p.endsWith('/resources')){window.__intake.push([p,b.path]);return{resource:{resource_id:'r1',preview:{kind:'metadata'}},space:{revision:2}};}return prev(m,p,b);};
+     const host=document.querySelector('.axx-space-portal').parentElement;Axx.spacesPortal.render(host,[{name:'informe.pdf',path:'C:/ensayo/informe.pdf'}]);});
+   const intake=page.locator('.axx-space-intake');
+   assert.match(await intake.innerText(),/informe\.pdf/);
+   await intake.getByRole('button',{name:'Resumir',exact:true}).click();
+   assert.equal(await page.getByRole('textbox',{name:'Objetivo de la misión'}).inputValue(),'Resumir el archivo «informe.pdf».');
+   await page.locator('.axx-space-intake').getByRole('button',{name:'Añadir al Space',exact:true}).click();
+   await page.waitForFunction(()=>window.__intake.length===1);
+   assert.deepEqual(await page.evaluate(()=>window.__intake[0]),['/axx-api/workspaces/v1/spaces/space-forge/resources','C:/ensayo/informe.pdf']);
+   if(width===1440)await page.screenshot({path:path.join(out,`${tag}-spaces-intake-${theme}-${width}.png`),animations:'disabled'});
    // "Conversar con FORGE" binds the chat to the Space's Act through Acts Studio and opens Chat.
    await filter.selectOption('');
    await page.evaluate(()=>{window.__chosen=[];const real=Axx.acts.chooseForChat;Axx.acts.chooseForChat=async id=>{window.__chosen.push(id);};window.__restoreChoose=()=>{Axx.acts.chooseForChat=real;};});
