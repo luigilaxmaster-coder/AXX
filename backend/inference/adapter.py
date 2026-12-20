@@ -2,6 +2,8 @@
 from __future__ import annotations
 import json
 import copy
+import hashlib
+import ipaddress
 import math
 import os
 import queue
@@ -12,6 +14,7 @@ import sys
 import threading
 import time
 import uuid
+import urllib.parse
 from .router import Router, RouterError, RequestError, UpstreamError, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason
 from .process_manager import spawn_managed_process, terminate_process_tree
 
@@ -20,6 +23,53 @@ MAX_WORKER_OUTPUT = 8 * 1024 * 1024
 MAX_WORKER_ERROR = 64 * 1024
 SOURCE_CHANNEL = b'AXX-SOURCE-1\n'
 MAX_SOURCE_FRAME = 512
+
+
+def legacy_local_provider(connection, model, config):
+    """Resolve a desktop legacy connection for one request, never a saved provider.
+
+    Legacy renderer endpoints are origins, not arbitrary URL paths. Keep the
+    same restriction and never forward credentials or use a configured fallback.
+    """
+    if (not isinstance(connection, dict) or set(connection) != {'kind', 'base_url'}
+            or connection.get('kind') not in ('ollama', 'compat')
+            or not isinstance(model, str) or not 1 <= len(model) <= 200
+            or model != model.strip() or any(ord(c) < 32 for c in model)):
+        raise RequestError('Invalid legacy local connection or model')
+    raw = connection.get('base_url')
+    if (not isinstance(raw, str) or not 1 <= len(raw) <= 2048
+            or any(c.isspace() or ord(c) < 32 for c in raw)
+            or any(c in raw for c in ('\\', '?', '#', '%'))):
+        raise RequestError('Invalid legacy loopback origin')
+    try:
+        url = urllib.parse.urlsplit(raw)
+        host, port = url.hostname, url.port
+        loopback = host == 'localhost' or (host is not None and ipaddress.ip_address(host).is_loopback)
+    except ValueError:
+        raise RequestError('Invalid legacy loopback origin') from None
+    if (url.scheme not in ('http', 'https') or not loopback or url.username is not None
+            or url.password is not None or url.path not in ('', '/')
+            or (port is not None and not 1 <= port <= 65535) or raw.rstrip('/').endswith(':')):
+        raise RequestError('Legacy connection requires an HTTP(S) loopback origin')
+    authority = f'[{host}]' if ':' in host else host
+    if port is not None:
+        authority += f':{port}'
+    base = f'{url.scheme}://{authority}/v1'
+    kind = connection['kind']
+    existing = [p for p in config.get('providers', []) if isinstance(p, dict) and p.get('kind') == kind
+                and p.get('base_url', '').rstrip('/') == base and p.get('model') == model]
+    # Reuse existing limits/identity when present; do not reset quota counters.
+    provider = copy.deepcopy(existing[0]) if len(existing) == 1 else {
+        'name': 'legacy-loopback-' + hashlib.sha256(f'{kind}\n{base}\n{model}'.encode()).hexdigest()[:24],
+        'daily_attempt_limit': 1000, 'max_output_tokens': 16384,
+        'capabilities': ['text'], 'tasks': ['chat'], 'route_kind': 'direct',
+        'cost_evidence': 'direct_local', 'free_confirmed': True,
+    }
+    provider.update(kind=kind, base_url=base, model=model, protocol='openai',
+                    api_key_env='AXX_LEGACY_LOOPBACK_NO_CREDENTIAL', enabled=True,
+                    billing_allowed=False, auth_optional=True, legacy_loopback=True)
+    provider.pop('fallback_models', None)
+    return provider
 
 
 def worker_environment(config, request):
@@ -43,7 +93,8 @@ def worker_environment(config, request):
             from .router import automatic_free
             if not automatic_free(provider): continue
         reference = provider.get('api_key_env')
-        if reference and reference in os.environ: result[reference] = os.environ[reference]
+        if reference and reference in os.environ and not provider.get('legacy_loopback'):
+            result[reference] = os.environ[reference]
     return result
 
 
@@ -583,7 +634,22 @@ class InferenceAdapter:
         return self.route(dict(envelope, selection_mode='automatic_free'), _candidate_provider=provider_name,
                           _candidate_override=provider_override)
 
-    def route(self, envelope: dict, *, budget_context=None, trace_id: str | None = None, **kwargs):
+    def route(self, envelope: dict, *, budget_context=None, trace_id: str | None = None, legacy_local=None, **kwargs):
+        local_provider = None
+        if legacy_local is not None:
+            try:
+                if (not isinstance(envelope, dict) or envelope.get('selection_mode', 'manual') != 'manual'
+                        or (envelope.get('generation') or {}).get('tools') or kwargs.get('source_policy')
+                        or kwargs.get('_candidate_provider') is not None):
+                    raise RequestError('Legacy local inference requires a manual text route')
+                local_provider = legacy_local_provider(legacy_local, envelope.get('model'), self.config)
+                if envelope.get('provider_name') not in (None, '', local_provider['name']):
+                    raise RequestError('Conflicting legacy provider identity')
+                envelope = dict(envelope, provider_name=local_provider['name'], selection_mode='manual')
+                kwargs['_legacy_provider'] = local_provider
+            except (RequestError, ValueError, TypeError) as exc:
+                return self._error(str((envelope if isinstance(envelope, dict) else {}).get('request_id') or uuid.uuid4().hex),
+                                   'INVALID_REQUEST', str(exc), upstream_attempted=False)
         gate = self.cost_gate
         eff_trace = trace_id or (envelope.get('trace_id') if isinstance(envelope, dict) else None)
         if gate is None or not isinstance(envelope, dict) or envelope.get('selection_mode') == 'automatic_free':
@@ -595,7 +661,7 @@ class InferenceAdapter:
         request_id = envelope.get('request_id') or uuid.uuid4().hex
         try:
             candidates = []
-            for p in self.config.get('providers', []):
+            for p in ([local_provider] if local_provider is not None else self.config.get('providers', [])):
                 if not p.get('enabled'):
                     continue
                 if envelope.get('provider_name') and p['name'] != envelope['provider_name']:
@@ -630,7 +696,7 @@ class InferenceAdapter:
                 err['trace_id'] = eff_trace
             return err
 
-    def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, cancel_event=None,
+    def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, _legacy_provider=None, cancel_event=None,
               dispatch_observer=None, source_policy=None) -> dict:
         request_id = str(uuid.uuid4())
         if not isinstance(envelope, dict):
@@ -660,6 +726,10 @@ class InferenceAdapter:
             if self.router is None:
                 return self._error(request_id, 'PROCESS_FAILURE', 'Adapter closed', upstream_attempted=False)
             candidate_config = None
+            if _legacy_provider is not None:
+                candidate_config = copy.deepcopy(self.config)
+                candidate_config['providers'] = [copy.deepcopy(_legacy_provider)]
+                candidate_config['max_attempts'] = 1
             if _candidate_provider is not None:
                 providers = [p for p in self.config.get('providers', []) if p['name'] == _candidate_provider]
                 if len(providers) != 1 or envelope.get('selection_mode') != 'automatic_free':

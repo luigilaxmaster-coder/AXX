@@ -6444,7 +6444,7 @@ var Axx;
             <div style="position:absolute;top:10px;right:10px;background:rgba(10,12,16,0.92);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.2);color:#e0e0e0;padding:8px 12px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.6);line-height:1.45;pointer-events:auto;">
                 <div style="font-weight:bold;color:#00ff88;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;">
                     <span>AXX · DIAGNÓSTICO VISUAL</span>
-                    <button onclick="Axx.app.toggleDiagnosticOverlay(false)" style="background:none;border:none;color:#aaa;cursor:pointer;font-size:12px;padding:0 4px;">✕</button>
+                    <button type="button" data-diagnostic-close aria-label="Cerrar diagnóstico" style="background:none;border:none;color:#aaa;cursor:pointer;font-size:12px;padding:0 4px;">✕</button>
                 </div>
                 <div>FPS: <b style="color:${fps >= 24 ? '#00ff88' : '#ff9500'}">${fps}</b> | <b>60fps activo / 30fps reposo</b></div>
                 <div>Motor: <b>${diagInfo.renderer}</b></div>
@@ -6454,6 +6454,7 @@ var Axx;
             </div>`;
 
             overlay.innerHTML = html;
+            overlay.querySelector('[data-diagnostic-close]')?.addEventListener('click', () => this.toggleDiagnosticOverlay(false));
         }
         tick() {
             const now = Date.now();
@@ -11597,20 +11598,25 @@ var Axx;
         work: { label: 'Organizar', icon: 'timer', ids: ['transfer','commands','applications','timer', 'todos', 'focus', 'focusNow', 'calculator', 'stopwatch', 'reach', 'files'] },
         assist: { label: 'Asistencia', icon: 'sparkle', ids: ['computeruse','personalize','music', 'reader', 'voices', 'layout11', 'translation', 'transcript', 'ai', 'morphui', 'studio', 'appearance', 'sound', 'agent', 'learn', 'mcp', 'telegram', 'settings', 'audio', 'lab', 'inbox', 'help', 'roadmap', 'experience', 'tour'] }
     };
-    const CATALOG_AVAILABILITY = {
-        acts: 'Axx Desktop · agentes', codestudio: 'Axx Desktop · Git', magicpen: 'Axx Desktop · captura',
-        converter: 'Axx Desktop · PNG/JPEG/PDF', computeruse: 'Permiso explícito', personalize: 'Axx Desktop',
-        commands: 'Axx Desktop · catálogo', mcp: 'Axx Desktop · conexiones', applications: 'Windows · observación',
-        telegram: 'Windows · conexión local', transfer: 'Teléfono vinculado', dictation: 'Micrófono y voz compatible',
-        screen: 'Permiso de pantalla', reader: 'Voz del sistema', voices: 'Voz local', translation: 'Requiere conexión',
-        transcript: 'Micrófono o archivo', ai: 'Requiere proveedor', reach: 'Local · Windows opcional',
-        images: 'Requiere seleccionar imagen', audio: 'Micrófono o archivo', sound: 'Disponible tras interacción',
-        lab: 'Muestra sin tareas', tour: 'Muestra sin permisos', focusNow: 'Acción inmediata', appearance: 'Vista 3D local'
-    };
-    const CATALOG_DESKTOP_ONLY = ['acts', 'codestudio', 'magicpen', 'personalize', 'commands', 'mcp', 'applications', 'telegram', 'computeruse', 'transfer'];
+    const CATALOG_DESKTOP_ONLY = ['acts', 'codestudio', 'magicpen', 'converter', 'commands', 'mcp', 'applications', 'telegram', 'computeruse', 'transfer'];
+    // Bind views to the existing activation overview, never another capability registry.
+    const CATALOG_CAPABILITY = { acts: 'core_nexus', codestudio: 'code_studio', magicpen: 'magic_pen_solvers',
+        converter: 'creative_studio', commands: 'local_automation', applications: 'local_automation',
+        computeruse: 'local_automation', telegram: 'external_accounts', transfer: 'mobile_hardware', dictation: 'voice_dictation' };
+    function catalogCategory(feature) {
+        return Object.keys(GROUPS).find(key => key !== 'all' && GROUPS[key].ids.includes(feature.id)) || 'assist';
+    }
+    function catalogText(value) { return Axx.plain(String(value || '')).replace(/\s+/g, ' '); }
+    function catalogFavorites(raw) {
+        try {
+            const values = JSON.parse(raw || 'null');
+            if (Array.isArray(values)) return [...new Set(values.filter(id => typeof id === 'string' && /^[a-z][a-z0-9_-]{0,63}$/i.test(id)))].slice(0, 8);
+        } catch { }
+        return null;
+    }
     const CATALOG_ALIASES = {
         textstudio: 'taller de texto limpiar ordenar json enlaces', images: 'preparar imágenes redimensionar convertir png jpg webp',
-        chat: 'conversación preguntar chat', organic: 'espacio orgánico cuadernos libretas', dictation: 'dictar donde escribes voz a texto',
+        chat: 'conversación preguntar chat live voz', organic: 'espacio orgánico cuadernos libretas', dictation: 'dictar donde escribes voz a texto',
         acts: 'agentes personales', codestudio: 'code studio código editor git', music: 'música reproductor canciones',
         screen: 'grabar pantalla captura vídeo', layout11: 'ajustar espacio ventanas paneles', files: 'biblioteca archivos sha256 huella',
         reach: 'alcance objetos apps archivos', learn: 'aprende esto demostración', focus: 'concentración pomodoro',
@@ -11620,17 +11626,41 @@ var Axx;
         stopwatch: 'cronómetro vueltas', converter: 'convertidor pdf png jpeg', mcp: 'conexiones mcp servidores', telegram: 'mensajería telegram'
     };
     function catalogAvailability(feature) {
-        const explicit = CATALOG_AVAILABILITY[feature.id];
-        if (explicit) {
-            if (CATALOG_DESKTOP_ONLY.includes(feature.id) && !(Axx.isNative && Axx.isNative()))
-                return 'Requiere Axx Desktop';
-            return explicit;
+        const result = (state, message = '') => ({ state, message, requirement: String(feature.availability || '') });
+        const native = Axx.isNative?.() === true;
+        if (CATALOG_DESKTOP_ONLY.includes(feature.id) && !native)
+            return result('windows_only', 'Abre esta función en AXX para Windows.');
+        const snapshot = Axx.phase7?.capabilityOverview;
+        const capability = snapshot?.capabilities?.find(c => c.id === CATALOG_CAPABILITY[feature.id]);
+        if (capability?.enabled === false) return result('configuration_required', 'Actívala en Configuración.');
+        const state = capability?.state;
+        if (state && state !== 'AVAILABLE') {
+            if (/PERMISSION|CONSENT/.test(state)) return result('permission_required', 'Requiere tu permiso.');
+            if (/CONNECT|ACCOUNT/.test(state)) return result('connection_required', 'Revisa la conexión en Configuración.');
+            if (/UNAVAILABLE|ERROR|UNSUPPORTED|NOT_VERIFIED/.test(state)) return result('temporarily_unavailable', 'Comprueba el estado en Configuración.');
+            return result('configuration_required', 'Completa la configuración.');
         }
-        return String(feature.availability || 'Local').split('·')[0].trim() || 'Disponible';
+        if (feature.id === 'screen') return result('permission_required', 'Solicita permiso al iniciar la grabación.');
+        if (feature.id === 'computeruse' || feature.id === 'learn') return result('permission_required', 'Cada acción conserva su autorización.');
+        if (feature.id === 'translation' && !Axx.companion?.brain?.inferenceVerified)
+            return result('connection_required', 'Conecta un traductor o proveedor verificado.');
+        if (feature.id === 'mcp') {
+            const state = snapshot?.mcp?.state;
+            if (state === 'configuration_required') return result(state, 'Configura o activa una herramienta en Conexiones.');
+            if (state === 'connection_required') return result(state, 'Comprueba la conexión del servidor.');
+            if (state !== 'available') return result('temporarily_unavailable', 'Abre Conexiones para comprobar el estado.');
+        }
+        if (feature.id === 'reader' && !window.speechSynthesis?.getVoices?.().length)
+            return result('configuration_required', 'Elige una voz compatible.');
+        if (feature.id === 'dictation' && !capability) return result('permission_required', 'Revisa el micrófono en Voz.');
+        if (native && CATALOG_CAPABILITY[feature.id] && !capability)
+            return result('temporarily_unavailable', 'Sin estado reciente. Comprueba la conexión.');
+        return result('available');
     }
     function catalogSearchText(feature) {
-        return Axx.plain([LABELS[feature.id] || '', feature.title || '', feature.description || '',
-            feature.availability || '', CATALOG_ALIASES[feature.id] || ''].join(' '));
+        const category = GROUPS[catalogCategory(feature)].label;
+        return catalogText([LABELS[feature.id] || '', feature.title || '', feature.description || '',
+            category, feature.availability || '', catalogAvailability(feature).message, CATALOG_ALIASES[feature.id] || ''].join(' '));
     }
     /** Small presentation layer over the existing application and real tools. */
     class FlowExperience {
@@ -11678,12 +11708,9 @@ var Axx;
             this.bind();
             this.bindVoice();
             try {
-                const f = JSON.parse(localStorage.getItem('axx.flow.favorites') || 'null');
-                if (Array.isArray(f)) {
-                    // Some features register after Flow (for example Transfer).
-                    const valid = f.filter(id => typeof id === 'string' && /^[a-z][a-z0-9_-]{0,63}$/i.test(id));
-                    // Preserve the legacy eight-access radial and deliberate empty choices.
-                    this.favorites = [...new Set(valid)].slice(0, 8);
+                const f = catalogFavorites(localStorage.getItem('axx.flow.favorites'));
+                if (f !== null) {
+                    this.favorites = f;
                     this.hasSavedFavorites = true;
                 }
             }
@@ -11727,6 +11754,7 @@ var Axx;
             <div id="flow-tabs" role="tablist" aria-label="Grupos de herramientas"></div>
             <label class="flow-search">${icon('search')}<input id="flow-search" type="search" placeholder="Buscar una función…" aria-label="Buscar herramienta"><button type="button" id="flow-search-clear" aria-label="Borrar búsqueda" hidden>${icon('close')}</button></label>
             <p id="flow-result-summary" class="flow-catalog-summary" role="status" aria-live="polite"></p>
+            <nav id="flow-favorites" aria-label="Tus accesos favoritos" hidden></nav>
             <div id="flow-grid" role="tabpanel"></div>
             <p class="flow-library-foot">La estrella guarda tus accesos en el radial.</p>
           </div>
@@ -11813,6 +11841,15 @@ var Axx;
             fx('flow-collapse').onclick = () => this.fold();
             fx('flow-search').oninput = () => this.renderLibrary();
             fx('flow-search-clear').onclick = () => { fx('flow-search').value = ''; this.renderLibrary(); fx('flow-search').focus(); };
+            window.addEventListener('storage', event => {
+                if (event.key !== 'axx.flow.favorites') return;
+                try { if (event.storageArea !== localStorage) return; } catch { return; }
+                const saved = catalogFavorites(event.newValue);
+                if (saved === null) return;
+                this.favorites = saved; this.hasSavedFavorites = true;
+                if (this.nav.step === 3) this.renderLibrary();
+                else if (this.nav.step === 2) this.renderQuick();
+            });
             fx('flow-help').onclick = () => this.select('help');
             fx('flow-detail-back').onclick = () => { this.cancelReview(); this.companion.closeSurface(); this.nav.catalog(); this.render(); };
             fx('flow-detail-close').onclick = () => { this.cancelReview(); this.companion.closeSurface(); this.nav.step = 1; this.render(); };
@@ -12017,20 +12054,30 @@ var Axx;
         }
         openCatalogGroup(key) {
             if (!GROUPS[key]) return;
-            const search = fx('flow-search');
-            if (search && search.value) search.value = '';
             this.nav.catalog(key);
             this.renderLibrary();
         }
         renderLibrary() {
-            const query = Axx.plain(fx('flow-search').value);
+            const query = catalogText(fx('flow-search').value);
             if (!GROUPS[this.nav.category]) this.nav.category = 'all';
-            const activeFavorite = document.activeElement?.classList.contains('flow-favorite') ? document.activeElement.dataset.favorite : null;
+            if (Axx.isNative?.() && Axx.phase7?.loadCapabilityOverview && !Axx.phase7.capabilityOverviewFresh && !this.catalogReadinessRefresh) {
+                this.catalogReadinessRefresh = true;
+                void Axx.phase7.loadCapabilityOverview().finally(() => {
+                    this.catalogReadinessRefresh = false;
+                    if (this.nav.step === 3) this.renderLibrary();
+                });
+            }
+            const focused = document.activeElement;
+            const activeFavorite = focused?.classList.contains('flow-favorite') ? focused.dataset.favorite : null;
+            const activeTool = focused?.closest('#flow-grid') ? focused.dataset.tool : null;
             const previousScroll = fx('flow-grid').scrollTop;
+            const renderKey = this.nav.category + '/' + query;
+            const sameContent = renderKey === this.catalogRenderKey;
+            this.catalogRenderKey = renderKey;
             fx('flow-tabs').querySelectorAll('[data-group]').forEach(b => { const active = b.dataset.group === this.nav.category; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
             if (query) {
                 fx('flow-grid').removeAttribute('aria-labelledby');
-                fx('flow-grid').setAttribute('aria-label', 'Resultados de búsqueda en todas las funciones');
+                fx('flow-grid').setAttribute('aria-label', 'Resultados en ' + GROUPS[this.nav.category].label);
             } else {
                 fx('flow-grid').removeAttribute('aria-label');
                 fx('flow-grid').setAttribute('aria-labelledby', 'flow-tab-' + this.nav.category);
@@ -12038,18 +12085,42 @@ var Axx;
             fx('flow-search-clear').hidden = !query;
             fx('flow-tabs').onkeydown = e => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
                 return; e.preventDefault(); const groups = Object.keys(GROUPS), i = groups.indexOf(this.nav.category), n = e.key === 'Home' ? 0 : e.key === 'End' ? groups.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length; this.openCatalogGroup(groups[n]); fx('flow-tabs').querySelector('[data-group="' + groups[n] + '"]')?.focus(); };
-            const features = Axx.FEATURES.filter(f => query ? catalogSearchText(f).includes(query) : this.nav.category === 'all' || GROUPS[this.nav.category].ids.includes(f.id));
-            if (!query && this.nav.category !== 'all')
-                features.sort((a, b) => GROUPS[this.nav.category].ids.indexOf(a.id) - GROUPS[this.nav.category].ids.indexOf(b.id));
+            const features = Axx.FEATURES.filter(f => (this.nav.category === 'all' || catalogCategory(f) === this.nav.category)
+                && (!query || query.split(' ').every(word => catalogSearchText(f).includes(word))));
+            const ordered = this.nav.category === 'all' ? Object.entries(GROUPS).filter(([key]) => key !== 'all').flatMap(([, group]) => group.ids) : GROUPS[this.nav.category].ids;
+            features.sort((a, b) => {
+                const groupOrder = ['create', 'work', 'assist'];
+                return groupOrder.indexOf(catalogCategory(a)) - groupOrder.indexOf(catalogCategory(b))
+                    || (ordered.indexOf(a.id) < 0 ? ordered.length : ordered.indexOf(a.id)) - (ordered.indexOf(b.id) < 0 ? ordered.length : ordered.indexOf(b.id));
+            });
             const purpose = { all: 'Todas tus herramientas, en un solo lugar.', create: 'Escribe, diseña y crea.', work: 'Organiza tu tiempo, archivos y aplicaciones.', assist: 'Lee, escucha y configura cómo te ayuda AXX.' };
-            fx('flow-result-summary').textContent = query ? features.length + (features.length === 1 ? ' resultado en todas las funciones' : ' resultados en todas las funciones') : purpose[this.nav.category];
+            const summary = query ? features.length + (features.length === 1 ? ' resultado en ' : ' resultados en ') + GROUPS[this.nav.category].label : purpose[this.nav.category];
+            if (fx('flow-result-summary').textContent !== summary) fx('flow-result-summary').textContent = summary;
+            const shortcuts = fx('flow-favorites');
+            shortcuts.replaceChildren(); shortcuts.hidden = !!query || this.nav.category !== 'all' || !this.favorites.length;
+            if (!shortcuts.hidden) for (const id of this.favorites) {
+                const feature = Axx.FEATURES.find(f => f.id === id);
+                if (!feature) continue;
+                const button = document.createElement('button'); button.type = 'button';
+                button.dataset.favoriteTool = id; button.textContent = LABELS[id] || feature.title;
+                button.setAttribute('aria-label', 'Abrir ' + button.textContent);
+                button.onclick = () => this.select(id); shortcuts.append(button);
+            }
             fx('flow-grid').replaceChildren();
+            let section = null;
             for (const f of features) {
+                const group = [catalogCategory(f), GROUPS[catalogCategory(f)]];
+                if (this.nav.category === 'all' && group && group[0] !== section) {
+                    section = group[0];
+                    const heading = document.createElement('h3'); heading.className = 'flow-catalog-section-title';
+                    heading.textContent = group[1].label; fx('flow-grid').append(heading);
+                }
                 const card = document.createElement('div');
                 card.className = 'flow-tool';
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.dataset.tool = f.id;
+                b.dataset.category = catalogCategory(f);
                 b.innerHTML = icon(TOOL_ICONS[f.id] || 'sparkle') + '<strong></strong><span class="flow-tool-description"></span><span class="flow-tool-availability"></span>';
                 b.querySelector('strong').textContent = LABELS[f.id] || f.title;
                 const description = String(f.description || '').split(/\.(?:\s|$)/)[0].trim();
@@ -12059,9 +12130,11 @@ var Axx;
                 const available = catalogAvailability(f);
                 const meta = b.querySelector('.flow-tool-availability');
                 meta.id = 'flow-availability-' + f.id;
-                meta.textContent = available;
-                b.dataset.availability = available;
-                b.setAttribute('aria-describedby', detail.id + ' ' + meta.id);
+                meta.textContent = available.message;
+                meta.hidden = available.state === 'available';
+                b.dataset.availability = available.requirement;
+                b.dataset.availabilityState = available.state;
+                b.setAttribute('aria-describedby', detail.id + (meta.hidden ? '' : ' ' + meta.id));
                 b.setAttribute('aria-label', LABELS[f.id] || f.title);
                 b.title = (LABELS[f.id] || f.title) + ' · ' + f.description;
                 b.onclick = () => this.select(f.id);
@@ -12073,9 +12146,12 @@ var Axx;
                 fav.setAttribute('aria-label', (this.favorites.includes(f.id) ? 'Quitar de accesos: ' : 'Fijar acceso: ') + (LABELS[f.id] || f.title));
                 fav.setAttribute('aria-pressed', String(this.favorites.includes(f.id)));
                 fav.onclick = () => {
-                    const next = this.favorites.includes(f.id) ? this.favorites.filter(x => x !== f.id) : [...this.favorites, f.id];
-                    if (next.length > 5 && next.length > this.favorites.length) {
-                    this.app.toast(this.favorites.length > 5
+                    let current = this.favorites;
+                    try { current = catalogFavorites(localStorage.getItem('axx.flow.favorites')) ?? current; }
+                    catch { this.app.toast('No se pudieron leer los accesos. Tus selecciones se conservan.'); return; }
+                    const next = current.includes(f.id) ? current.filter(x => x !== f.id) : [...current, f.id];
+                    if (next.length > 5 && next.length > current.length) {
+                    this.app.toast(current.length > 5
                         ? 'Ya hay más de cinco accesos guardados. Quita uno antes de fijar otro.'
                         : 'Hay cinco accesos. Quita una estrella antes de fijar otro.');
                     return;
@@ -12097,7 +12173,10 @@ var Axx;
                 fx('flow-grid').scrollTop = previousScroll;
                 [...fx('flow-grid').querySelectorAll('[data-favorite]')].find(b => b.dataset.favorite === activeFavorite)?.focus({ preventScroll: true });
             }
-            else fx('flow-grid').scrollTop = 0;
+            else {
+                fx('flow-grid').scrollTop = sameContent ? previousScroll : 0;
+                if (activeTool) [...fx('flow-grid').querySelectorAll('[data-tool]')].find(b => b.dataset.tool === activeTool)?.focus({ preventScroll: true });
+            }
         }
         layout() {
             if (this.layoutDelegate?.())

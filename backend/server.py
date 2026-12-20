@@ -33,7 +33,7 @@ if __name__ == '__main__' and sys.argv[1:2] == ['--sandbox-python']:
     raise SystemExit(sandbox_worker_main(sys.argv[2:]))
 from backend.inference.router import parse_strict_json
 from backend.prompts import public_compose
-from backend.inference.adapter import InferenceAdapter, worker_main
+from backend.inference.adapter import InferenceAdapter, worker_main, legacy_local_provider
 from backend.inference import provider_settings
 from backend import ollama_models, model_ranking
 from backend.inference.freellmapi import FreeLLMAPIService
@@ -1109,8 +1109,16 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if set(body) - {'model', 'stream', 'axx_task', 'messages', 'temperature', 'max_tokens', 'tools',
                                 'request_id', 'conversation_id', 'deadline_ms', 'sensitivity',
                                 'provider', 'allow_fallback', 'mode', 'provider_name', 'selection_mode', 'memory_scope', 'memory_context_id', 'axx_tools',
-                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override'}:
+                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override', 'legacy_local'}:
                     raise ValueError('Unsupported chat fields')
+                if 'legacy_local' in body:
+                    if (self.request_channel != 'desktop' or not isinstance(body['legacy_local'], dict)
+                            or body.get('provider') != body['legacy_local'].get('kind')
+                            or body.get('selection_mode', 'manual') != 'manual'
+                            or body.get('allow_fallback') is not False or body.get('provider_name')
+                            or any(body.get(k) for k in ('act_id', 'tools', 'axx_tools', 'live_context', 'tier_override'))):
+                        raise ValueError('Legacy local chat requires an explicit desktop manual connection without fallback')
+                    legacy_local_provider(body['legacy_local'], body.get('model'), self.adapter.config)
                 if 'mobile_device_id' in body and self.request_channel != 'mobile':
                     raise ValueError('Unsupported chat fields')
 
@@ -1493,6 +1501,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         route_kwargs = ({
                             'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
                         } if context_lease else {})
+                        if 'legacy_local' in body:
+                            route_kwargs['legacy_local'] = body['legacy_local']
                         route_candidates: list[dict[str, str]] = []
                         config_for_route = (self.adapter.config
                                             if self.adapter is not None and isinstance(getattr(self.adapter, 'config', None), dict)
@@ -1804,8 +1814,15 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 else:
                     self._send_json(200, {'request_id': request_id, 'text': result['message'].get('content', ''), 'axx_router': result.get('route')})
             elif path == '/axx-api/providers/discover':
-                connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
-                self._send_json(200, provider_settings.discover(connection, self.adapter.config))
+                if 'legacy_local' in body:
+                    if self.request_channel != 'desktop' or set(body) != {'legacy_local'}:
+                        raise ValueError('Invalid legacy discovery request')
+                    local = legacy_local_provider(body['legacy_local'], 'legacy-discovery', self.adapter.config)
+                    connection = {'provider': local['kind'], 'base_url': local['base_url']}
+                    self._send_json(200, provider_settings.discover(connection, {}, loopback_only=True))
+                else:
+                    connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
+                    self._send_json(200, provider_settings.discover(connection, self.adapter.config))
             elif path == '/axx-api/providers/verify-auth':
                 self._send_json(200, provider_settings.verify_auth(body, self.adapter.config))
             elif path == '/axx-api/providers/revoke':

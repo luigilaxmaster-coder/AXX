@@ -159,11 +159,18 @@ def verify_auth(body, config):
         raise ValueError('No se pudo conectar para verificar la autenticación.') from None
 
 
-def discover(body, config):
+def discover(body, config, *, loopback_only=False):
     if body.get('provider') == 'freellmapi':
         from .freellmapi import discover as discover_gateway
         return discover_gateway(body, config)
     kind, url, protocol = describe(body)
+    if loopback_only:
+        from .adapter import legacy_local_provider
+        parsed = urllib.parse.urlsplit(url)
+        checked = legacy_local_provider({'kind': kind, 'base_url': f'{parsed.scheme}://{parsed.netloc}'},
+                                        'legacy-discovery', {})
+        if url != checked['base_url'] or body.get('api_key'):
+            raise ValueError('Invalid loopback discovery request')
     old = next((p for p in config.get('providers', []) if p['name'] == body.get('name')), None)
     key = str(body.get('api_key') or '').strip()
     # A saved credential must never follow an edited endpoint.
@@ -180,7 +187,8 @@ def discover(body, config):
     catalog_url = url.removesuffix('/v1') + '/api/tags' if ollama else url + '/models'
     req = urllib.request.Request(catalog_url, headers=headers)
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
+        handlers = [NoRedirect(), urllib.request.ProxyHandler({})] if loopback_only else [NoRedirect()]
+        with urllib.request.build_opener(*handlers).open(req, timeout=10) as response:
             raw = response.read(2 * 1024 * 1024 + 1)
         if len(raw) > 2 * 1024 * 1024:
             raise ValueError('Catálogo demasiado grande')

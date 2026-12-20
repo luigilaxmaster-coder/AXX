@@ -86,9 +86,13 @@ def main():
             after = page.evaluate('() => ({starts:__ot.requests.filter(r=>r.path.endsWith("/session/start")).length, controls:__ot.controls.length, frames:__ot.frames.length})')
             assert before == after, (before, after)
             assert page.evaluate('() => !Axx.freefallLive.capturing && Axx.freefallLive._state.stream === null')
+            page.wait_for_function("() => document.querySelector('#ffl-mic-toggle').disabled")
+            assert page.inner_text('#ffl-mic-toggle') == 'Micrófono desconectado'
+            assert page.evaluate('() => Axx.freefallLive.state') != 'listening'
             page.evaluate('() => __stale({data:JSON.stringify({type:"assistant_reply",text:"viejo",tts_generation:900})})')
             assert page.evaluate('() => !Axx.freefallLive.metrics.events.some(e=>e.data?.text === "viejo")')
             results.append('reconnect_fresh_ticket_no_capture_or_replay_stale_socket_fenced')
+            results.append('reconnect_disconnected_microphone_has_no_false_listening_or_toggle')
             # Stop while a reconnection ticket is in flight must prevent attaching its socket.
             page.evaluate('''() => { const t=Axx.freefallLive._state.transport, old=t.request;
               t.request=async(m,p,b)=>p.endsWith('/ticket')?new Promise(r=>window.__ticketResolve=r):old(m,p,b);
@@ -146,4 +150,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

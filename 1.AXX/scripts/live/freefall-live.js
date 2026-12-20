@@ -12,8 +12,8 @@
   const STATE_LABELS = {
     idle: 'En espera', listening: 'Escuchando', understanding: 'Comprendiendo',
     preparing: 'Preparando', acting: 'Actuando', speaking: 'Hablando',
-    verifying: 'Verificando', interrupted: 'Interrumpido', offline: 'Sin conexi?n',
-    needs_attention: 'Requiere atenci?n', paused: 'Pausado'
+    verifying: 'Verificando', interrupted: 'Interrumpido', offline: 'Sin conexión',
+    needs_attention: 'Requiere atención', paused: 'Pausado'
   };
   const TARGET_LATENCY = { duck: 50, stop: 150, prepare: 100, reflex: 10, firstAction: 500 };
 
@@ -38,7 +38,7 @@
     eventCursor: { sessionId: null, seq: -1, generation: -1 },
     lifecycle: 0, textRevision: 0, textQueue: Promise.resolve(),
     policyProfiles: [], activePolicyProfile: null, authData: null, profileApplyError: null,
-    capturing: false, replyMuted: false, pointingTimer: null,
+    capturing: false, replyMuted: false, pointingTimer: null, localControlHold: false,
     native: { active: false, ctx: null, sources: new Set(), nextTime: 0, generation: 0,
               mode: 'automatic', effectiveMode: 'hybrid', model: null, interactionId: null,
               outputGeneration: 0, status: null, lastPointing: null, engineStatus: null },
@@ -636,7 +636,38 @@
   }
 
   function outputMuted() {
-    return S.replyMuted || S.profile?.tts?.silent_mode === true || Axx.companion?.data?.prefs?.mutedAll === true;
+    return S.localControlHold || S.session?.manual_mode === true || S.replyMuted || S.profile?.tts?.silent_mode === true || Axx.companion?.data?.prefs?.mutedAll === true;
+  }
+
+  function holdControlLocally() {
+    S.localControlHold = true;
+    S.textRevision++;
+    S.capturing = false;
+    stopNativeAudio();
+    stopTTS({ notifyBackend: false, reason: 'owner_takeover' });
+    stopLocalResources();
+    clearPointing();
+    setState('needs_attention', 'Entrada y voz locales detenidas. Comprobando la detención del escritorio…');
+  }
+
+  function applyControlSnapshot(snapshot) {
+    if (!S.active || !snapshot || snapshot.live_session_id !== S.sessionId
+        || !Number.isInteger(snapshot.generation) || snapshot.generation < (S.session?.generation || 0)
+        || !Number.isInteger(snapshot.control?.epoch)
+        || snapshot.control.epoch < (S.session?.control?.epoch || 0)
+        || typeof snapshot.manual_mode !== 'boolean') return false;
+    S.session = { ...S.session, ...snapshot };
+    S.localControlHold = snapshot.manual_mode;
+    if (snapshot.manual_mode) {
+      holdControlLocally();
+      setState(snapshot.control.state === 'manual' ? 'paused' : 'needs_attention',
+        snapshot.control.state === 'manual'
+          ? 'Control manual. No se reanudarán acciones ni captura automáticamente.'
+          : 'Entrada local detenida. La detención del escritorio requiere comprobación.');
+    } else {
+      setState('idle', 'Control manual finalizado. No se han reanudado acciones, micrófono ni pantalla.');
+    }
+    return true;
   }
 
   function setReplyMuted(muted) {
@@ -652,7 +683,7 @@
   }
 
   function markCapturing() {
-    if (!S.active || S.capturing) return;
+    if (!S.active || S.localControlHold || S.session?.manual_mode === true || S.capturing) return;
     S.capturing = true;
     const detail = S.native.active || ['native', 'duplex_experimental'].includes(S.native.effectiveMode)
       ? 'Te escucho por Native Live. Habla con naturalidad.'
@@ -946,7 +977,7 @@
   }
 
   function handleWorkletFrame(data) {
-    if (!S.active || !data || !S.ws) return;
+    if (!S.active || S.localControlHold || S.session?.manual_mode === true || !data || !S.ws) return;
     const rms = Number.isFinite(data.rms) ? data.rms : 0;
     S.local.lastRms = rms;
     S.local.meter = S.local.meter * 0.65 + clamp((20 * Math.log10(Math.max(rms, 1e-5)) + 60) / 60, 0, 1) * 0.35;
@@ -1259,6 +1290,12 @@
     S.lastEventAt = now();
     window.dispatchEvent(new CustomEvent('axx-live-event', { detail: event }));
     switch (event.type) {
+      case 'control.state':
+        applyControlSnapshot({ ...S.session, live_session_id: S.sessionId,
+          generation: event.generation, manual_mode: event.manual_mode, control_owner: event.control_owner,
+          control: { ...S.session?.control, epoch: event.takeover_epoch, state: event.state,
+            cancellation_pending: event.cancellation_pending, receipt: event.receipt } });
+        break;
       case 'session.started':
         if (event.profile) S.profile = { ...(S.profile || {}), ...event.profile };
         break;
@@ -1571,6 +1608,7 @@
   }
 
   async function dispatchFollowup(event) {
+    if (S.localControlHold || S.session?.manual_mode === true) return;
     const text = String(event.text || '').trim();
     if (!text) return;
     const key = `${event.live_session_id || S.sessionId}:${event.intent_revision}:${text}`;
@@ -1687,7 +1725,7 @@
       S.session = ticket.session || { live_session_id: sid };
       S.active = true;
       // Only transport is recovered. No capture, queued text, tools or Native start is replayed.
-      setState(ticket.session?.state === 'paused' ? 'paused' : 'listening', 'Canal recuperado sin captura. Inicia de nuevo para activar el micrófono.');
+      setState(ticket.session?.state === 'paused' ? 'paused' : 'idle', 'Canal recuperado. Puedes escribir; termina e inicia LIVE para abrir el micrófono de nuevo.');
       render();
     } catch {
       if (epoch !== S.lifecycle) return;
@@ -1942,6 +1980,7 @@
     else if (oldSession) S.lastSessionId = oldSession;
     S.sessionId = null;
     S.session = null;
+    S.localControlHold = false;
     S.transcript.stable = ''; S.transcript.provisional = '';
     S.uiState = 'idle';
     S.detail = '';
@@ -2023,7 +2062,7 @@
   Axx.freefallLive = {
     start: options => start(options || {}),
     stop: reason => stop(reason || 'user_stop'),
-    toggle, show, hide: hidePanel, interrupt, sendText, setReplyMuted,
+    toggle, show, hide: hidePanel, interrupt, sendText, setReplyMuted, holdControlLocally, applyControlSnapshot,
     sendControl: (type, extra) => sendControl(type, extra),
     openAuthorizationCenter: () => openAuthCenter(),
     refreshAuthorizationCenter: () => refreshAuthCenter(),

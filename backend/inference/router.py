@@ -517,13 +517,15 @@ def _prepare_http_request(provider: dict, body: dict):
             body['model'] = body['model'].removeprefix('models/')
     body_bytes = json.dumps(body, allow_nan=False).encode('utf-8')
     key_env = provider.get('api_key_env')
-    api_key = os.environ.get(key_env, '').strip() if key_env else ''
+    api_key = os.environ.get(key_env, '').strip() if key_env and not provider.get('legacy_loopback') else ''
     if not api_key and _is_loopback_http(provider['base_url']):
         api_key = 'ollama-local'
     headers = {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + api_key
     }
+    if provider.get('legacy_loopback'):
+        headers.pop('Authorization', None)
     if is_gemini and api_key:
         headers['x-goog-api-key'] = api_key
         headers['api-key'] = api_key
@@ -737,7 +739,7 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
     anthropic, url, headers, body_bytes = _prepare_http_request(provider, body)
     req = urllib.request.Request(url, data=body_bytes, headers=headers, method='POST')
     handlers: list[Any] = [NoRedirect()]
-    if _is_loopback_http(provider.get('base_url', '')):
+    if provider.get('legacy_loopback') or _is_loopback_http(provider.get('base_url', '')):
         handlers.append(urllib.request.ProxyHandler({}))
     try:
         with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as response:
