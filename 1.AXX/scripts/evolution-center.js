@@ -244,9 +244,16 @@
     const run = () => {
       decorate(root.document);
       if (!root.MutationObserver || !root.document?.documentElement) return;
-      const observer = new root.MutationObserver(() => {
-        if (scheduled) return;
-        scheduled = root.setTimeout(() => { scheduled = 0; decorate(root.document); }, 25);
+      // Label only what was added: rescanning the whole document on every UI tick kept the idle main thread busy.
+      const pending = new Set();
+      const observer = new root.MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1) pending.add(node);
+        if (scheduled || !pending.size) return;
+        scheduled = root.setTimeout(() => {
+          scheduled = 0;
+          const batch = [...pending]; pending.clear();
+          for (const node of batch) if (node.isConnected) decorate(node);
+        }, 25);
       });
       observer.observe(root.document.documentElement, { childList: true, subtree: true });
     };
