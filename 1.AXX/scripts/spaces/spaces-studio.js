@@ -11,7 +11,7 @@
   const ORDER_KEY = 'axx.spaces.order';
   const TYPE = {LIGHT: 'Ligero', BROWSER: 'Navegador', WINDOW: 'Ventana', DESKTOP: 'Escritorio', REMOTE: 'Remoto', TEAM: 'Equipo'};
   const STATE = {READY: 'Listo', PAUSED: 'En pausa', SUSPENDED: 'Hibernado', ARCHIVED: 'Archivado'};
-  const MISSION = {STARTING: 'Iniciando', RUNNING: 'En curso', PAUSED: 'En pausa', UNCERTAIN: 'Por verificar', COMPLETED: 'Completada', SUCCEEDED: 'Completada', FAILED: 'Falló', CANCELLED: 'Cancelada'};
+  const MISSION = {STARTING: 'Iniciando', RUNNING: 'En curso', PAUSED: 'En pausa', UNCERTAIN: 'Por verificar', COMPLETED: 'Completada', SUCCEEDED: 'Completada', FAILED: 'Falló', CANCELLED: 'Cancelada', INTERRUPTED: 'Interrumpida', BLOCKED: 'Bloqueada', BLOCKED_PROVIDER_QUOTA: 'Sin cuota'};
   const FLOW = [['RUNNING', 'En curso'], ['PAUSED', 'En pausa'], ['UNCERTAIN', 'Por verificar'], ['DONE', 'Completadas'], ['FAILED', 'Detenidas']];
   const VIEWS = [['overview', 'Resumen'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
   const S = {open: false, view: 'overview', spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
@@ -215,7 +215,7 @@
       el('li', {class: 'ss-sub', text: 'Ninguna acción con cursor en este Space todavía.'}));
   }
   function flow() {
-    const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status}));
+    const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED', 'INTERRUPTED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status}));
     const board = el('div', {class: 'ss-board'}, FLOW.map(([lane, title]) => {
       const cards = missions.filter(m => m.lane === lane);
       return el('section', {class: 'ss-lane', 'aria-label': title}, el('h3', {class: 'ss-h', text: title + ' · ' + cards.length}),

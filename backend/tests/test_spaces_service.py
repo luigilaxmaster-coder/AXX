@@ -186,3 +186,31 @@ def test_members_assignment_is_validated_fenced_and_audited(tmp_path):
     assert service._get(sid)['member_act_ids'] == [owner, other]
     service.close()
     leases.close()
+
+
+
+def test_restart_releases_space_whose_mission_died_with_the_process(tmp_path):
+    import sqlite3
+    from backend.agents.mission_engine import AutonomousMissionEngine
+    db = tmp_path / 'state.db'
+    service = SpacesService(db, tmp_path / 'spaces', ResourceLeaseManager(db))
+    sid = service.listing()['spaces'][0]['space_id']
+    # A previous process left one dispatched mission and one dispatch that never got an identity.
+    engine_db = tmp_path / 'missions.db'
+    AutonomousMissionEngine(db_path=engine_db, registry=None, routines=None, ambient=None, nexus_skills=None)
+    with sqlite3.connect(engine_db) as conn:
+        conn.execute("INSERT INTO autonomous_missions VALUES ('m-dead','t','running','x','w','{}','{}','{}','{}',1,NULL)")
+    with service.db:
+        service.db.execute("INSERT INTO space_runs_v1 VALUES('k1',?,'m-dead','RUNNING',NULL,'x')", (sid,))
+        service.db.execute("INSERT INTO space_runs_v1 VALUES('k2',?,NULL,'STARTING',NULL,'y')", (sid,))
+        space = service._get(sid); space['active_missions'].append('m-dead'); service._save(space)
+    engine = AutonomousMissionEngine(db_path=engine_db, registry=None, routines=None, ambient=None, nexus_skills=None)
+    assert engine.get_mission('m-dead')['status'] == 'interrupted'
+    service.bind_missions(engine)
+    with service.lock:
+        service._refresh_runs(sid)
+    rows = dict(service.db.execute('SELECT request_key, status FROM space_runs_v1 WHERE space_id=?', (sid,)).fetchall())
+    assert rows == {'k1': 'INTERRUPTED', 'k2': 'INTERRUPTED'}
+    assert service._get(sid)['active_missions'] == []
+    # Nothing is re-dispatched, and the space can be suspended again.
+    assert service.lifecycle(sid, {'state': 'SUSPENDED', 'revision': service._get(sid)['revision']})['lifecycle_state'] == 'SUSPENDED'

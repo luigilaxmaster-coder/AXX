@@ -452,6 +452,12 @@ class SpacesService:
         with self.lock, self.db:
             self.missions = missions
             self.db.execute("UPDATE space_runs_v1 SET status='UNCERTAIN' WHERE status IN ('STARTING','RUNNING')")
+            # A dispatch cut off before the engine answered left no mission this process can
+            # observe or continue; release the space without repeating it.
+            for row in self.db.execute("SELECT request_key, space_id FROM space_runs_v1 "
+                                       "WHERE status='UNCERTAIN' AND mission_id IS NULL").fetchall():
+                self.db.execute("UPDATE space_runs_v1 SET status='INTERRUPTED' WHERE request_key=?", (row['request_key'],))
+                self._event(row['space_id'], 'mission.dispatch_interrupted', {'request_key': row['request_key']})
 
     def _refresh_runs(self, sid):
         if self.missions is None:
@@ -465,7 +471,7 @@ class SpacesService:
             except (KeyError, ValueError):
                 continue
             status = observed.get('status', '').upper()
-            if status not in ('COMPLETED', 'FAILED', 'CANCELLED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA'):
+            if status not in ('COMPLETED', 'FAILED', 'CANCELLED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA', 'INTERRUPTED'):
                 continue
             with self.db:
                 self.db.execute('UPDATE space_runs_v1 SET status=? WHERE request_key=?', (status, row['request_key']))

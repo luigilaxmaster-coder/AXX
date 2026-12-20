@@ -232,6 +232,10 @@ class AutonomousMissionEngine:
                 )
                 conn.execute('CREATE TABLE IF NOT EXISTS autonomous_space_contexts '
                              '(mission_id TEXT PRIMARY KEY, context_json TEXT NOT NULL)')
+                # Mission bodies run on in-process daemon threads; none survives a restart, so a
+                # 'running' row from an earlier process is dead. Record it, never resume it.
+                conn.execute("UPDATE autonomous_missions SET status='interrupted', finished_at=? WHERE status='running'",
+                             (float(self.clock()),))
                 conn.commit()
             finally:
                 if str(self.db_path) != ':memory:':
