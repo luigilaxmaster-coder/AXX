@@ -310,9 +310,16 @@ class SpacesService:
             'host_device_id': 'local',
         }
 
+    def occupancy(self, sid):
+        """Read-only facts the lifecycle guards enforce: what must be released before pausing or hibernating."""
+        return {'browser_bound': bool(self.db.execute('SELECT 1 FROM space_browser_v1 WHERE space_id=?', (sid,)).fetchone()),
+                'desktop_bound': bool(self.desktop_bindings and self.desktop_bindings._binding(sid)),
+                'active_runs': self.db.execute("SELECT COUNT(*) FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','RUNNING','UNCERTAIN')", (sid,)).fetchone()[0]}
+
     def listing(self):
         with self.lock:
-            return {'spaces': [json.loads(r['data']) for r in self.db.execute('SELECT data FROM spaces_v1 ORDER BY creation_key')],
+            rows = [json.loads(r['data']) for r in self.db.execute('SELECT data FROM spaces_v1 ORDER BY creation_key')]
+            return {'spaces': [{**space, 'occupancy': self.occupancy(space['space_id'])} for space in rows],
                     'capabilities': self.capabilities(), 'remote_hosts':self.desktop_bindings.remote_hosts() if self.desktop_bindings else []}
 
     def detail(self, sid):

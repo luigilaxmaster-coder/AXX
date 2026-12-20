@@ -131,3 +131,32 @@ def test_parallel_spaces_and_cooperative_controls(tmp_path):
     missions.rows[mid]['status'] = 'blocked_provider_quota'
     assert service.detail(sid)['missions'][0]['status'] == 'BLOCKED_PROVIDER_QUOTA'
     service.close(); leases.close()
+
+
+def test_occupancy_matches_hibernation_guards(tmp_path):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    space = service.listing()['spaces'][0]
+    sid = space['space_id']
+    assert space['occupancy'] == {'browser_bound': False, 'desktop_bound': False, 'active_runs': 0}
+    with service.lock, service.db:
+        service.db.execute('INSERT INTO space_browser_v1 VALUES (?, ?)', (sid, '{}'))
+    space = next(s for s in service.listing()['spaces'] if s['space_id'] == sid)
+    assert space['occupancy']['browser_bound'] is True
+    with pytest.raises(ValueError, match='browser'):
+        service.lifecycle(sid, dict(state='SUSPENDED', revision=space['revision']))
+    with service.lock, service.db:
+        service.db.execute('DELETE FROM space_browser_v1 WHERE space_id=?', (sid,))
+    hibernated = service.lifecycle(sid, dict(state='SUSPENDED', revision=space['revision']))
+    assert hibernated['lifecycle_state'] == 'SUSPENDED'
+    # Hibernation persists across a restart and resumes without inventing a binding.
+    service.close()
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    space = next(s for s in service.listing()['spaces'] if s['space_id'] == sid)
+    assert (space['lifecycle_state'], space['occupancy']['browser_bound']) == ('SUSPENDED', False)
+    assert service.lifecycle(sid, dict(state='READY', revision=space['revision']))['lifecycle_state'] == 'READY'
+    # The stored record never carries the derived occupancy.
+    assert 'occupancy' not in service._get(sid)
+    service.close()
+    leases.close()

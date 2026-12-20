@@ -641,6 +641,29 @@
             await api('POST', base + '/' + selected + '/lifecycle', {state: next, revision: current.revision});
             await load(); detail = null;
           })));
+        if (current.lifecycle_state === 'READY' || current.lifecycle_state === 'PAUSED') {
+          const occ = current.occupancy || {};
+          const hibernate = button('Hibernar', () => void perform(async () => {
+            if (occ.active_runs) throw Error('Pausa o cancela la misión en curso antes de hibernar este Space.');
+            const sid = current.space_id, post = (action, body = {}) => api('POST', base + '/' + sid + '/' + action, body);
+            // Release through the same approved operations the controls use; never kill silently.
+            if (occ.browser_bound) {
+              const stop = await post('browser-operation', {operation: 'stop'});
+              if (!await browserCommand(stop.inputs)) return;
+              await post('browser-release'); previewSpace = previewImage = '';
+            }
+            if (occ.desktop_bound) {
+              const stop = await post('desktop-operation', {operation: 'stop', parameters: {}});
+              if (!await browserCommand(stop.inputs, 'axx.spaces.desktop.control')) return;
+              await post('desktop-release'); desktopSpace = desktopImage = ''; desktopViewer = null;
+            }
+            const fresh = (await api('GET', base + '/' + sid)).space;
+            await api('POST', base + '/' + sid + '/lifecycle', {state: 'SUSPENDED', revision: fresh.revision});
+            message = 'Space hibernado: recursos liberados. Sus misiones, archivos y resultados se conservan.'; detail = null; await load();
+          }));
+          hibernate.title = occ.active_runs ? 'Hay una misión en curso' : 'Libera navegador y escritorio y suspende el Space';
+          out.append(hibernate);
+        }
         out.append(button('Actividad y resultados', () => void perform(async () => {
           detail = await api('GET', base + '/' + selected);
         })));
