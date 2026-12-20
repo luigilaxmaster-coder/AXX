@@ -134,7 +134,7 @@ Evidencia local en `build/freefall-parity-*` (no versionada en Git; los scripts 
 | FF20 | Cua en segundo plano | `test_cua_driver_spaces.py`, `cua-real-app.json` | UNIT/INSTALLED histórico/native fixture; candidata actual no instalada |
 | FF21 | Prioridad humana y takeover | `test_freefall_live`, probes viewer históricos | UNIT/INTEGRATION + INSTALLED histórico |
 | FF22 | Revocación P6 durante operación | `test_presence_independent_authority`, `test_freefall_live` | UNIT/INTEGRATION; efecto físico concurrente pendiente |
-| FF23 | Modo privado y exclusiones sensibles | `test_freefall_live` (contexto acotado/sin imagen cruda), `permission_broker` | UNIT; modo privado por app completo pendiente |
+| FF23 | Modo privado y exclusiones sensibles | `test_freefall_live` (contexto acotado/sin imagen cruda), `permission_broker` | UNIT; gestores de contraseñas y autenticadores (Bitwarden, KeePassXC, Authy, 1Password…) bloqueados como objetivo de captura/acción en `auto_window.enrich` (`test_password_managers_are_never_capture_or_action_targets`); lista privada configurable por el propietario pendiente |
 | FF24 | Fallback de modelo autorizado | `test_router_diagnostics`, `test_omnis_streaming_and_tiers` | UNIT/INTEGRATION; runtime instalado pendiente |
 | FF25 | Recuperación de desconexión | `test_presence_independent_live`, `test_freefall_live` | UNIT/INTEGRATION; red física pendiente |
 | FF26 | Memoria y correcciones | `test_memory_http`, `test_degraded_provider_config` | UNIT/INTEGRATION |

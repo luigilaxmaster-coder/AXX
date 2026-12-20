@@ -19,6 +19,9 @@ BLOCKED_PROCESSES = frozenset({
     'cmd.exe', 'powershell.exe', 'pwsh.exe', 'windowsterminal.exe', 'consent.exe',
     'credentialuibroker.exe', 'lockapp.exe', 'winlogon.exe', 'keepass.exe', '1password.exe',
     'axx.exe', 'axx-backend.exe', 'program manager',
+    # Password managers and authenticators: never a capture or action target (same set the clipboard excludes).
+    'keepassxc.exe', 'bitwarden.exe', 'lastpass.exe', 'dashlane.exe', 'enpass.exe', 'roboform.exe',
+    'authy desktop.exe', 'authy.exe', 'yubioath-desktop.exe', 'yubico authenticator.exe',
 })
 SELF_PROCESSES = frozenset({'axx.exe', 'axx-backend.exe'})
 SYSTEM_CLASSES = frozenset({'Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd'})

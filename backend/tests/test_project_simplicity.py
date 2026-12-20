@@ -740,6 +740,15 @@ class UnityWindowAndFileRegressionTests(unittest.TestCase):
             self.assertEqual(volume['command_id'], 'axx.desktop.media_key')
             self.assertEqual(volume['inputs'], {'key': 'VolumeUp', 'repeat': 2})
 
+    def test_password_managers_are_never_capture_or_action_targets(self):
+        from backend.workspaces import auto_window
+        for proc, expected in (('Bitwarden.exe', True), ('KeePassXC.exe', True), ('Authy Desktop.exe', True),
+                               ('notepad.exe', False)):
+            with patch.object(auto_window, '_process_info', return_value={
+                    'process_name': proc, 'executable': proc, 'process_started': 1.0}):
+                row = auto_window.enrich({'window_id': 7, 'pid': 9, 'title': 'Ventana', 'class_name': 'Win'})
+            self.assertIs(row['blocked'], expected, proc)
+
     def test_uwp_active_app_identity_broker_tool_mode_and_media_key_retry_after_unknown(self):
         import time
         from backend import simplicity
