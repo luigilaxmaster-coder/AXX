@@ -48,6 +48,13 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 - `8e3c130c`: «Conversar con <ACT>» desde el Space vincula el chat a ese Act mediante `chooseForChat`; sus misiones siguen corriendo. El harness lo pulsa y lo verifica.
 - `1649e1f4`: el etiquetado accesible reescaneaba todo el documento en cada tick. Ocupación del hilo principal en reposo: 23,75 % → 19,72 % (BROWSER_FIXTURE, CDP, `evidence/vertex/renderer-idle-{before,after}.json`), sin controles sin nombre. Nuevo `scripts/measure-renderer-idle.py`.
 
+## Incremento 4 — Inteligencia, Smart Intake y Acts
+
+- `ec350d70`: modos Automático y Económico sobre el perfil existente. `effective_preference()` es el único resolvedor: Automático eleva planificación, código, reparación, razonamiento, análisis y visión al orden de máxima calidad, y mantiene el resto en rápido. Los perfiles nuevos usan Automático; las preferencias guardadas no se reescriben. Corrección real: sin un modelo principal explícito, Máxima y Automático empezaban por el modelo flash guardado en la conexión. 4 pruebas nuevas; 33 directas y 76 de routing indirecto PASS.
+- `25fddc12`: Smart Intake. Los archivos soltados en el Notch ofrecen Añadir al Space (intake con SHA-256), Resumir o Analizar (preparan la misión sin lanzarla) y Crear Space. Nunca se ejecutan. Probado en el harness.
+- `0b3334fb`: las tarjetas de Acts muestran identidad, estado y dos acciones (Usar en el chat, Personalizar). El resto queda en «Más», con `aria-expanded`.
+- Hallazgo SENTINEL: el Monaco generado en el checkout principal (`C:/Users/luigi/Desktop/axx2`, rama de otro agente) incluye DOMPurify **3.4.15**, mientras el lockfile fija **3.5.0**. Su `node_modules` tiene 3.4.18. `prepare-monaco.cjs` rechaza un sanitizador obsoleto, así que cualquier candidata debe regenerar el bundle tras `npm ci`. En este worktree, el bundle (en `.gitignore`) no existe y `test_acts_ui` / `test_acts_complete_handoff` fallan al cargar Code Studio, también en HEAD. BLOCKED hasta autorizar `npm ci`.
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.
