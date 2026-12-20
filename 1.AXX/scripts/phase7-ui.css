@@ -572,3 +572,10 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .a
   }
   body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .ai-subpanel { padding:12px!important; }
 }
+/* Help: an inset grouped list of shortcuts (action left, keys right); the long explanations fold under "Cómo funciona". */
+#view-help .help-keys{margin:4px 0 12px;padding:0 14px;border:1px solid var(--line,#ffffff1f);border-radius:12px;background:var(--surface-subtle,#ffffff08)}
+#view-help .help-keys>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--line,#ffffff1f)}
+#view-help .help-keys>div:last-child{border-bottom:0}
+#view-help .help-keys dt{font-size:14px;color:var(--ink,#f3f4f6)}
+#view-help .help-keys dd{margin:0;font-size:13px;color:var(--secondary,#a5a9b2);text-align:right}
+#view-help .help-keys kbd{display:inline-block;padding:3px 8px;border:1px solid var(--line,#ffffff1f);border-radius:6px;background:var(--surface,#191b1f);font:inherit;font-size:12px;color:var(--ink,#f3f4f6)}
