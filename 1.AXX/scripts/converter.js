@@ -13,12 +13,12 @@
         constructor() {
             const view = document.createElement('section');
             view.id = 'view-converter'; view.className = 'panel-view cv-view'; view.hidden = true;
-            view.innerHTML = `<div class="cv-lead"><span>ARCHIVOS · LOCAL</span><h3>Convertidor y PDF</h3><p>Inspecciona, revisa las pérdidas y guarda un resultado verificado. Los originales permanecen intactos.</p></div>
+            view.innerHTML = `<div class="cv-lead"><p>Revisa las pérdidas antes de guardar. Los originales no se tocan.</p></div>
                 <div class="cv-tabs" role="group" aria-label="Secciones del convertidor"><button data-cv-tab="quick" aria-pressed="true">Conversión rápida</button><button data-cv-tab="pdf">PDF</button><button data-cv-tab="cad">CAD y BIM</button><button data-cv-tab="models">Modelos 3D</button><button data-cv-tab="batches">Lotes</button><button data-cv-tab="history">Historial</button></div>
                 <div id="cv-work"><label class="cv-drop" id="cv-drop" tabindex="0">Arrastra archivos aquí o <strong>selecciónalos</strong><input id="cv-files" type="file" accept=".png,.jpg,.jpeg,.pdf" multiple hidden></label>
                 <p class="cv-note">Hasta 10 archivos, 30 MB cada uno y 60 MB por lote. La inspección detecta el contenido real; no convierte al añadir.</p>
                 <div id="cv-file-list" class="cv-list" aria-live="polite"></div><div id="cv-preview"></div>
-                <label>Operación<select id="cv-operation" aria-label="Operación de conversión"></select></label>
+                <label>Operación<select id="cv-operation" aria-label="Operación de conversión" disabled><option value="">Añade un archivo para ver opciones</option></select></label>
                 <div id="cv-image-options" hidden><label>Fondo del JPEG<input id="cv-background" type="color" value="#ffffff"></label><label>Calidad JPEG <output id="cv-quality-value">90</output>%<input id="cv-quality" type="range" min="20" max="100" value="90"></label></div>
                 <div id="cv-pdf-options" hidden><label>Páginas (por ejemplo 1, 3-5)<input id="cv-pages" type="text" value="1" maxlength="200"></label></div>
                 <p id="cv-loss" class="cv-note"></p><p id="cv-destination" class="cv-note"></p>
@@ -66,7 +66,7 @@
             clearTimeout(this.poller);
             if (this.previewURL) URL.revokeObjectURL(this.previewURL);
             this.previewURL = null;
-            this.files = files; this.job = null; this.busy = true; $('cv-run').disabled = true; $('cv-cancel').disabled = true; $('cv-retry').hidden = true; $('cv-result').hidden = true;
+            this.files = files; this.job = null; this.busy = true; $('cv-run').disabled = true; $('cv-operation').disabled = true; $('cv-cancel').disabled = true; $('cv-retry').hidden = true; $('cv-result').hidden = true;
             $('cv-file-list').replaceChildren(...files.map(file => { const row = document.createElement('div'); row.textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB · esperando inspección`; return row; }));
             try {
                 this.job = await api('new', {files: files.map(file => ({name:file.name, size:file.size}))});
@@ -97,6 +97,7 @@
             const first = info[0], kinds = info.map(file => file.kind);
             const operations = first.kind === 'png' && info.length === 1 ? [['png-jpeg','PNG → JPEG']] : first.kind === 'jpeg' && info.length === 1 ? [['jpeg-png','JPEG → PNG']] : kinds.every(kind => kind === 'pdf') ? (info.length === 1 ? [['pdf-extract','Extraer páginas PDF']] : [['pdf-merge','Unir PDF']]) : [];
             $('cv-operation').replaceChildren(...operations.map(([id, label]) => new Option(label, id)));
+            $('cv-operation').disabled = !operations.length;
             $('cv-run').disabled = !operations.length;
             const preview = $('cv-preview');
             preview.textContent = first.pages ? `Página 1: ${(first.page_sizes_pt[0][0] * 25.4 / 72).toFixed(0)} × ${(first.page_sizes_pt[0][1] * 25.4 / 72).toFixed(0)} mm. Los tamaños mixtos se conservan.` : `Imagen ${first.width} × ${first.height} px.`;
