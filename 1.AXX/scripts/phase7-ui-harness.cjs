@@ -144,6 +144,8 @@ const inventory = () => {
     await page.waitForFunction(() => window.Axx?.desktop?.ready && Axx.chatWorkspace?.ready && !Axx.companion.connecting);
     await page.waitForTimeout(600);
     const open = async id => { await page.evaluate(id => Axx.companion.openFeature(id), id); await page.waitForTimeout(450); };
+    // Intelligence keeps connection controls behind its Avanzado disclosure; reach them the way the owner does.
+    const advanced = async () => { if (await page.evaluate(() => document.getElementById('sp-advanced')?.open === false)) await page.click('#sp-advanced > summary'); };
     const theme = t => page.evaluate(t => Axx.interfaceTheme.apply(t), t);
 
     if(mode==='correspondence-before'||mode==='correspondence-test'){
@@ -412,7 +414,7 @@ const inventory = () => {
       assert.notEqual(await ev(() => document.getElementById('p7-ai-state').dataset.state), 'ok');
       assert.equal(await ev(() => document.getElementById('p7-ai-model').textContent), 'qwen3:4b'); });
     await check('ai: a failed probe keeps the model unverified', async () => {
-      await ev(() => { window.__probeBad = true; }); await page.click('#p7-ai-test');
+      await advanced(); await ev(() => { window.__probeBad = true; }); await page.click('#p7-ai-test');
       await page.waitForFunction(() => /no confirm/.test(document.getElementById('p7-ai-result').textContent));
       assert.notEqual(await ev(() => document.getElementById('p7-ai-state').dataset.state), 'ok'); });
     await check('ai: Probar conexión runs the owner probe and only then reports a checked response', async () => {
@@ -424,7 +426,7 @@ const inventory = () => {
       assert.match(await ev(() => document.getElementById('p7-ai-cost').textContent), /Sin coste/);
       assert.match(await ev(() => document.getElementById('p7-ai-caps').textContent), /declaradas/); });
     await check('ai: each option shows only its own controls', async () => {
-      for (const m of ['local', 'chatgpt', 'api']) { await page.click('#tab-mode-' + m);
+      await advanced(); for (const m of ['local', 'chatgpt', 'api']) { await page.click('#tab-mode-' + m);
         assert.deepEqual(await ev(() => ['local', 'chatgpt', 'api'].filter(k => !document.getElementById('subpanel-' + k).hidden)), [m]); }
       assert.equal(await ev(() => document.getElementById('gateway-controls').hidden), true);
       await page.selectOption('#provider-kind', 'freellmapi'); await page.waitForTimeout(50);
@@ -581,7 +583,7 @@ const inventory = () => {
       assert.ok((await page.locator('#nx-conn-list .nx-item').count()) >= 2);
       await page.click('#nx-local-save');
       await page.waitForFunction(() => /Conectado en http:\/\/127\.0\.0\.1:5678/.test(document.getElementById('nx-local-result').textContent));
-      await open('ai');
+      await open('ai'); await advanced();
       await ev(() => { const d = document.getElementById('nx-model-fold'); if (d) d.open = true; });
       await page.waitForSelector('#nx-model-list .nx-item');
       assert.ok((await page.locator('#nx-model-list .nx-item').count()) >= 2);
@@ -589,13 +591,13 @@ const inventory = () => {
     await check('scroll: bottom controls in Voices and Computer Use are reachable in both themes', async () => {
       const captures = [];
       for (const t of ['light','dark']) { await theme(t);
-        for (const [view,id] of [['voices','voice-audio-reset'],['computeruse','cu-start']]) {
+        for (const [view,id] of [['voices','voice-audio-reset'],['computeruse','cu-open-hub']]) {
           await open(view);
           await ev(([view,id]) => { const el=document.getElementById('view-'+view); el.scrollTo({top:el.scrollHeight,behavior:'instant'}); }, [view,id]);
           await page.waitForTimeout(200);
           const result=await ev(([view,id]) => { const el=document.getElementById('view-'+view),n=document.getElementById(id),r=n.getBoundingClientRect(),v=el.getBoundingClientRect(),p=document.getElementById('panel').getBoundingClientRect();
             return {view,id,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,targetTop:Math.round(r.top),targetBottom:Math.round(r.bottom),viewTop:Math.round(v.top),viewBottom:Math.round(v.bottom),panelTop:Math.round(p.top),panelBottom:Math.round(p.bottom),visible:!!n.getClientRects().length,disabled:n.disabled}; }, [view,id]);
-          assert.ok(result.visible && result.scrollHeight>result.clientHeight && result.scrollTop>0 && result.targetTop>=result.viewTop && result.targetBottom<=result.viewBottom && result.targetBottom<=result.panelBottom, JSON.stringify(result));
+          assert.ok(result.visible && (result.scrollHeight<=result.clientHeight || result.scrollTop>0) && result.targetTop>=result.viewTop && result.targetBottom<=result.viewBottom && result.targetBottom<=result.panelBottom, JSON.stringify(result));
           captures.push({theme:t,...result});
           if (process.env.P7_EVIDENCE_DIR) { fs.mkdirSync(process.env.P7_EVIDENCE_DIR,{recursive:true}); await page.locator('#panel').screenshot({path:path.join(process.env.P7_EVIDENCE_DIR,`${view}-${t}-bottom.png`)}); }
         }

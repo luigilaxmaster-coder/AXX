@@ -5179,6 +5179,9 @@ var Axx;
         return invoke(name, args);
     };
     Axx.isNative = () => Boolean(window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke);
+    // One label for the invocation hotkey: the native host reports the registered accelerator.
+    Axx.shortcutLabel = (accel) => String(accel || '').split('+').map(k => ({ Shift: 'Mayús', Space: 'Espacio', Control: 'Ctrl' })[k] || k.replace(/^Key/, '')).join(' + ');
+    Axx.invokeLabel = 'Ctrl + Alt + Espacio';
     // Per-tick sync loops rewrote identical text ~20x/s, churning text nodes, style and the hit-map observer.
     Axx.setText = (node, value) => { if (!node) return; const text = value == null ? '' : String(value); if (node.textContent !== text) node.textContent = text; };
     Axx.backendRequest = async (method, path, body = null, signal = null) => {
@@ -5603,7 +5606,7 @@ var Axx;
         async initializeNative() {
             if (!this.bridge.available) {
                 el('always-top').disabled = true;
-                el('autostart').disabled = true;
+                el('autostart').closest('label').hidden = true;
                 el('recenter').disabled = true;
                 return;
             }
@@ -5614,19 +5617,21 @@ var Axx;
             const status = await this.bridge.status();
             this.store.data.settings.shortcut = status.shortcut;
             const fixedShortcut = document.createElement('option');
-            fixedShortcut.value = status.shortcut; fixedShortcut.textContent = 'Alt + Mayús + A · fijo en esta versión';
+            if (status.shortcut) Axx.invokeLabel = Axx.shortcutLabel(status.shortcut);
+            fixedShortcut.value = status.shortcut; fixedShortcut.textContent = Axx.invokeLabel;
             el('shortcut').replaceChildren(fixedShortcut);
             el('shortcut').value = status.shortcut;
             el('shortcut').disabled = true;
             el('always-top').checked = status.alwaysOnTop;
-            el('autostart').checked = status.autostart;
-            el('autostart').disabled = true;
-            el('autostart').title = 'El inicio con Windows aún no está implementado.';
+            // The host has no set_autostart command yet; a disabled toggle would read as a broken setting.
+            el('autostart').closest('label').hidden = true;
+            const invoke = document.querySelector('#view-help .help-copy p');
+            if (invoke) invoke.innerHTML = '<strong>Invocar:</strong> ' + Axx.invokeLabel + ' trae Axx junto al cursor desde cualquier aplicación. Es un atajo global de Windows.';
             const nativeNotification = document.getElementById('notify-permission');
             if (nativeNotification) { nativeNotification.disabled = true; nativeNotification.title = 'Avisos dentro de Axx; integración de notificaciones Windows pendiente.'; }
             if (status.restoreShortcutAvailable === false) {
-                el('restore').querySelector('kbd').textContent = 'Alt + Mayús + A';
-                el('summon-key').lastElementChild.textContent = 'Alt + Mayús + A';
+                el('restore').querySelector('kbd').textContent = Axx.invokeLabel;
+                el('summon-key').lastElementChild.textContent = Axx.invokeLabel;
             }
             const shortcutWarnings = [status.shortcutError, status.restoreShortcutError].filter(Boolean);
             if (shortcutWarnings.length) {
@@ -8010,7 +8015,7 @@ var Axx;
                     return 'Seguimiento desactivado. Me quedo aquí.';
                 case 'hide':
                     this.hide();
-                    return 'Axx oculto. El temporizador sigue activo si lo habías iniciado. Ctrl + Alt + Espacio vuelve a invocarlo en esta página.';
+                    return 'Axx oculto. El temporizador sigue activo si lo habías iniciado. ' + Axx.invokeLabel + (Axx.isNative() ? ' vuelve a invocarlo.' : ' vuelve a invocarlo en esta página.');
                 case 'greet': return 'Aquí estoy. Puedes darme una instrucción como «guarda una nota», «añade una tarea» o «pon un temporizador de diez segundos». Para conversar sobre otros temas, conecta una IA desde el panel.';
                 case 'help': return 'Herramientas que funcionan sin IA:\n\n• «Pon un temporizador de diez segundos»\n• «Inicia concentración 25 min»\n• «Pausa / reanuda / cancela el temporizador»\n• «Guarda una nota: Comprar café»\n• «Busca en mis notas café»\n• «Añade una tarea: Revisar planos»\n• «Mis tareas» y «completa tarea 1»\n• «Calcula (125 * 18%) + 250»\n• «Convierte 120 cm a m»\n• «Analiza Hola, señor 👋»\n• «Qué hora es»\n• «Ven aquí», «sígueme» y «quédate»\n\nTambién puedes importar y exportar tus datos, adjuntar texto, dictar con permiso y reproducir audio. Las preguntas abiertas requieren un proveedor conectado; no hay una IA simulada.';
             }
