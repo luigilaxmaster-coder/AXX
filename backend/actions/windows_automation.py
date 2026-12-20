@@ -75,7 +75,17 @@ def observe_geometry(window_id):
         thread = user.GetWindowThreadProcessId(wintypes.HWND(window_id), ctypes.byref(pid))
         info = GuiThreadInfo(); info.cbSize = ctypes.sizeof(info)
         focused = int(info.focus or 0) if user.GetGUIThreadInfo(thread, ctypes.byref(info)) else None
+        dpi = None
+        try:
+            user.GetDpiForWindow.argtypes = [wintypes.HWND]
+            user.GetDpiForWindow.restype = wintypes.UINT
+            measured = int(user.GetDpiForWindow(wintypes.HWND(window_id)))
+            if measured > 0:
+                dpi = measured
+        except (AttributeError, OSError):
+            pass
         return {'window_bounds': {'x': rect.left, 'y': rect.top, 'width': rect.right-rect.left, 'height': rect.bottom-rect.top},
+                'pid': pid.value, 'dpi': dpi,
                 'monitors': monitors(), 'focus_hwnd': focused, 'foreground_window_id': int(user.GetForegroundWindow() or 0),
                 'minimized': bool(user.IsIconic(wintypes.HWND(window_id)))}
 
@@ -112,6 +122,58 @@ def get_observation(observation_id, window_id, expected_pid, *, max_age=OBSERVAT
             or observed['window_id'] != window_id or observed['pid'] != expected_pid):
         raise ValueError('STALE_OBSERVATION: cambió la sesión, el objetivo o la observación venció.')
     return result
+
+
+def verified_pointing_metadata(pointing, observation):
+    """Revalidate backend UIA provenance; never capture or dispatch host input."""
+    if not isinstance(pointing, dict) or not isinstance(observation, dict):
+        raise ValueError('Se requiere un objetivo y observación UIA.')
+    hwnd = _positive_int(observation.get('window_id'), 'window_id')
+    pid = _positive_int(observation.get('pid'), 'pid')
+    result = get_observation(observation.get('observation_id'), hwnd, pid, max_age=10.0)
+    obs = result['observation']
+    if (pointing.get('status') != 'found' or pointing.get('source') != 'uia'
+            or result.get('truncated') or not obs.get('process_started')
+            or obs.get('coordinate_system') != 'physical_virtual_desktop_pixels'):
+        raise ValueError('La observación no acredita el objetivo UIA completo.')
+    current = observe_geometry(hwnd)
+    if (current.get('pid') != pid or current.get('minimized')
+            or process_started(pid) != obs['process_started']
+            or any(current.get(k) != obs.get(k) for k in ('window_bounds', 'monitors', 'dpi'))):
+        raise ValueError('STALE_OBSERVATION: identidad o geometría cambiaron.')
+    dpi = current.get('dpi')
+    if type(dpi) is not int or dpi <= 0:
+        raise ValueError('DPI de ventana no verificado.')
+    controls = [c for c in result.get('controls', []) if c.get('control_id') == pointing.get('control_id')]
+    if (not pointing.get('control_id') or len(controls) != 1 or not controls[0].get('enabled')
+            or controls[0].get('offscreen') or controls[0].get('is_password')
+            or controls[0].get('bounds') != pointing.get('bounds')):
+        raise ValueError('El control no está acreditado por la observación.')
+    point = pointing.get('point') or {}
+    if not all(type(point.get(k)) in (int, float) and math.isfinite(point[k]) for k in ('x', 'y')):
+        raise ValueError('Punto físico inválido.')
+    def contains(rect):
+        return (isinstance(rect, dict)
+                and all(type(rect.get(k)) in (int, float) and math.isfinite(rect[k]) for k in ('x', 'y', 'width', 'height'))
+                and rect['width'] > 0 and rect['height'] > 0
+                and rect['x'] <= point['x'] < rect['x'] + rect['width']
+                and rect['y'] <= point['y'] < rect['y'] + rect['height'])
+    if not contains(controls[0]['bounds']) or not contains(current.get('window_bounds')):
+        raise ValueError('Punto fuera del control o ventana observados.')
+    monitors = [m for m in current.get('monitors', []) if m.get('id') and contains(m)]
+    remaining = 10.0 - (time.monotonic() - obs['completed_monotonic'])
+    if len(monitors) != 1 or not 0 < remaining <= 10:
+        raise ValueError('Monitor ambiguo o referencia caducada.')
+    monitor = monitors[0]
+    return {'observation_id': obs['observation_id'], 'window_id': hwnd, 'pid': pid,
+            'monitor_id': monitor['id'], 'dpi': dpi,
+            'point': copy.deepcopy(point), 'bounds': copy.deepcopy(pointing['bounds']),
+            'monitor_origin': {'x': monitor['x'], 'y': monitor['y']},
+            'surface_width': monitor['width'], 'surface_height': monitor['height'],
+            'coordinate_system': 'physical_virtual_desktop_pixels',
+            'expires_at_ms': int(time.time() * 1000 + remaining * 1000),
+            'label': str(controls[0].get('name') or controls[0].get('label') or '')[:120],
+            'source': 'uia', 'verified_target': True}
 
 
 def validate_control_state(window_id, expected_pid, control_id, observation_id, pattern, value):
@@ -741,7 +803,7 @@ def _uia(payload, cancelled=None, timeout=None):
                 raise ValueError('STALE_OBSERVATION: cambió el destino de la lectura.')
         if observing:
             after = observe_geometry(payload['window_id'])
-            if any(after[k] != geometry[k] for k in ('window_bounds', 'monitors', 'minimized')):
+            if any(after.get(k) != geometry.get(k) for k in ('window_bounds', 'monitors', 'minimized', 'pid', 'dpi')):
                 raise ValueError('STALE_OBSERVATION: la ventana o los monitores cambiaron durante la observación.')
             response['observation'] = {'schema_version': 1, 'observation_id': str(uuid.uuid4()),
                                        'context_id': 'host', 'session_id': OBSERVATION_SESSION_ID,

@@ -4133,7 +4133,8 @@ class LiveService:
             try:
                 candidate = self.action_resolver(session.snapshot(), semantic, clause)
                 if isinstance(candidate, dict):
-                    resolved.update({k: candidate.get(k) for k in ('command_id', 'inputs', 'target_window', 'resolved', 'error')})
+                    resolved.update({k: candidate.get(k) for k in ('command_id', 'inputs', 'target_window', 'resolved', 'error',
+                                                                 'pointing', 'observation', 'overlay_annotation')})
             except Exception as exc:
                 resolved['resolve_error'] = str(exc)[:200]
         command_id = resolved.get('command_id')
@@ -4153,6 +4154,9 @@ class LiveService:
             'authorization': decision, 'operation_id': None, 'prepared_at': self.clock(),
             'resolve_error': resolved.get('resolve_error'), 'target_window': resolved.get('target_window'),
             'resolved': resolved.get('resolved'),
+            'pointing': copy.deepcopy(resolved.get('pointing')),
+            'observation': copy.deepcopy(resolved.get('observation')),
+            'overlay_annotation': copy.deepcopy(resolved.get('overlay_annotation')),
         }
         key = f"{intent_revision}:{command_id}:{action}"
         if key in session.prepared_by_intent and session.prepared.get(session.prepared_by_intent[key], {}).get('status') == 'prepared':
@@ -4281,6 +4285,8 @@ class LiveService:
         # at execution time (grants can expire or be revoked while speaking).
         started = self.clock()
         resolved = {'command_id': plan.get('command_id'), 'inputs': dict(plan.get('inputs') or {}),
+                    'pointing': plan.get('pointing'), 'observation': plan.get('observation'),
+                    'overlay_annotation': plan.get('overlay_annotation'),
                     'target_window': plan.get('target_window'), 'resolved': plan.get('resolved')}
         if semantic.get('action') == 'switch_window' and isinstance(semantic.get('window'), dict):
             w = semantic['window']
@@ -4303,7 +4309,8 @@ class LiveService:
                     raise ValueError('Resolución de acción inválida.')
                 # Never inherit a stale partial's target or arguments.
                 resolved = {k: copy.deepcopy(fresh.get(k)) for k in
-                            ('command_id', 'inputs', 'target_window', 'resolved', 'needs_observation', 'error')}
+                            ('command_id', 'inputs', 'target_window', 'resolved', 'needs_observation', 'error',
+                             'pointing', 'observation', 'overlay_annotation')}
                 if fresh.get('error') and not fresh.get('needs_observation'):
                     resolved['resolve_error'] = str(fresh['error'])[:240]
             except Exception as exc:
@@ -4317,6 +4324,8 @@ class LiveService:
         plan['inputs'] = inputs
         plan['target_window'] = resolved.get('target_window')
         plan['resolved'] = resolved.get('resolved')
+        for key in ('pointing', 'observation', 'overlay_annotation'):
+            plan[key] = copy.deepcopy(resolved.get(key))
         if decision.get('decision') != 'ALLOW':
             self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
             return {'executed': False, 'reason': decision.get('reason_code'), 'decision': decision.get('decision')}
@@ -4438,7 +4447,13 @@ class LiveService:
             state = str(receipt.get('state') or '')
             error_obj = receipt.get('error') if isinstance(receipt.get('error'), dict) else None
             verified = not error_text and not needs_permission and verified_command_receipt(receipt)
+            # Raw executor extras cannot authorize an overlay. Only backend UIA
+            # provenance and the current LIVE fence can supply pointing below.
+            receipt.pop('pointing', None)
             if verified:
+                pointing = self._verified_live_pointing(session, plan, expected_fence, intent_revision)
+                if pointing is not None:
+                    receipt['pointing'] = pointing
                 plan['status'] = 'verified'
                 plan['verified_at'] = finished
                 plan['receipt'] = self._sanitize_receipt(receipt)
@@ -4461,7 +4476,8 @@ class LiveService:
                     'receipt': plan['receipt'], 'elapsed_ms': round(elapsed, 3),
                     'inference': False,
                     'verified_effect_preserved': bool(expected_generation != session.generation or
-                                                       intent_revision != session.intent_revision)})
+                                                       intent_revision != session.intent_revision),
+                    **({'pointing': pointing} if pointing is not None else {})})
                 if stale:
                     # Interrupted mid-flight but effect verified: keep receipt and
                     # do not speak stale success over the newer user turn.
@@ -4493,6 +4509,26 @@ class LiveService:
                 self._speak(session, 'No pude completar esa acción; no la marqué como realizada.', kind='error')
                 session.state = 'listening' if session.audio_active and not session.tts_active else 'idle'
             return {'executed': False, 'reason': 'failed', 'verified': False, 'error': str(message)[:300]}
+
+    def _verified_live_pointing(self, session: LiveSession, plan: dict[str, Any],
+                                fence: int, intent_revision: int) -> dict[str, Any] | None:
+        if (plan.get('command_id') != 'axx.desktop.pointer.move' or not plan.get('pointing')
+                or session.closed or session.paused or session.manual_mode or session.emergency_stopped
+                or session.generation != plan.get('generation') or session.intent_revision != intent_revision
+                or type(fence) is not int or fence <= 0):
+            return None
+        try:
+            from backend.actions.windows_automation import verified_pointing_metadata
+            metadata = verified_pointing_metadata(plan['pointing'], plan.get('observation'))
+            target = plan.get('target_window') or {}
+            if (metadata['point'] != plan.get('inputs')
+                    or metadata['window_id'] != target.get('window_id') or metadata['pid'] != target.get('pid')
+                    or not self._presence.check_fence(session.presence_session_id, fence)):
+                return None
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError):
+            return None
+        return {**metadata, 'live_session_id': session.live_session_id,
+                'intent_revision': intent_revision, 'fencing_token': fence}
 
     def _presence_fence(self, session: LiveSession) -> int:
         try:

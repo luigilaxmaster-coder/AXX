@@ -189,6 +189,9 @@ class LiveActionRuntime:
             return {'state': 'blocked', 'error': {'code': 'LIVE_BINDING_REQUIRED',
                                                  'message': 'Falta la acción autorizada de esta sesión.'}}
         resolved = {'command_id': command_id, 'inputs': dict(plan.get('inputs') or {}),
+                    'pointing': copy.deepcopy(plan.get('pointing')),
+                    'observation': copy.deepcopy(plan.get('observation')),
+                    'overlay_annotation': copy.deepcopy(plan.get('overlay_annotation')),
                     'target_window': plan.get('target_window'),
                     'parameters': known[command_id].get('parameters', {})}
         if runtime is None:
