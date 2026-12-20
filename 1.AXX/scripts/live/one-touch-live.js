@@ -77,7 +77,7 @@
     add('ffl-mic-toggle', 'Micrófono', 'Silenciar o reactivar el micrófono local');
     add('ffl-mute-reply', 'Silenciar respuesta', 'Silenciar la voz de Axx en Hybrid y Native Live');
     add('ffl-share-screen', 'Compartir ventana', 'Compartir la ventana autorizada con la percepción de AXX');
-    add('ffl-takeover', 'Tomar control', 'Interrumpe la respuesta o acción actual y devuelve el control');
+    add('ffl-takeover', 'Interrumpir respuesta', 'Solicita interrumpir la respuesta LIVE actual');
     add('ffl-quick-settings', 'Ajustes rápidos', 'Centro de configuración LIVE');
     add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
     const composer = document.createElement('form');
@@ -165,6 +165,7 @@
     const st = liveState();
     if (!st) return;
     const next = !(st.replyMuted || st.profile?.tts?.silent_mode === true);
+    live()?.setReplyMuted?.(next);
     st.replyMuted = next;
     if (st.profile) st.profile = { ...st.profile, tts: { ...(st.profile.tts || {}), silent_mode: next } };
     if (st.active && typeof live()?.sendControl === 'function') {
@@ -186,14 +187,19 @@
     const text = String(input?.value || '').trim();
     if (!st || !st.active || !activeSessionId()) { detail('Inicia LIVE para escribir a Axx.'); return; }
     if (!text) return;
+    const sid = activeSessionId();
+    const send = $('ffl-text-send');
+    if (send?.disabled) return;
+    if (send) send.disabled = true;
     try {
       const sent = await live()?.sendText?.(text);
-      if (!sent) throw new Error('No se pudo enviar el texto a la sesión LIVE.');
-      if (input) input.value = '';
+      if (sid !== activeSessionId()) return;
+      if (!sent) throw new Error('Envío sin confirmación. El texto se conserva; revisa la sesión antes de volver a enviar.');
+      if (input && input.value.trim() === text) input.value = '';
       detail('Texto enviado a la misma sesión LIVE.');
     } catch (error) {
       detail(String(error?.message || error).slice(0, 220));
-    }
+    } finally { if (send) send.disabled = false; }
   }
 
   async function takeoverControl() {
@@ -201,7 +207,7 @@
     if (!st || !st.active) { detail('Inicia LIVE para tomar el control.'); return; }
     try {
       if (typeof live()?.interrupt === 'function') live().interrupt();
-      detail('Control devuelto: respuesta y acciones pendientes interrumpidas.');
+      detail('Interrupción solicitada. La detención de acciones de escritorio requiere confirmación del ejecutor.');
     } catch (error) {
       detail(String(error?.message || error).slice(0, 220));
     }

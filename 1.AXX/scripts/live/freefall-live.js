@@ -35,6 +35,8 @@
              stopLatency: null, lastRms: 0, meter: 0 },
     ui: {}, resumeRequested: false, resetTimer: null, authNoticeShown: false,
     reconnect: { attempts: 0, timer: null, max: 3 },
+    eventCursor: { sessionId: null, seq: -1, generation: -1 },
+    lifecycle: 0, textRevision: 0, textQueue: Promise.resolve(),
     policyProfiles: [], activePolicyProfile: null, authData: null, profileApplyError: null,
     capturing: false, replyMuted: false, pointingTimer: null,
     native: { active: false, ctx: null, sources: new Set(), nextTime: 0, generation: 0,
@@ -590,6 +592,7 @@
   }
 
   function enqueueNativeAudio(b64, sampleRate = 24000, generation = null) {
+    if (!S.active || outputMuted()) return false;
     if (generation != null && Number(generation) < Number(S.native.generation || 0)) return false;
     let bytes;
     try { bytes = decodeBase64Bytes(b64); } catch { return false; }
@@ -632,6 +635,22 @@
     }
   }
 
+  function outputMuted() {
+    return S.replyMuted || S.profile?.tts?.silent_mode === true || Axx.companion?.data?.prefs?.mutedAll === true;
+  }
+
+  function setReplyMuted(muted) {
+    const wasMuted = S.replyMuted;
+    S.replyMuted = muted === true;
+    if (wasMuted && !S.replyMuted) S.native.generation = Math.max(S.native.generation, S.native.outputGeneration) + 1;
+    if (S.replyMuted) {
+      stopNativeAudio();
+      S.native.generation = Math.max(S.native.generation, S.native.outputGeneration) + 1;
+      stopTTS({ notifyBackend: false, reason: 'reply_mute' });
+    }
+    return S.replyMuted;
+  }
+
   function markCapturing() {
     if (!S.active || S.capturing) return;
     S.capturing = true;
@@ -644,51 +663,50 @@
     }));
   }
 
+  function clearPointing() {
+    clearTimeout(S.pointingTimer);
+    S.pointingTimer = null;
+    S.native.lastPointing = null;
+    try { S.cursors?.clear?.({ keepLayer: true }); } catch {}
+    publishPresence(S.uiState, { pointing: false });
+  }
+
   function pointingTarget(event) {
-    const receipt = event && typeof event.receipt === 'object' && event.receipt ? event.receipt : {};
-    const extra = receipt.extra && typeof receipt.extra === 'object' ? receipt.extra : {};
-    const pointing = (event && event.pointing) || receipt.pointing || extra.axx_pointing || null;
-    if (!pointing || typeof pointing !== 'object') return null;
-    let point = pointing.point && typeof pointing.point === 'object' ? pointing.point : null;
-    if (!point && pointing.bounds && typeof pointing.bounds === 'object') {
-      const b = pointing.bounds;
-      if ([b.x, b.y, b.width, b.height].every(v => Number.isFinite(Number(v)))) {
-        point = { x: Number(b.x) + Number(b.width) / 2, y: Number(b.y) + Number(b.height) / 2 };
-      }
-    }
-    if (!point && Number.isFinite(Number(pointing.x)) && Number.isFinite(Number(pointing.y))) {
-      point = { x: Number(pointing.x), y: Number(pointing.y) };
-    }
-    if (!point || !Number.isFinite(Number(point.x)) || !Number.isFinite(Number(point.y))) return null;
-    return { x: Number(point.x), y: Number(point.y), label: String(pointing.label || event.action || 'objetivo').slice(0, 120) };
+    const receipt = event?.receipt || {};
+    const p = event?.pointing || receipt.pointing || receipt.extra?.axx_pointing;
+    // No synthetic viewport, monitor, DPI, revision or observation IDs.
+    if (!S.active || !p || p.live_session_id !== S.sessionId || !p.observation_id
+        || !p.window_id || !p.monitor_id || !Number.isFinite(p.dpi) || p.dpi <= 0
+        || !Number.isInteger(p.intent_revision) || p.intent_revision !== S.session?.intent_revision
+        || !Number.isFinite(p.expires_at_ms) || p.expires_at_ms <= Date.now()
+        || p.expires_at_ms > Date.now() + 10000
+        || !Number.isFinite(p.surface_width) || p.surface_width <= 0
+        || !Number.isFinite(p.surface_height) || p.surface_height <= 0
+        || !Number.isInteger(p.fencing_token) || !event.operation_id
+        || !Number.isFinite(p.point?.x) || !Number.isFinite(p.point?.y)) return null;
+    return { ...p, x: p.point.x, y: p.point.y, label: String(p.label || '').slice(0, 120) };
   }
 
   function showPointingFromEvent(event) {
     const target = pointingTarget(event);
+    clearPointing();
     if (!target) return false;
-    S.native.lastPointing = { ...target, at: now() };
-    publishPresence(S.uiState, { pointing: true });
     try {
-      if (!S.cursors && window.AxxVirtualCursors && typeof window.AxxVirtualCursors.VirtualCursorOverlay === 'function') {
+      if (!S.cursors && window.AxxVirtualCursors?.VirtualCursorOverlay)
         S.cursors = new window.AxxVirtualCursors.VirtualCursorOverlay();
-      }
-      if (S.cursors) {
-        S.cursors.applyTelemetryFrame({
-          cursor_id: 'live:' + String(event.operation_id || event.plan_id || 'point'),
-          agent_id: 'AXX', correlating_event_id: String(event.operation_id || event.plan_id || event.event_seq || now()),
-          event_type: 'tool.completed', action_state: 'verified',
-          x: target.x, y: target.y, surface_type: 'screen',
-          surface_width: window.screen && window.screen.width ? window.screen.width : undefined,
-          surface_height: window.screen && window.screen.height ? window.screen.height : undefined,
-          fencing_token: 0
-        });
-      }
-    } catch {}
+      if (!S.cursors) return false;
+      S.cursors.applyTelemetryFrame({
+        ...target, cursor_id: 'live:' + event.operation_id, agent_id: 'AXX',
+        correlating_event_id: event.operation_id, event_type: 'tool.completed',
+        action_state: 'verified', surface_type: 'screen'
+      });
+    } catch { return false; }
+    S.native.lastPointing = target;
+    publishPresence(S.uiState, { pointing: true });
     window.dispatchEvent(new CustomEvent('axx-magic-pen-point', {
-      detail: { ...target, operation_id: event.operation_id || null, plan_id: event.plan_id || null, source: 'verified_live_event' }
+      detail: { ...target, operation_id: event.operation_id, source: 'verified_live_event' }
     }));
-    clearTimeout(S.pointingTimer);
-    S.pointingTimer = setTimeout(() => publishPresence(S.uiState, { pointing: false }), 1600);
+    S.pointingTimer = setTimeout(clearPointing, Math.min(1600, target.expires_at_ms - Date.now()));
     return true;
   }
 
@@ -783,9 +801,12 @@
   }
 
   async function startAudioPipeline(t, stream) {
+    const epoch = S.lifecycle;
+    const assertPipeline = () => { if (epoch !== S.lifecycle) throw new Error("Captura cancelada."); };
     if (typeof t.createAudioPipeline === 'function') {
       // Browser/runtime test adapter: returns {sendFrame, stop} with real or synthetic frames.
       const pipeline = await t.createAudioPipeline({ stream, onFrame: handleWorkletFrame });
+      if (epoch !== S.lifecycle) { pipeline?.stop?.(); assertPipeline(); }
       if (pipeline && typeof pipeline.stop === 'function') S.fallbackProcessor = pipeline;
       S.workletMode = 'test-adapter';
       return pipeline;
@@ -795,12 +816,14 @@
     const ctx = new Ctx({ latencyHint: 'interactive' });
     S.ctx = ctx;
     await ctx.resume().catch(() => {});
+    assertPipeline();
     if (ctx.state !== 'running') throw new Error('El audio está suspendido; vuelve a pulsar AXX LIVE.');
     S.deviceRate = Math.round(ctx.sampleRate || 48000);
     const source = ctx.createMediaStreamSource(stream);
     S.source = source;
     if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
       await ctx.audioWorklet.addModule('scripts/live/pcm-worklet.js');
+      assertPipeline();
       const node = new AudioWorkletNode(ctx, 'axx-pcm-worklet', {
         numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit',
         processorOptions: { targetRate: S.sampleRate, frameMs: 20 }
@@ -1093,7 +1116,7 @@
     const generation = Number(event.tts_generation) || 0;
     const text = String(event.text || '').trim();
     if (!text) return;
-    const audible = event.tts_active !== false && !S.profile?.tts?.silent_mode && !Axx.companion?.data?.prefs?.mutedAll;
+    const audible = event.tts_active !== false && !outputMuted();
     S.tts.active = true;
     S.tts.generation = generation + 1;
     S.tts.serverGeneration = generation;
@@ -1153,12 +1176,12 @@
   }
 
   function stopTTS({ notifyBackend = true, reason = 'barge_in' } = {}) {
-    if (!S.tts.active && !['starting', 'speaking'].includes(Axx.symbiosis?.reader?.state)) return false;
     const stopStart = now();
     const generation = S.tts.serverGeneration;
     const wasActive = S.tts.active;
     const onset = S.local.voiceOnsetAt || S.tts.stopRequestedAt || stopStart;
     S.tts.active = false;
+    S.tts.generation++;
     S.tts.audible = false;
     S.tts.ducking = false;
     S.tts.stopRequestedAt = 0;
@@ -1196,6 +1219,7 @@
 
   function interrupt() {
     if (!S.active) return;
+    S.textRevision++;
     S.tts.stopRequestedAt = now();
     const ttsWasActive = S.tts.active;
     if (S.native.active) stopNativeAudio();
@@ -1212,6 +1236,24 @@
   // -----------------------------------------------------------------------
   function handleEvent(event) {
     if (!event || typeof event !== 'object') return;
+    if (event.live_session_id && event.live_session_id !== S.sessionId) return;
+    if (S.eventCursor.sessionId !== S.sessionId) S.eventCursor = { sessionId: S.sessionId, seq: -1, generation: -1 };
+    if (Number.isInteger(event.generation)) {
+      if (event.generation < S.eventCursor.generation) return;
+      S.eventCursor.generation = event.generation;
+      if (S.session) S.session.generation = event.generation;
+    }
+    if (Number.isInteger(event.event_seq)) {
+      if (event.event_seq <= S.eventCursor.seq) return;
+      S.eventCursor.seq = event.event_seq;
+    }
+    if (Number.isInteger(event.intent_revision)) {
+      if (S.session && event.intent_revision < (S.session.intent_revision || 0)) return;
+      if (S.native.lastPointing && event.intent_revision !== S.native.lastPointing.intent_revision) clearPointing();
+      if (S.session) S.session.intent_revision = event.intent_revision;
+    }
+    if (/revok|window.changed|window_changed/.test(event.type || '') || event.window_changed === true
+        || (S.native.lastPointing && event.window_id && event.window_id !== S.native.lastPointing.window_id)) clearPointing();
     S.events.push({ type: event.type, at: now(), data: event });
     if (S.events.length > 400) S.events.splice(0, 100);
     S.lastEventAt = now();
@@ -1295,10 +1337,11 @@
         break;
       }
       case 'native.audio_start':
+        if ((Number(event.output_generation) || 0) < S.native.generation) break;
         S.native.active = true;
         S.native.outputGeneration = Number(event.output_generation) || 0;
         S.native.generation = Math.max(Number(S.native.generation) || 0, S.native.outputGeneration);
-        ensureNativeAudio();
+        if (!outputMuted()) ensureNativeAudio();
         setState('speaking', 'Axx está hablando' + (S.native.model ? ' por Native Live' : '') + '…');
         publishPresence('speaking');
         break;
@@ -1504,8 +1547,8 @@
         setState('listening', 'Reanudado. Te escucho.');
         break;
       case 'emergency_stop':
-        stopTTS({ notifyBackend: false, reason: 'emergency_stop' });
-        setState('interrupted', 'Detención de emergencia: micrófono y voz detenidos.');
+        void cleanupLocal({ reason: 'emergency_stop' });
+        setDetail('Detención de emergencia: micrófono y voz locales detenidos.');
         break;
       case 'cancel_session_requested':
       case 'session.closed':
@@ -1566,25 +1609,106 @@
     clearReconnect();
     S.reconnect.attempts = 0;
   }
-  function scheduleReconnect(reason = 'reconnect') {
-    if (S.reconnect.timer || S.reconnect.attempts >= S.reconnect.max) return false;
+  function scheduleReconnect(reason = 'reconnect', sid = S.lastSessionId) {
+    if (!sid || S.reconnect.timer || S.reconnect.attempts >= S.reconnect.max) return false;
     const attempt = ++S.reconnect.attempts;
+    const epoch = S.lifecycle;
     setState('offline', `Canal LIVE interrumpido. Reconectando (${attempt}/${S.reconnect.max}) sin repetir acciones…`);
     S.reconnect.timer = setTimeout(() => {
       S.reconnect.timer = null;
-      if (S.active || S.starting) return;
-      void start({ resume: true, reconnect: true }).catch(() => {});
-    }, 400 * attempt);
+      if (epoch !== S.lifecycle || S.active || S.starting) return;
+      void reconnectSocket(sid, epoch);
+    }, Math.min(8000, 400 * 2 ** (attempt - 1)) * (0.75 + Math.random() * 0.5));
     return true;
+  }
+
+  async function withConnectionTimeout(pending) {
+    let timer;
+    try {
+      return await Promise.race([pending, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Tiempo de espera agotado en LIVE.')), 9000);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+
+  async function connectSocket(started, epoch) {
+    const valid = () => epoch === S.lifecycle;
+    const url = await S.transport.socketUrl(started.ticket, started);
+    if (!valid()) throw new Error('Inicio LIVE cancelado.');
+    const ws = typeof S.transport.createSocket === 'function'
+      ? await S.transport.createSocket(url, started) : new WebSocket(url);
+    if (!valid()) { ws?.close?.(); throw new Error('Inicio LIVE cancelado.'); }
+    if (!ws) throw new Error('No se pudo crear el WebSocket LIVE.');
+    S.ws = ws;
+    ws.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      let done = false;
+      const finish = error => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        error ? reject(error) : resolve();
+      };
+      const timer = setTimeout(() => finish(new Error('Tiempo de espera agotado abriendo LIVE.')), 9000);
+      ws.onopen = () => finish();
+      ws.onerror = ws.onclose = () => finish(new Error('No se pudo conectar LIVE.'));
+      if (ws.readyState === 1) finish();
+    });
+    if (!valid() || S.ws !== ws) { ws.close?.(); throw new Error('Inicio LIVE cancelado.'); }
+    ws.onmessage = message => {
+      if (!valid() || S.ws !== ws || !S.active) return;
+      let payload = message.data;
+      try {
+        if (typeof payload === 'string') payload = JSON.parse(payload);
+        else if (payload instanceof ArrayBuffer || ArrayBuffer.isView(payload))
+          payload = JSON.parse(new TextDecoder().decode(payload));
+      } catch { return; }
+      if (payload && typeof payload === 'object') handleEvent(payload);
+    };
+    ws.onclose = event => {
+      if (!valid() || S.ws !== ws || !S.active) return;
+      const sid = S.sessionId;
+      void cleanupLocal({ keepSessionId: true, reason: 'socket_closed' });
+      // Policy/auth closes require an explicit owner action, never automatic recovery.
+      if ([1008, 4001, 4003, 4401, 4403].includes(event?.code) || !scheduleReconnect('socket_closed', sid))
+        setDetail('Canal LIVE cerrado. Revisa la autorización antes de iniciar de nuevo.');
+    };
+    ws.onerror = () => { if (valid() && S.ws === ws) setDetail('Error en el canal LIVE local.'); };
+    return ws;
+  }
+
+  async function reconnectSocket(sid, epoch) {
+    try {
+      const ticket = await withConnectionTimeout(request('POST', '/axx-api/live/ticket', { live_session_id: sid }));
+      if (epoch !== S.lifecycle) return;
+      if (!ticket?.ticket) throw new Error('No hay ticket LIVE válido.');
+      await withConnectionTimeout(connectSocket({ ...ticket, session: { live_session_id: sid } }, epoch));
+      if (epoch !== S.lifecycle) return;
+      S.sessionId = sid;
+      S.session = ticket.session || { live_session_id: sid };
+      S.active = true;
+      // Only transport is recovered. No capture, queued text, tools or Native start is replayed.
+      setState(ticket.session?.state === 'paused' ? 'paused' : 'listening', 'Canal recuperado sin captura. Inicia de nuevo para activar el micrófono.');
+      render();
+    } catch {
+      if (epoch !== S.lifecycle) return;
+      S.lifecycle++;
+      const ws = S.ws; S.ws = null;
+      try { ws?.close?.(); } catch {}
+      if (!scheduleReconnect('reconnect_failed', sid)) setDetail('No se pudo recuperar el canal LIVE.');
+    }
   }
 
   async function start(options = {}) {
     if (S.active || S.starting) { show(); return; }
     buildUi();
     show();
+    const epoch = ++S.lifecycle;
+    const assertCurrent = () => { if (epoch !== S.lifecycle) throw new Error("Inicio LIVE cancelado."); };
+    resetReconnect();
     S.starting = true;
     S.capturing = false;
     S.native.active = false;
+    S.native.generation = S.native.outputGeneration = 0;
     stopNativeAudio(true);
     S.native.lastPointing = null;
     publishPresence('preparing');
@@ -1625,6 +1749,7 @@
       if (initial[0].status === 'fulfilled') profile = initial[0].value;
       if (initial[1].status === 'fulfilled') engine = initial[1].value;
       if (initial[2].status === 'fulfilled') authCenter = initial[2].value;
+      assertCurrent();
       S.profile = profile && typeof profile === 'object' ? profile : null;
       S.profileApplyError = null;
       if (engine && typeof engine === 'object') {
@@ -1680,10 +1805,12 @@
           }
         }
       }
+      assertCurrent();
       const wantsVoice = S.profile?.auto_start_voice_on_session !== false;
       if (wantsVoice) {
         setState('understanding', 'Comprobando micrófono y cancelación de eco…');
         mic = await openMicrophone(S.transport);
+        assertCurrent();
       }
       const clientInfo = mic ? {
         aec_available: mic.aec,
@@ -1707,6 +1834,10 @@
       }
       try { const warmVoice = Axx.nativeVoice?.prepareVoice?.(Axx.symbiosis?.reader?.voiceURI); warmVoice?.catch?.(() => {}); } catch {}
       const started = await request('POST', '/axx-api/live/session/start', startBody);
+      if (epoch !== S.lifecycle) {
+        if (started?.session?.live_session_id) void request('POST', '/axx-api/live/session/stop', { live_session_id: started.session.live_session_id, reason: 'cancelled_start' }).catch(() => {});
+        assertCurrent();
+      }
       if (!started || !started.session?.live_session_id || !started.ticket) {
         throw new Error('El backend no devolvió una sesión LIVE válida.');
       }
@@ -1714,44 +1845,8 @@
       S.sessionId = started.session.live_session_id;
       if (started.profile) S.profile = started.profile;
       S.duplexFull = Boolean(S.aec && S.profile?.audio?.full_duplex !== false && started.session?.duplex_degraded !== true);
-      let url;
-      if (typeof S.transport.socketUrl === 'function') url = await S.transport.socketUrl(started.ticket, started);
-      if (!url) throw new Error('No se pudo abrir el canal persistente de audio.');
-      const ws = typeof S.transport.createSocket === 'function'
-        ? await S.transport.createSocket(url, started)
-        : new WebSocket(url);
-      if (!ws) throw new Error('No se pudo crear el WebSocket LIVE.');
-      S.ws = ws;
-      ws.binaryType = 'arraybuffer';
-      await new Promise((resolve, reject) => {
-        let done = false;
-        const timer = setTimeout(() => { if (!done) { done = true; reject(new Error('Tiempo de espera agotado abriendo el canal LIVE.')); } }, 9000);
-        const ok = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
-        const fail = err => { if (!done) { done = true; clearTimeout(timer); reject(new Error('No se pudo conectar el canal LIVE.')); } };
-        if (ws.readyState === 1) { ok(); return; }
-        ws.onopen = ok;
-        ws.onerror = fail;
-        setTimeout(() => { if (!done && ws.readyState === 1) ok(); }, 60);
-      });
-      ws.onmessage = message => {
-        let payload = message.data;
-        if (typeof payload === 'string') {
-          try { payload = JSON.parse(payload); } catch { return; }
-        } else if (payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)) {
-          try { payload = JSON.parse(new TextDecoder().decode(payload)); } catch { return; }
-        }
-        if (payload && typeof payload === 'object') handleEvent(payload);
-      };
-      ws.onclose = () => {
-        if (S.ws !== ws) return;
-        if (S.active) {
-          S.lastSessionId = S.sessionId;
-          void cleanupLocal({ keepSessionId: true, reason: 'socket_closed' });
-          if (!scheduleReconnect('socket_closed'))
-            setDetail('Se perdió el canal LIVE. Vuelve a pulsar AXX LIVE para recuperar la sesión sin repetir efectos.');
-        }
-      };
-      ws.onerror = () => { if (S.active) setDetail('Error en el canal LIVE local.'); };
+      await withConnectionTimeout(connectSocket(started, epoch));
+      assertCurrent();
       S.active = true;
       S.starting = false;
       S.sessionId = started.session.live_session_id;
@@ -1762,6 +1857,7 @@
       sendControl('client.info', clientInfo);
       if (mic) {
         const pipeline = await startAudioPipeline(S.transport, mic.stream);
+        assertCurrent();
         S.stream = mic.stream;
         S.source = S.source || null;
         mic.track.addEventListener('ended', () => {
@@ -1779,6 +1875,9 @@
       try { Axx.companion?.emit?.('listening'); Axx.resident?.activity?.(); } catch {}
       window.dispatchEvent(new CustomEvent('axx-live-started', { detail: { live_session_id: S.sessionId, worklet: S.workletMode, duplex: S.duplexFull } }));
     } catch (error) {
+      if (mic?.stream) mic.stream.getTracks().forEach(track => { try { track.stop(); } catch {} });
+      if (epoch !== S.lifecycle) return;
+      S.lifecycle++;
       S.starting = false;
       S.active = false;
       try { S.ws?.close?.(); } catch {}
@@ -1809,9 +1908,14 @@
   }
 
   async function cleanupLocal({ keepSessionId = false, reason = 'user_stop', stopBackend = false } = {}) {
+    S.lifecycle++;
+    S.textRevision++;
+    S.textQueue = Promise.resolve();
+    clearPointing();
     if (reason !== 'socket_closed' && reason !== 'start_failed') resetReconnect();
     const ws = S.ws;
     const oldSession = S.sessionId;
+    stopTTS({ notifyBackend: false, reason });
     S.active = false;
     S.starting = false;
     S.capturing = false;
@@ -1828,7 +1932,7 @@
     stopLocalResources();
     if (ws) {
       ws.onmessage = ws.onclose = ws.onerror = null;
-      try { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'session.stop', reason })); } catch {}
+      try { if (ws.readyState === 1 && reason !== 'socket_closed') ws.send(JSON.stringify({ type: 'session.stop', reason })); } catch {}
       try { ws.close?.(); } catch {}
     }
     if (stopBackend && oldSession) {
@@ -1848,7 +1952,7 @@
   }
 
   async function stop(reason = 'user_stop') {
-    if (!S.active && !S.starting && !S.sessionId) { hidePanel(); return; }
+    if (!S.active && !S.starting && !S.sessionId) { S.lifecycle++; S.textRevision++; resetReconnect(); hidePanel(); return; }
     const sid = S.sessionId || S.lastSessionId;
     await cleanupLocal({ reason });
     if (sid) {
@@ -1864,9 +1968,22 @@
   }
 
   function sendText(text) {
-    if (!S.active || !S.sessionId) return Promise.resolve(false);
-    return request('POST', '/axx-api/live/session/text', { live_session_id: S.sessionId, text: String(text || ''), source: 'text' })
-      .then(result => { if (result?.session) S.session = result.session; return true; }).catch(() => false);
+    const clean = String(text || '').trim();
+    if (!S.active || !S.sessionId || !clean || clean.length > 4000) return Promise.resolve(false);
+    const sid = S.sessionId, epoch = S.lifecycle, revision = S.textRevision;
+    const valid = () => S.active && S.sessionId === sid && S.lifecycle === epoch && S.textRevision === revision;
+    const send = async () => {
+      if (!valid()) return false;
+      try {
+        const result = await request('POST', '/axx-api/live/session/text', { live_session_id: sid, text: clean, source: 'text' });
+        if (!valid() || result?.ok !== true || result.live_session_id !== sid) return false;
+        if (result.session) S.session = result.session;
+        return true;
+      } catch { return false; } // An uncertain request is never retried automatically.
+    };
+    const sent = S.textQueue.then(send, send);
+    S.textQueue = sent.then(() => undefined, () => undefined);
+    return sent;
   }
 
   // -----------------------------------------------------------------------
@@ -1906,7 +2023,7 @@
   Axx.freefallLive = {
     start: options => start(options || {}),
     stop: reason => stop(reason || 'user_stop'),
-    toggle, show, hide: hidePanel, interrupt, sendText,
+    toggle, show, hide: hidePanel, interrupt, sendText, setReplyMuted,
     sendControl: (type, extra) => sendControl(type, extra),
     openAuthorizationCenter: () => openAuthCenter(),
     refreshAuthorizationCenter: () => refreshAuthCenter(),

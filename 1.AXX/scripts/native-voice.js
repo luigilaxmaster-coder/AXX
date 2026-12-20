@@ -284,6 +284,7 @@
                 audio.onended = () => { if (!valid()) return; if (state.playback) state.playback.ended_event = true; this.nativeAudioChain?.dispose(); this.nativeAudioChain = null; this.nativeAudio = null; this.current = null; URL.revokeObjectURL(url); this.nativeAudioUrl = null; this.offset = this.wordOffset = this.wordLength = 0; if (++this.index < this.chunks.length) this.speakCurrent(); else { this.index = Math.max(0, this.chunks.length - 1); this.state = this.awaitingText ? 'waiting' : 'ended'; this.onChange?.(); if (!this.awaitingText) this.onEnded?.(); } };
                 audio.onerror = () => { if (!valid()) return; this.cancelUtterance(); this.state = 'error'; this.onError?.('No se pudo reproducir el WAV de Windows. El texto se conserva.'); this.onChange?.(); };
                 if (this.nativeAudioChain) await this.nativeAudioChain.context.resume();
+                if (!valid()) return;
                 await audio.play();
             } catch (error) {
                 if (generation !== this.generation) return;

@@ -8,6 +8,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
 import socketserver
 import threading
 from pathlib import Path
@@ -137,9 +138,11 @@ INIT_SCRIPT = r"""
         if (path === '/axx-api/live/setup') return setup();
         if (path === '/axx-api/live/readiness' || path.startsWith('/axx-api/live/readiness?')) return readiness();
         if (path === '/axx-api/live/session/start') {
-          return { session: { live_session_id: 'live-ot-1', conversation_id: body.conversation_id, duplex_degraded: false, state: 'idle' },
+          return { session: { live_session_id: 'live-ot-1', conversation_id: body.conversation_id, duplex_degraded: false, state: 'idle', intent_revision: 0 },
                    ticket: 't'.repeat(43), ws_path: '/axx-api/live/socket?ticket=' + 't'.repeat(43), profile: profile() };
         }
+        if (path === '/axx-api/live/ticket') return { ticket: 'n'.repeat(43), session: { live_session_id: body.live_session_id, intent_revision: 0, screen_shared: false } };
+        if (path === '/axx-api/live/session/text') return { ok: true, live_session_id: body.live_session_id };
         if (path === '/axx-api/live/session/stop') return { stopped: true };
         if (path === '/axx-api/live/setup/step') {
           window.__ot.steps = Array.from(new Set([...window.__ot.steps, body?.step]));
@@ -233,7 +236,7 @@ def check(page, base):
     page.evaluate("""() => {
       const ws = window.__ot.socket;
       ws.emit({ type: 'action_verified', plan_id: 'plan-1', operation_id: 'op-1', action: 'point', command_id: 'axx.desktop.pointer.move', verified: true,
-        receipt: { state: 'succeeded', pointing: { label: 'Precio', point: { x: 320, y: 210 }, source: 'uia' } } });
+        receipt: { state: 'succeeded', pointing: { live_session_id: 'live-ot-1', observation_id: 'obs-fixture-1', window_id: 'window-fixture-1', monitor_id: 'monitor-fixture-1', dpi: 96, intent_revision: 0, expires_at_ms: Date.now() + 1500, surface_width: 1360, surface_height: 900, fencing_token: 1, label: 'Precio', point: { x: 320, y: 210 }, source: 'uia' } } });
     }""")
     page.wait_for_function("() => document.body.dataset.axxLivePointing === 'true'")
     page.wait_for_function('() => window.__ot.magicPoints.length >= 1')
@@ -315,10 +318,10 @@ def check(page, base):
     # An unexpected socket close resumes the same LIVE session without restarting effects.
     starts_before = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length")
     page.evaluate("() => window.__ot.socket.drop()")
-    page.wait_for_function("(n) => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length > n", arg=starts_before, timeout=8000)
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/ticket')", timeout=8000)
     page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
-    resumed = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').slice(-1)[0]")
-    assert resumed['body'].get('resume_session_id') == 'live-ot-1', resumed
+    assert page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length") == starts_before
+    assert page.evaluate("() => Axx.freefallLive.capturing") is False
     page.evaluate("() => Axx.freefallLive.stop()")
     page.wait_for_function("() => !Axx.freefallLive.active")
     assert page.evaluate("() => document.body.dataset.axxLiveState") == 'idle'
@@ -330,7 +333,7 @@ def main():
     base = f'http://127.0.0.1:{port}/Axx.html'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(executable_path=os.environ.get("AXX_TEST_CHROMIUM") or None, headless=True)
             try:
                 context = browser.new_context(viewport={'width': 1360, 'height': 900}, reduced_motion='reduce')
                 page = context.new_page()

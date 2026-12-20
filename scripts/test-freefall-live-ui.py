@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
 import socketserver
 import threading
 import time
@@ -382,7 +383,7 @@ def main():
     base = f'http://127.0.0.1:{port}/Axx.html'
     results = {}
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(executable_path=os.environ.get("AXX_TEST_CHROMIUM") or None, headless=True)
         try:
             context = browser.new_context(viewport={'width': 1360, 'height': 900}, reduced_motion='reduce')
             page = context.new_page()
@@ -395,7 +396,7 @@ def main():
         finally:
             browser.close()
         # Separate context with fake media devices for the real AudioWorklet + getUserMedia path.
-        browser2 = p.chromium.launch(headless=True, args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'])
+        browser2 = p.chromium.launch(executable_path=os.environ.get("AXX_TEST_CHROMIUM") or None, headless=True, args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'])
         try:
             context3 = browser2.new_context(viewport={'width': 1360, 'height': 900}, reduced_motion='reduce', permissions=['microphone'])
             page3 = context3.new_page()
