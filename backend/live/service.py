@@ -374,6 +374,11 @@ class LiveSession:
         self.screen_shared = False
         self.screen_share_epoch = 0
         self.perception_cancelled = threading.Event()
+        self.manual_mode = False
+        self.control_owner = 'user'
+        self.takeover_epoch = 0
+        self.control_state = 'waiting_approval'
+        self.takeover_receipt: dict[str, Any] = {}
         self.native_tool_calls: dict[str, dict[str, Any]] = {}
         self.native_transcript: dict[str, dict[str, Any]] = {}
         self.systemone_last: dict[str, Any] | None = None
@@ -406,6 +411,12 @@ class LiveSession:
             'paused': self.paused, 'emergency_stopped': self.emergency_stopped,
             'screen_shared': self.screen_shared, 'native_reply_muted': self.native_reply_muted,
             'screen_share_epoch': self.screen_share_epoch,
+            'manual_mode': self.manual_mode, 'control_owner': self.control_owner,
+            'control': {'state': self.control_state, 'epoch': self.takeover_epoch,
+                        'cancellation_pending': bool(self.active_operation),
+                        'physical_control': 'NOT_VERIFIED',
+                        'scope': 'live_conversation_and_host_input_fence',
+                        'receipt': copy.deepcopy(self.takeover_receipt)},
             'screen_capture_consent': ((self.profile.get('native_live') or {}).get('privacy') or {}).get('consent_confirmed') is True
                 and ((self.profile.get('native_live') or {}).get('privacy') or {}).get('send_screen') is True,
             'perception': {'mode': self.perception_mode, 'frames': self.perception_frames,
@@ -455,7 +466,9 @@ class LiveService:
                  native_transport_factory: Callable[..., Any] | None = None,
                  credential_resolver: Callable[[], str | None] | None = None,
                  reasoner: Callable[..., dict[str, Any]] | None = None,
-                 speech_getter: Callable[[], Any] | None = None):
+                 speech_getter: Callable[[], Any] | None = None,
+                 host_input_revoker: Callable[[], dict[str, Any]] | None = None,
+                 permission_context_getter: Callable[[str], dict[str, Any]] | None = None):
         self.state_dir = Path(state_dir).resolve()
         self.live_dir = self.state_dir / 'live'
         self.live_dir.mkdir(parents=True, exist_ok=True)
@@ -471,6 +484,8 @@ class LiveService:
         self.speech_keepalive = speech_keepalive
         self.action_executor = action_executor
         self.cancel_operation = cancel_operation
+        self.host_input_revoker = host_input_revoker
+        self.permission_context_getter = permission_context_getter
         self.broker_getter = broker_getter
         self.config_getter = config_getter
         self.center_getter = center_getter
@@ -1258,6 +1273,8 @@ class LiveService:
     def _start_native_session(self, live_session_id: str) -> dict[str, Any]:
         with self._lock:
             session = self.session(live_session_id)
+            if session.manual_mode:
+                return {'started': False, 'allowed': False, 'reason': 'MANUAL_CONTROL_ACTIVE'}
             if session.closed:
                 return {'started': False, 'allowed': False, 'reason': 'SESSION_CLOSED'}
             profile = copy.deepcopy(session.profile)
@@ -1428,7 +1445,7 @@ class LiveService:
             if session.closed:
                 return
             if event_type in ('native.audio_start', 'native.audio.append') and (
-                    session.native_reply_muted or session.profile.get('tts', {}).get('silent_mode') is True):
+                    session.manual_mode or session.native_reply_muted or session.profile.get('tts', {}).get('silent_mode') is True):
                 return
             if event_type in ('native.audio_start', 'native.audio_stop'):
                 # Output state is owned by _native_output_state (single transition).
@@ -1463,7 +1480,7 @@ class LiveService:
         with self._lock:
             if session.closed:
                 return
-            if active and (session.native_reply_muted or session.profile.get('tts', {}).get('silent_mode') is True):
+            if active and (session.manual_mode or session.native_reply_muted or session.profile.get('tts', {}).get('silent_mode') is True):
                 active = False
                 data = {**data, 'muted': True}
             if active:
@@ -1576,6 +1593,8 @@ class LiveService:
         if session.closed:
             return {'ok': False, 'error': 'SESSION_CLOSED'}
         with self._lock:
+            if session.manual_mode:
+                return {'ok': False, 'error': 'MANUAL_CONTROL_ACTIVE', 'manual_mode': True}
             session.native_tool_calls[call_id] = {'name': name, 'state': 'running', 'at': self.wall_clock()}
         arguments = arguments if isinstance(arguments, dict) else {}
         result: dict[str, Any]
@@ -1725,7 +1744,8 @@ class LiveService:
                 self._native_ended(session, bridge, reason)
                 results.append({'live_session_id': session.live_session_id, 'closed': reason})
                 continue
-            if getattr(bridge, 'model', None) == 'gemini-live-duplex-1' and getattr(bridge, 'state', None) == 'connected':
+            if (not session.manual_mode and getattr(bridge, 'model', None) == 'gemini-live-duplex-1'
+                    and getattr(bridge, 'state', None) == 'connected'):
                 try:
                     tick = bridge.keepalive_tick(moment)
                     if tick.get('sent'):
@@ -2377,7 +2397,7 @@ class LiveService:
             ticket = self.issue_ticket(live_id)
             return {'session': session.snapshot(), 'profile': profile, 'resumed': False, **ticket}
 
-    def _persist_session(self, session: LiveSession) -> None:
+    def _persist_session(self, session: LiveSession, *, required: bool = False) -> None:
         try:
             snap = json.dumps(session.snapshot(), ensure_ascii=False)
             with self._lock, self._db:
@@ -2390,7 +2410,8 @@ class LiveService:
                      session.mission_id, session.state, session.level, session.created_at,
                      self.wall_clock(), snap))
         except (sqlite3.Error, ValueError):
-            pass
+            if required:
+                raise
 
     def _restore_session_locked(self, live_session_id: str, conversation_id: str, profile: dict[str, Any]) -> LiveSession | None:
         row = self._db.execute('SELECT * FROM axx_live_sessions WHERE live_session_id=? AND conversation_id=?',
@@ -2414,6 +2435,19 @@ class LiveService:
         session.intent_revision = int(snap.get('intent_revision') or 0) + 1
         session.generation = int(snap.get('generation') or 0) + 1
         session.context = _deep_merge(session.context, snap.get('context') if isinstance(snap.get('context'), dict) else {})
+        if snap.get('manual_mode') is True:
+            session.manual_mode = True
+            session.paused = True
+            session.control_owner = 'unknown'
+            session.control_state = 'attention_required'
+            epoch = (snap.get('control') or {}).get('epoch')
+            session.takeover_epoch = epoch if type(epoch) is int and epoch >= 1 else 1
+            session.takeover_receipt = copy.deepcopy((snap.get('control') or {}).get('receipt') or {})
+            # A previous process cannot attest to the current host fence.
+            # Reconcile through a new takeover before explicit owner release.
+            session.takeover_receipt['errors'] = ['recovered_takeover_requires_reconciliation']
+            if isinstance(snap.get('active_operation'), dict):
+                session.active_operation = copy.deepcopy(snap['active_operation'])
         session.operation_ids = [str(x) for x in (snap.get('operation_ids') or [])][-40:]
         session.verified_effects = list(snap.get('verified_effects') or [])[-20:]
         session.last_final_text = str(snap.get('last_final_text') or '')
@@ -2646,9 +2680,17 @@ class LiveService:
             with self._lock:
                 self._emit(session, 'pong', {'client_mono_ms': message.get('client_mono_ms')})
             return {'ok': True}
+        if kind == 'control.takeover':
+            if set(message) != {'type'}:
+                raise ValueError('control.takeover solo admite type.')
+            return self._control_takeover(session)
+        if kind == 'control.release':
+            return self._control_release(session, message)
         if kind in ('client.info', 'audio.config'):
             return self._control_client_info(session, message)
         if kind == 'audio.start':
+            if session.manual_mode:
+                return {'ok': False, 'reason': 'manual_release_required', 'manual_mode': True}
             return self._control_audio_start(session, message)
         if kind == 'audio.stop':
             return self._control_audio_stop(session)
@@ -2740,6 +2782,8 @@ class LiveService:
             return {'ok': True}
         if kind == 'session.resume':
             with self._lock:
+                if session.manual_mode:
+                    return {'ok': False, 'reason': 'manual_release_required', 'manual_mode': True}
                 session.paused = False
                 session.emergency_stopped = False
                 session.state = 'listening' if session.audio_active else 'idle'
@@ -2790,6 +2834,8 @@ class LiveService:
 
     def _control_audio_start(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            if session.manual_mode:
+                return {'ok': False, 'reason': 'manual_release_required', 'manual_mode': True}
             session.audio_active = True
             session.audio_generation += 1
             session.emergency_stopped = False
@@ -2946,12 +2992,157 @@ class LiveService:
                                      tts_playing=False)
             native_bridge = session.native_bridge
             native_active = self._native_active(session)
+        native_interrupted = not native_active
         if native_bridge is not None and native_active:
             try:
-                native_bridge.interrupt(reason='manual_barge_in')
+                result = native_bridge.interrupt(reason='manual_barge_in')
+                native_interrupted = isinstance(result, dict) and result.get('interrupted') is True
             except Exception:
                 pass
-        return {'ok': True, 'cancelled_operations': cancelled}
+        return {'ok': True, 'cancelled_operations': cancelled, 'native_interrupted': native_interrupted}
+
+    def _permission_context(self, session: LiveSession) -> dict[str, Any]:
+        if self.permission_context_getter is not None:
+            return self.permission_context_getter(session.conversation_id)
+        runtime = self.runtime_getter() if self.runtime_getter else None
+        return {'computer_use': getattr(runtime, 'computer_use', None),
+                'sentinel': getattr(runtime, 'sentinel', None),
+                'config': self.config_getter() if self.config_getter else None}
+
+    def _control_takeover(self, session: LiveSession) -> dict[str, Any]:
+        # This latch fences LIVE dispatch even if an authority call fails. The
+        # existing broker and host Guardian remain the actual authority owners.
+        with self._lock:
+            if session.closed:
+                return {'ok': False, 'reason': 'SESSION_CLOSED'}
+            session.manual_mode = True
+            session.paused = True
+            session.control_owner = 'unknown'
+            session.control_state = 'taking_over'
+            session.takeover_epoch += 1
+            session.screen_shared = False
+            session.screen_share_epoch += 1
+            session.perception_cancelled.set()
+            errors: list[str] = []
+            receipt: dict[str, Any] = {'broker_blocked': False, 'host_input_revoked': False}
+            session.takeover_receipt = receipt
+            # Persist the hold before calling any external authority. Even if
+            # storage fails, continue to stop/revoke and report uncertainty.
+            try:
+                self._persist_session(session, required=True)
+            except (sqlite3.Error, ValueError):
+                errors.append('manual_latch_persistence_failed')
+            try:
+                broker = self._broker()
+                if broker is None:
+                    raise ValueError('authorization_broker_required')
+                context = self._permission_context(session)
+                before = broker.status(session.conversation_id, **context)
+                if before.get('active'):
+                    paused = broker.pause(session.conversation_id, **context)
+                    receipt['broker_blocked'] = paused.get('paused') is True
+                    receipt['broker_pause_applied'] = receipt['broker_blocked']
+                else:
+                    receipt['broker_blocked'] = before.get('active') is False
+                    receipt['broker_pause_applied'] = False
+                if not receipt['broker_blocked']:
+                    errors.append('broker_pause_not_confirmed')
+            except Exception:
+                errors.append('broker_pause_failed')
+            # Reuse real operation cancellation, intent/generation invalidation
+            # and output interruption; an uncertain command remains attached.
+            try:
+                interrupted = self._control_manual_barge_in(session, {'type': 'barge_in'})
+                receipt['cancelled_operations'] = interrupted['cancelled_operations']
+                if not interrupted.get('native_interrupted'):
+                    errors.append('native_interruption_not_confirmed')
+                self._control_audio_stop(session)
+            except Exception:
+                errors.append('live_interruption_failed')
+            if session.native_bridge is not None:
+                try:
+                    session.native_bridge.revoke_video()
+                except Exception:
+                    errors.append('native_video_revocation_failed')
+            try:
+                if self.host_input_revoker is None:
+                    raise ValueError('host_input_guardian_required')
+                revocation = self.host_input_revoker()
+                fence = revocation.get('new_fencing_token')
+                receipt['host_input_revoked'] = (revocation.get('status') == 'revoked'
+                    and revocation.get('resource_type') == 'host_input'
+                    and type(fence) is int and fence >= 1)
+                if receipt['host_input_revoked']:
+                    receipt['host_input_fencing_token'] = fence
+                else:
+                    errors.append('host_input_revocation_not_confirmed')
+            except Exception:
+                errors.append('host_input_revocation_failed')
+            pending = bool(session.active_operation)
+            receipt['cancellation_pending'] = pending
+            receipt['errors'] = errors
+            session.takeover_receipt = receipt
+            complete = receipt['broker_blocked'] and receipt['host_input_revoked'] and not errors and not pending
+            session.control_state = 'manual' if complete else 'attention_required'
+            session.control_owner = 'user' if complete else 'unknown'
+            session.state = 'interrupted'
+            try:
+                self._persist_session(session, required=True)
+            except (sqlite3.Error, ValueError):
+                errors.append('takeover_receipt_persistence_failed')
+                complete = False
+                session.control_state = 'attention_required'
+                session.control_owner = 'unknown'
+            self._emit(session, 'control.state', {'manual_mode': True, 'control_owner': session.control_owner,
+                'state': session.control_state, 'takeover_epoch': session.takeover_epoch,
+                'cancellation_pending': pending, 'receipt': receipt})
+            self._persist_session(session)
+            return {'ok': complete, 'manual_mode': True, 'control_owner': session.control_owner,
+                    'state': session.control_state, 'takeover_epoch': session.takeover_epoch,
+                    'generation': session.generation, 'cancellation_pending': pending, 'receipt': copy.deepcopy(receipt)}
+
+    def _control_release(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        if (set(message) != {'type', 'owner_confirmed', 'takeover_epoch', 'generation'}
+                or message.get('owner_confirmed') is not True
+                or type(message.get('takeover_epoch')) is not int
+                or type(message.get('generation')) is not int):
+            raise ValueError('La liberación requiere confirmación del propietario, takeover_epoch y generation enteros.')
+        with self._lock:
+            if (session.closed or not session.manual_mode or message['takeover_epoch'] != session.takeover_epoch
+                    or message['generation'] != session.generation):
+                return {'ok': False, 'reason': 'stale_owner_release', 'manual_mode': session.manual_mode}
+            if (session.active_operation or not session.takeover_receipt.get('host_input_revoked')
+                    or not session.takeover_receipt.get('broker_blocked')
+                    or session.takeover_receipt.get('errors')):
+                return {'ok': False, 'reason': 'takeover_reconciliation_required', 'manual_mode': True,
+                        'cancellation_pending': bool(session.active_operation)}
+            try:
+                broker = self._broker()
+                if broker is None:
+                    raise ValueError('authorization_broker_required')
+                resumed = broker.resume(session.conversation_id, **self._permission_context(session))
+                if resumed.get('active') is not True or resumed.get('paused') is not False:
+                    raise ValueError('broker_resume_not_confirmed')
+            except Exception:
+                session.control_state = 'attention_required'
+                session.control_owner = 'unknown'
+                self._persist_session(session)
+                return {'ok': False, 'reason': 'broker_resume_failed', 'manual_mode': True,
+                        'cancellation_pending': False}
+            session.manual_mode = False
+            session.paused = False
+            session.generation += 1
+            # Delegation is eligible again; this is not a physical input lease
+            # and does not restart/replay any interrupted command or microphone.
+            session.control_owner = 'waiting_approval'
+            session.control_state = 'waiting_approval'
+            session.takeover_receipt = {}
+            self._emit(session, 'control.state', {'manual_mode': False, 'control_owner': session.control_owner,
+                       'state': session.control_state, 'takeover_epoch': session.takeover_epoch,
+                       'physical_control': 'NOT_VERIFIED', 'commands_resumed': False})
+            self._persist_session(session)
+            return {'ok': True, 'manual_mode': False, 'control_owner': session.control_owner,
+                    'state': session.control_state, 'generation': session.generation, 'commands_resumed': False}
 
     def _control_context(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
         context = message.get('context')
@@ -3891,6 +4082,9 @@ class LiveService:
             session.state = 'interrupted'
             self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
         else:
+            if session.manual_mode:
+                self._emit(session, 'control.release_required', {'manual_mode': True, 'action': 'continue'})
+                return
             session.paused = False
             session.emergency_stopped = False
             session.state = 'listening' if session.audio_active else 'idle'
@@ -4022,6 +4216,9 @@ class LiveService:
         if request.get('effect') == 'conversation':
             return {'decision': 'ALLOW', 'category': 'ALLOW_PERSISTENT', 'reason_code': 'CONVERSATION',
                     'reason': 'Conversación local.', 'level': 'P0'}
+        if session.manual_mode:
+            return {'decision': 'DENY', 'category': 'DENY', 'reason_code': 'MANUAL_CONTROL_ACTIVE',
+                    'reason': 'El propietario mantiene control manual; requiere liberación explícita.'}
         broker = self._broker()
         if broker is None or not hasattr(broker, 'evaluate'):
             return {'decision': 'DENY', 'category': 'DENY', 'reason_code': 'NO_AUTHORIZATION_BROKER',
@@ -4037,6 +4234,8 @@ class LiveService:
     def _execute_reflex(self, session: LiveSession, utterance: dict[str, Any] | None, semantic: dict[str, Any],
                         text: str, intent_revision: int, *, clause: str | None = None) -> dict[str, Any]:
         action = semantic.get('action')
+        if session.manual_mode:
+            return {'executed': False, 'reason': 'manual_control_active'}
         origin_generation = (utterance or {}).get('generation_at_start', session.generation)
         if origin_generation != session.generation:
             return {'executed': False, 'reason': 'stale_utterance_generation'}
@@ -4208,7 +4407,17 @@ class LiveService:
         finished = self.clock()
         with self._lock:
             if session.active_operation and session.active_operation.get('operation_id') == operation_id:
-                session.active_operation = None
+                known_terminal = (receipt.get('operation_id') == operation_id
+                    and receipt.get('command_id') == command_id
+                    and (verified_command_receipt(receipt) or receipt.get('state') == 'cancelled'
+                         or (receipt.get('state') == 'failed'
+                             and (receipt.get('evidence') or {}).get('effect_uncertain') is False)))
+                if session.manual_mode and not known_terminal:
+                    session.control_state = 'attention_required'
+                    session.control_owner = 'unknown'
+                    self._emit(session, 'action.cancel_unconfirmed', {'operation_id': operation_id})
+                else:
+                    session.active_operation = None
             # A late verified effect is always preserved and never reported as
             # cancelled/failed just because a newer intent arrived meanwhile.
             real_operation = operation_id
@@ -4702,6 +4911,8 @@ class LiveService:
     # Typed streaming tool calls
     # ------------------------------------------------------------------
     def _execute_tool_call(self, session: LiveSession, call: dict[str, Any]) -> dict[str, Any]:
+        if session.manual_mode:
+            return {'ok': False, 'reason': 'manual_control_active', 'verified': False}
         tool = call.get('tool')
         args = dict(call.get('arguments') or {})
         semantic: dict[str, Any] | None = None
@@ -4787,7 +4998,7 @@ class LiveService:
         and by the native transport immediately before dispatch.
         """
         from backend.workspaces import auto_window
-        if session.closed or session.paused or session.emergency_stopped or not session.socket_attached:
+        if session.closed or session.paused or session.manual_mode or session.emergency_stopped or not session.socket_attached:
             raise PermissionError('session_inactive')
         privacy = (session.profile.get('native_live') or {}).get('privacy') or {}
         if privacy.get('consent_confirmed') is not True or privacy.get('send_screen') is not True:
