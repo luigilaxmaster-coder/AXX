@@ -1,0 +1,258 @@
+/* SPACES 2.0 — Mission Control for AXX workspaces.
+ * One state, four views (Overview · Live · Misiones · Focus) over the existing Spaces/Acts APIs.
+ * Nothing here is simulated: every tile, frame, mission and activity line comes from the backend; when a
+ * capability is absent (no viewer, no browser bound) the view says so instead of drawing a placeholder.
+ * Membership changes, intake, missions and lifecycle go through the same fenced endpoints the Notch uses. */
+(() => {
+  'use strict';
+  const A = window.Axx = window.Axx || {};
+  const base = '/axx-api/workspaces/v1/spaces';
+  const api = (method, path, body) => A.backendRequest(method, path, body);
+  const ORDER_KEY = 'axx.spaces.order';
+  const TYPE = {LIGHT: 'Ligero', BROWSER: 'Navegador', WINDOW: 'Ventana', DESKTOP: 'Escritorio', REMOTE: 'Remoto', TEAM: 'Equipo'};
+  const STATE = {READY: 'Listo', PAUSED: 'En pausa', SUSPENDED: 'Hibernado', ARCHIVED: 'Archivado'};
+  const MISSION = {STARTING: 'Iniciando', RUNNING: 'En curso', PAUSED: 'En pausa', UNCERTAIN: 'Por verificar', COMPLETED: 'Completada', SUCCEEDED: 'Completada', FAILED: 'Falló', CANCELLED: 'Cancelada'};
+  const FLOW = [['RUNNING', 'En curso'], ['PAUSED', 'En pausa'], ['UNCERTAIN', 'Por verificar'], ['DONE', 'Completadas'], ['FAILED', 'Detenidas']];
+  const VIEWS = [['overview', 'Overview'], ['live', 'Live'], ['flow', 'Misiones'], ['focus', 'Focus']];
+  const S = {open: false, view: 'overview', spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
+    thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: ''};
+  let root = null, lastFocus = null;
+
+  const el = (tag, props = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k === 'dataset') Object.assign(n.dataset, v);
+      else n.setAttribute(k, v === true ? '' : v);
+    }
+    n.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+    return n;
+  };
+  const btn = (text, fn, cls = '') => el('button', {type: 'button', class: 'ss-btn ' + cls, onclick: fn}, text);
+  const plural = (n, one, many) => n === 1 ? '1 ' + one : n + ' ' + many;
+  const ago = ms => { if (!ms) return 'Sin actividad'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'Ahora' : m < 60 ? 'Hace ' + m + ' min' : m < 1440 ? 'Hace ' + Math.round(m / 60) + ' h' : new Date(ms).toLocaleDateString(); };
+  const current = () => S.spaces.find(s => s.space_id === S.selected) || null;
+  const actOf = id => S.acts.find(a => String(a.agent_id).toUpperCase().replace(/^SYNDICATE-/, '') === id) || null;
+  const order = () => { try { const v = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const sorted = () => { const o = order(); return [...S.spaces].sort((a, b) => ((o.indexOf(a.space_id) + 1 || 1e9) - (o.indexOf(b.space_id) + 1 || 1e9))); };
+
+  async function perform(fn, done) {
+    if (S.busy) return;
+    S.busy = true; S.message = ''; render();
+    try { await fn(); if (done) S.message = done; } catch (e) { S.message = e?.message || String(e); }
+    finally { S.busy = false; render(); }
+  }
+  async function load() {
+    const [list, profiles] = await Promise.all([api('GET', base), api('GET', '/axx-api/agents/v1/profiles').catch(() => ({profiles: []}))]);
+    S.spaces = list.spaces || []; S.acts = (profiles.profiles || []).filter(p => p.enabled !== false); S.loadedAt = Date.now(); S.error = '';
+    if (!S.spaces.some(s => s.space_id === S.selected)) S.selected = S.spaces.find(s => s.lifecycle_state === 'READY')?.space_id || S.spaces[0]?.space_id || '';
+    if (S.selected) S.detail = await api('GET', base + '/' + S.selected).catch(() => null);
+  }
+  function thumb(space) {
+    // Only a bound browser has a real frame to show; everything else shows its type, never a fake screen.
+    if (space.space_type !== 'BROWSER' || !space.occupancy?.browser_bound) return null;
+    const cached = S.thumbs.get(space.space_id);
+    if (!cached || Date.now() - cached.at > 30000) {
+      S.thumbs.set(space.space_id, {...cached, at: Date.now()});
+      api('GET', base + '/' + space.space_id + '/browser-preview').then(r => {
+        if (r?.jpeg_base64) { S.thumbs.set(space.space_id, {src: 'data:image/jpeg;base64,' + r.jpeg_base64, at: Date.now()}); render(); }
+      }).catch(() => {});
+    }
+    return cached?.src || null;
+  }
+  async function select(id, view) {
+    S.selected = id; S.detail = null; if (view) S.view = view; render();
+    S.detail = await api('GET', base + '/' + id).catch(() => null); render();
+  }
+  async function assign(spaceId, act) {
+    const space = S.spaces.find(s => s.space_id === spaceId);
+    if (!space || (space.member_act_ids || []).includes(act)) return;
+    await perform(async () => {
+      await api('POST', base + '/' + spaceId + '/members', {member_act_ids: [...(space.member_act_ids || [space.owner_act_id]), act], revision: space.revision});
+      await load();
+    }, act + ' se unió a ' + (space.display_name || 'el Space') + '.');
+  }
+  async function unassign(space, act) {
+    await perform(async () => {
+      await api('POST', base + '/' + space.space_id + '/members', {member_act_ids: (space.member_act_ids || []).filter(a => a !== act), revision: space.revision});
+      await load();
+    }, act + ' salió de ' + (space.display_name || 'el Space') + '.');
+  }
+  async function intake(spaceId, files) {
+    const paths = [...files].map(f => f.path).filter(Boolean);
+    if (!paths.length) { S.message = 'Arrastra archivos desde el Explorador para añadirlos con huella verificada.'; render(); return; }
+    await perform(async () => {
+      for (const path of paths) await api('POST', base + '/' + spaceId + '/resources', {path});
+      await load();
+    }, plural(paths.length, 'archivo añadido', 'archivos añadidos') + ' con huella SHA-256.');
+  }
+
+  /* ---------------- views ---------------- */
+  function overview() {
+    const grid = el('div', {class: 'ss-grid', role: 'list', 'aria-label': 'Todos los Spaces'});
+    let dragId = '';
+    for (const s of sorted()) {
+      const act = actOf(s.owner_act_id), src = thumb(s), running = (s.active_missions || []).length;
+      const tile = el('article', {class: 'ss-tile', role: 'listitem', tabindex: '0', draggable: 'true', 'aria-label': s.display_name || s.owner_act_id,
+        dataset: {spaceId: s.space_id, state: s.lifecycle_state || '', selected: String(s.space_id === S.selected)}},
+        el('div', {class: 'ss-shot'}, src ? el('img', {src, alt: 'Vista actual de ' + (s.display_name || 'este Space')}) : el('span', {class: 'ss-glyph', 'aria-hidden': 'true'}, act?.name || s.owner_act_id, el('small', {text: TYPE[s.space_type] || 'Space'}))),
+        el('div', {class: 'ss-meta'},
+          el('strong', {text: s.display_name || s.owner_act_id}),
+          el('span', {class: 'ss-sub', text: (TYPE[s.space_type] || s.space_type) + ' · ' + (act?.name || s.owner_act_id)}),
+          el('div', {class: 'ss-row'}, el('em', {class: 'ss-state', text: STATE[s.lifecycle_state] || s.lifecycle_state}),
+            el('span', {class: 'ss-sub', text: (running ? plural(running, 'misión', 'misiones') + ' · ' : '') + ago(s.last_activity)})),
+          el('div', {class: 'ss-members', 'aria-label': 'Especialistas'}, (s.member_act_ids || []).slice(0, 6).map(m => el('span', {class: 'ss-chip', title: m, text: m})))));
+      tile.addEventListener('click', () => void select(s.space_id));
+      tile.addEventListener('dblclick', () => void select(s.space_id, 'focus'));
+      tile.addEventListener('keydown', ev => { if (ev.key === 'Enter') void select(s.space_id, 'focus'); else if (ev.key === ' ') { ev.preventDefault(); void select(s.space_id); } });
+      tile.addEventListener('dragstart', ev => { dragId = s.space_id; ev.dataTransfer.setData('text/x-axx-space', s.space_id); ev.dataTransfer.effectAllowed = 'move'; });
+      tile.addEventListener('dragover', ev => { ev.preventDefault(); tile.dataset.drop = 'true'; });
+      tile.addEventListener('dragleave', () => { delete tile.dataset.drop; });
+      tile.addEventListener('drop', ev => {
+        ev.preventDefault(); delete tile.dataset.drop;
+        const act = ev.dataTransfer.getData('text/x-axx-act'), moved = ev.dataTransfer.getData('text/x-axx-space') || dragId;
+        if (act) return void assign(s.space_id, act);
+        if (ev.dataTransfer.files?.length) return void intake(s.space_id, ev.dataTransfer.files);
+        if (moved && moved !== s.space_id) {  // reorder: a UI preference, never part of the Space record
+          const ids = sorted().map(x => x.space_id).filter(id => id !== moved);
+          ids.splice(ids.indexOf(s.space_id), 0, moved);
+          try { localStorage.setItem(ORDER_KEY, JSON.stringify(ids)); } catch { S.message = 'No se pudo guardar el orden.'; }
+          render();
+        }
+      });
+      grid.append(tile);
+    }
+    if (!S.spaces.length) grid.append(el('p', {class: 'ss-empty', text: 'Todavía no hay Spaces. Créalos desde el Notch o con «Nuevo Space».'}));
+    const dock = el('div', {class: 'ss-dock', role: 'list', 'aria-label': 'Especialistas: arrástralos a un Space'},
+      S.acts.slice(0, 12).map(a => {
+        const id = String(a.agent_id).toUpperCase().replace(/^SYNDICATE-/, '');
+        const chip = el('button', {type: 'button', class: 'ss-act', role: 'listitem', draggable: 'true', title: (a.role || '') + ' · arrastra a un Space o pulsa para añadir al seleccionado', dataset: {act: id}}, a.name || id);
+        chip.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/x-axx-act', id); ev.dataTransfer.effectAllowed = 'copy'; });
+        chip.addEventListener('click', () => { if (S.selected) void assign(S.selected, id); });
+        return chip;
+      }));
+    return el('section', {class: 'ss-view ss-overview'}, grid, el('h3', {class: 'ss-h', text: 'Especialistas'}), dock);
+  }
+
+  function activity(detail) {
+    const lines = [];
+    for (const e of (detail?.events || []).slice(0, 12)) lines.push({at: e.at_ms, text: e.kind.replace(/^space\./, '').replace(/[._]/g, ' '), who: ''});
+    for (const m of detail?.missions || []) for (const a of (m.activity || []).slice(-6)) lines.push({at: Date.parse(a.ts_utc) || 0, text: (a.event_type || '').replace(/[._]/g, ' ') + (a.verification_status ? ' · ' + a.verification_status : ''), who: a.act_id || ''});
+    lines.sort((a, b) => b.at - a.at);
+    return el('ol', {class: 'ss-activity', 'aria-label': 'Actividad real'}, lines.length ? lines.slice(0, 16).map(l => el('li', {},
+      el('time', {text: l.at ? new Date(l.at).toLocaleTimeString() : '—'}), el('span', {text: (l.who ? l.who + ' · ' : '') + l.text}))) : el('li', {class: 'ss-sub', text: 'Sin actividad registrada todavía.'}));
+  }
+  function live() {
+    const s = current();
+    if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Overview.'}));
+    const src = thumb(s);
+    const stage = el('div', {class: 'ss-stage'}, src ? el('img', {src, alt: 'Navegador del Space en vivo'})
+      : el('p', {class: 'ss-sub', text: s.space_type === 'BROWSER' ? 'El navegador de este Space no está iniciado.' : ['DESKTOP', 'REMOTE'].includes(s.space_type)
+        ? 'Abre el visor del escritorio desde el Notch para observarlo y tomar el control.' : 'Este Space trabaja sin pantalla propia: su actividad aparece a la derecha.'}));
+    const occ = s.occupancy || {};
+    const facts = el('ul', {class: 'ss-facts'},
+      el('li', {text: 'Navegador ' + (occ.browser_bound ? 'vinculado' : 'sin vincular')}),
+      el('li', {text: 'Escritorio ' + (occ.desktop_bound ? 'vinculado' : 'sin vincular')}),
+      el('li', {text: plural(occ.active_runs || 0, 'misión activa', 'misiones activas')}),
+      el('li', {text: 'Aislamiento: ' + ({LIGHT: 'lógico', TEAM: 'lógico', BROWSER: 'contexto de navegador', WINDOW: 'ventana dedicada', DESKTOP: 'escritorio vinculado', REMOTE: 'host remoto'}[s.space_type] || 'lógico')}));
+    return el('section', {class: 'ss-view ss-live'}, el('div', {class: 'ss-live-main'}, stage, facts), el('aside', {class: 'ss-live-side'}, el('h3', {class: 'ss-h', text: 'Actividad'}), activity(S.detail)));
+  }
+  function flow() {
+    const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status}));
+    const board = el('div', {class: 'ss-board'}, FLOW.map(([lane, title]) => {
+      const cards = missions.filter(m => m.lane === lane);
+      return el('section', {class: 'ss-lane', 'aria-label': title}, el('h3', {class: 'ss-h', text: title + ' · ' + cards.length}),
+        cards.map(m => el('article', {class: 'ss-card', dataset: {status: m.status}},
+          el('strong', {text: String(m.instruction || 'Misión').split('\n')[0].slice(0, 120)}),
+          el('span', {class: 'ss-sub', text: (MISSION[m.status] || m.status) + (m.team_ids?.length ? ' · ' + m.team_ids.join(', ') : '') + (m.artifacts?.length ? ' · ' + plural(m.artifacts.length, 'entregable', 'entregables') : '')}),
+          m.status === 'RUNNING' ? el('div', {class: 'ss-row'}, ['pause', 'resume', 'cancel'].map(action => btn({pause: 'Pausar', resume: 'Reanudar', cancel: 'Cancelar'}[action],
+            () => void perform(async () => { await api('POST', base + '/' + S.selected + '/run-control', {mission_id: m.mission_id, action}); S.detail = await api('GET', base + '/' + S.selected); })))) : null)));
+    }));
+    return el('section', {class: 'ss-view ss-flow'}, missions.length ? board : el('p', {class: 'ss-empty', text: current() ? 'Este Space aún no tiene misiones. Asígnale una en Focus.' : 'Elige un Space en Overview.'}));
+  }
+  function focus() {
+    const s = current();
+    if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Overview.'}));
+    const members = el('div', {class: 'ss-members ss-members-edit'}, (s.member_act_ids || []).map(m => el('span', {class: 'ss-chip ss-chip-wide'}, m,
+      m !== s.owner_act_id && s.lifecycle_state !== 'ARCHIVED' ? el('button', {type: 'button', class: 'ss-x', 'aria-label': 'Quitar a ' + m, onclick: () => void unassign(s, m)}, '×') : null)));
+    const input = el('textarea', {class: 'ss-field', rows: '3', 'aria-label': 'Objetivo de la misión', placeholder: 'Describe lo que debe hacer ' + s.owner_act_id});
+    input.value = S.instruction; input.addEventListener('input', () => { S.instruction = input.value; });
+    const start = btn('Iniciar misión', () => void perform(async () => {
+      if (!S.instruction.trim()) throw Error('Escribe el objetivo de la misión.');
+      const r = await api('POST', base + '/' + s.space_id + '/run', {instruction: S.instruction.trim(), revision: s.revision, provider: 'ollama_cloud', include_browser_context: false});
+      if (!r.mission?.mission_id) throw Error('No se confirmó la misión.');
+      S.instruction = ''; await load();
+    }, 'Misión iniciada.'), 'ss-primary');
+    start.disabled = s.lifecycle_state !== 'READY';
+    input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start.click(); } });
+    const lifecycle = s.lifecycle_state === 'ARCHIVED' ? null : btn(s.lifecycle_state === 'READY' ? 'Pausar' : 'Reanudar', () => void perform(async () => {
+      await api('POST', base + '/' + s.space_id + '/lifecycle', {state: s.lifecycle_state === 'READY' ? 'PAUSED' : 'READY', revision: s.revision}); await load();
+    }));
+    const owner = actOf(s.owner_act_id);
+    const drop = el('div', {class: 'ss-drop', tabindex: '0', text: 'Suelta archivos aquí para añadirlos al Space (se copian con huella; nunca se ejecutan).'});
+    drop.addEventListener('dragover', ev => { ev.preventDefault(); drop.dataset.drop = 'true'; });
+    drop.addEventListener('dragleave', () => { delete drop.dataset.drop; });
+    drop.addEventListener('drop', ev => { ev.preventDefault(); delete drop.dataset.drop; void intake(s.space_id, ev.dataTransfer.files); });
+    const resources = el('ul', {class: 'ss-facts'}, (S.detail?.resources || []).slice(0, 12).map(r => el('li', {text: String(r.path || '').split(/[\\/]/).pop() + ' · ' + String(r.sha256 || '').slice(0, 10)})));
+    return el('section', {class: 'ss-view ss-focus'},
+      el('div', {class: 'ss-focus-main'},
+        el('header', {class: 'ss-focus-head'}, el('div', {}, el('h2', {text: s.display_name || s.owner_act_id}),
+          el('span', {class: 'ss-sub', text: (TYPE[s.space_type] || s.space_type) + ' · ' + (STATE[s.lifecycle_state] || s.lifecycle_state) + ' · responsable ' + s.owner_act_id})),
+          el('div', {class: 'ss-row'}, owner && A.acts?.chooseForChat ? btn('Conversar con ' + s.owner_act_id, () => void perform(async () => { await A.acts.chooseForChat(owner.agent_id); close(); A.companion?.openFeature?.('chat'); })) : null, lifecycle)),
+        el('h3', {class: 'ss-h', text: 'Nueva misión'}), input, el('div', {class: 'ss-row'}, start, el('span', {class: 'ss-sub', text: s.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones.'})),
+        el('h3', {class: 'ss-h', text: 'Especialistas'}), members,
+        el('h3', {class: 'ss-h', text: 'Recursos'}), drop, resources),
+      el('aside', {class: 'ss-live-side'}, el('h3', {class: 'ss-h', text: 'Actividad'}), activity(S.detail)));
+  }
+
+  /* ---------------- shell ---------------- */
+  function render() {
+    if (!root || !S.open) return;
+    const focused = document.activeElement?.getAttribute?.('aria-label');
+    const tabs = el('div', {class: 'ss-tabs', role: 'tablist', 'aria-label': 'Vistas de Spaces'}, VIEWS.map(([id, label]) => {
+      const t = el('button', {type: 'button', role: 'tab', class: 'ss-tab', 'aria-selected': String(S.view === id), tabindex: S.view === id ? '0' : '-1', 'aria-label': label, dataset: {view: id}}, label);
+      t.addEventListener('click', () => { S.view = id; render(); root.querySelector(`[data-view="${id}"]`)?.focus(); });
+      t.addEventListener('keydown', ev => {
+        const i = VIEWS.findIndex(v => v[0] === S.view), next = ev.key === 'ArrowRight' ? (i + 1) % VIEWS.length : ev.key === 'ArrowLeft' ? (i + VIEWS.length - 1) % VIEWS.length : -1;
+        if (next >= 0) { ev.preventDefault(); S.view = VIEWS[next][0]; render(); root.querySelector(`[data-view="${S.view}"]`)?.focus(); }
+      });
+      return t;
+    }));
+    const sel = current();
+    const head = el('header', {class: 'ss-head'},
+      el('div', {class: 'ss-title'}, el('h1', {text: 'Spaces'}), el('span', {class: 'ss-sub', text: S.spaces.length ? plural(S.spaces.filter(s => s.lifecycle_state === 'READY').length, 'listo', 'listos') + (sel ? ' · ' + (sel.display_name || sel.owner_act_id) : '') : 'Cargando…'})),
+      tabs, btn('Cerrar', close, 'ss-close'));
+    const body = {overview, live, flow, focus}[S.view]();
+    const status = el('p', {class: 'ss-status', role: 'status', 'aria-live': 'polite', text: S.error || S.message || ''});
+    root.replaceChildren(head, status, body);
+    root.setAttribute('aria-busy', String(S.busy));
+    if (focused) root.querySelector(`[aria-label="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  }
+  function tick() {  // on-demand refresh: only while open and visible, never a per-frame loop
+    clearTimeout(S.timer);
+    if (!S.open) return;
+    S.timer = setTimeout(async () => {
+      if (S.open && !document.hidden && !S.busy) { try { await load(); render(); } catch (e) { S.error = 'No se pudieron actualizar los Spaces: ' + (e.message || e); render(); } }
+      tick();
+    }, 5000);
+  }
+  async function open(view) {
+    if (!root) {
+      root = el('div', {id: 'axx-spaces-studio', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Spaces', hidden: true});
+      root.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } });
+      document.body.append(root);
+      const css = el('link', {rel: 'stylesheet', href: 'scripts/spaces/spaces-studio.css'});
+      if (!document.querySelector('link[href="scripts/spaces/spaces-studio.css"]')) document.head.append(css);
+    }
+    lastFocus = document.activeElement; S.open = true; if (view) S.view = view; root.hidden = false; render();
+    try { await load(); } catch (e) { S.error = 'No se pudieron cargar los Spaces: ' + (e.message || e); }
+    render(); root.querySelector('.ss-tab[aria-selected="true"]')?.focus(); tick();
+  }
+  function close() {
+    S.open = false; clearTimeout(S.timer);
+    if (root) root.hidden = true;
+    lastFocus?.focus?.({preventScroll: true});
+  }
+  A.spacesStudio = {open, close, get state() { return S; }, render};
+})();

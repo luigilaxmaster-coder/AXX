@@ -160,3 +160,29 @@ def test_occupancy_matches_hibernation_guards(tmp_path):
     assert 'occupancy' not in service._get(sid)
     service.close()
     leases.close()
+
+
+def test_members_assignment_is_validated_fenced_and_audited(tmp_path):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    space = service.listing()['spaces'][0]
+    sid, owner = space['space_id'], space['owner_act_id']
+    other = next(a for a in ACTS if a != owner)
+    updated = service.members(sid, {'member_act_ids': [owner, other], 'revision': space['revision']})
+    assert updated['member_act_ids'] == [owner, other] and updated['revision'] == space['revision'] + 1
+    with pytest.raises(ValueError, match='revision'):
+        service.members(sid, {'member_act_ids': [owner], 'revision': space['revision']})
+    with pytest.raises(ValueError, match='responsible'):
+        service.members(sid, {'member_act_ids': [other], 'revision': updated['revision']})
+    with pytest.raises(ValueError, match='members'):
+        service.members(sid, {'member_act_ids': [owner, 'NOBODY'], 'revision': updated['revision']})
+    with pytest.raises(ValueError):
+        service.members(sid, {'member_act_ids': [owner], 'revision': updated['revision'], 'grant': 'admin'})
+    events = service.detail(sid)['events']
+    assert events[0]['kind'] == 'space.members' and events[0]['data']['after'] == [owner, other]
+    service.close()
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    assert service._get(sid)['member_act_ids'] == [owner, other]
+    service.close()
+    leases.close()

@@ -90,6 +90,15 @@ El propietario pidió terminar el trabajo de Codex. Su worktree llevaba unas 8 h
 - LIVE: `test-live-client-lifecycle`, `test-live-manual-control-ui`, `test-freefall-live-ui` y `test-one-touch-live-ui` PASS. Este último estaba desactualizado respecto a `d3a2e60a` y `332cfb4f`: ahora verifica la toma y devolución de control confirmadas por el servidor y el audio nativo en la generación vigente.
 - `test-renderer-csp`: BLOCKED por el Monaco generado (requiere `npm ci`).
 
+## G1 — estabilización
+
+- Fallo intermitente de ai-memory bajo concurrencia: dos causas reales, no «pasa aislado».
+  1. La prueba de salida abrupta identificaba al hijo solo por PID (`tasklist`). Bajo carga, Windows reutiliza el PID y otro proceso parecía «sobrevivir». Ahora compara PID y hora de creación (`psutil`, fijado en el lock).
+  2. La primera prueba mataba su `Popen` sin `wait()`. El objeto sin recoger emitía «still running» cuando el recolector lo liberaba durante la prueba siguiente. Ahora espera al proceso.
+  Resultado: 5/5 seguidas y 6/6 simultáneas con `-W error`.
+- Fixture ONE TOUCH: el stub de `/axx-api/live/control` reproduce campo por campo `{ok, result: handle_control(...), session: get_session(...)}` de `backend/live/http_api.py` y `service.py`.
+- Arranque navegador/nativo: el guardián del `<head>` quita `native axx-resident` del `<body>` en el mismo microtask en que se inserta, antes del primer pintado, solo fuera de Tauri. En nativo no cambia nada.
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.

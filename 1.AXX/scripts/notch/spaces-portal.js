@@ -807,6 +807,7 @@
       out = headActions;
       const createToggle = button(creating ? 'Cancelar creación' : 'Nuevo Space', () => { creating = !creating; redraw(); });
       if (!creating) createToggle.classList.add('axx-space-primary');
+      if (A.spacesStudio) out.append(button('Vista completa', () => { void A.spacesStudio.open(); }));
       out.append(createToggle, toggle);
       out = createGroup;
       if (creating) {

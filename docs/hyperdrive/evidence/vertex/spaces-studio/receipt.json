@@ -1,0 +1,37 @@
+{
+  "level": "BROWSER_FIXTURE",
+  "native": false,
+  "rows": [
+    {
+      "width": 1366,
+      "theme": "dark",
+      "status": "PASS"
+    },
+    {
+      "width": 1366,
+      "theme": "light",
+      "status": "PASS"
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "status": "PASS"
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "status": "PASS"
+    }
+  ],
+  "page_errors": [],
+  "checks": [
+    "four_views",
+    "keyboard_tabs",
+    "act_drag_members_fenced",
+    "mission_flow_lanes",
+    "run_control",
+    "focus_run_ctrl_enter",
+    "no_horizontal_overflow",
+    "escape_closes"
+  ]
+}

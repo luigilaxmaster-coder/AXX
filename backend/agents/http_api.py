@@ -2312,6 +2312,8 @@ class EvolutionHTTP:
                 result = {'space': space, 'resource': resource}
             elif operation == 'lifecycle':
                 result = {'space': self.rt.spaces.lifecycle(sid, body)}
+            elif operation == 'members':
+                result = {'space': self.rt.spaces.members(sid, body)}
             elif operation == 'handoff':
                 result = {'resource': self.rt.spaces.handoff(sid, body)}
             elif operation == 'browser-bind' and not body:

@@ -175,7 +175,9 @@ class SpacesService:
         row = self.db.execute('SELECT data FROM spaces_v1 WHERE creation_key=?', (key,)).fetchone()
         if row:
             existing = json.loads(row['data'])
-            if (existing['owner_act_id'], existing['project_id'], existing['display_name'], existing['member_act_ids'], existing['team_id'], existing['space_type'], existing['host_device_id']) != (owner, project, name, members, team, space_type, host_device_id):
+            # Members are mutable (members()); they are not part of the creation identity, or a restart's
+            # seed() would reject every personal Space whose specialists were reassigned.
+            if (existing['owner_act_id'], existing['project_id'], existing['display_name'], existing['team_id'], existing['space_type'], existing['host_device_id']) != (owner, project, name, team, space_type, host_device_id):
                 raise ValueError('Idempotency key already used for another space')
             return existing
         sid = uuid.uuid4().hex
@@ -359,6 +361,33 @@ class SpacesService:
                 'SELECT * FROM space_transfers_v1 WHERE space_id=? ORDER BY created_at DESC LIMIT 50', (sid,))]
             return {'space': self._get(sid), 'events': events, 'resources': resources,
                     'missions': runs, 'transfers': transfers}
+
+    def members(self, sid, body):
+        """Assign specialists to a Space (drag an Act onto it). Same validation as creation; revision-fenced.
+
+        Membership only scopes who may be routed into this Space's missions. It grants no tool, file or desktop
+        permission: Guardian/PermissionBroker still decide every effect."""
+        if set(body) != {'member_act_ids', 'revision'} or type(body['revision']) is not int:
+            raise ValueError('Invalid members request')
+        members = body['member_act_ids']
+        if (not isinstance(members, list) or not 1 <= len(members) <= 12
+                or any(not isinstance(a, str) or a not in ACTS for a in members) or len(set(members)) != len(members)):
+            raise ValueError('Invalid space members')
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            space = self._get(sid)
+            if space['revision'] != body['revision']:
+                raise ValueError('Space revision conflict')
+            if space['lifecycle_state'] == 'ARCHIVED':
+                raise ValueError('Archived space cannot change members')
+            if space['owner_act_id'] not in members:
+                raise ValueError('The responsible Act must stay a member')
+            if list(space['member_act_ids']) != list(members):
+                before = list(space['member_act_ids'])
+                space.update(member_act_ids=list(members), revision=space['revision'] + 1, last_activity=int(time.time() * 1000))
+                self._save(space)
+                self._event(sid, 'space.members', {'before': before, 'after': list(members)})
+            return space
 
     def lifecycle(self, sid, body):
         if set(body) != {'state', 'revision'} or body['state'] not in STATES or type(body['revision']) is not int:
