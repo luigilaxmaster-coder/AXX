@@ -36,7 +36,7 @@ const {createRequire}=require('node:module');const {chromium}=createRequire(path
   await page.evaluate(()=>{cancelSelection=true;});await page.click('#a11-record-start');await page.waitForFunction(()=>!Axx.nativeCapture.selecting);
   assert.equal(await page.evaluate(()=>calls.filter(x=>x.args?.path==='/axx-api/screen/start').length),1,'Cancelling selection cannot start recording');
   assert.deepEqual(errors,[]);
-  const output=path.resolve(__dirname,'../../evidence/area-recording-20261021');fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'recording-controls.png')});
+  const output=path.resolve(process.env.AXX_NATIVE_CAPTURE_EVIDENCE||path.join(__dirname,'../../build/native-capture-fixture'));fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'recording-controls.png')});
   const overlay=await browser.newPage({viewport:{width:1000,height:600}});
   await overlay.addInitScript(()=>{window.finished=[];window.__TAURI__={core:{invoke:async(n,a)=>finished.push(a)}};});
   await overlay.goto(`http://127.0.0.1:${server.address().port}/capture-overlay.html?mode=select&token=test&width=2000&height=1200`);
