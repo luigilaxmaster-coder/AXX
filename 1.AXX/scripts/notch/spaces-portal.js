@@ -166,6 +166,22 @@
     const resultProfiles = await api('GET', '/axx-api/agents/v1/profiles').catch(() => ({}));
     profiles = resultProfiles.profiles || [];
   }
+  function selectSpace(id) {
+    if (!spaces?.some(s => s.space_id === id)) throw Error('El Space ya no está disponible.');
+    selected = id; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
+    resourcePath = ''; resourceView = null; shareDesktop = false;
+    desktopSpace = desktopImage = desktopFrame = ''; desktopFiles = [];
+    delegateDesktop = false; goalValue = '';
+    redraw();
+  }
+  async function openSpace(id) {
+    if (typeof id !== 'string' || !id) throw Error('Elige un Space.');
+    await load();
+    if (!spaces.some(s => s.space_id === id)) throw Error('El Space ya no está disponible.');
+    expanded = true;
+    selectSpace(id);
+    return {space_id: id};
+  }
   function allActIds() {
     const ids = [...new Set([...(spaces || []).map(s => s.owner_act_id), ...profiles.map(p => String(p.agent_id || '').toUpperCase().replace(/^SYNDICATE-/, ''))].filter(Boolean))];
     return ids.length ? ids : ['ATLAS', 'FORGE', 'MUSE', 'PRISM', 'SCOUT'];
@@ -250,10 +266,7 @@
         opt.value = s.space_id; opt.selected = s.space_id === selected; select.append(opt);
       }
       select.addEventListener('change', () => {
-        selected = select.value; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
-        resourcePath = ''; resourceView = null; shareDesktop = false;
-        desktopSpace = desktopImage = desktopFrame = ''; desktopFiles = []; redraw();
-        delegateDesktop = false; goalValue = '';
+        selectSpace(select.value);
       });
       const current = spaces.find(s => s.space_id === selected);
       const row = el('div', '', 'axx-space-heading');
@@ -321,10 +334,7 @@
           el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · Act ' + (s.owner_act_id || '—'), 'notch-muted'), stateChip,
           el('small', footer, 'notch-muted'));
         card.addEventListener('click', () => {
-          selected = s.space_id; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
-          resourcePath = ''; resourceView = null; shareDesktop = false;
-          desktopSpace = desktopImage = desktopFrame = ''; desktopFiles = []; delegateDesktop = false; goalValue = '';
-          createOwner = ''; redraw();
+          createOwner = ''; selectSpace(s.space_id);
         });
         gallery.append(card);
       }
@@ -883,5 +893,5 @@
       if (selected === sid && detail?.space?.space_id === sid) { detail = next; redraw(); }
     } catch (_) { /* Preserve the last observed activity. */ }
   }, 3000);
-  A.spacesPortal = {render};
+  A.spacesPortal = {render, openSpace};
 })();

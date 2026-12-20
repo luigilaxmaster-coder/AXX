@@ -6,9 +6,11 @@ installed or physical acceptance is claimed. Run: python scripts/test-spaces-stu
 from __future__ import annotations
 
 import argparse
+import hashlib
 import functools
 import http.server
 import json
+import os
 import socketserver
 import threading
 from pathlib import Path
@@ -41,9 +43,86 @@ FIXTURE = r"""() => {
 }"""
 
 
+def check_accessibility(page):
+    result = page.evaluate('''() => {
+      const root=document.querySelector('#axx-spaces-studio'), canvas=document.createElement('canvas');
+      canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      const rgb=s=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=s;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data];};
+      const blend=(f,b)=>f.slice(0,3).map((v,i)=>v*f[3]/255+b[i]*(1-f[3]/255));
+      const lum=c=>c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+      const visible=e=>e.getClientRects().length&&!e.closest('[hidden]')&&getComputedStyle(e).visibility!=='hidden';
+      const targets=[...root.querySelectorAll('button')].filter(visible).map(e=>{
+        const r=e.getBoundingClientRect();return {text:e.textContent.trim(),width:r.width,height:r.height};});
+      const text=[...root.querySelectorAll('h1,h2,h3,.ss-sub,.ss-tab,.ss-btn,.ss-state,.ss-chip,.ss-field,.ss-status')]
+        .filter(e=>visible(e)&&e.textContent.trim()&&!e.closest('button:disabled')).map(e=>{
+          const ancestors=[];for(let n=e;n;n=n.parentElement)ancestors.push(n);
+          let bg=[255,255,255];for(const n of ancestors.reverse())bg=blend(rgb(getComputedStyle(n).backgroundColor),bg);
+          const a=lum(blend(rgb(getComputedStyle(e).color),bg)),b=lum(bg);
+          return {text:e.textContent.trim().slice(0,70),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};});
+      return {targets,text};
+    }''')
+    assert all(t['width'] >= 44 and t['height'] >= 44 for t in result['targets']), result['targets']
+    failures = [t for t in result['text'] if t['ratio'] < 4.5]
+    assert not failures, failures
+    return {'text_samples': len(result['text']), 'minimum_text_contrast': min(t['ratio'] for t in result['text'])}
+
+
+def check_lifecycle(page):
+    """Delayed fixture replies must not cross Space or window lifetimes."""
+    page.evaluate('() => Axx.spacesStudio.open("overview")')
+    page.evaluate('''() => {
+      const original=Axx.backendRequest, base='/axx-api/workspaces/v1/spaces';
+      window.__ssRace={original};
+      Axx.backendRequest=async(m,p,b)=>{
+        if(m==='GET'&&p===base+'/sp-forge') return new Promise(r=>__ssRace.resolveA=r);
+        if(m==='GET'&&p===base+'/sp-scout') return {space:Axx.spacesStudio.state.spaces.find(s=>s.space_id==='sp-scout'),
+          resources:[{path:'Space-B-only'}],missions:[],events:[],transfers:[]};
+        if(m==='GET'&&p.endsWith('/browser-preview')) return new Promise(r=>__ssRace.resolvePreview=r);
+        return original(m,p,b);
+      };
+    }''')
+    page.wait_for_selector('#axx-spaces-studio .ss-tile')
+    page.locator('.ss-tile[data-space-id="sp-forge"]').click()
+    page.wait_for_function('() => typeof __ssRace.resolveA === "function"')
+    page.locator('.ss-tile[data-space-id="sp-scout"]').click()
+    page.wait_for_function('() => Axx.spacesStudio.state.detail?.space?.space_id === "sp-scout"')
+    page.evaluate('''async () => {
+      __ssRace.resolveA({space:Axx.spacesStudio.state.spaces.find(s=>s.space_id==='sp-forge'),
+        resources:[{path:'Space-A-only'}],missions:[],events:[],transfers:[]});
+      await Promise.resolve();await Promise.resolve();
+    }''')
+    assert page.evaluate('() => Axx.spacesStudio.state.detail.space.space_id') == 'sp-scout'
+    assert page.evaluate('() => Axx.spacesStudio.state.detail.resources[0].path') == 'Space-B-only'
+    page.evaluate('''() => {
+      Axx.spacesStudio.state.spaces.find(s=>s.space_id==='sp-scout').occupancy.browser_bound=true;
+      Axx.spacesStudio.render();
+    }''')
+    page.wait_for_function('() => typeof __ssRace.resolvePreview === "function"')
+    page.evaluate('''async () => {
+      Axx.spacesStudio.close(); __ssRace.resolvePreview({jpeg_base64:'fixture-not-a-real-frame'});
+      await Promise.resolve();await Promise.resolve();
+    }''')
+    assert page.evaluate('() => Axx.spacesStudio.state.thumbs.size===0 && Axx.spacesStudio.state.detail===null')
+    assert page.locator('#axx-spaces-studio img').count() == 0
+    page.evaluate('''() => {
+      Axx.backendRequest=async(m,p,b)=>m==='GET'&&p==='/axx-api/workspaces/v1/spaces'
+        ? new Promise(r=>__ssRace.resolveList=r) : __ssRace.original(m,p,b);
+      void Axx.spacesStudio.open('overview');
+    }''')
+    page.wait_for_function('() => typeof __ssRace.resolveList === "function"')
+    page.evaluate('''async () => {
+      Axx.spacesStudio.close();__ssRace.resolveList({spaces:[]});
+      await Promise.resolve();await Promise.resolve();await Promise.resolve();
+      Axx.backendRequest=__ssRace.original;
+    }''')
+    assert page.evaluate('() => !Axx.spacesStudio.state.open && Axx.spacesStudio.state.timer===0')
+    assert page.locator('#axx-spaces-studio').is_hidden()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, default=ROOT / 'build' / 'spaces-studio')
+    parser.add_argument('--widths', type=int, nargs='+', default=[320, 360, 390, 412, 1024, 1366, 1920])
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(type('Q', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=str(ROOT / '1.AXX')))
@@ -52,8 +131,9 @@ def main() -> int:
     rows, errors = [], []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            for width, height in ((1366, 768), (390, 844)):
+            browser = p.chromium.launch(executable_path=os.environ.get('AXX_TEST_CHROMIUM') or None, headless=True)
+            for width in args.widths:
+                height = 844 if width <= 412 else 1080 if width >= 1920 else 768
                 for theme in ('dark', 'light'):
                     page = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce')
                     page.add_init_script(INIT)
@@ -63,10 +143,16 @@ def main() -> int:
                     if not page.evaluate("() => Boolean(window.Axx.spacesStudio)"):
                         page.add_script_tag(path=str(ROOT / '1.AXX/scripts/spaces/spaces-studio.js'))
                     page.evaluate('t => Axx.interfaceTheme.apply(t)', theme)
+                    assert page.evaluate('() => document.body.dataset.uiTheme') == theme
+                    assert page.evaluate('() => Axx.interfaceTheme.value') == theme
                     page.evaluate(FIXTURE)
                     page.evaluate('() => Axx.spacesStudio.open()')
                     page.wait_for_selector('#axx-spaces-studio .ss-tile')
                     assert page.locator('#axx-spaces-studio .ss-tile').count() == 3
+                    accessibility = [check_accessibility(page)]
+                    targets = page.locator('#axx-spaces-studio .ss-tab, #axx-spaces-studio .ss-btn').evaluate_all('''els => els.filter(e=>e.getClientRects().length).map(e=>{
+                      const r=e.getBoundingClientRect();return {text:e.textContent.trim(),width:r.width,height:r.height};})''')
+                    assert all(t['width'] >= 44 and t['height'] >= 44 for t in targets), targets
                     assert page.get_by_role('dialog', name='Spaces').is_visible()
                     page.screenshot(path=str(args.out / f'overview-{theme}-{width}.png'))
                     # Drag an Act onto a Space: the fenced members request carries the current revision.
@@ -78,9 +164,10 @@ def main() -> int:
                     # Keyboard: arrows move between the four views; each renders real data.
                     page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').focus()
                     page.keyboard.press('ArrowRight')
-                    assert page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').inner_text() == 'Live'
+                    assert page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').inner_text() == 'En vivo'
                     page.wait_for_selector('#axx-spaces-studio .ss-activity li')
                     assert 'Aislamiento: lógico' in page.locator('#axx-spaces-studio .ss-facts').inner_text()
+                    accessibility.append(check_accessibility(page))
                     page.screenshot(path=str(args.out / f'live-{theme}-{width}.png'))
                     page.keyboard.press('ArrowRight')
                     page.wait_for_selector('#axx-spaces-studio .ss-card')
@@ -89,6 +176,7 @@ def main() -> int:
                     page.locator('#axx-spaces-studio .ss-lane[aria-label="En curso"]').get_by_role('button', name='Pausar').click()
                     page.wait_for_function("() => __ss.posts.some(p => p.path.endsWith('/run-control') && p.body.action === 'pause' && p.body.mission_id === 'm1')")
                     page.screenshot(path=str(args.out / f'flow-{theme}-{width}.png'))
+                    accessibility.append(check_accessibility(page))
                     page.locator('#axx-spaces-studio .ss-tab[data-view="focus"]').click()
                     page.get_by_role('textbox', name='Objetivo de la misión').fill('Añade pruebas al cobro recurrente')
                     page.keyboard.press('Control+Enter')
@@ -97,18 +185,36 @@ def main() -> int:
                     assert run['instruction'] == 'Añade pruebas al cobro recurrente' and run['revision'] == 3, run
                     page.wait_for_function("() => document.querySelector('#axx-spaces-studio .ss-status').textContent.includes('Misión iniciada')")
                     page.screenshot(path=str(args.out / f'focus-{theme}-{width}.png'))
+                    accessibility.append(check_accessibility(page))
                     overflow = page.evaluate("() => document.querySelector('#axx-spaces-studio').scrollWidth - innerWidth")
                     assert overflow <= 1, f'horizontal overflow {overflow}px at {width}'
                     page.keyboard.press('Escape')
                     assert page.locator('#axx-spaces-studio').is_hidden()
-                    rows.append({'width': width, 'theme': theme, 'status': 'PASS'})
+                    if width == 1366 and theme == 'dark':
+                        check_lifecycle(page)
+                        page.evaluate('() => Axx.spacesStudio.open("focus")')
+                        selected = page.evaluate('() => Axx.spacesStudio.state.selected')
+                        page.get_by_role('button', name='Abrir entorno', exact=True).click()
+                        page.wait_for_function("() => Axx.notch.getState().physical==='docked' && Axx.notch.getState().content==='spaces'")
+                        assert page.locator('#axx-spaces-studio').is_hidden()
+                        page.wait_for_selector('.axx-space-portal select[aria-label="Espacio y especialista"]')
+                        assert page.locator('.axx-space-portal select[aria-label="Espacio y especialista"]').input_value() == selected
+                    rows.append({'width': width, 'height': height, 'dpr': page.evaluate('devicePixelRatio'),
+                                 'theme': theme, 'status': 'PASS', 'targets_44px': targets, 'accessibility': accessibility})
                     page.close()
             browser.close()
     finally:
         srv.shutdown(); srv.server_close()
     assert not errors, errors
     receipt = {'level': 'BROWSER_FIXTURE', 'native': False, 'rows': rows, 'page_errors': errors,
-               'checks': ['four_views', 'keyboard_tabs', 'act_drag_members_fenced', 'mission_flow_lanes', 'run_control', 'focus_run_ctrl_enter', 'no_horizontal_overflow', 'escape_closes']}
+               'checks': ['four_views', 'keyboard_tabs', 'act_drag_members_fenced', 'mission_flow_lanes', 'run_control', 'focus_run_ctrl_enter', 'no_horizontal_overflow', 'escape_closes',
+                          'late_reply_cannot_cross_spaces', 'closed_window_discards_preview_and_cache', 'closed_open_request_cannot_restart_polling',
+                          'environment_handoff_preserves_real_space_id', 'all_button_targets_44px', 'text_contrast_4_5', 'confirmed_theme']}
+    receipt['inputs'] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in
+                        (ROOT/'1.AXX/scripts/spaces/spaces-studio.js', ROOT/'1.AXX/scripts/spaces/spaces-studio.css',
+                         ROOT/'1.AXX/scripts/notch/spaces-portal.js', ROOT/'1.AXX/scripts/notch/notch-coordinator.js',
+                         ROOT/'1.AXX/scripts/interface-theme.js',
+                         ROOT/'1.AXX/Axx.html', Path(__file__).resolve())}
     (args.out / 'receipt.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
     print(json.dumps(receipt))
     return 0

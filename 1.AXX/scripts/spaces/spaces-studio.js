@@ -13,9 +13,10 @@
   const STATE = {READY: 'Listo', PAUSED: 'En pausa', SUSPENDED: 'Hibernado', ARCHIVED: 'Archivado'};
   const MISSION = {STARTING: 'Iniciando', RUNNING: 'En curso', PAUSED: 'En pausa', UNCERTAIN: 'Por verificar', COMPLETED: 'Completada', SUCCEEDED: 'Completada', FAILED: 'Falló', CANCELLED: 'Cancelada'};
   const FLOW = [['RUNNING', 'En curso'], ['PAUSED', 'En pausa'], ['UNCERTAIN', 'Por verificar'], ['DONE', 'Completadas'], ['FAILED', 'Detenidas']];
-  const VIEWS = [['overview', 'Overview'], ['live', 'Live'], ['flow', 'Misiones'], ['focus', 'Focus']];
+  const VIEWS = [['overview', 'Resumen'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
   const S = {open: false, view: 'overview', spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
-    thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: ''};
+    thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: '',
+    lifecycle: 0, loadRevision: 0, detailRevision: 0};
   let root = null, lastFocus = null;
 
   const el = (tag, props = {}, ...kids) => {
@@ -33,37 +34,60 @@
   const plural = (n, one, many) => n === 1 ? '1 ' + one : n + ' ' + many;
   const ago = ms => { if (!ms) return 'Sin actividad'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'Ahora' : m < 60 ? 'Hace ' + m + ' min' : m < 1440 ? 'Hace ' + Math.round(m / 60) + ' h' : new Date(ms).toLocaleDateString(); };
   const current = () => S.spaces.find(s => s.space_id === S.selected) || null;
+  const isCurrent = epoch => S.open && epoch === S.lifecycle;
+  const detailFor = (value, id) => value?.space?.space_id === id ? value : null;
   const actOf = id => S.acts.find(a => String(a.agent_id).toUpperCase().replace(/^SYNDICATE-/, '') === id) || null;
   const order = () => { try { const v = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const sorted = () => { const o = order(); return [...S.spaces].sort((a, b) => ((o.indexOf(a.space_id) + 1 || 1e9) - (o.indexOf(b.space_id) + 1 || 1e9))); };
 
   async function perform(fn, done) {
     if (S.busy) return;
+    const epoch = S.lifecycle;
     S.busy = true; S.message = ''; render();
-    try { await fn(); if (done) S.message = done; } catch (e) { S.message = e?.message || String(e); }
+    try { await fn(); if (done && isCurrent(epoch)) S.message = done; } catch (e) { if (isCurrent(epoch)) S.message = e?.message || String(e); }
     finally { S.busy = false; render(); }
   }
   async function load() {
+    if (!S.open) return;
+    const epoch = S.lifecycle, revision = ++S.loadRevision;
     const [list, profiles] = await Promise.all([api('GET', base), api('GET', '/axx-api/agents/v1/profiles').catch(() => ({profiles: []}))]);
+    if (!isCurrent(epoch) || revision !== S.loadRevision) return;
     S.spaces = list.spaces || []; S.acts = (profiles.profiles || []).filter(p => p.enabled !== false); S.loadedAt = Date.now(); S.error = '';
-    if (!S.spaces.some(s => s.space_id === S.selected)) S.selected = S.spaces.find(s => s.lifecycle_state === 'READY')?.space_id || S.spaces[0]?.space_id || '';
-    if (S.selected) S.detail = await api('GET', base + '/' + S.selected).catch(() => null);
+    for (const id of S.thumbs.keys()) if (!S.spaces.some(s => s.space_id === id && s.occupancy?.browser_bound)) S.thumbs.delete(id);
+    if (!S.spaces.some(s => s.space_id === S.selected)) {
+      S.selected = S.spaces.find(s => s.lifecycle_state === 'READY')?.space_id || S.spaces[0]?.space_id || '';
+      S.detail = null;
+    }
+    if (S.selected) {
+      const id = S.selected, detailRevision = ++S.detailRevision;
+      const detail = await api('GET', base + '/' + id).catch(() => null);
+      if (isCurrent(epoch) && revision === S.loadRevision && detailRevision === S.detailRevision && id === S.selected)
+        S.detail = detailFor(detail, id);
+    } else S.detail = null;
   }
   function thumb(space) {
     // Only a bound browser has a real frame to show; everything else shows its type, never a fake screen.
-    if (space.space_type !== 'BROWSER' || !space.occupancy?.browser_bound) return null;
+    if (!S.open || space.space_type !== 'BROWSER' || !space.occupancy?.browser_bound) return null;
     const cached = S.thumbs.get(space.space_id);
     if (!cached || Date.now() - cached.at > 30000) {
+      if (document.hidden) return cached?.src || null;
+      const epoch = S.lifecycle;
       S.thumbs.set(space.space_id, {...cached, at: Date.now()});
       api('GET', base + '/' + space.space_id + '/browser-preview').then(r => {
-        if (r?.jpeg_base64) { S.thumbs.set(space.space_id, {src: 'data:image/jpeg;base64,' + r.jpeg_base64, at: Date.now()}); render(); }
+        if (isCurrent(epoch) && S.spaces.some(s => s.space_id === space.space_id && s.occupancy?.browser_bound) && r?.jpeg_base64) {
+          S.thumbs.set(space.space_id, {src: 'data:image/jpeg;base64,' + r.jpeg_base64, at: Date.now()}); render();
+        }
       }).catch(() => {});
     }
     return cached?.src || null;
   }
   async function select(id, view) {
+    if (!S.open) return;
+    const epoch = S.lifecycle, revision = ++S.detailRevision;
     S.selected = id; S.detail = null; if (view) S.view = view; render();
-    S.detail = await api('GET', base + '/' + id).catch(() => null); render();
+    const detail = await api('GET', base + '/' + id).catch(() => null);
+    if (!isCurrent(epoch) || revision !== S.detailRevision || id !== S.selected) return;
+    S.detail = detailFor(detail, id); render();
   }
   async function assign(spaceId, act) {
     const space = S.spaces.find(s => s.space_id === spaceId);
@@ -78,6 +102,15 @@
       await api('POST', base + '/' + space.space_id + '/members', {member_act_ids: (space.member_act_ids || []).filter(a => a !== act), revision: space.revision});
       await load();
     }, act + ' salió de ' + (space.display_name || 'el Space') + '.');
+  }
+  async function openEnvironment(space) {
+    if (!A.spacesPortal?.openSpace || !A.notch?.openSpaces) throw Error('No se pudieron abrir los controles del entorno.');
+    const epoch = S.lifecycle;
+    const opened = await A.spacesPortal.openSpace(space.space_id);
+    if (!isCurrent(epoch) || S.selected !== space.space_id) return;
+    if (opened?.space_id !== space.space_id) throw Error('No se confirmó el entorno seleccionado.');
+    close();
+    A.notch.openSpaces();
   }
   async function intake(spaceId, files) {
     const paths = [...files].map(f => f.path).filter(Boolean);
@@ -145,18 +178,20 @@
   }
   function live() {
     const s = current();
-    if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Overview.'}));
-    const src = thumb(s);
-    const stage = el('div', {class: 'ss-stage'}, src ? el('img', {src, alt: 'Navegador del Space en vivo'})
-      : el('p', {class: 'ss-sub', text: s.space_type === 'BROWSER' ? 'El navegador de este Space no está iniciado.' : ['DESKTOP', 'REMOTE'].includes(s.space_type)
-        ? 'Abre el visor del escritorio desde el Notch para observarlo y tomar el control.' : 'Este Space trabaja sin pantalla propia: su actividad aparece a la derecha.'}));
+    if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Resumen.'}));
     const occ = s.occupancy || {};
+    const src = thumb(s);
+    const stage = el('div', {class: 'ss-stage'}, src ? el('img', {src, alt: 'Última vista recibida del navegador del Space'})
+      : el('p', {class: 'ss-sub', text: s.space_type === 'BROWSER'
+        ? occ.browser_bound ? 'Esperando una vista reciente del navegador.' : 'Este Space no tiene un navegador vinculado.' : ['DESKTOP', 'REMOTE'].includes(s.space_type)
+        ? 'Abre el visor del escritorio desde el Notch para observarlo y tomar el control.' : 'Este Space trabaja sin pantalla propia: su actividad aparece a la derecha.'}));
     const facts = el('ul', {class: 'ss-facts'},
       el('li', {text: 'Navegador ' + (occ.browser_bound ? 'vinculado' : 'sin vincular')}),
       el('li', {text: 'Escritorio ' + (occ.desktop_bound ? 'vinculado' : 'sin vincular')}),
       el('li', {text: plural(occ.active_runs || 0, 'misión activa', 'misiones activas')}),
-      el('li', {text: 'Aislamiento: ' + ({LIGHT: 'lógico', TEAM: 'lógico', BROWSER: 'contexto de navegador', WINDOW: 'ventana dedicada', DESKTOP: 'escritorio vinculado', REMOTE: 'host remoto'}[s.space_type] || 'lógico')}));
-    return el('section', {class: 'ss-view ss-live'}, el('div', {class: 'ss-live-main'}, stage, facts), el('aside', {class: 'ss-live-side'}, el('h3', {class: 'ss-h', text: 'Actividad'}), activity(S.detail)));
+      el('li', {text: ['LIGHT', 'TEAM'].includes(s.space_type) ? 'Aislamiento: lógico' : 'Tipo de Space: ' + (TYPE[s.space_type] || 'Sin especificar')}));
+    return el('section', {class: 'ss-view ss-live'}, el('div', {class: 'ss-live-main'}, stage, facts,
+      btn('Abrir entorno', () => void perform(() => openEnvironment(s)))), el('aside', {class: 'ss-live-side'}, el('h3', {class: 'ss-h', text: 'Actividad'}), activity(S.detail)));
   }
   function flow() {
     const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status}));
@@ -199,7 +234,8 @@
       el('div', {class: 'ss-focus-main'},
         el('header', {class: 'ss-focus-head'}, el('div', {}, el('h2', {text: s.display_name || s.owner_act_id}),
           el('span', {class: 'ss-sub', text: (TYPE[s.space_type] || s.space_type) + ' · ' + (STATE[s.lifecycle_state] || s.lifecycle_state) + ' · responsable ' + s.owner_act_id})),
-          el('div', {class: 'ss-row'}, owner && A.acts?.chooseForChat ? btn('Conversar con ' + s.owner_act_id, () => void perform(async () => { await A.acts.chooseForChat(owner.agent_id); close(); A.companion?.openFeature?.('chat'); })) : null, lifecycle)),
+          el('div', {class: 'ss-row'}, owner && A.acts?.chooseForChat ? btn('Conversar con ' + s.owner_act_id, () => void perform(async () => { await A.acts.chooseForChat(owner.agent_id); close(); A.companion?.openFeature?.('chat'); })) : null,
+            lifecycle, btn('Abrir entorno', () => void perform(() => openEnvironment(s))))),
         el('h3', {class: 'ss-h', text: 'Nueva misión'}), input, el('div', {class: 'ss-row'}, start, el('span', {class: 'ss-sub', text: s.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones.'})),
         el('h3', {class: 'ss-h', text: 'Especialistas'}), members,
         el('h3', {class: 'ss-h', text: 'Recursos'}), drop, resources),
@@ -232,9 +268,11 @@
   function tick() {  // on-demand refresh: only while open and visible, never a per-frame loop
     clearTimeout(S.timer);
     if (!S.open) return;
+    const epoch = S.lifecycle;
     S.timer = setTimeout(async () => {
-      if (S.open && !document.hidden && !S.busy) { try { await load(); render(); } catch (e) { S.error = 'No se pudieron actualizar los Spaces: ' + (e.message || e); render(); } }
-      tick();
+      if (!isCurrent(epoch)) return;
+      if (!document.hidden && !S.busy) { try { await load(); if (isCurrent(epoch)) render(); } catch (e) { if (isCurrent(epoch)) { S.error = 'No se pudieron actualizar los Spaces: ' + (e.message || e); render(); } } }
+      if (isCurrent(epoch)) tick();
     }, 5000);
   }
   async function open(view) {
@@ -245,13 +283,18 @@
       const css = el('link', {rel: 'stylesheet', href: 'scripts/spaces/spaces-studio.css'});
       if (!document.querySelector('link[href="scripts/spaces/spaces-studio.css"]')) document.head.append(css);
     }
-    lastFocus = document.activeElement; S.open = true; if (view) S.view = view; root.hidden = false; render();
-    try { await load(); } catch (e) { S.error = 'No se pudieron cargar los Spaces: ' + (e.message || e); }
+    if (!S.open) lastFocus = document.activeElement;
+    const epoch = ++S.lifecycle;
+    S.open = true; if (view) S.view = view; root.hidden = false; render();
+    try { await load(); } catch (e) { if (isCurrent(epoch)) S.error = 'No se pudieron cargar los Spaces: ' + (e.message || e); }
+    if (!isCurrent(epoch)) return;
     render(); root.querySelector('.ss-tab[aria-selected="true"]')?.focus(); tick();
   }
   function close() {
-    S.open = false; clearTimeout(S.timer);
-    if (root) root.hidden = true;
+    S.open = false; ++S.lifecycle; ++S.loadRevision; ++S.detailRevision;
+    clearTimeout(S.timer); S.timer = 0;
+    S.thumbs.clear(); S.frame = null; S.detail = null;
+    if (root) { root.hidden = true; root.replaceChildren(); }
     lastFocus?.focus?.({preventScroll: true});
   }
   A.spacesStudio = {open, close, get state() { return S; }, render};

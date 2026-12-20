@@ -55,7 +55,7 @@
     let idleFaded = false;
     let idleTimer = null;
     let pointerInsideNotch = false;
-    let pendingMusicOpen = false;
+    let pendingContentOpen = null;
     let transitionTimer = null;
     let identityFlight = null;
 
@@ -608,6 +608,7 @@
 
     function dispatch(event) {
       if (!NS) return state;
+      if (event.type === 'UNDOCK_REQUEST' || event.type === 'TRANSITION_CANCEL') pendingContentOpen = null;
       if (state.stageOpen && state.content === 'media' && (event.type === 'SET_CONTENT_MODE' || (event.type === 'SET_SURFACE_SIZE' && event.size !== 'stage'))) {
         dispatch({type:'CLOSE_STAGE',nextSize:'compact'});
       }
@@ -631,9 +632,10 @@
         if (state.physical === 'free' || state.physical === 'docked') resetIdentityMotion();
         if (previousPhysical === 'retracting' && state.physical === 'docking') motion?.snap({width:112,height:20,radius:14});
       }
-      if (pendingMusicOpen && state.physical === 'docked') {
-        pendingMusicOpen = false;
-        queueMicrotask(() => dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true}));
+      if (pendingContentOpen && state.physical === 'docked') {
+        const content = pendingContentOpen;
+        pendingContentOpen = null;
+        queueMicrotask(() => dispatch({type:'SET_CONTENT_MODE',content,size:'expanded',activate:true}));
       }
       const ctx = collectContext();
       const layout = computeTargets(state, ctx);
@@ -1286,9 +1288,15 @@
       if (!['system','local'].includes(root.Axx?.media16?.source)) root.Axx?.media16?.choose?.('system');
       const panel = document.getElementById('panel');
       if (panel && !panel.hidden && panel.dataset.notchMedia !== 'true') root.Axx?.app?.closePanel?.();
-      if (state.physical !== 'docked') { pendingMusicOpen = true; dockNow(); }
+      if (state.physical !== 'docked') { pendingContentOpen = 'media'; dockNow(); }
       else dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true});
       void root.Axx?.nativeMusic?.refresh?.();
+    }
+
+    function openSpaces() {
+      if (state.physical !== 'docked') { pendingContentOpen = 'spaces'; dockNow(); }
+      else dispatch({type:'SET_CONTENT_MODE',content:'spaces',size:'expanded',activate:true});
+      return state;
     }
 
     function undockNow() {
@@ -1539,6 +1547,7 @@
     const api = {
       init,
       openMusic,
+      openSpaces,
       listMonitors,
       moveToMonitor,
       cycleMonitor,
