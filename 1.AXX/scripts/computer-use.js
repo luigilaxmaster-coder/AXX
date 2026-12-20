@@ -44,11 +44,11 @@
   @media(prefers-reduced-motion:reduce){#computer-use *{animation:none!important;transition:none!important}}
  </style>
  <div id="computer-use">
-  <p class="cu-intro">Live Context y Computer Use comparten una sola autorización en <strong>Inteligencia y asistencia</strong>. AXX elige automáticamente la aplicación relevante con Auto Window y usa el modelo global autorizado; no necesitas ChatGPT ni elegir ventanas a mano.</p>
+  <p class="cu-intro">AXX puede ver y usar la aplicación adecuada con tu permiso. Un solo permiso, en <strong>Inteligencia y asistencia</strong>.</p>
   <div class="cu-status"><div><strong role="status" aria-live="polite"><i class="cu-dot" aria-hidden="true"></i><span id="cu-live">Sin autorizar</span></strong><p id="cu-chat"></p><p id="cu-model"></p><p id="cu-target" hidden></p><p id="cu-diagnostic" role="alert" hidden></p></div><div class="cu-row"><button type="button" id="cu-chat-open">Ir al chat</button></div></div>
   <section class="cu-section">
-   <h3>Estado efectivo</h3>
-   <p id="cu-summary">Sin asistencia activa. Abre Inteligencia y asistencia para aceptar el modo Asistente activo o Autónomo.</p>
+   <h3>Estado</h3>
+   <p id="cu-summary">Asistencia desactivada.</p>
    <div class="cu-row" style="margin-top:10px">
     <button type="button" id="cu-open-hub" class="primary">Configurar en Inteligencia y asistencia</button>
     <button type="button" id="cu-pause" hidden>Pausar</button>
@@ -57,7 +57,7 @@
    <p class="cu-help" id="cu-next"></p>
   </section>
   <details class="cu-section"><summary style="cursor:pointer;font-size:12px;min-height:32px">Alcance, privacidad y parada</summary>
-   <p>La autorización agrupada incluye Live Context, Computer Use, herramientas, Magic Pen, REFLEX, OMNIS, Acts y Spaces según el modo aceptado. El alcance de aplicaciones y las exclusiones se configuran una sola vez. Detener ahora revoca de inmediato Live Context y Computer Use; Pausar suspende ambos sin perder la autorización vigente.</p>
+   <p>El permiso agrupa ver la pantalla, señalar, usar herramientas y actuar, según el modo aceptado. El alcance de aplicaciones y las exclusiones se configuran una sola vez. Detener ahora revoca de inmediato Live Context y Computer Use; Pausar suspende ambos sin perder la autorización vigente.</p>
    <p>AXX no controla UAC, pantallas bloqueadas, gestores de contraseñas ni terminales protegidas. Las imágenes de control son temporales y no se guardan en el historial. Las operaciones destructivas, financieras o externas conservan su confirmación separada.</p>
   </details>
   <p id="cu-error" role="alert" hidden></p>
@@ -138,10 +138,10 @@
   const minutes = perms.expires_in != null ? Math.max(1, Math.ceil(perms.expires_in / 60)) : null;
   text('cu-summary', active
     ? `${perms.mode_label || (perms.mode === 'autonomous' ? 'Autónomo' : 'Asistente activo')}${paused ? ' · en pausa' : ' · activo'}${minutes ? ` · ${minutes} min restantes` : ''}. Live Context: ${live.enabled ? (paused ? 'en pausa' : (live.active ? 'observando' : 'listo')) : 'desactivado'}. Computer Use: ${cu.active ? (cu.allow_input ? 'control autorizado' : 'solo observación') : 'inactivo'}.${live.error ? ' ' + live.error : ''}`
-    : 'Sin asistencia activa. Abre Inteligencia y asistencia para aceptar el modo Asistente activo o Autónomo.');
+    : 'Asistencia desactivada.');
   text('cu-next', active
     ? (paused ? 'Pulsa Reanudar para restaurar Live Context y Computer Use con el tiempo restante.' : (live.error ? 'Live Context requiere atención: ' + live.error : 'Escribe tu orden en el chat. AXX observará la aplicación relevante y usará herramientas cuando haga falta.'))
-    : 'Un solo consentimiento activa Live Context, Computer Use, herramientas, Magic Pen, REFLEX, OMNIS, Acts y Spaces según el modo.');
+    : 'Un permiso cubre ver, señalar y actuar. Tú decides el alcance.');
   const diagnostic = cu.last_error || live.error;
   $('cu-diagnostic').hidden = !diagnostic;
   text('cu-diagnostic', diagnostic || '');
