@@ -78,6 +78,14 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
    assert.equal(await page.locator('.axx-acts-studio').getAttribute('aria-busy'),'false');
    assert.equal(await page.getByRole('button',{name:'Reintentar carga',exact:true}).count(),1);
    await page.evaluate(()=>window.__uiFailure=false);
+   // "Conversar con FORGE" binds the chat to the Space's Act through Acts Studio and opens Chat.
+   await filter.selectOption('');
+   await page.evaluate(()=>{window.__chosen=[];const real=Axx.acts.chooseForChat;Axx.acts.chooseForChat=async id=>{window.__chosen.push(id);};window.__restoreChoose=()=>{Axx.acts.chooseForChat=real;};});
+   await page.getByRole('button',{name:'Conversar con FORGE',exact:true}).click();
+   await page.waitForFunction(()=>window.__chosen.length===1);
+   assert.deepEqual(await page.evaluate(()=>window.__chosen),['FORGE']);
+   await page.waitForFunction(()=>document.querySelector('#panel')?.dataset.view==='chat');
+   await page.evaluate(()=>window.__restoreChoose());
   }
   rows.push({width,theme,notchTheme,status:'PASS'});await page.close();
  }

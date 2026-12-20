@@ -664,6 +664,14 @@
           hibernate.title = occ.active_runs ? 'Hay una misión en curso' : 'Libera navegador y escritorio y suspende el Space';
           out.append(hibernate);
         }
+        const ownerProfile = profiles.find(p => String(p.agent_id).toUpperCase().replace(/^SYNDICATE-/, '') === current.owner_act_id);
+        if (ownerProfile?.enabled !== false && ownerProfile && A.acts?.chooseForChat) {
+          // Same binding Acts Studio uses: the chat answers as this Act while its missions keep running here.
+          out.append(button('Conversar con ' + current.owner_act_id, () => void perform(async () => {
+            await A.acts.chooseForChat(ownerProfile.agent_id);
+            A.companion?.openFeature?.('chat'); document.getElementById('chat-input')?.focus();
+          })));
+        }
         out.append(button('Actividad y resultados', () => void perform(async () => {
           detail = await api('GET', base + '/' + selected);
         })));
