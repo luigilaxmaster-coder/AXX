@@ -372,6 +372,8 @@ class LiveSession:
         self.native_status: dict[str, Any] = {'active': False, 'mode': 'hybrid', 'model': None}
         self.native_reply_muted = False
         self.screen_shared = False
+        self.screen_share_epoch = 0
+        self.perception_cancelled = threading.Event()
         self.native_tool_calls: dict[str, dict[str, Any]] = {}
         self.native_transcript: dict[str, dict[str, Any]] = {}
         self.systemone_last: dict[str, Any] | None = None
@@ -403,6 +405,9 @@ class LiveSession:
             'duplex_degraded': self.duplex_degraded, 'client_info': dict(self.client_info),
             'paused': self.paused, 'emergency_stopped': self.emergency_stopped,
             'screen_shared': self.screen_shared, 'native_reply_muted': self.native_reply_muted,
+            'screen_share_epoch': self.screen_share_epoch,
+            'screen_capture_consent': ((self.profile.get('native_live') or {}).get('privacy') or {}).get('consent_confirmed') is True
+                and ((self.profile.get('native_live') or {}).get('privacy') or {}).get('send_screen') is True,
             'perception': {'mode': self.perception_mode, 'frames': self.perception_frames,
                            'changed': self.perception_changed, 'deduped': self.perception_deduped,
                            'skip_backpressure': self.perception_skip_backpressure,
@@ -2059,6 +2064,18 @@ class LiveService:
             updated['id'] = PROFILE_ID
             updated['name'] = PROFILE_NAME
             _validate_profile(updated)
+            old_capture = session.profile.get('native_live') or {}
+            new_capture = updated.get('native_live') or {}
+            if any(old_capture.get(key) != new_capture.get(key)
+                   for key in ('privacy', 'vision', 'vault_connection', 'model')):
+                session.screen_share_epoch += 1
+                session.perception_cancelled.set()
+                session.perception_cancelled = threading.Event()
+                privacy = new_capture.get('privacy') or {}
+                if privacy.get('consent_confirmed') is not True or privacy.get('send_screen') is not True:
+                    session.screen_shared = False
+                if session.native_bridge is not None:
+                    session.native_bridge.revoke_video()
             session.profile = updated
             new_effective = one_touch.effective_engine_mode(session.profile)
             new_model = (session.profile.get('native_live') or {}).get('model')
@@ -2220,12 +2237,20 @@ class LiveService:
         ticket = secrets.token_urlsafe(32)
         expires = self.clock() + max(5.0, min(120.0, float(ttl_seconds)))
         with self._lock:
-            self._tickets[ticket] = {'session_id': session_id, 'expires_at': expires}
+            session = self.session(session_id) if session_id is not None else None
+            if session is not None and session.closed:
+                raise ValueError('Sesión LIVE cerrada; no se renueva el ticket.')
+            self._tickets[ticket] = {'session_id': session_id, 'expires_at': expires,
+                                    'generation': session.generation if session else None,
+                                    'screen_share_epoch': session.screen_share_epoch if session else None}
             if len(self._tickets) > 256:
                 for key in [k for k, v in self._tickets.items() if v['expires_at'] <= self.clock()]:
                     self._tickets.pop(key, None)
-        return {'ticket': ticket, 'ws_path': '/axx-api/live/socket?ticket=' + ticket,
-                'expires_in': round(expires - self.clock(), 1)}
+            result = {'ticket': ticket, 'ws_path': '/axx-api/live/socket?ticket=' + ticket,
+                      'expires_in': round(expires - self.clock(), 1)}
+            if session is not None:
+                result['session'] = session.snapshot()
+            return result
 
     def consume_ticket(self, ticket: str) -> dict[str, Any] | None:
         if not isinstance(ticket, str) or not 20 <= len(ticket) <= 160:
@@ -2233,6 +2258,10 @@ class LiveService:
         with self._lock:
             row = self._tickets.pop(ticket, None)
             if not row or row['expires_at'] <= self.clock():
+                return None
+            session = self._sessions.get(row['session_id'])
+            if (session is None or session.closed or session.generation != row['generation']
+                    or session.screen_share_epoch != row['screen_share_epoch']):
                 return None
             return row
 
@@ -2432,6 +2461,7 @@ class LiveService:
             if session.closed:
                 return {'stopped': True, 'already_stopped': True, 'live_session_id': live_session_id}
             session.closed = True
+            session.perception_cancelled.set()
             session.audio_active = False
             native_bridge = session.native_bridge
             session.native_bridge = None
@@ -2504,6 +2534,12 @@ class LiveService:
                 return
             session.sender = None
             session.socket_attached = False
+            session.screen_shared = False
+            session.screen_share_epoch += 1
+            session.perception_cancelled.set()
+            session.perception_cancelled = threading.Event()
+            if session.native_bridge is not None:
+                session.native_bridge.revoke_video()
             session.audio_active = False
             session.tts_active = False
             session.generation += 1
@@ -2685,6 +2721,11 @@ class LiveService:
         if kind == 'session.pause':
             with self._lock:
                 session.paused = True
+                session.screen_shared = False
+                session.screen_share_epoch += 1
+                session.perception_cancelled.set()
+                if session.native_bridge is not None:
+                    session.native_bridge.revoke_video()
                 session.tts_active = False
                 session.tts_generation += 1
                 session.generation += 1
@@ -4720,6 +4761,11 @@ class LiveService:
             session = self.session(live_session_id)
             if session.closed:
                 raise ValueError('Sesión LIVE cerrada.')
+            session.screen_share_epoch += 1
+            session.perception_cancelled.set()
+            session.perception_cancelled = threading.Event()
+            if session.native_bridge is not None:
+                session.native_bridge.revoke_video()
             native_cfg = session.profile.get('native_live') if isinstance(session.profile.get('native_live'), dict) else {}
             privacy = native_cfg.get('privacy') if isinstance(native_cfg.get('privacy'), dict) else {}
             consented = privacy.get('consent_confirmed') is True and privacy.get('send_screen') is True
@@ -4731,8 +4777,86 @@ class LiveService:
             self._emit(session, 'screen_share', {'shared': enabled, 'reason': 'user_toggle'})
             return {'ok': True, 'screen_shared': enabled, 'live_session_id': live_session_id}
 
+    def _capture_authority(self, session: LiveSession, *, context: dict[str, Any] | None = None,
+                           expected: dict[str, Any] | None = None, admit: bool = False,
+                           for_model: bool = False) -> dict[str, Any]:
+        """Resolve identity server-side and reuse the existing broker admission.
+
+        A renderer target is a hint, never a permission. The same captured epoch,
+        presence fence and durable broker generation are checked after capture
+        and by the native transport immediately before dispatch.
+        """
+        from backend.workspaces import auto_window
+        if session.closed or session.paused or session.emergency_stopped or not session.socket_attached:
+            raise PermissionError('session_inactive')
+        privacy = (session.profile.get('native_live') or {}).get('privacy') or {}
+        if privacy.get('consent_confirmed') is not True or privacy.get('send_screen') is not True:
+            raise PermissionError('screen_consent_required')
+        if not session.screen_shared:
+            raise PermissionError('screen_sharing_disabled')
+        if expected is not None and (expected['epoch'] != session.screen_share_epoch
+                or expected['generation'] != session.generation
+                or expected['presence_fence'] != self._presence_fence(session)
+                or expected['cancelled'].is_set()):
+            raise PermissionError('stale_capture_generation')
+        hint = expected['window'] if expected is not None else (context or {}).get('current_window')
+        if not isinstance(hint, dict):
+            resolved = auto_window.resolve_window('', conversation_id=session.conversation_id,
+                                                  last=auto_window.last_target(session.conversation_id))
+            hint = resolved.get('window') if resolved.get('status') == 'FOUND' else None
+        if (not isinstance(hint, dict) or type(hint.get('window_id')) is not int
+                or type(hint.get('pid')) is not int or min(hint['window_id'], hint['pid']) < 1):
+            raise PermissionError('no_authorized_window_identity')
+        window = auto_window.current_identity(hint['window_id'], hint['pid'])
+        if (not window or window.get('blocked') or window.get('is_self')
+                or not window.get('process_started')
+                or (hint.get('process_started') and hint['process_started'] != window['process_started'])):
+            raise PermissionError('window_identity_unavailable')
+        broker = self._broker()
+        if broker is None or not hasattr(broker, 'admit'):
+            raise PermissionError('authorization_broker_required')
+        status = self._broker_status(session.conversation_id)
+        if not status or not status.get('active') or status.get('paused'):
+            raise PermissionError('observation_not_authorized')
+        if for_model and (status.get('scope') or {}).get('send_to_model') is not True:
+            raise PermissionError('model_observation_not_authorized')
+        request = broker._command_request('axx.computer.observe', {}, 'read', window)
+        request['effect'] = 'observe'
+        if for_model:
+            native = session.profile.get('native_live') or {}
+            recipient = {'provider_name': native.get('vault_connection'),
+                         'model': getattr(session.native_bridge, 'model', None)}
+            if recipient not in (status.get('scope') or {}).get('authorized_destinations', []):
+                raise PermissionError('model_destination_not_authorized')
+            request['identity']['provider'] = recipient['provider_name']
+        decision = broker.evaluate(session.conversation_id, request,
+                                   live_session_id=session.live_session_id, audit=False)
+        generation = decision.get('permission_generation')
+        if decision.get('decision') != 'ALLOW' or type(generation) is not int:
+            raise PermissionError(decision.get('reason_code') or 'observation_not_authorized')
+        if expected is not None and generation != expected['permission_generation']:
+            raise PermissionError('permission_generation_changed')
+        if admit:
+            decision = broker.admit(session.conversation_id, request,
+                                    live_session_id=session.live_session_id, expected_generation=generation)
+            if decision.get('decision') != 'ALLOW':
+                raise PermissionError(decision.get('reason_code') or 'observation_not_authorized')
+        return {'epoch': session.screen_share_epoch, 'generation': session.generation,
+                'presence_fence': self._presence_fence(session), 'permission_generation': generation,
+                'window': window, 'cancelled': session.perception_cancelled}
+
+    def _capture_dispatch_allowed(self, session: LiveSession, authority: dict[str, Any]) -> bool:
+        with self._lock:
+            try:
+                self._capture_authority(session, expected=authority, for_model=True)
+                return True
+            except Exception:
+                return False
+
     def perceive(self, live_session_id: str, *, mode: str | None = None,
                  capture: bool | None = None, sampler: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+        if capture is not None and type(capture) is not bool:
+            raise ValueError('capture debe ser booleano o null.')
         with self._lock:
             session = self.session(live_session_id)
             if mode is not None:
@@ -4761,6 +4885,14 @@ class LiveService:
                                  and screen_consented and session.screen_shared)
             should_capture = ((mode_now == 'action' and profile.get('perception', {}).get('capture_in_action', True))
                               or native_vision) if capture is None else bool(capture)
+            authority = None
+            if should_capture:
+                try:
+                    authority = self._capture_authority(session, context=context, admit=True)
+                    context['current_window'] = copy.deepcopy(authority['window'])
+                except Exception as exc:
+                    return {'sampled': False, 'reason': str(exc), 'captured': False,
+                            'image_sent_to_model': False}
             session.perception_inflight = True
         started = self.clock()
         frame: dict[str, Any] = {}
@@ -4769,7 +4901,8 @@ class LiveService:
                 frame = sampler(mode=mode_now, capture=should_capture, context=context) or {}
             else:
                 frame = self._default_perception_sample(mode=mode_now, capture=should_capture, context=context,
-                                                        session=session)
+                                                        session=session,
+                                                        cancelled=authority['cancelled'] if authority else None)
         except Exception as exc:
             frame = {'error': type(exc).__name__ + ': ' + str(exc)[:160]}
         elapsed = (self.clock() - started) * 1000.0
@@ -4778,20 +4911,27 @@ class LiveService:
             if session is None or session.closed:
                 return {'sampled': False, 'reason': 'session_closed'}
             session.perception_inflight = False
+            if authority is not None:
+                try:
+                    self._capture_authority(session, expected=authority)
+                except Exception as exc:
+                    return {'sampled': False, 'reason': str(exc), 'captured': False,
+                            'image_sent_to_model': False}
             session.perception_last_at = self.clock()
             if mode_now != session.perception_mode:
                 session.perception_mode = session.perception_mode
             fps = PERCEPTION_FPS[mode_now]
             session.perception_next_due = self.clock() + 1.0 / fps
             result = self._record_perception_locked(session, frame, source='backend', mode=mode_now,
-                                                    elapsed_ms=elapsed, capture=should_capture)
+                                                    elapsed_ms=elapsed, capture=should_capture,
+                                                    capture_authority=authority)
             result['mode'] = mode_now
             result['target_fps'] = fps
             result['elapsed_ms'] = round(elapsed, 3)
             return result
 
     def _default_perception_sample(self, *, mode: str, capture: bool, context: dict[str, Any],
-                                   session: LiveSession) -> dict[str, Any]:
+                                   session: LiveSession, cancelled=None) -> dict[str, Any]:
         from backend.workspaces import auto_window
         window = None
         try:
@@ -4827,7 +4967,7 @@ class LiveService:
             adaptive_side = 480 if session.perception_idle_dedupes >= 4 else 640
             captured = native_capture.capture_window_fast(
                 int(window['window_id']), pid, str(birth), expected_bounds=bounds, max_side=adaptive_side,
-                jpeg_quality=60)
+                jpeg_quality=60, cancelled=cancelled)
             jpeg = base64.b64decode(captured.get('jpeg') or '')
             digest = hashlib.sha256(jpeg).hexdigest()
             from PIL import Image, ImageChops
@@ -4854,7 +4994,8 @@ class LiveService:
                                                   capture=False)
 
     def _record_perception_locked(self, session: LiveSession, frame: dict[str, Any], *, source: str,
-                                  mode: str, elapsed_ms: float, capture: bool) -> dict[str, Any]:
+                                  mode: str, elapsed_ms: float, capture: bool,
+                                  capture_authority: dict[str, Any] | None = None) -> dict[str, Any]:
         if not isinstance(frame, dict):
             raise ValueError('Frame de percepción inválido.')
         # Drop raw image-like fields if a client sends them; only metadata/hash/regions are kept.
@@ -4864,15 +5005,22 @@ class LiveService:
                                                              'native_jpeg_base64')}
         thumb = frame.get('thumb_bytes') if isinstance(frame.get('thumb_bytes'), bytes) else None
         native_video_sent = False
-        if isinstance(native_jpeg_b64, str) and native_jpeg_b64 and self._native_active(session):
+        if (source == 'backend' and capture and capture_authority is not None
+                and isinstance(native_jpeg_b64, str) and native_jpeg_b64 and self._native_active(session)):
             native_cfg = session.profile.get('native_live') if isinstance(session.profile.get('native_live'), dict) else {}
             privacy = native_cfg.get('privacy') if isinstance(native_cfg.get('privacy'), dict) else {}
             vision = native_cfg.get('vision') if isinstance(native_cfg.get('vision'), dict) else {}
             if (vision.get('enabled') is True and privacy.get('consent_confirmed') is True
                     and privacy.get('send_screen') is True and session.screen_shared):
                 try:
+                    identity = frame.get('identity') or {}
+                    if any(identity.get(key) != capture_authority['window'].get(key)
+                           for key in ('window_id', 'pid')):
+                        raise PermissionError('capture_identity_changed')
                     jpeg = base64.b64decode(native_jpeg_b64, validate=True)
-                    native_video_sent = bool(session.native_bridge.send_video(jpeg, stream_id='screen').get('sent'))
+                    native_video_sent = bool(session.native_bridge.send_video(
+                        jpeg, stream_id='screen', authorize=lambda: self._capture_dispatch_allowed(
+                            session, capture_authority)).get('sent'))
                 except Exception:
                     native_video_sent = False
         identity_geometry = {

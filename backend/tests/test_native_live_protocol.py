@@ -35,6 +35,10 @@ class FakeTransport:
             raise RuntimeError('send_failed')
         self.sent.append(copy.deepcopy(payload))
 
+    def send_guarded_json(self, payload, *, authorize):
+        if authorize():
+            self.send_json(payload)
+
     def close(self):
         self.closed = True
 
@@ -300,9 +304,10 @@ class BridgeTests(unittest.TestCase):
         text_event = [p for p in transport.sent if p.get('event_type') == 'input'][-1]
         self.assertEqual(text_event['content'], [{'type': 'text', 'text': 'hola'}])
         self.assertFalse(bridge.send_video(b'not-jpeg')['sent'])
-        self.assertTrue(bridge.send_video(jpeg_bytes())['sent'])
+        self.assertFalse(bridge.send_video(jpeg_bytes())['sent'])
+        self.assertTrue(bridge.send_video(jpeg_bytes(), authorize=lambda: True)['sent'])
         clock.advance(0.5)
-        limited = bridge.send_video(jpeg_bytes())
+        limited = bridge.send_video(jpeg_bytes(), authorize=lambda: True)
         self.assertFalse(limited['sent'])
         self.assertEqual(limited['reason'], 'fps_limit')
         self.assertEqual(bridge.keepalive_tick()['reason'], 'not_duplex_connected')

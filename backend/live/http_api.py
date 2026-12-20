@@ -356,6 +356,8 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
     if path == '/axx-api/live/perceive':
         if set(body) - {'live_session_id', 'mode', 'capture'} or not isinstance(body.get('live_session_id'), str):
             raise ValueError('Indica live_session_id.')
+        if body.get('capture') is not None and type(body['capture']) is not bool:
+            raise ValueError('capture debe ser booleano o null.')
         result = live.perceive(body['live_session_id'], mode=body.get('mode'), capture=body.get('capture'))
         handler._send_json(200, result)
         return True

@@ -13,6 +13,8 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch as mock_patch
+from backend.permission_broker import UnifiedPermissionBroker
 
 from backend.live import protocol as proto
 from backend.live.service import LiveService
@@ -45,6 +47,10 @@ class FakeNativeTransport:
     def send_json(self, payload):
         with self.lock:
             self.sent.append(copy.deepcopy(payload))
+
+    def send_guarded_json(self, payload, *, authorize):
+        if authorize():
+            self.send_json(payload)
 
     def close(self):
         self.closed = True
@@ -528,8 +534,20 @@ class NativeIntegrationTests(unittest.TestCase):
                 svc.close()
 
     def test_vision_forwarding_requires_privacy_and_never_stores_raw_jpeg(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            svc, broker, events, actions, transports, clock = make_native_service(tmp)
+        window = {'window_id': 1, 'pid': 2, 'process_started': 'fixture-birth',
+                  'app_key': 'notepad', 'process_name': 'notepad.exe'}
+        class VisionBroker(FakeBroker):
+            _command_request = staticmethod(UnifiedPermissionBroker._command_request)
+            def status(self, *args, **kwargs):
+                return {**super().status(*args, **kwargs), 'scope': {'send_to_model': True,
+                    'authorized_destinations': [{'provider_name': 'gemini', 'model': 'gemini-live-1'}]}}
+            def evaluate(self, *args, **kwargs):
+                return {**super().evaluate(*args, **kwargs), 'permission_generation': 1}
+            def admit(self, cid, request, *, expected_generation, **kwargs):
+                return self.evaluate(cid, request, **kwargs)
+        with tempfile.TemporaryDirectory() as tmp, mock_patch(
+                'backend.workspaces.auto_window.current_identity', return_value=window):
+            svc, broker, events, actions, transports, clock = make_native_service(tmp, broker=VisionBroker())
             try:
                 patch = native_profile_patch()
                 svc.save_profile(patch)
@@ -541,7 +559,7 @@ class NativeIntegrationTests(unittest.TestCase):
                 def sampler(**kwargs):
                     frame = {'observed_at_mono': clock.t, 'mode': kwargs.get('mode'), 'source': 'test',
                              'native_jpeg_base64': base64.b64encode(jpeg_bytes()).decode('ascii'),
-                             'frame_sha256': 'hash-v1', 'identity': {'window_id': 'w1', 'pid': 1}}
+                             'frame_sha256': 'hash-v1', 'identity': {'window_id': 1, 'pid': 2}}
                     return frame
 
                 denied = svc.perceive(sid, capture=True, sampler=sampler)
@@ -562,6 +580,7 @@ class NativeIntegrationTests(unittest.TestCase):
                 sid = create_attached(svc, events)
                 wait_for(lambda: len(transports) == 2)
                 transport2 = transports[1]
+                svc.handle_control(sid, {'type': 'context.update', 'context': {'current_window': window}})
                 transport2.emit({'event_type': 'interaction.created', 'interaction_id': 'int-v2'})
                 clock.advance(2.0)
                 seen = {}

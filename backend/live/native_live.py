@@ -996,14 +996,31 @@ class NativeLiveBridge:
         return {'sent': sent, 'bytes': len(silence), 'seconds': 0.1,
                 'chunks': self.keepalive_chunks}
 
+    def revoke_video(self) -> None:
+        revoke = getattr(self.transport, 'revoke_video', None)
+        if revoke is not None:
+            revoke()
+
+    def _video_authorized(self, authorize: Callable[[], bool]) -> bool:
+        try:
+            if not authorize():
+                return False
+            with self._lock:
+                return (self.state == 'connected' and not self._closed and not self._ended
+                        and not self._capture_usage({}))
+        except Exception:
+            return False
+
     def send_video(self, jpeg: bytes, *, mime_type: str = 'image/jpeg',
-                   stream_id: str = 'screen') -> dict[str, Any]:
+                   stream_id: str = 'screen', authorize: Callable[[], bool] | None = None) -> dict[str, Any]:
         if self.model not in GEMINI_MODELS:
             return {'sent': False, 'reason': 'unknown_model'}
         if not isinstance(jpeg, (bytes, bytearray)) or not 64 <= len(jpeg) <= 512 * 1024:
             return {'sent': False, 'reason': 'invalid_frame'}
         if not jpeg.startswith(b'\xff\xd8'):
             return {'sent': False, 'reason': 'not_jpeg'}
+        if authorize is None or not authorize():
+            return {'sent': False, 'reason': 'capture_authorization_required'}
         now = self.clock()
         with self._lock:
             last = self.last_video_sent_at
@@ -1012,13 +1029,21 @@ class NativeLiveBridge:
                 return {'sent': False, 'reason': 'fps_limit'}
             if self.state != 'connected' or self._closed or self._ended:
                 return {'sent': False, 'reason': 'not_connected'}
+            if self._capture_usage({}):
+                return {'sent': False, 'reason': 'native_budget_unavailable'}
             self.last_video_sent_at = now
             self.video_frames_sent += 1
             self.video_seconds += 1.0  # one frame represents 1 FPS for estimation
         payload = {'event_type': 'input.video.append', 'mime_type': mime_type,
                    'data': base64.b64encode(bytes(jpeg)).decode('ascii'),
                    'stream_id': str(stream_id)[:40]}
-        sent = self._send(payload)
+        try:
+            # The callback is retained through the asynchronous queue, not just
+            # checked by the producer before queuing potentially stale pixels.
+            self.transport.send_guarded_json(payload, authorize=lambda: self._video_authorized(authorize))
+            sent = True
+        except Exception:
+            sent = False
         if not sent:
             self.video_frames_sent = max(0, self.video_frames_sent - 1)
         return {'sent': sent, 'bytes': len(jpeg), 'fps': 1.0, 'stream_id': str(stream_id)[:40]}
@@ -1539,7 +1564,9 @@ class GeminiLiveWebSocketTransport:
         self._wake: asyncio.Event | None = None
         self._connected: asyncio.Event | None = None
         self._control: deque[str] = deque()
-        self._realtime: deque[str] = deque()
+        self._realtime: deque[str | tuple[str, Callable[[], bool], int]] = deque()
+        self._video_epoch = 0
+        self._video_lock = threading.Lock()
         self._error: str | None = None
         self._phase = 'init'
         self._reconnect_requested = False
@@ -1791,7 +1818,7 @@ class GeminiLiveWebSocketTransport:
                 continue
             # Control first: lifecycle/tool/text events are never dropped or
             # delayed behind audio frames.
-            while self._control:
+            while self._control and not self._closed.is_set():
                 encoded = self._control.popleft()
                 try:
                     await ws.send(encoded)
@@ -1801,8 +1828,18 @@ class GeminiLiveWebSocketTransport:
                         self._emit_error(code, msg, 'send', http_status=status,
                                          request_id=rid, retry_after=retry)
                     return
-            while self._realtime and connected.is_set():
+            while self._realtime and connected.is_set() and not self._closed.is_set():
                 encoded = self._realtime.popleft()
+                if isinstance(encoded, tuple):
+                    encoded, authorize, epoch = encoded
+                    try:
+                        if (epoch != self._video_epoch or not authorize()
+                                or epoch != self._video_epoch or self._closed.is_set()):
+                            self._dropped += 1
+                            continue
+                    except Exception:
+                        self._dropped += 1
+                        continue
                 try:
                     await ws.send(encoded)
                 except Exception as exc:
@@ -1812,9 +1849,18 @@ class GeminiLiveWebSocketTransport:
                                          request_id=rid, retry_after=retry)
                     return
 
-    def _enqueue(self, encoded: str, event_type: str) -> None:
+    def _enqueue(self, encoded: str, event_type: str, authorize=None, video_epoch=None) -> None:
         if self._closed.is_set():
             return
+        if event_type == 'input.video.append':
+            try:
+                if authorize is None or video_epoch != self._video_epoch or not authorize():
+                    self._dropped += 1
+                    return
+            except Exception:
+                self._dropped += 1
+                return
+            encoded = (encoded, authorize, video_epoch)
         if event_type in ('input.audio.append', 'input.video.append'):
             while len(self._realtime) >= self._audio_limit:
                 self._realtime.popleft()
@@ -1833,6 +1879,8 @@ class GeminiLiveWebSocketTransport:
 
     def send_json(self, payload: dict[str, Any]) -> None:
         """Queue a JSON event without blocking; safe from audio/tool threads."""
+        if payload.get('event_type') == 'input.video.append':
+            raise NativeLiveError('video_requires_guarded_dispatch')
         if self._closed.is_set():
             raise NativeLiveError('transport_closed')
         loop = self._loop
@@ -1843,6 +1891,25 @@ class GeminiLiveWebSocketTransport:
             loop.call_soon_threadsafe(self._enqueue, encoded, str(payload.get('event_type') or ''))
         except RuntimeError:
             raise NativeLiveError('transport_closed') from None
+
+    def send_guarded_json(self, payload: dict[str, Any], *, authorize: Callable[[], bool]) -> None:
+        if payload.get('event_type') != 'input.video.append' or not callable(authorize):
+            raise NativeLiveError('invalid_guarded_video')
+        if self._closed.is_set() or self._loop is None or self._loop.is_closed():
+            raise NativeLiveError('transport_closed')
+        encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        with self._video_lock:
+            epoch = self._video_epoch
+        self._loop.call_soon_threadsafe(self._enqueue, encoded, 'input.video.append', authorize, epoch)
+
+    def revoke_video(self) -> None:
+        # Fence even callbacks that were scheduled but have not reached _enqueue.
+        with self._video_lock:
+            self._video_epoch += 1
+        def purge():
+            self._realtime = deque(item for item in self._realtime if not isinstance(item, tuple))
+        if self._loop is not None and not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(purge)
 
     def close(self) -> None:
         """Request non-blocking shutdown; the daemon thread closes the socket."""
