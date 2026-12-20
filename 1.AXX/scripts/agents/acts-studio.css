@@ -496,3 +496,5 @@ body[data-ui-theme=dark] .axx-acts-activity-drawer{--acts-event-pending:#ecbf73}
 .axx-acts-studio .axx-acts-more-row { flex:1 1 100%; }
 .axx-acts-studio .axx-acts-more-row[hidden] { display:none; }
 @media (prefers-reduced-motion: reduce) { .axx-acts-studio .axx-acts-more-btn::after { transition:none; } }
+/* VERTEX · with a studio open, the studio switches read as one compact row of secondary actions, not stacked pills. */
+#view-agent:is(.axx-acts-active,.axx-code-active) > .axx-code-entry { display:inline-flex; align-items:center; width:auto; min-height:36px; padding:6px 14px; margin:0 6px 10px 0; font-size:12.5px; }
