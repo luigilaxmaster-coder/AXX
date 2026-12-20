@@ -7,8 +7,8 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
   const p=await browser.newPage({viewport:{width:1000,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.route('http://127.0.0.1:14173/**',route=>route.fulfill({contentType:'text/html',body:'<body class="native axx-resident"><canvas id="avatar" tabindex="0" style="position:fixed;left:450px;top:300px;width:100px;height:100px"></canvas><section id="panel" hidden></section><section id="view-settings"></section><section id="view-help"><div class="help-copy"></div></section></body>'}));await p.goto('http://127.0.0.1:14173/');
   const source=fs.readFileSync('1.AXX/Axx.html','utf8');const start=source.indexOf('        openChat(reposition = true) {'),end=source.indexOf('        openFamily(',start);
-  const tapStart=source.indexOf('        tap() { Axx.quickReply?.close();'),tapEnd=source.indexOf('        summon(',tapStart);
-  assert.ok(start>0&&end>start&&tapStart>0&&tapEnd>tapStart);
+  const tapBody=source.indexOf('Axx.quickReply?.close(); if(Axx.flow.nav.step'),tapStart=source.lastIndexOf('        tap() {',tapBody),tapEnd=source.indexOf('        summon(',tapStart); // tap() now opens with the recorder guard (5c95e8b3)
+  assert.ok(start>0&&end>start&&tapBody>0&&tapStart>0&&tapEnd>tapBody);
   await p.evaluate(({open,tap})=>{
    window.fullChat=0;window.captures=0;window.sent=[];window.stopped=0;window.hits=0;window.focusActions=[];window.penOpen=false;
    window.Axx={isNative:()=>true,chatWorkspace:{ready:true,active:{id:'chat-one'}},liveConversation:{stop(){}},flow:{nav:{step:0},fold(){this.nav.step=0;},tap(){this.nav.step=2;}},
