@@ -220,9 +220,29 @@ def check(page, base):
     page.click('#ffl-text-send')
     page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/text' && r.body?.text === 'Hola desde texto' && r.body?.live_session_id === 'live-ot-1')")
     assert page.locator('#ffl-text-input').input_value() == ''
-    # Manual takeover interrupts the current response/action and returns control.
+    # Manual takeover is an explicit, server-confirmed control change (d3a2e60a): local input stops, sharing is
+    # disabled while the owner holds control, and release carries the current epoch/generation.
+    page.evaluate('''() => {
+      const t=__axxLiveTransport, original=t.request; window.__otControl=[];
+      t.request=async(m,p,b)=>{
+        if(p!=='/axx-api/live/control') return original(m,p,b);
+        __otControl.push(structuredClone(b));
+        const s=Axx.freefallLive._state.session, release=b.message.type==='control.release';
+        return {ok:true,result:{state:release?'waiting_approval':'manual'},
+          session:{...s,live_session_id:b.live_session_id,generation:(s.generation||0)+1,manual_mode:!release,
+            control_owner:release?'waiting_approval':'user',
+            control:{epoch:release?s.control.epoch:(s.control?.epoch||0)+1,state:release?'waiting_approval':'manual',
+              cancellation_pending:false,physical_control:'NOT_VERIFIED'}}};
+      };
+    }''')
     page.click('#ffl-takeover')
-    page.wait_for_function("() => window.__ot.controls.some(c => c.type === 'barge_in.manual')")
+    page.wait_for_function("() => window.__otControl.some(c => c.message?.type === 'control.takeover' && c.live_session_id === 'live-ot-1')")
+    page.wait_for_function('() => Axx.freefallLive._state.session.control?.state === "manual" && !Axx.oneTouchLive.state.controlPending')
+    assert not page.is_enabled('#ffl-share-screen')
+    page.click('#ffl-release-control')
+    page.wait_for_function('() => Axx.freefallLive._state.session.manual_mode === false && !Axx.oneTouchLive.state.controlPending')
+    release = page.evaluate("() => window.__otControl.find(c => c.message?.type === 'control.release').message")
+    assert release['owner_confirmed'] is True and isinstance(release['takeover_epoch'], int), release
     # Share window only via server-authorized share + perception endpoints; stop is effective.
     page.click('#ffl-share-screen')
     page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/share' && r.body?.enabled === true && r.body?.live_session_id === 'live-ot-1')")
@@ -248,15 +268,17 @@ def check(page, base):
       const ws = window.__ot.socket;
       ws.emit({ type: 'native.admitted', model: 'gemini-live-1', mode: 'native' });
       ws.emit({ type: 'native.created', interaction_id: 'int-ot-1' });
-      ws.emit({ type: 'native.audio_start', output_generation: 1, stream_id: 's1' });
+      // Mute/unmute above fenced older output generations; a new turn arrives at the current one.
+      const g = Axx.freefallLive._state.native.generation; window.__otGen = g;
+      ws.emit({ type: 'native.audio_start', output_generation: g, stream_id: 's1' });
       const pcm = btoa(String.fromCharCode(...new Uint8Array(960)));
-      ws.emit({ type: 'native.audio.append', data: pcm, sample_rate: 24000, output_generation: 1, seq: 1 });
+      ws.emit({ type: 'native.audio.append', data: pcm, sample_rate: 24000, output_generation: g, seq: 1 });
       ws.emit({ type: 'native.tool_result', call_id: 'c1', name: 'axx_control', ok: true, verified: true });
     }""")
     page.wait_for_function("() => Axx.freefallLive.nativeActive && Axx.freefallLive.state === 'speaking'", timeout=5000)
     assert page.evaluate('() => window.__ot.ttsEvents.length') == 0
     assert page.evaluate("() => document.body.dataset.axxLiveNative") == 'true'
-    page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.output_interrupted', output_generation: 2 }); }")
+    page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.output_interrupted', output_generation: window.__otGen + 1 }); }")
     page.wait_for_function("() => document.querySelector('#ffl-state-label').textContent === 'Interrumpido'")
     page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.fallback', reason: 'reconnect_failed', to: 'hybrid' }); }")
     page.wait_for_function("() => document.body.dataset.axxLiveNative === 'false'")

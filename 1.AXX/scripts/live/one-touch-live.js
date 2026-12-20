@@ -10,7 +10,7 @@
   const state = {
     setup: null, engine: null, readiness: null, devices: [], tabs: [], activeTab: 'general',
     wizardStep: 1, wizardBusy: false, status: '', pendingMessage: '', settingsOpen: false,
-    lastRepair: null, initTimer: null
+    lastRepair: null, initTimer: null, controlPending: false
   };
   const $ = id => document.getElementById(id);
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
@@ -77,7 +77,9 @@
     add('ffl-mic-toggle', 'Micrófono', 'Silenciar o reactivar el micrófono local');
     add('ffl-mute-reply', 'Silenciar respuesta', 'Silenciar la voz de Axx en Hybrid y Native Live');
     add('ffl-share-screen', 'Compartir ventana', 'Compartir la ventana autorizada con la percepción de AXX');
-    add('ffl-takeover', 'Interrumpir respuesta', 'Solicita interrumpir la respuesta LIVE actual');
+    add('ffl-takeover', 'Tomar control', 'Detener la entrada local y solicitar el control manual del escritorio');
+    add('ffl-release-control', 'Salir del control manual', 'Permitir nuevas solicitudes sin reanudar acciones ni captura');
+    $('ffl-release-control').hidden = true;
     add('ffl-quick-settings', 'Ajustes rápidos', 'Centro de configuración LIVE');
     add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
     const composer = document.createElement('form');
@@ -93,6 +95,7 @@
     $('ffl-mute-reply').addEventListener('click', () => { void toggleReplyMute(); });
     $('ffl-share-screen').addEventListener('click', () => { void shareScreen(); });
     $('ffl-takeover').addEventListener('click', () => { void takeoverControl(); });
+    $('ffl-release-control').addEventListener('click', () => { void releaseControl(); });
     $('ffl-quick-settings').addEventListener('click', () => { void openSettings(state.activeTab || 'general'); });
     $('ffl-setup-open').addEventListener('click', () => { void openSetup(); });
     composer.addEventListener('submit', event => { event.preventDefault(); void sendHudText(); });
@@ -106,9 +109,13 @@
     if (select && document.activeElement !== select) select.value = ['automatic', 'hybrid', 'native'].includes(mode) ? mode : 'automatic';
     const mic = $('ffl-mic-toggle');
     if (mic) {
+      const track = st?.stream?.getAudioTracks?.()[0];
+      const connected = Boolean(st?.active && track && track.readyState !== 'ended');
       const muted = Boolean(st?.micMuted);
       mic.setAttribute('aria-pressed', String(muted));
-      mic.textContent = muted ? 'Activar micrófono' : 'Micrófono';
+      mic.disabled = !connected;
+      mic.textContent = !connected ? 'Micrófono desconectado' : muted ? 'Activar micrófono' : 'Micrófono';
+      mic.title = connected ? '' : 'Termina e inicia LIVE para abrir el micrófono de nuevo.';
     }
     const mute = $('ffl-mute-reply');
     if (mute) {
@@ -123,7 +130,18 @@
       share.textContent = on ? 'Dejar de compartir' : 'Compartir ventana';
     }
     const takeover = $('ffl-takeover');
-    if (takeover) takeover.disabled = !(st && st.active);
+    const manual = st?.session?.manual_mode === true;
+    const control = st?.session?.control;
+    if (takeover) {
+      takeover.disabled = !(st && st.active) || state.controlPending;
+      takeover.textContent = manual || st?.localControlHold ? 'Comprobar control manual' : 'Tomar control';
+    }
+    const release = $('ffl-release-control');
+    if (release) {
+      release.hidden = !manual;
+      release.disabled = state.controlPending || control?.state !== 'manual' || control?.cancellation_pending === true;
+    }
+    if (share) share.disabled = state.controlPending || manual || st?.localControlHold === true;
     const hint = $('ffl-setup-hint');
     if (hint) hint.hidden = !state.setup || state.setup.completed === true;
     const openSetupBtn = $('ffl-setup-open');
@@ -154,7 +172,7 @@
     const st = liveState();
     if (!st || !st.active) { detail('Inicia LIVE para usar el micrófono.'); return; }
     const track = st.stream?.getAudioTracks?.()[0];
-    if (!track) { detail('No hay micrófono activo en esta sesión.'); return; }
+    if (!track || track.readyState === 'ended') { detail('No hay micrófono activo. Termina e inicia LIVE de nuevo.'); syncHud(); return; }
     st.micMuted = !st.micMuted;
     try { track.enabled = !st.micMuted; } catch {}
     syncHud();
@@ -204,13 +222,43 @@
 
   async function takeoverControl() {
     const st = liveState();
-    if (!st || !st.active) { detail('Inicia LIVE para tomar el control.'); return; }
+    const sid = activeSessionId();
+    if (!st || !st.active || !sid || state.controlPending) return;
+    state.controlPending = true;
+    live()?.holdControlLocally?.();
+    syncHud();
     try {
-      if (typeof live()?.interrupt === 'function') live().interrupt();
-      detail('Interrupción solicitada. La detención de acciones de escritorio requiere confirmación del ejecutor.');
+      const result = await request('POST', '/axx-api/live/control', {
+        live_session_id: sid, message: { type: 'control.takeover' }
+      });
+      if (sid !== activeSessionId() || !st.active) return;
+      if (!live()?.applyControlSnapshot?.(result?.session))
+        throw new Error('No se recibió una confirmación vigente del control manual. La entrada local permanece detenida.');
+      if (result.ok !== true || result.result?.state !== 'manual')
+        detail('Entrada local detenida. La detención del escritorio requiere comprobación; pulsa «Comprobar control manual».');
     } catch (error) {
-      detail(String(error?.message || error).slice(0, 220));
-    }
+      if (sid === activeSessionId()) detail(String(error?.message || error).slice(0, 220));
+    } finally { state.controlPending = false; syncHud(); }
+  }
+
+  async function releaseControl() {
+    const st = liveState(), sid = activeSessionId(), session = st?.session;
+    if (!st?.active || !sid || state.controlPending || session?.manual_mode !== true
+        || session.control?.state !== 'manual' || session.control?.cancellation_pending === true
+        || !Number.isInteger(session.control?.epoch) || !Number.isInteger(session.generation)) return;
+    state.controlPending = true;
+    syncHud();
+    try {
+      // This button is the owner's explicit release action; no automatic retries.
+      const result = await request('POST', '/axx-api/live/control', { live_session_id: sid,
+        message: { type: 'control.release', owner_confirmed: true,
+          takeover_epoch: session.control.epoch, generation: session.generation } });
+      if (sid !== activeSessionId() || !st.active) return;
+      if (!live()?.applyControlSnapshot?.(result?.session) || result.ok !== true)
+        throw new Error('El control manual continúa. Comprueba las autorizaciones y vuelve a intentarlo.');
+    } catch (error) {
+      if (sid === activeSessionId()) detail(String(error?.message || error).slice(0, 220));
+    } finally { state.controlPending = false; syncHud(); }
   }
 
   async function shareScreen() {

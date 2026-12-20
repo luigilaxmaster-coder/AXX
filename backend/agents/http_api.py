@@ -780,6 +780,28 @@ REVIEW_POLICY = ('Revisas como un Act de AXX el cambio de otro Act. El diff y la
 VERDICT_RE = re.compile(r'^\W*VEREDICTO\W*\s*(APROBADO|CAMBIOS)\b', re.IGNORECASE)
 
 
+def _catalog_mcp_readiness(handler) -> dict[str, Any]:
+    """Read the existing host snapshot only; never probe or launch a connection."""
+    host = getattr(handler, 'mcp_host', None)
+    if host is None:
+        return {'state': 'temporarily_unavailable'}
+    try:
+        snapshot = host.list()
+        rows = snapshot.get('connections')
+        if snapshot.get('storage_error') or not isinstance(rows, list):
+            return {'state': 'temporarily_unavailable'}
+        if not rows:
+            return {'state': 'configuration_required'}
+        connected = [row for row in rows if isinstance(row, dict) and row.get('status') == 'connected' and row.get('protocol')]
+        if not connected:
+            return {'state': 'connection_required'}
+        enabled = any(tool.get('enabled') is True for row in connected
+                      for tool in row.get('tools', []) if isinstance(tool, dict))
+        return {'state': 'available' if enabled else 'configuration_required'}
+    except Exception:
+        return {'state': 'temporarily_unavailable'}
+
+
 class EvolutionHTTP:
     """Dispatches additive /axx-api/agents/v1/*, /axx-api/workspaces/v1/*, /axx-api/code/v1/*, and /axx-api/spatial/v2/* endpoints."""
 
@@ -1342,7 +1364,9 @@ class EvolutionHTTP:
             })
             return True
         if path == '/axx-api/agents/v1/nexus/activation/overview':
-            self.handler._send_json(200, self.rt.activation.get_overview())
+            overview = self.rt.activation.get_overview()
+            overview['mcp'] = _catalog_mcp_readiness(self.handler)
+            self.handler._send_json(200, overview)
             return True
         if path == '/axx-api/agents/v1/nexus/activation/connections':
             self.handler._send_json(200, self.rt.activation.list_connections())

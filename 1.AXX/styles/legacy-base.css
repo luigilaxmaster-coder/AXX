@@ -1029,7 +1029,7 @@ body.v13-mode #panel .chat-log{min-height:0;flex:0 1 auto}
 #v18-home-controls{position:fixed;bottom:18px;left:20px;z-index:68;display:flex;gap:5px;padding:4px;background:#0b1421c9;border:1px solid #b8d7f11b;border-radius:16px;backdrop-filter:blur(12px);box-shadow:0 5px 20px #0003}
 #v18-home-controls button{min-height:38px;padding:8px 11px;border:0;border-radius:11px;background:transparent;color:#bdcfe0;font:12px/1.5 'Segoe UI',sans-serif;cursor:pointer}#v18-home-controls button:hover{background:#8dbbff12;color:#ecf5ff}#v18-home-controls span{color:#9cafe0;margin-left:7px}
 .home18-settings{margin-top:22px;padding-top:17px;border-top:1px solid #bcdcff22}.home18-settings p,.home18-settings small{color:#b5c6d7;line-height:1.7;font-size:13px}.home18-settings div{display:flex;flex-wrap:wrap;gap:8px}.home18-settings button{min-height:42px;font-size:13px}
-body.home18-parked :is(#v13-dock,#v13-settings,#v13-pad,#a11-action-caption,#a11-mini-controls,#orbit-state,#orbit-halo,#orbit-timer-presets,#flow-hint){display:none}
+body.home18-parked :is(#v13-settings,#a11-action-caption,#a11-mini-controls,#orbit-state,#orbit-halo,#orbit-timer-presets,#flow-hint),body.home18-parked:not(.v13-mode) :is(#v13-dock,#v13-pad){display:none}
 body.home18-parked #flow-pill{box-shadow:inset 0 1px #f4ffff13,0 12px 32px #0003}
 @media(max-width:640px){#v18-home-controls{left:12px;bottom:10px;background:#0b1421eb}#v18-home-controls button{font-size:11px;min-height:34px;padding:6px 9px}#v13-root .v13-tabs button{font-size:11.5px}#v13-root .v18-intro h3{font-size:22px}.v18-language-grid{gap:4px;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){#v13-root .v18-mode-switch button{transition:none}}

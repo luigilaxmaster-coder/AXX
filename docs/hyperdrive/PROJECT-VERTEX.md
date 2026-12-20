@@ -75,6 +75,21 @@ Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) 
 
 - `0474aef6`: el Inicio del Notch no permitía iniciar Live. Ahora el primer acceso es Live (`Axx.freefallLive.toggle()`, la misma entrada que el chat), con estado real y desactivado si no hay API. Seis destinos en dos filas de tres. El harness Obsidian verifica la llamada y las 5 suites del Notch pasan. El recibo Companion sigue siendo válido: `notch-ui.js` no forma parte de sus entradas.
 
+## Incremento 7 — lote de Codex terminado e integrado
+
+El propietario pidió terminar el trabajo de Codex. Su worktree llevaba unas 8 h sin cambios (última edición a las 03:19) y no se modificó. Se tomó una instantánea de solo lectura de su diff sin commit: 13 archivos y 5 nuevos (`tracked.patch` SHA-256 `4b9c137a0fdfe295…`). Se aplicó con `git apply --3way` sobre VERTEX, sin conflictos, y se completó:
+
+- CSP restrictiva en `tauri.conf.json`, que sustituye a `csp: null`, con excepciones y la limitación IPv6 documentadas en `docs/security/APEX-CSP.md`.
+- Chat legacy loopback (`test_legacy_loopback_chat.py`): fixture corregido (`context_id` desde `get()`, `close()` en el gate simulado). Corrección de producto: `RequestError` se devolvía como 500 `STATE_UNAVAILABLE` y ahora es 400 `INVALID_REQUEST`. 9 PASS.
+- Catálogo APEX (`test-apex-catalog.py`) **PASS completo**: 22 casos visuales, 47 accesos con destino real (`OPENED: 47`), fallback de navegador, disponibilidad e interacciones, 0 errores de página. Defectos de producto corregidos:
+  - Tarjetas recortadas: el tema fuerza `overflow: hidden` y la rejilla de altura fija dejaba las filas en 96 px; ahora `grid-auto-rows: max-content`.
+  - «Dictar donde escribes» no mostraba nada con el avatar aparcado: `home18-parked` ocultaba la barra de dictado activa.
+  - «Aprende esto» declaraba `view: 'files'`, pero su destino real es `commands`.
+  - Modo navegador: el `<body>` estático llevaba `native axx-resident` y el catálogo quedaba oculto fuera de Tauri; el guardián del `<head>` ya limpia esas clases.
+  - El test conservaba una búsqueda de un paso anterior; se limpia antes de comprobar la disponibilidad global.
+- LIVE: `test-live-client-lifecycle`, `test-live-manual-control-ui`, `test-freefall-live-ui` y `test-one-touch-live-ui` PASS. Este último estaba desactualizado respecto a `d3a2e60a` y `332cfb4f`: ahora verifica la toma y devolución de control confirmadas por el servidor y el audio nativo en la generación vigente.
+- `test-renderer-csp`: BLOCKED por el Monaco generado (requiere `npm ci`).
+
 ### Cola post-merge en `Axx.html` (propiedad temporal de Codex)
 
 Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`) 33 %, `sync` de Música (`:15106`) 24 %, `size` (`:16229`) 8 %. `OrganicTendrils.render` (`:4142`) limpia dos canvas de 1440×900 por frame sin tentáculos; es la causa del timeout del test de tema. El avatar sigue a 60 fps con `prefers-reduced-motion`. Las cuatro correcciones son locales y se aplicarán tras integrar el lote de Codex, con nueva medición.

@@ -1,141 +1,176 @@
 /* The expanded tools catalog only. Avatar, radial and feature views keep their owners. */
 @layer axx.base {
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library {
     container: feature-catalog / inline-size;
+    display: flex; flex-direction: column;
     padding: 20px !important;
     min-width: 0;
     max-height: 100%;
-    background: var(--surface);
-    color: var(--ink);
+    background: var(--surface, var(--pane, #20222c));
+    color: var(--ink, var(--text, #ebedf4));
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-library-head {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-library-head {
     display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-library-head > div {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-library-head > div {
     flex: 1; min-width: 0;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library :is(#flow-back, #flow-collapse) {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library :is(#flow-back, #flow-collapse) {
     width: 44px; height: 44px; min-width: 44px; padding: 12px !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library h2 {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library h2 {
     margin: 0; font-size: 21px !important; line-height: 1.3; letter-spacing: -.02em;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-catalog-intro {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-catalog-intro {
     margin: 5px 0 0; font-size: 13px; line-height: 1.5; color: var(--secondary);
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-tabs {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px; padding: 4px; margin-bottom: 14px; border: 0;
     background: var(--field); border-radius: 12px;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs button {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-tabs button {
     display: flex; align-items: center; justify-content: center; min-height: 44px !important;
     min-width: 44px !important; gap: 6px; padding: 8px 4px !important; border-radius: 9px;
     white-space: nowrap; line-height: 1.3;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [role="tab"] {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-tabs [role="tab"] {
     color: var(--secondary) !important; background: transparent !important;
     font-size: 13px; box-shadow: none !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [aria-selected="true"] {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-tabs [aria-selected="true"] {
     color: var(--ink) !important; background: var(--surface-raised) !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [role="tab"] :is(span, svg) {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-tabs [role="tab"] :is(span, svg) {
     color: inherit !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-search {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-search {
     margin-bottom: 0; min-height: 46px; border-radius: 12px;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-search::-webkit-search-cancel-button {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-search::-webkit-search-cancel-button {
     display: none;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-search-clear {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-search-clear {
     flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; padding: 12px;
     color: var(--ink); background: transparent; border: 0;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-search-clear[hidden] {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-search-clear[hidden] {
     display: none;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-catalog-summary {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-catalog-summary {
     flex: none; margin: 12px 0; font-size: 12px; line-height: 1.5; color: var(--secondary);
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    align-content: start; gap: 8px !important; min-height: 0; overflow-y: auto;
+    /* Cards are overflow:hidden (theme), so auto rows in this fixed-height scroller only kept their 96px floor
+       and clipped two-line titles. Size every row from its real content. */
+    grid-auto-rows: max-content;
+    align-content: start; gap: 8px !important; min-height: 0; overflow-y: auto; flex: 1 1 auto;
     overscroll-behavior: contain; padding: 3px !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool {
-    position: relative; min-height: 148px !important; min-width: 0; height: 100%;
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool {
+    position: relative; min-height: 96px !important; min-width: 0; height: auto; display: flex; flex-direction: column;
     background: var(--surface-raised); border: 0; border-radius: 13px !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool > [data-tool] {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool > [data-tool] {
     display: grid !important; grid-template-columns: 24px minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto; align-content: start; align-items: start !important;
-    gap: 6px 10px !important; min-height: 148px !important; height: 100%;
+    grid-template-rows: auto auto auto; align-content: start; align-items: start !important;
+    gap: 4px 10px !important; min-height: 96px !important; height: auto; flex: 1 1 auto; box-sizing: border-box;
     width: 100%; padding: 15px 40px 15px 14px !important; border-radius: 13px !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool > [data-tool] > svg {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool > [data-tool] > svg {
     width: 22px !important; height: 22px !important; grid-row: 1; grid-column: 1;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool strong {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool strong {
     grid-column: 2; font-size: 14px !important; line-height: 1.4; font-weight: 600;
     min-width: 0; white-space: normal; word-break: normal; overflow-wrap: normal;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool-description {
-    grid-column: 1 / -1; min-width: 0; font-size: 13px; line-height: 1.5;
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool-description {
+    grid-column: 1 / -1; min-width: 0; min-height: 1.5em; font-size: 13px; line-height: 1.5;
     font-weight: 400; color: var(--secondary); text-align: left;
     white-space: normal; word-break: normal; overflow-wrap: break-word;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool-availability {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool-availability {
     grid-column: 1 / -1; min-width: 0; font-size: 11px; line-height: 1.35;
     font-weight: 500; color: var(--secondary); text-align: left;
     white-space: normal; word-break: normal; overflow-wrap: break-word;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-favorite {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-favorite {
     width: 44px !important; height: 44px !important; min-width: 44px !important;
     top: 0 !important; right: 0 !important; padding: 14px !important; opacity: 1 !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library :is(button, input):focus-visible {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library :is(button, input):focus-visible {
     outline: 2px solid var(--accent); outline-offset: -2px;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-library-foot {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-library-foot {
     margin: 12px 0 0; text-align: left; font-size: 12px; line-height: 1.5;
   }
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-catalog-section-title {
+    grid-column: 1 / -1; margin: 10px 2px 2px; color: var(--secondary, var(--muted));
+    font-size: 13px; line-height: 1.4; font-weight: 600;
+  }
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool-availability[hidden] {
+    display: none !important;
+  }
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-favorites {
+    display: flex; flex: 0 0 auto; gap: 6px; max-width: 100%; overflow-x: auto;
+    margin-bottom: 8px; padding: 3px; overscroll-behavior: contain;
+  }
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-favorites[hidden] {
+    display: none !important;
+  }
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-favorites button {
+    flex: 0 0 auto; min-height: 44px !important; min-width: 44px !important;
+    padding: 8px 12px !important; border: 0; border-radius: 999px;
+    color: var(--ink, var(--text)); background: var(--surface-raised, var(--pane));
+    font: inherit; font-size: 12px; white-space: nowrap;
+  }
   @container feature-catalog (max-width: 420px) {
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid {
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid {
       grid-template-columns: minmax(0, 1fr) !important;
     }
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs button svg { display: none; }
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool,
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-grid .flow-tool > [data-tool] {
-      min-height: 144px !important;
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-tabs button svg { display: none; }
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-grid .flow-tool > [data-tool] {
+      min-height: 96px !important;
     }
   }
   @container feature-catalog (max-width: 330px) {
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-tabs {
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-tabs {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library h2 {
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library h2 {
       font-size: 17px !important; white-space: nowrap;
     }
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library .flow-catalog-intro {
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library .flow-catalog-intro {
       display: none;
     }
   }
   @media (max-width: 600px) {
-    body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library {
+    :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library {
       width: 100% !important; height: 100% !important; padding: 16px !important;
     }
+  }
+}
+/* The ordinary browser still uses the same catalog, without native layout ownership. */
+@layer axx.base {
+  body:not(.native)[data-flow-step="3"] #flow-sheet {
+    position: fixed !important; left: 12px !important; top: 12px !important;
+    width: min(520px, calc(100vw - 24px)) !important;
+    height: min(720px, calc(100dvh - 24px)) !important; transform: none !important;
+    max-height: calc(100dvh - 24px) !important;
+  }
+  body:not(.native)[data-flow-step="3"] #flow-library {
+    width: 100%; height: 100%; min-height: 0;
   }
 }
 /* legacy-base.css is imported into axx.base and declares that layer again.
  * Match its existing sublayer for scoped important colors; leave other views alone. */
 @layer axx.base.axx.base {
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [role="tab"] {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-tabs [role="tab"] {
     color: var(--secondary) !important;
   }
-  body.native.axx-resident[data-ui-theme][data-flow-step="3"] #flow-library #flow-tabs [aria-selected="true"] {
+  :is(body.native.axx-resident[data-ui-theme][data-flow-step="3"], body[data-flow-step="3"]) #flow-library #flow-tabs [aria-selected="true"] {
     color: var(--ink) !important;
   }
 }
