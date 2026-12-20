@@ -490,3 +490,9 @@ body[data-ui-theme=dark] .axx-acts-activity-drawer{--acts-event-pending:#ecbf73}
   .axx-acts-studio :is(.axx-acts-intro,.axx-acts-editor,.axx-acts-panel,.axx-acts-subbox) { padding:12px; }
   .axx-acts-studio .axx-acts-thumb img { width:48px; height:48px; }
 }
+/* VERTEX · secondary Act actions behind "Más" so each card leads with identity and two everyday actions. */
+.axx-acts-studio .axx-acts-more-btn::after { content:"›"; display:inline-block; margin-left:6px; transition:transform .16s ease; }
+.axx-acts-studio .axx-acts-more-btn[aria-expanded=true]::after { transform:rotate(90deg); }
+.axx-acts-studio .axx-acts-more-row { flex:1 1 100%; }
+.axx-acts-studio .axx-acts-more-row[hidden] { display:none; }
+@media (prefers-reduced-motion: reduce) { .axx-acts-studio .axx-acts-more-btn::after { transition:none; } }

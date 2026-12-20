@@ -322,24 +322,31 @@
             : '• Todavía no hay artefactos.');
         preview.scrollIntoView({block: 'nearest', behavior: 'smooth'});
       })});
-      const actions = el('div', {className: 'quick-row'},
-        el('button', {type: 'button', className: 'primary', textContent: 'Usar en el chat', disabled: !act.enabled, onclick: attempt(async () => {
-          await chooseForChat(act.agent_id); say(act.name + ' responderá en este chat (conversación conservada).');
-          c.openFeature?.('chat'); document.getElementById('chat-input')?.focus();
-        })}),
-        el('button', {type: 'button', textContent: 'Usar la computadora', disabled: !act.enabled,
+      const computerBtn = el('button', {type: 'button', textContent: 'Usar la computadora', disabled: !act.enabled,
           title: 'El Act opera la ventana autorizada en «Controlar PC», un gesto verificado a la vez', onclick: attempt(async () => {
             const task = prompt('¿Qué debe hacer ' + act.name + ' en la ventana autorizada? Ejemplo local sin modelo · Pulsa "Guardar" hasta ver "Guardado".');
             if (!task?.trim()) return;
             c.openFeature?.('chat');
             const result = await computerTask(act, task.trim());
             c.message?.('assistant', computerReport(act, result), 'local'); c.renderChat?.(); c.save?.();
-          })}),
-        el('button', {type: 'button', textContent: 'Personalizar', onclick: attempt(() => edit(act))}),
+          })});
+      const moreRow = el('div', {className: 'quick-row axx-acts-more-row', hidden: true}, computerBtn,
         el('button', {type: 'button', textContent: 'Duplicar', onclick: attempt(() => edit(act, true))}),
         el('button', {type: 'button', textContent: act.enabled ? 'Deshabilitar' : 'Habilitar', onclick: attempt(() => toggle(act))}),
         el('button', {type: 'button', textContent: 'Exportar', onclick: attempt(() => exportAct(act))}),
         permBtn);
+      moreRow.id = 'axx-acts-more-' + act.agent_id;
+      const moreBtn = el('button', {type: 'button', className: 'axx-acts-more-btn', textContent: 'Más', title: 'Computadora, duplicar, exportar, permisos',
+        onclick: () => { moreRow.hidden = !moreRow.hidden; moreBtn.setAttribute('aria-expanded', String(!moreRow.hidden)); }});
+      moreBtn.setAttribute('aria-expanded', 'false'); moreBtn.setAttribute('aria-controls', moreRow.id);
+      const actions = el('div', {className: 'quick-row'},
+        el('button', {type: 'button', className: 'primary', textContent: 'Usar en el chat', disabled: !act.enabled, onclick: attempt(async () => {
+          await chooseForChat(act.agent_id); say(act.name + ' responderá en este chat (conversación conservada).');
+          c.openFeature?.('chat'); document.getElementById('chat-input')?.focus();
+        })}),
+        el('button', {type: 'button', textContent: 'Personalizar', onclick: attempt(() => edit(act))}),
+        // Two everyday actions stay visible; the rest is one click away so the card reads as a person, not a toolbar.
+        moreBtn, moreRow);
       const chip = (text, title) => el('span', {className: 'axx-acts-chip', textContent: text, title: title || text});
       const card = el('article', {className: 'axx-acts-card', role: 'listitem', ariaLabel: act.name},
         el('div', {className: 'axx-acts-thumb'}, img),
