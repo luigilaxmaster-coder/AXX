@@ -32,6 +32,37 @@ Estado operativo canónico: [PROJECT_INFINITY](PROJECT_INFINITY.md). Este índic
 
 Capturas conservadas: [Inteligencia antes](evidence/vertex/before-ai-light.png) / [después](evidence/vertex/after-ai-light.png), [Música antes](evidence/vertex/before-music-dark.png) / [después](evidence/vertex/after-music-dark.png), [Chat antes](evidence/vertex/before-chat-dark.png) / [después](evidence/vertex/after-chat-dark.png), [Spaces antes](evidence/vertex/before-spaces-dark.png) / [después](evidence/vertex/after-spaces-dark.png) / [390 px](evidence/vertex/after-spaces-390.png). Son del renderer real con la frontera nativa simulada; el DPR emulado no equivale a DPI físico.
 
+## Incremento 2 — delegación multi-Act, harnesses y merge Codex
+
+- `09516594`: integra `d3a2e60a` + `2e10ed69` de Codex (toma de control explícita y señalamiento ligado a UIA fresco) con merge revisado. Solapamiento solo en `server.py`, sin conflicto. 47 pruebas afectadas PASS.
+- `3b469963`: una orden como «Pon a FORGE a programar X, a PRISM a revisar Y y a SENTINEL a verificarlo» crea un equipo de misión persistente. Su grafo da a cada Act su instrucción: los productores no dependen entre sí, los revisores van tras los productores y la verificación al final. Se ejecuta por el pipeline real `/teams/run` (TaskGraph, recibos idempotentes, handoffs, cancelación). La orden puede llegar por `compose` o por el chat. 6 pruebas nuevas, con modelo falso y pipeline real; 22 de regresión de syndicate/equipos.
+- `f5b991b9`: el fixture de Música respondía `Axx.html` a toda URL ajena a `/scripts/`, así que el CSS nunca cargaba y los SVG sin tamaño empujaban el botón de reproducción ~900 px fuera del panel. Ahora usa `rendererPath`. Aserción intacta: PASS.
+- Tema de interfaz, causa raíz: `OrganicTendrils.render` (`Axx.html:4142`) limpia en cada frame dos canvas de 1440×900 aunque no haya tentáculos, y la captura pasa de 5 s aislada a 23–30 s en el flujo completo. La corrección (no repintar un lienzo ya vacío) está en `Axx.html`, propiedad temporal de Codex, y queda para después del merge. El test no se modifica.
+- Música Windows: `media_probe.exe` sale de código propio, `src-tauri/examples/media_probe.rs`, con `cargo build --example media_probe`. No se compila ni ejecuta porque controla sesiones multimedia reales del propietario. Aceptación nativa: BLOCKED.
+- Defecto previo detectado: `test_team_flow_ui` falla igual en HEAD; el arrastre desde el puerto de salida no crea conexiones en el lienzo de equipos. Pendiente.
+
+## Matriz de aceptación Spaces/Acts (lista del propietario, 2026-12-20)
+
+`build/vertex/spaces-acceptance.log`: 82 PASS en 15 módulos. Niveles: UNIT/FIXTURE salvo que se indique; nada es NATIVE ni PHYSICAL.
+
+| Punto | Estado | Evidencia |
+| --- | --- | --- |
+| Crear y recuperar un Space tras reiniciar | PASS (UNIT) | `persistent_spaces_and_handoff`, `create_idempotency` |
+| Asignar una misión real a un Act | PASS (FIXTURE) | `test_act_delegation` (pipeline real, modelo falso), `test_space_mission_context` |
+| Dos misiones independientes | PASS (UNIT) | `parallel_spaces_and_cooperative_controls`, productores paralelos en el grafo |
+| Conversar mientras un Act trabaja | PARTIAL | El chat espera el recibo del equipo. LIVE como canal no bloqueante depende del lote LIVE de Codex |
+| Preview del entorno real | PARTIAL | `test_space_resource_preview`, `viewer_*` con fuentes simuladas; sin captura nativa |
+| Transferir archivos entre Spaces | PASS (UNIT) | `persistent_handoff_progress_and_idempotency`, transferencias por bloques |
+| Detectar conflictos entre agentes | PASS (UNIT) | `pc02_monotonic_fencing_tokens…`, `revision_and_changed_source_rejected`, `human_takeover_blocks_agent_desktop_actions_at_dispatch` |
+| Tomar control y devolverlo | PASS (UNIT) | `human_takeover_exclusive_token_and_generation`, `test_live_manual_control` |
+| Cancelar sin efectos duplicados | PASS (UNIT) | `cancel_during_inference_never_applies_late_patch_or_runs_next_act`, `durable_retry_returns_original_result…` |
+| Recuperarse de una desconexión | PASS (UNIT) | `viewer_disconnect_reconnect_and_browser_mode`, `cancelled_transfer_survives_restart_and_resumes_from_blocks` |
+| Hibernar y liberar recursos | PARTIAL | `SUSPENDED` exige liberar navegador/escritorio antes; falta la liberación guiada en un paso |
+| Reanudar sin repetir acciones | PASS (UNIT) | `scheduler_…does_not_replay_a_completed_slot`, recibos idempotentes de equipo |
+| Permisos y aislamiento efectivo | PARTIAL | Fencing/consentimiento en pruebas; aislamiento físico no verificado (Windows Home, sin VM) |
+| CPU, RAM y latencia | NOT_VERIFIED | Sin medición nativa en este incremento |
+| Diseño claro, oscuro y responsive | PASS (FIXTURE) | 36 superficies × 2 temas, Spaces 1440/390; DPR emulado, no DPI físico |
+
 ## Requiere al propietario
 
 - **Conexión «AXX Ultra Geometry» (Ollama Cloud):** estaba en `pay_as_you_go` sin autorización registrada, así que ahora mantiene el tope local hasta que la autorices. Dónde: Proveedores → AXX Ultra Geometry → Guardar → confirmar «Sin tope local». Qué habilita: la ruta cloud de Magic Pen OMNI sin presupuesto interno. Mientras tanto, OMNI usa Codex si está verificado.
