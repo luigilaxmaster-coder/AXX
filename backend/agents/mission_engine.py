@@ -129,6 +129,7 @@ def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: st
 
 TOOL_MISSION_CALLS = 600   # owner-started Space missions with tools: many short turns per Act
 TOOL_MISSION_BUDGET = 12.0  # planning estimate, not a charge; the provider's own plan limits still apply
+DAILY_LIMIT_WAIT = 300
 TOOL_MISSION_ROUNDS = 5
 
 
@@ -476,7 +477,9 @@ class AutonomousMissionEngine:
                 }
             error = res.get('error') or {}
             last_err = str(error.get('code') or error.get('message') or 'empty_content') if isinstance(error, dict) else str(error)
-            if last_err in ('BUSY', 'CANCELLED', 'DEADLINE_EXCEEDED'):
+            if last_err == 'NO_PROVIDER_AVAILABLE' and self._daily_limit(provider_name):
+                last_err = 'DAILY_LIMIT'
+            if last_err in ('BUSY', 'CANCELLED', 'DEADLINE_EXCEEDED', 'DAILY_LIMIT'):
                 break
         return {'ok': False, 'error': last_err, 'fallback_used': idx > 0}
 
@@ -579,16 +582,25 @@ class AutonomousMissionEngine:
 
     def _route_waiting(self, **request) -> dict[str, Any]:
         """A long tool mission waits out a busy or briefly unavailable cloud instead of failing at once."""
-        control = self._mission_controls.get(request['mission_id'])
-        for attempt in range(22):  # about ten minutes: longer than any provider pause after an error
+        control, attempt = self._mission_controls.get(request['mission_id']), 0
+        while True:
             r = self._route_inference(**request)
-            if r.get('ok') or r.get('error') not in ('BUSY', 'UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'DEADLINE_EXCEEDED', 'empty_content') or attempt == 21:
-                break
-            if control and control['cancel'].wait(min(30, 2 ** attempt)):
-                break
+            if r.get('error') == 'DAILY_LIMIT' and control:  # the owner's own daily cap: never exceeded, the work resumes when it renews
+                self.ambient.update(mission_id=request['mission_id'], act_id=request['act_id'], state='waiting', current_action='Tope diario de la conexión alcanzado; sigo cuando se renueve')
+                delay = DAILY_LIMIT_WAIT
+            elif r.get('error') in ('BUSY', 'UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'DEADLINE_EXCEEDED', 'empty_content') and attempt < 21:
+                delay, attempt = min(30, 2 ** attempt), attempt + 1  # about ten minutes: longer than any provider pause after an error
+            else:
+                return r
+            if control and control['cancel'].wait(delay):
+                return r
             if not control:
-                time.sleep(min(30, 2 ** attempt))
-        return r
+                time.sleep(delay)
+
+    def _daily_limit(self, provider_name: str) -> bool:
+        status = getattr(self.adapter, 'get_status', None)
+        return any(p.get('name') == provider_name and p.get('state') == 'local_quota_exhausted'
+                   for p in ((status() if status else {}).get('providers') or []))
 
     def _route_inference(
         self,

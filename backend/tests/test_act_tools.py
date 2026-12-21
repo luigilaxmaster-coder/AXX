@@ -122,6 +122,30 @@ def test_a_busy_cloud_does_not_kill_the_plan(tmp_path, monkeypatch):
     assert r['status'] == 'completed'
 
 
+def test_the_daily_cap_is_waited_out_and_named_files_arrive_read(tmp_path, monkeypatch):
+    e = engine(tmp_path, {'MUSE': [write('a.md', 'x'), {'tool': 'finish', 'summary': 's', 'files': ['a.md']}],
+                          'ATLAS': [plan(('a', 'MUSE', 'lee datos.md y escribe a.md', []), ('b', 'SENTINEL', 'revisa ../fuera.md', ['a']))],
+                          'SENTINEL': [{'tool': 'finish', 'summary': 's', 'files': ['a.md'], 'verdict': 'approved'}]}, monkeypatch)
+    (tmp_path / 'ws').mkdir()
+    (tmp_path / 'ws' / 'datos.md').write_text('DATO-REAL', encoding='utf-8')
+    (tmp_path / 'fuera.md').write_text('PRIVADO', encoding='utf-8')
+    monkeypatch.setattr('backend.agents.mission_engine.DAILY_LIMIT_WAIT', .01)
+    real, state = e.adapter.route, {'left': 30}  # more refusals than an ordinary pause would survive
+
+    def route(env, **k):
+        if state['left']:
+            state['left'] -= 1
+            return {'ok': False, 'error': {'code': 'NO_PROVIDER_AVAILABLE', 'upstream_attempted': False}}
+        return real(env, **k)
+    e.adapter.route = route
+    e.adapter.get_status = lambda: {'providers': [{'name': 'cloud', 'state': 'local_quota_exhausted' if state['left'] else 'ready_locally'}]}
+    # The refusal that empties the counter is an ordinary pause; every earlier one is the cap.
+    r = e.start_mission(instruction='escribe', workspace_root=tmp_path / 'ws', space_context=CONTEXT, max_model_calls=100, budget_usd=5)
+    assert r['status'] == 'completed'
+    asked = {a: m[1]['content'] for a, m in e.adapter.seen if a != 'ATLAS'}
+    assert 'DATO-REAL' in asked['MUSE'] and 'PRIVADO' not in asked['SENTINEL']
+
+
 def test_calls_with_nested_arguments_and_fenced_files_are_understood():
     assert act_tools.parse_call('{"tool": "measure", "args": {"path": "a.mp4"}}')['path'] == 'a.mp4'
     assert act_tools.parse_call('{"tool": "measure", "arguments": {"path": "a.mp4"}}')['path'] == 'a.mp4'
