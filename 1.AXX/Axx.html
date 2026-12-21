@@ -13744,6 +13744,8 @@ var Axx;
                 document.body.dataset.orbitGroup = this.group;
                 buttons.forEach((b, i) => {
                     const base = l.buttons[i];
+                    // This radial has five angles; the resident orbit (native) places every access. Without a slot, hide it rather than leave it at the corner.
+                    b.hidden = !base;
                     if (!base)
                         return;
                     const saved = this.saved[this.key(b.dataset.quick)], box = saved ? Axx.fitSatellite(saved, base.width, base.height, w, h) : base;

@@ -13,10 +13,10 @@
         constructor() {
             const view = document.createElement('section');
             view.id = 'view-converter'; view.className = 'panel-view cv-view'; view.hidden = true;
-            view.innerHTML = `<div class="cv-lead"><p>Revisa las pérdidas antes de guardar. Los originales no se tocan.</p></div>
+            view.innerHTML = `<div class="cv-lead"><p>Los originales no se tocan.</p></div>
                 <div class="cv-tabs" role="group" aria-label="Secciones del convertidor"><button data-cv-tab="quick" aria-pressed="true">Conversión rápida</button><button data-cv-tab="pdf">PDF</button><button data-cv-tab="cad">CAD y BIM</button><button data-cv-tab="models">Modelos 3D</button><button data-cv-tab="batches">Lotes</button><button data-cv-tab="history">Historial</button></div>
                 <div id="cv-work"><label class="cv-drop" id="cv-drop" tabindex="0">Arrastra archivos aquí o <strong>selecciónalos</strong><input id="cv-files" type="file" accept=".png,.jpg,.jpeg,.pdf" multiple hidden></label>
-                <p class="cv-note">Hasta 10 archivos, 30 MB cada uno y 60 MB por lote. La inspección detecta el contenido real; no convierte al añadir.</p>
+                <p class="cv-note">Hasta 10 archivos · 30 MB cada uno · 60 MB por lote.</p>
                 <div id="cv-file-list" class="cv-list" aria-live="polite"></div><div id="cv-preview"></div>
                 <label>Operación<select id="cv-operation" aria-label="Operación de conversión" disabled><option value="">Añade un archivo para ver opciones</option></select></label>
                 <div id="cv-image-options" hidden><label>Fondo del JPEG<input id="cv-background" type="color" value="#ffffff"></label><label>Calidad JPEG <output id="cv-quality-value">90</output>%<input id="cv-quality" type="range" min="20" max="100" value="90"></label></div>

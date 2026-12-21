@@ -19,14 +19,19 @@ try:
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
+        # The ring holds five pinned accesses; the converter is reached from the ring once the owner pins it.
+        page.add_init_script("localStorage.setItem('axx.flow.favorites', JSON.stringify(['converter','transfer','magicpen','dictation','music','screen','timer','chat']))")
         page.goto(f'http://127.0.0.1:{server.server_port}/Axx.html')
         page.wait_for_function('window.Axx?.converter && window.Axx?.flow')
         page.evaluate("Axx.flow.showQuick()")
         assert page.locator('#flow-fan [data-quick="converter"]').count() == 1
-        boxes = page.locator('#flow-fan [data-quick]').evaluate_all("nodes => nodes.map(node => {const box=node.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height};})")
+        assert page.locator('#flow-fan [data-quick]:not([hidden])').count() == 5, 'this radial has five positions; extra accesses are hidden, not stacked'
+        boxes = page.locator('#flow-fan [data-quick]:not([hidden])').evaluate_all("nodes => nodes.map(node => {const box=node.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height};})")
         for index, left in enumerate(boxes):
             for right in boxes[index + 1:]:
                 assert left['x'] + left['width'] <= right['x'] or right['x'] + right['width'] <= left['x'] or left['y'] + left['height'] <= right['y'] or right['y'] + right['height'] <= left['y']
+        # Converter is desktop-only since 63ad1ac5; the browser fixture stands in for the native host.
+        page.evaluate("Axx.isNative = () => true")
         page.evaluate("Axx.flow.select('converter')")
         assert page.locator('#view-converter').is_visible()
         assert page.locator('#cv-run').is_disabled()

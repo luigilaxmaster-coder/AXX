@@ -31,6 +31,17 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
 - Actividad: «Marcar avisos como leídos» aparecía aunque no hubiera avisos que marcar; ahora solo se muestra con avisos sin leer.
 - Rediseño · Tareas, Calculadora y Avisos: cada descripción pasa a una línea y conserva su garantía (sin cuentas ni sincronización oculta; nunca ejecuta código; los avisos no interrumpen ni abren ventanas por sí solos). phase7 PASS; `test-simplicity-ui.py` PASS.
 - Rediseño · Cronómetro: el pliegue «⚙️ Exportar registro» (un único botón CSV) aparecía sin vueltas que exportar; ahora solo se muestra con vueltas, y el texto vacío pierde la frase de relleno. Probado en navegador: oculto sin vueltas, visible tras una vuelta real, oculto tras un reinicio confirmado. Capturas `build/skyline/stopwatch-before|after-1440x900.png`. phase7 PASS. `test-quick-reply.cjs` fallaba igual en el baseline: buscaba la primera línea antigua de `tap()`, que 5c95e8b3 cambió al añadir la guarda del grabador. Ahora localiza `tap()` por su cuerpo, conserva la aserción de cierre del quick reply y pasa (QUICK_REPLY_…_PASS). `test-internal-actions.cjs` no puede ejecutarse aquí: requiere el paquete npm `playwright`, que no está instalado (BLOCKED, no PASS).
+- Rediseño · Convertidor: la introducción queda en «Los originales no se tocan.» y los límites en «Hasta 10 archivos · 30 MB cada uno · 60 MB por lote.». Capturas `build/skyline/converter-before|after-1440x900.png`.
+- Radial de accesos (modo navegador / no residente): defecto visible. Temporizador, Chat y Convertidor quedaban apilados en la esquina superior izquierda (0,0) porque `radialLauncherLayout` tiene cinco ángulos y la lista por defecto (más Transfer, que añade `transfer.js`) tiene ocho.
+  - Ahora un acceso sin hueco se oculta en vez de quedar en la esquina.
+  - El modo residente nativo, el de la app instalada, ya colocaba los ocho en círculo y no cambia: verificado con los mismos ocho accesos, en las mismas posiciones y ninguno oculto.
+  - Primero se probó limitar la lista a cinco y se descartó, porque quitaba tres accesos de la app nativa sin autorización.
+  - Capturas: `ring-browser-before|after-1440x900.png` (navegador) y `ring-before-1440x900.png` / `ring-after-native-1440x900.png` (nativo, idénticas).
+  - Pruebas:
+    - `test-converter-ui.py` fallaba en el baseline por el solape; con la corrección llegó a otro defecto de la prueba: el Convertidor es solo de escritorio desde 63ad1ac5 y la prueba simulaba el host nativo después de seleccionarlo. Ahora fija el Convertidor como acceso y simula el host antes de abrirlo, y pasa el flujo completo.
+    - `test-tools-interaction.cjs` pasaba el cursor sobre Chat en la esquina; ahora usa Música, que está en el anillo, y pasa.
+    - `test-transfer-ui.py`, phase7 y los lanzadores del catálogo pasan.
+  - Bloqueadas: `test-magic-pen.cjs` y `test-internal-actions.cjs` requieren el paquete npm `playwright` (BLOCKED).
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).
@@ -53,7 +64,7 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
 
 ## Próxima acción exacta
 
-1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre 380ead7f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
+1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre 84872974: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
 2. Spaces: superponer cursores sobre el fotograma solo cuando el backend publique el espacio de coordenadas de la superficie; hasta entonces se listan sin dibujarlos. Integrar el visor/takeover del escritorio dentro del studio reutilizando `viewer-*`. Preservar el guard foreground de LiveGuide.
 3. Reconciliar los dos fallos Win32 restantes con evidencia aislada; no marcar resuelto el timeout GDI ni la aceptación física sin ejecutarlos legítimamente.
 4. CSP sobre Monaco regenerado; un único Companion sobre los inputs finales estables. Actualizar evidencia/matrices sin cambiar estados históricos por inferencia.

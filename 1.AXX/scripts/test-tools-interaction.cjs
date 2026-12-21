@@ -210,7 +210,8 @@ const { chromium } = runtime('playwright');
     await check('Tentacle stays attached during a long hover and retracts continuously on exit', async () => {
       await page.evaluate(() => Axx.flow.showQuick());
       await page.waitForTimeout(700);
-      const button = page.locator('#flow-fan [data-quick="chat"]');
+      // A ring member: chat is the seventh default access and this radial has five positions (extras are hidden).
+      const button = page.locator('#flow-fan [data-quick="music"]');
       await button.hover();
       await page.waitForTimeout(1800);
       const before = await page.evaluate(() => Axx.orbit.reachProgress);
