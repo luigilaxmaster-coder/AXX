@@ -83,6 +83,18 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 6. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\actualizar-mi-pc.ps1`: compila la 0.37.2, guarda respaldo, instala y verifica. El propietario autorizó el 21-12-2026 la instalación solo en su PC, sin esperar el veredicto de Microsoft; no autorizó publicarla. `-Restaurar` recupera el programa anterior. Probado con PowerShell 7 en Linux y herramientas simuladas; falta su primera ejecución real en Windows.
 7. Repite el paso 4 y recorre los siete flujos. Anota cada resultado como `PASS_REAL`, `FAIL` o `BLOCKED`.
 
+## Handoff automatizado para OpenCode (instalación privada en el PC del propietario)
+
+`scripts/restore/opencode-private-update.ps1` envuelve `scripts/actualizar-mi-pc.ps1` sin cambiarlo. Nunca publica releases ni sube instaladores, no eleva permisos y no toca Defender, SENTINEL ni Guardian.
+
+1. `-Mode Check`: trae la rama, fija el commit, prepara un worktree limpio aparte (`Desktop\axx-restore-build`, nunca los checkouts existentes) y ejecuta los requisitos y la comprobación de Defender. No compila.
+2. `-Mode Install -ExpectedCommit <sha del PR>`: hace un diagnóstico de solo lectura de la app instalada, luego compila, respalda, instala y verifica con `actualizar-mi-pc.ps1`, y repite el diagnóstico. Si la instalación falla, restaura automáticamente el programa anterior.
+3. `-WithInference`: añade la verificación real de proveedores, que consume cuota. Por defecto está desactivado.
+4. `-PublishEvidence`: sube solo los resúmenes JSON saneados a la rama `opencode/restore-evidence-<sha>`. Los registros, instaladores, datos y respaldos no salen del PC.
+5. `-Mode Rollback [-RestoreData]`: restaura el programa anterior. Con `-RestoreData` también restaura las carpetas de datos respaldadas, pero antes guarda el estado actual en `Axx-respaldo\antes-de-restaurar-*` para que la restauración también se pueda deshacer.
+
+El commit que se fija es siempre el que figura en el PR. Si la rama ya avanzó, no se compila nada.
+
 ## Bloqueos
 
 - Microsoft: el envío está preparado en [ENVIO-MICROSOFT](../security/ENVIO-MICROSOFT.md). Las muestras y la sesión están en el equipo del propietario.
