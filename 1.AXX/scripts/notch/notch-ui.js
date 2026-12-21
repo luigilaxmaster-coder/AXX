@@ -167,6 +167,7 @@
     parallel: 'M4 5h6v14H4zM14 5h6v14h-6z',
     voice: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
     live: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
+    dive: 'M12 3v11M8 10l4 4 4-4M4 18c2.5 2 5.5 2 8 0s5.5-2 8 0',
     expand: 'm7 10 5 5 5-5',
     collapse: 'm7 14 5-5 5 5',
     undock: 'M5 9V4h5M14 20h6v-6M4 4l6 6m4 4 6 6',
@@ -1749,6 +1750,15 @@
             if (!liveApi?.toggle) { liveChip.disabled = true; liveChip.title = 'Live no está disponible en esta ventana'; }
             liveChip.addEventListener('click', () => { playTactileChime('click'); void liveApi?.toggle?.(); });
             quickStrip.append(liveChip);
+            // Dive is LIVE's desktop mode, so it sits next to Live and follows the same session.
+            const diveApi = window.Axx?.dive;
+            if (diveApi && diveApi.state?.enabled !== false) {
+              const diveChip = createEl('button', 'notch-mini-pill notch-dive-pill', { type: 'button', 'data-mod': 'dive' });
+              diveChip.append(icon('dive', 14), createEl('span', '', { text: diveApi.state?.open ? 'Salir de Dive' : 'Dive' }));
+              diveChip.setAttribute('aria-pressed', String(Boolean(diveApi.state?.open)));
+              diveChip.addEventListener('click', () => { playTactileChime('click'); if (diveApi.state?.open) diveApi.exit(); else void diveApi.enter(); });
+              quickStrip.append(diveChip);
+            }
             for (const [id, label] of [['spaces', 'Spaces'], ['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
               const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
               chip.append(icon(id, 14), createEl('span', '', { text: label }));
