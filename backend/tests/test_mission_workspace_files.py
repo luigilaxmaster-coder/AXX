@@ -34,3 +34,12 @@ def test_archive_without_upstream_work_answers_the_task(tmp_path):
     assert out['ok'] and 'objetivo: recuperar AX Connect' in seen['prompt']
     assert (ws / 'artifacts' / 'archive_output.md').read_text(encoding='utf-8').endswith('Recuperar AX Connect.\n')
     assert not (ws / 'artifacts' / 'decisions.md').exists()
+
+
+def test_a_plan_that_forgets_the_space_owner_gets_a_closing_check():
+    from backend.agents.mission_engine import _with_owner
+    plan = [{'task_id': 'a', 'act': 'FORGE', 'depends_on': []}, {'task_id': 'b', 'act': 'FLOW', 'depends_on': ['a']}]
+    closed = _with_owner(plan, 'ATLAS')
+    assert closed[:2] == plan and closed[2]['act'] == 'ATLAS' and closed[2]['depends_on'] == ['b']
+    assert _with_owner(plan, 'FLOW') == plan
+    assert _with_owner([], 'ATLAS') == []

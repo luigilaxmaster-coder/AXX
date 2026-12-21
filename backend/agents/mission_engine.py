@@ -78,6 +78,16 @@ def _extract_json_object(raw: str) -> dict[str, Any]:
     return json.loads(txt[start:end + 1])
 
 
+def _with_owner(nodes: list[dict[str, Any]], owner: str) -> list[dict[str, Any]]:
+    """A plan that forgets the Space owner gets the owner's closing check instead of failing the whole mission."""
+    if not nodes or any(n['act'] == owner for n in nodes):
+        return nodes
+    used = {d for n in nodes for d in n.get('depends_on') or []}
+    return [*nodes, {'task_id': 'cierre-' + owner.lower(), 'act': owner,
+                     'goal': 'Comprueba que los entregables de las demás tareas existen y responden al encargo; escribe un resumen de entrega.',
+                     'depends_on': [n['task_id'] for n in nodes if n['task_id'] not in used]}]
+
+
 def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: str) -> list[dict[str, Any]]:
     """Merge only equivalent operations, preserving distinct work by the same Act."""
     ordered: list[dict[str, Any]] = []
@@ -1048,6 +1058,7 @@ class AutonomousMissionEngine:
 
             nodes = _normalize_task_graph_nodes(plan_obj['nodes'], instruction)
             if space_context:
+                nodes = _with_owner(nodes, space_context['owner_act_id'])
                 allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
                 if not nodes or any(n['act'] not in allowed for n in nodes) or not any(
                         n['act'] == space_context['owner_act_id'] for n in nodes):

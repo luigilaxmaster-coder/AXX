@@ -18,6 +18,7 @@ TAREAS (nueve como máximo, en paralelo las que no dependan de otra):
 5. PULSE: ya hay un musica/corte.wav de 30 s; mídelo, corrige solo lo que suene mal y entrega. Debe ser: 30 s, estéreo 48 kHz, con la biblioteca estándar de Python: graves, pads cálidos, pulso y golpes en los segundos 3, 8, 14, 20 y 24, y un final que resuelve. Afinado y limpio, nada agrio.
 6. FLOW: une b1 a b6 en orden con la música en final/primer_corte.mp4 y comprueba duración, tamaño y sonido (depende de 3, 4 y 5).
 7. SENTINEL: mira un fotograma cada 2 segundos de final/primer_corte.mp4, mide el sonido y escribe revision/corte.json con puntuación y defectos con su segundo. Rechaza solo si hay texto cortado, planos vacíos, imagen rota o falta sonido (depende de 6).
+8. ATLAS (dueño del espacio, tarea final obligatoria en el plan): comprueba que final/primer_corte.mp4 existe y escribe final/entrega.md con duración, bloques y defectos pendientes (depende de 7).
 
 CÓMO SE HACEN LOS PLANOS:
 - Cada plano es una página planos/<id>.html con window.seek(t) determinista, y su vídeo se hace con el render de la herramienta a 1920x1080 y 30 fps con la duración exacta.
