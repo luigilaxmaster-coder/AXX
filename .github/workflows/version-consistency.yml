@@ -126,8 +126,11 @@ jobs:
         run: python -m unittest backend.tests.test_commands_http backend.tests.test_chat_store backend.mobile.tests.test_gateway backend.tests.test_phase6_tools -q
       - name: Group context adoption against the real chat backend (phase 6)
         run: node scripts/test-chat-groups.cjs
-      - name: Sentinel inspector design and permission controls
-        run: python 1.AXX/scripts/test-sentinel-ui.py -q
+      - name: Sentinel status and grouped permission controls
+        run: |
+          python 1.AXX/scripts/test-sentinel-ui.py -q
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/test-simplicity-ui.py
       - name: Composer tools through the real page and backend (scripted provider, phase 6)
         run: node 1.AXX/scripts/test-composer-tools.cjs
       - name: Telegram and desktop command regressions
