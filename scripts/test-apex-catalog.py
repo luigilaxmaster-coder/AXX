@@ -369,8 +369,10 @@ def check_launchers(page):
     page.set_viewport_size({'width': 1440, 'height': 900})
     prepare_launcher_fixtures(page)
     features = page.evaluate('() => Axx.FEATURES.map(f=>({id:f.id,title:f.title,view:f.view,availability:f.availability}))')
-    assert len(features) == len({f['id'] for f in features}) == 48, features
+    # 49 since Dive (the visible desktop mode of AXX LIVE) joined the catalogue as an access of its own.
+    assert len(features) == len({f['id'] for f in features}) == 49, features
     assert any(f['id'] == 'spaces' and f['view'] == 'spaces' for f in features), features
+    assert any(f['id'] == 'dive' and f['view'] == 'dive' for f in features), features
     if ARGS.feature:
         features=[f for f in features if f['id']==ARGS.feature]
         assert features, ARGS.feature

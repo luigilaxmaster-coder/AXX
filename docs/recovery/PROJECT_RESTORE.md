@@ -94,7 +94,7 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
   - Cua Driver y Window Spaces (`workspaces/window_spaces.py`).
 - **Mediciones previas:** Dive A/B, con rutas rápidas de 0 llamadas y captura nativa unas 40 veces más rápida que UIA (0.33.0).
 - **Intención del propietario:** SKYLINE §9 llama a esto «experiencia propia de Skydive», es decir, LIVE conversacional con control del escritorio, integrado con Acts, Spaces y Magic Pen.
-- **Propuesta, pendiente de confirmar:** convertir Dive en el modo visible de esa capa existente, sin crear un motor nuevo:
+- **Confirmado por el propietario el 21 de diciembre y construido (`1.AXX/scripts/live/dive.js`, `dive.css`); prueba `scripts/restore/test-dive.cjs`. El acceso 49 del catálogo; `test-apex-catalog.py` espera ahora 49. Nivel PASS_FIXTURE: falta probarlo en la app instalada con LIVE real. Diseño:** convertir Dive en el modo visible de esa capa existente, sin crear un motor nuevo:
   - un acceso en el radial y el Notch que entra en el modo escritorio de LIVE (`freefall-live.js`) y gobierna el indicador `features.dive`;
   - una capa que muestra lo que AXX percibe (ventana, elementos UIA y destino del señalado) y la acción en curso;
   - salida con Escape mediante la detención de `hyperdrive_session`;

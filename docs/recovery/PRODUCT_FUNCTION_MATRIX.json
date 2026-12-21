@@ -126,6 +126,32 @@
         "ProjectRuntimeAdmissionTests"
       ],
       "status": "PASS_FIXTURE"
+    },
+    {
+      "id": "dive.mode",
+      "area": "Dive",
+      "purpose": "Modo visible de escritorio de AXX LIVE",
+      "user_input": "Acceso Dive del catálogo, radial o Notch",
+      "component": "1.AXX/scripts/live/dive.js #view-dive, #axx-dive-hud",
+      "handler": "Axx.dive.enter/exit; Escape",
+      "service": "Axx.freefallLive (sesión LIVE existente), GET /axx-api/live/status, POST /axx-api/live/session/share + /perceive solo al pulsar",
+      "dependencies": [
+        "freefall-live.js",
+        "features.dive del perfil LIVE",
+        "consentimiento de pantalla"
+      ],
+      "provider": "El de la ruta LIVE (Ollama Cloud por defecto)",
+      "expected": "Entrar inicia o reutiliza LIVE; la capa muestra ventana, percepción, señalado, control y acción; Escape interrumpe y sale; lleva a Spaces, Magic Pen o Chat",
+      "actual_before": "Sin superficie; features.dive no lo leía ningún código",
+      "fix": "Dive como modo de LIVE, sin motor nuevo",
+      "tests": [
+        "scripts/restore/test-dive.cjs"
+      ],
+      "status": "PASS_FIXTURE",
+      "status_detail": {
+        "installed_app": "NOT_TESTED",
+        "context_transfer": "PARTIAL: abre el destino con la misma conversación; no transfiere selección ni ventana"
+      }
     }
   ]
 }
