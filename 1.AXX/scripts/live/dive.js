@@ -12,6 +12,8 @@
   const doc = document;
   const S = {open: false, hud: null, view: null, timer: 0, epoch: 0, session: null, error: '', enabled: null, busy: false, entering: false};
   const POLL_MS = 1500;
+  // Sound cue contract of the central engine (axx-resonance.js): a no-op when no engine listens.
+  const cue = event => { try { globalThis.dispatchEvent?.(new CustomEvent('axx-sound-cue', {detail: {event}})); } catch {} };
 
   const el = (tag, props = {}, ...kids) => {
     const node = doc.createElement(tag);
@@ -70,6 +72,7 @@
       if (!engine.active) await engine.start({source: 'dive'});
       if (epoch !== S.epoch) return;
       doc.documentElement.classList.add('axx-dive-active');
+      cue('dive-in');
       poll(epoch);
     } catch (error) {
       S.error = 'No se pudo entrar en Dive: ' + (error?.message || error);
@@ -83,6 +86,7 @@
     // Leaving Dive stops what LIVE is doing right now; the conversation itself stays open.
     if (reason !== 'disabled') { try { live()?.interrupt?.(); } catch {} }
     doc.documentElement.classList.remove('axx-dive-active');
+    cue('dive-out');
     if (S.hud) S.hud.hidden = true;
     render();
   }

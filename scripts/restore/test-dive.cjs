@@ -35,7 +35,9 @@ const Axx = {FEATURES, freefallLive: engine, designLabPreview: false,
   spacesStudio: {open() { calls.push(['spaces.open']); }}, magicPen: {open() { calls.push(['pen.open']); }},
   chatWorkspace: {async select(id) { calls.push(['chat.select', id]); }},
   companion: {openFeature(id) { calls.push(['openFeature', id]); return true; }}};
-const context = {window: {Axx}, document, console, Date, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}};
+const cues = [];
+const context = {window: {Axx}, document, console, Date, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+  dispatchEvent(e) { if (e.type === 'axx-sound-cue') cues.push(e.detail.event); return true; }, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}};
 vm.runInNewContext(fs.readFileSync(path.join(root, '1.AXX/scripts/live/dive.js'), 'utf8'), context);
 const flush = () => new Promise(r => setImmediate(r));
 (async () => {
@@ -54,6 +56,7 @@ const flush = () => new Promise(r => setImmediate(r));
   assert.equal(JSON.stringify(calls.find(c => c[0] === 'start')), JSON.stringify(['start', {source: 'dive'}]));
   assert.ok(document.documentElement.classList.set.has('axx-dive-active'));
   assert.equal(timers.at(-1).ms, 1500);
+  assert.deepEqual([...cues], ['dive-in'], 'entering fires the central dive-in cue once');
   await timers.at(-1).f(); await flush();
   const requests = calls.filter(c => c[0] === 'GET' || c[0] === 'POST');
   assert.ok(requests.length >= 1 && requests.every(c => c[0] === 'GET' && c[1].startsWith('/axx-api/live/status?live_session_id=sid-1')),
@@ -66,6 +69,7 @@ const flush = () => new Promise(r => setImmediate(r));
   docListeners.keydown.forEach(f => f(event));
   assert.ok(stopped && calls.some(c => c[0] === 'interrupt') && Axx.dive.state.open === false);
   assert.ok(!document.documentElement.classList.set.has('axx-dive-active'));
+  assert.deepEqual([...cues], ['dive-in', 'dive-out'], 'leaving fires dive-out');
   const before = calls.length; await timers.at(-1).f(); await flush();
   assert.equal(calls.length, before, 'no status read after leaving Dive');
   // Hand-offs open the existing owners with the same conversation.
@@ -73,5 +77,5 @@ const flush = () => new Promise(r => setImmediate(r));
   assert.ok(calls.some(c => c[0] === 'chat.select' && c[1] === 'conv-1') && calls.some(c => c[0] === 'openFeature' && c[1] === 'chat'));
   await Axx.dive.enter(); Axx.dive.handOff('spaces'); assert.ok(calls.some(c => c[0] === 'spaces.open'));
   await Axx.dive.enter(); Axx.dive.handOff('magic-pen'); assert.ok(calls.some(c => c[0] === 'pen.open'));
-  console.log('DIVE_CONTRACT_PASS (catalogue, profile switch, LIVE entry, status-only polling, Escape exit, hand-offs)');
+  console.log('DIVE_CONTRACT_PASS (catalogue, profile switch, LIVE entry, status-only polling, Escape exit, hand-offs, sound cues)');
 })().catch(error => { console.error(error); process.exit(1); });
