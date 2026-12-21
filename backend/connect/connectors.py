@@ -174,11 +174,19 @@ def _query_winreg_progid(progid: str) -> str | None:
         return None
 
 
+def _module_available(name: str) -> bool:
+    # find_spec('a.b') imports 'a' and raises when it is absent (pywin32 missing).
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
 def _probe_office_status(progid: str) -> dict[str, Any]:
     office_dirs = [Path('C:/Program Files/Microsoft Office'), Path('C:/Program Files (x86)/Microsoft Office')]
     dir_present = any(d.exists() for d in office_dirs)
     clsid = _query_winreg_progid(progid)
-    win32com_ok = importlib.util.find_spec('win32com.client') is not None
+    win32com_ok = _module_available('win32com.client')
     installed = bool(clsid or dir_present)
     return {
         'installed': installed,

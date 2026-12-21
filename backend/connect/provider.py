@@ -231,6 +231,20 @@ def _runtime_environment():
             if key.upper() not in blocked and not re.search(r'TOKEN|API_KEY|SECRET|PASSWORD', key.upper())}
 
 
+def _runtime_diagnostic(code, message):
+    """Translate a runtime start failure into the next step the user can take."""
+    hints = {
+        'RUNTIME_MISSING': 'No se encontró codex.exe. Instala @openai/codex@' + VERIFIED_CODEX_VERSIONS[0]
+                           + ' con npm o define AXX_CODEX_PATH con la ruta del ejecutable.',
+        'VERSION_MISMATCH': 'La versión instalada de Codex no está verificada con Axx Connect (admitidas: '
+                            + ', '.join(VERIFIED_CODEX_VERSIONS) + '). Instala una con: npm install -g @openai/codex@'
+                            + VERIFIED_CODEX_VERSIONS[0] + ' (o define AXX_CODEX_PATH con un codex.exe verificado).',
+        'UNSUPPORTED_PROVIDER_CONFIG': 'La configuración de Codex usa una URL o clave API propia; Axx Connect solo usa la sesión oficial de ChatGPT.',
+        'DISCONNECTED': 'Axx Connect está desconectado localmente. Usa Reconectar Axx.',
+    }
+    return hints.get(code) or ('No se pudo iniciar Codex (' + str(code) + '): ' + str(message))
+
+
 class CodexProvider:
     """Two global turns, one per conversation; explicit project turns review client tools.
 
@@ -541,8 +555,22 @@ class CodexProvider:
         return {'models': [row['model'] for row in self.model_catalog if row.get('model')],
                 'model_catalog': self.model_catalog, 'catalog_state': self.catalog_state,
                 'catalog_error': self.catalog_error, 'catalog_is_entitlement_check': False,
-                'default_model': default or 'gpt-6.1-sol',
+                # Never present a model name the runtime did not list as its default.
+                'default_model': default,
                 'selected_model_in_catalog': any(row.get('model') == self.selected_model for row in self.model_catalog)}
+
+    def _connected_diagnostic(self, snapshot):
+        """A running runtime with an empty or stale list is not a usable connection."""
+        if not snapshot['authenticated']:
+            return 'Inicia sesión en Codex con ChatGPT; no se permite API de pago.'
+        if self.catalog_state == 'unavailable':
+            reason = (self.catalog_error or {}).get('message') or 'Codex no devolvió modelos para esta cuenta.'
+            return 'Catálogo de modelos no disponible: ' + reason + ' Pulsa Reconectar Axx para volver a leerlo.'
+        if self.catalog_state == 'stale':
+            return 'Catálogo desactualizado: se conserva la última lista válida de esta cuenta mientras Codex no responde.'
+        if not any(row.get('model') == self.selected_model for row in self.model_catalog):
+            return 'El modelo elegido (' + str(self.selected_model) + ') no figura en el catálogo de Codex ' + str(self.runtime_version or '') + '. Elige otro modelo.'
+        return None
 
     @staticmethod
     def _drain_stderr(process):
@@ -999,7 +1027,7 @@ class CodexProvider:
                     'allow_paid': False, 'executor_connected': self.dispatcher is not None,
                     'local_connection_enabled': True, 'managed_credentials_revoked_by_axx': False,
                     'extra_credit_fallback': False,
-                    'diagnostic': None if snapshot['authenticated'] else 'Inicia sesión en Codex con ChatGPT; no se permite API de pago.'}
+                    'diagnostic': self._connected_diagnostic(snapshot)}
         except Exception as exc:
             with self.lock:
                 if not self.local_enabled:
@@ -1007,9 +1035,12 @@ class CodexProvider:
             return {'state': 'disconnected', 'authenticated': False, 'inference_verified': False,
                     'allow_paid': False, 'runtime': {'available': False, 'version': self.runtime_version,
                     'verified_versions': list(VERIFIED_CODEX_VERSIONS), 'experimental': True}, 'executor_connected': self.dispatcher is not None,
-                    'selected_model': self.selected_model, 'default_model': 'gpt-6.1-sol',
+                    'selected_model': self.selected_model, 'default_model': None,
                     'models': [], 'model_catalog': [], 'catalog_is_entitlement_check': False,
-                    'error': {'code': getattr(exc, 'code', 'RUNTIME_ERROR'), 'message': _safe_error(exc)}}
+                    'catalog_state': 'unavailable', 'selected_model_in_catalog': False,
+                    'catalog_error': {'code': getattr(exc, 'code', 'RUNTIME_ERROR'), 'message': _safe_error(exc)},
+                    'error': {'code': getattr(exc, 'code', 'RUNTIME_ERROR'), 'message': _safe_error(exc)},
+                    'diagnostic': _runtime_diagnostic(getattr(exc, 'code', 'RUNTIME_ERROR'), _safe_error(exc))}
 
     def _locally_disconnected(self):
         return {'state': 'disconnected', 'authenticated': False, 'inference_verified': False,
@@ -1019,8 +1050,9 @@ class CodexProvider:
                 'runtime': {'available': False, 'running': False, 'version': CODEX_VERSION,
                             'experimental': True, 'transport': 'stdio'},
                 'executor_connected': self.dispatcher is not None,
-                'selected_model': self.selected_model, 'default_model': 'gpt-6.1-sol',
+                'selected_model': self.selected_model, 'default_model': None,
                 'models': [], 'model_catalog': [], 'catalog_is_entitlement_check': False,
+                'catalog_state': 'unavailable', 'catalog_error': None, 'selected_model_in_catalog': False,
                 'diagnostic': 'Axx desconectado localmente. Las credenciales compartidas de Codex no se han revocado. Usa Reconectar para volver a comprobarlas.'}
 
     def _account_snapshot(self):

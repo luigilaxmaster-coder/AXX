@@ -62,6 +62,15 @@ class CapabilityProviderTests(unittest.TestCase):
 
     def test_act_inference_has_its_own_response_contract_and_no_tools(self):
         previous=self.provider.selected_model
+        # Act inference is admitted only on a fresh, complete plan reading above the 30 % reserve
+        # (escalation_capacity). The generic fixture returns empty windows, which correctly reads as unknown.
+        original=self.provider._request
+        def plan_reading(method,params=None,timeout=20):
+            if method=='account/rateLimits/read':
+                self.provider.rpc_calls.append((method,params))
+                return {'ordinaryUsageAllowed':True,'rateLimits':{'primary':{'usedPercent':10,'windowDurationMins':300}}}
+            return original(method,params,timeout)
+        self.provider._request=plan_reading
         thread,results=self.background(request(model='gpt-6.1-terra'),purpose='act_inference')
         run=self.wait_started()
         self.assertEqual(run['purpose'],'act_inference')

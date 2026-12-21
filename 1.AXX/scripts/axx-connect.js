@@ -54,7 +54,11 @@
                 const authenticated = e.local_connection_enabled !== false && e.authenticated === true;
                 const verified = authenticated && e.inference_verified === true && e.model === c.data.prefs.model;
                 const engineState = ['connected', 'authenticated'].includes(e.state) && !authenticated ? 'desconectado · autenticación no acreditada' : e.state === 'connected' && !verified ? 'autenticado · modelo seleccionado por verificar' : e.state;
-                status('Motor: ' + (engineState || (authenticated ? 'autenticado · inferencia por verificar' : 'desconectado')) + ' · Ejecutor: ' + (result.executor === 'ready' ? 'disponible' : 'desconectado') + (e.model ? ' · ' + e.model : ''));
+                // An empty or stale catalog, or a runtime that never started, must say why instead of looking connected.
+                const diagnostic = typeof e.diagnostic === 'string' && e.diagnostic ? e.diagnostic : (e.error?.message || '');
+                const runtime = e.runtime?.version ? ' · Codex ' + e.runtime.version : '';
+                status('Motor: ' + (engineState || (authenticated ? 'autenticado · inferencia por verificar' : 'desconectado')) + ' · Ejecutor: ' + (result.executor === 'ready' ? 'disponible' : 'desconectado') + (e.model ? ' · ' + e.model : '') + runtime + (diagnostic ? ' — ' + diagnostic : ''));
+                if ($('axx-connect-verify')) $('axx-connect-verify').disabled = !!state.active || catalog(e).length === 0;
                 $('chatgpt-badge')?.classList.toggle('connected', verified);
                 if ($('chatgpt-badge-text')) $('chatgpt-badge-text').textContent = verified ? 'Inferencia verificada' : authenticated ? 'Sesión autenticada · verificar motor' : 'Desconectado';
                 if ($('chatgpt-user-label')) $('chatgpt-user-label').textContent = e.account?.planType || e.plan_type || 'Sesión gestionada por Codex';
@@ -280,7 +284,7 @@
             await refresh();
             status('Respuesta comprobada. Ahora Axx usa ' + selected + '.');
         } catch (e) { await refresh().catch(()=>{}); status('No se cambió el modelo: ' + error(e)); }
-        finally { button.disabled = false; }
+        finally { button.disabled = catalog(state.engine || {}).length === 0; }
     };
     const stop = () => { if (state.active) void api('POST', 'cancel', {request_id: state.active}).catch(e => status(error(e))); if (state.loginPending) { state.loginPending = false; void api('POST','login-cancel',{}).catch(e => status(error(e))); } c.cancelRequest(); };
     $('axx-connect-stop').onclick = stop;

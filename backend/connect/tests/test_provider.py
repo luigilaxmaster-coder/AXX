@@ -1180,6 +1180,8 @@ class ProviderTests(unittest.TestCase):
         process = ControlledProcess(ControlledPipe())
         self.provider._read = lambda owned: None
         self.provider._drain_stderr = lambda owned: None
+        # select_codex only admits an executable that exists; the fixture stands in for codex.exe.
+        (Path(self.temp.name)/'codex.exe').touch()
         try:
             with patch('backend.connect.provider.discover_codex', return_value=Path(self.temp.name)/'codex.exe'), \
                     patch('backend.connect.provider.subprocess.run', return_value=SimpleNamespace(
@@ -1468,3 +1470,41 @@ class CatalogAndVersionTests(unittest.TestCase):
                 with self.assertRaises(ProviderError) as cm:
                     module.select_codex()
                 self.assertEqual(cm.exception.code, 'VERSION_MISMATCH')
+
+
+class CatalogDiagnosticTests(unittest.TestCase):
+    """PROJECT RESTORE G1: an empty or failing catalog never reads as a usable connection."""
+    setUp = CatalogAndVersionTests.setUp
+    tearDown = CatalogAndVersionTests.tearDown
+
+    def test_no_default_in_catalog_reports_none_instead_of_an_invented_model(self):
+        self.pages = {None: {'data': [{'id': 'a', 'model': 'gpt-new'}], 'nextCursor': None}}
+        status = self.provider.status()
+        self.assertIsNone(status['default_model'])
+
+    def test_authenticated_with_empty_catalog_explains_why(self):
+        self.fail = 'RUNTIME_ERROR'
+        status = self.provider.status()
+        self.assertTrue(status['authenticated'])
+        self.assertEqual((status['catalog_state'], status['models']), ('unavailable', []))
+        self.assertIn('Catálogo de modelos no disponible', status['diagnostic'])
+        self.assertNotEqual(status['state'], 'connected')
+
+    def test_stale_catalog_is_reported(self):
+        self.provider.status()
+        self.fail = 'RUNTIME_ERROR'
+        self.provider._refresh_catalog()
+        self.assertIn('desactualizado', self.provider.status()['diagnostic'])
+
+    def test_selected_model_missing_from_catalog_is_reported(self):
+        self.provider.selected_model = 'gpt-retired'
+        self.assertIn('gpt-retired', self.provider.status()['diagnostic'])
+
+    def test_runtime_start_failure_carries_catalog_state_and_next_step(self):
+        def missing():
+            raise ProviderError('RUNTIME_MISSING', 'no runtime')
+        self.provider._spawn = missing
+        status = self.provider.status()
+        self.assertEqual((status['state'], status['catalog_state'], status['default_model']), ('disconnected', 'unavailable', None))
+        self.assertEqual(status['error']['code'], 'RUNTIME_MISSING')
+        self.assertIn('AXX_CODEX_PATH', status['diagnostic'])
