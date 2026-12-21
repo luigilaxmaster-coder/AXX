@@ -27,6 +27,10 @@ from backend.memory import task_memory
 
 
 CODEX_VERSION = '0.160.0'
+# Exact runtimes exercised against the Axx transport. Do not admit arbitrary
+# future versions: app-server's protocol and tool isolation are experimental.
+SUPPORTED_CODEX_VERSIONS = frozenset({CODEX_VERSION, '0.179.0-alpha.5.1'})
+MODEL_CATALOG_TTL = 30
 TERMINAL = {'completed', 'failed', 'cancelled', 'unknown', 'limit_reached'}
 MAX_EVENTS = 4096
 MAX_RESPONSE = 512 * 1024
@@ -169,6 +173,13 @@ def _error_code(value):
 def discover_codex():
     """Resolve a real executable; never invoke a shell shim or install implicitly."""
     explicit = os.environ.get('AXX_CODEX_PATH')
+    # The app's reviewed runtime selection survives launches from a process
+    # that still inherited Axx's older managed AXX_CODEX_PATH. An explicit
+    # custom runtime outside the Axx runtime directory keeps precedence.
+    from .runtime_selection import selected_runtime
+    managed = selected_runtime(explicit)
+    if managed is not None:
+        return managed
     if explicit:
         candidates = [Path(explicit)]
     else:
@@ -226,6 +237,7 @@ class CodexProvider:
         self.next_id = 0
         self.account = None
         self.runtime_error = None
+        self.runtime_version = None
         self.verified_model = None
         self.verified_at = None
         self.account_fingerprint = None
@@ -235,6 +247,9 @@ class CodexProvider:
         self.disabled_mcp = {}
         self.disabled_plugins = {}
         self.model_catalog = []
+        self.model_catalog_checked_at = 0.0
+        self.model_catalog_error = None
+        self.model_catalog_lock = threading.Lock()
         self.auth_failed = False
         self.engine_state = None
         self.local_enabled = True
@@ -414,8 +429,10 @@ class CodexProvider:
             creationflags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
             version = subprocess.run([str(executable), '--version'], capture_output=True, text=True,
                                      timeout=self._remaining(10), creationflags=creationflags)
-            if version.returncode or version.stdout.strip() != 'codex-cli ' + CODEX_VERSION:
-                raise ProviderError('VERSION_MISMATCH', 'Axx Connect requiere codex-cli ' + CODEX_VERSION)
+            actual_version = version.stdout.strip().removeprefix('codex-cli ')
+            if version.returncode or actual_version not in SUPPORTED_CODEX_VERSIONS:
+                raise ProviderError('VERSION_MISMATCH', 'Runtime Codex no validado para Axx Connect. Versiones admitidas: ' + ', '.join(sorted(SUPPORTED_CODEX_VERSIONS)))
+            self.runtime_version = actual_version
             # Overrides are process-local. No user config or authentication files are edited.
             args = [str(executable), 'app-server', '--listen', 'stdio://',
                     '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"',
@@ -454,14 +471,7 @@ class CodexProvider:
                         'Axx Connect requiere el proveedor oficial sin URL ni credencial API personalizada.')
                 self.disabled_mcp = {name: {'enabled': False} for name in effective.get('mcp_servers', {})}
                 self.disabled_plugins = {name: {'enabled': False} for name in effective.get('plugins', {})}
-                try:
-                    catalog = self._rpc('model/list', {'limit': 100, 'includeHidden': False})
-                    self.model_catalog = [{'id': row.get('id'), 'model': row.get('model'),
-                        'display_name': row.get('displayName'), 'description': row.get('description'),
-                        'input_modalities': row.get('inputModalities'),
-                        'reasoning_efforts': row.get('supportedReasoningEfforts')} for row in catalog.get('data', [])]
-                except ProviderError:
-                    self.model_catalog = []
+                self._refresh_model_catalog(force=True)
                 self.runtime_error = None
             except Exception:
                 self._stop_process(process)
@@ -902,6 +912,51 @@ class CodexProvider:
                     'reason': _safe_error(params.get('reason', params.get('message', 'Intervención solicitada por Codex'))),
                     'command': _safe_error(params.get('command', '')), 'available_decisions': (['accept','decline','cancel'] if (run.get('external_target') or {}).get('mode')=='project' and method in {'item/commandExecution/requestApproval','item/fileChange/requestApproval'} else ['decline','cancel'])})
 
+    def _refresh_model_catalog(self, *, force=False):
+        """Refresh from the official runtime; publish a complete catalogue atomically.
+
+        Failure preserves the last list with an explicit stale diagnostic. A
+        non-blocking lock coalesces concurrent status readers, including MCP.
+        """
+        if not force and time.monotonic() - self.model_catalog_checked_at < MODEL_CATALOG_TTL:
+            return
+        if not self.model_catalog_lock.acquire(blocking=False):
+            return
+        try:
+            if not force and time.monotonic() - self.model_catalog_checked_at < MODEL_CATALOG_TTL:
+                return
+            rows, cursor, seen = [], None, set()
+            for _page in range(10):
+                params = {'limit': 100, 'includeHidden': False}
+                if cursor:
+                    params['cursor'] = cursor
+                catalog = self._rpc('model/list', params)
+                data = catalog.get('data')
+                if not isinstance(data, list):
+                    raise ProviderError('MODEL_CATALOG_INVALID', 'Codex no devolvió un catálogo de modelos válido.')
+                rows.extend(row for row in data if isinstance(row, dict) and isinstance(row.get('model'), str))
+                cursor = catalog.get('nextCursor')
+                if not cursor:
+                    break
+                if not isinstance(cursor, str) or cursor in seen:
+                    raise ProviderError('MODEL_CATALOG_INVALID', 'Codex devolvió una página de modelos repetida.')
+                seen.add(cursor)
+            else:
+                raise ProviderError('MODEL_CATALOG_INVALID', 'El catálogo de Codex supera el límite de páginas.')
+            normalized = [{'id': row.get('id'), 'model': row['model'],
+                'display_name': row.get('displayName'), 'description': row.get('description'),
+                'input_modalities': row.get('inputModalities'),
+                'reasoning_efforts': row.get('supportedReasoningEfforts')} for row in rows]
+            with self.lock:
+                self.model_catalog = list({row['model']: row for row in normalized}.values())
+                self.model_catalog_error = None
+        except ProviderError as exc:
+            with self.lock:
+                self.model_catalog_error = {'code': exc.code, 'message': _safe_error(exc)}
+        finally:
+            self.model_catalog_checked_at = time.monotonic()
+            self.model_catalog_lock.release()
+
     def status(self):
         with self.lock:
             if not self.local_enabled:
@@ -909,14 +964,17 @@ class CodexProvider:
         try:
             self._spawn()
             snapshot = self._account_snapshot()
+            if self.process is not None and self.process.poll() is None and snapshot.get('authenticated'):
+                self._refresh_model_catalog()
             with self.lock:
                 if not self.local_enabled:
                     return self._locally_disconnected()
-            return snapshot | {'runtime': {'available': True, 'version': CODEX_VERSION,
+            return snapshot | {'runtime': {'available': True, 'version': self.runtime_version or CODEX_VERSION,
                     'experimental': True, 'transport': 'stdio'},
                     'selected_model': self.selected_model, 'default_model': 'gpt-6.1-sol',
                     'models': [row['model'] for row in self.model_catalog if row.get('model')],
                     'model_catalog': self.model_catalog, 'catalog_is_entitlement_check': False,
+                    'model_catalog_error': self.model_catalog_error,
                     'allow_paid': False, 'executor_connected': self.dispatcher is not None,
                     'local_connection_enabled': True, 'managed_credentials_revoked_by_axx': False,
                     'extra_credit_fallback': False,

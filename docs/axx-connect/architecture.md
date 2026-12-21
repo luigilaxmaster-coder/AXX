@@ -6,7 +6,11 @@ Desde Axx: barra existente → proveedor interno → Codex App Server stdio → 
 
 Desde host: plugin → SDK MCP stdio → descriptor DPAPI de la instancia activa → backend HTTP loopback autenticado → el mismo ConnectService → el mismo handler y evidencia → resultado estructurado al host.
 
-App Server y MCP son protocolos distintos. `backend/connect/provider.py` correlaciona peticiones/eventos RPC, persiste thread IDs y usa resume tras reiniciar. La interfaz `start/get/cancel/status/login/disconnect/reconnect` permite reemplazar transporte sin cambiar los módulos UI. `logout` se conserva como alias de desconexión local; nunca invoca account/logout. La versión fijada es Codex 0.160.0 con esquemas generados en `evidence/axx-connect/schema`. Su API experimental se declara como tal.
+App Server y MCP son protocolos distintos. `backend/connect/provider.py` correlaciona peticiones/eventos RPC, persiste thread IDs y usa resume tras reiniciar. La interfaz `start/get/cancel/status/login/disconnect/reconnect` permite reemplazar transporte sin cambiar los módulos UI. `logout` se conserva como alias de desconexión local; nunca invoca account/logout. Se admiten las versiones exactas Codex 0.160.0 y 0.179.0-alpha.5.1. Los esquemas de `evidence/axx-connect/schema` corresponden a la primera; las comprobaciones de la segunda se describen en la recuperación funcional de diciembre. La API sigue siendo experimental.
+
+El catálogo se renueva desde `model/list` con TTL de 30 segundos, paginación acotada y publicación atómica. No cambia la selección del usuario y no demuestra entitlement. Una renovación fallida conserva la última lista completa y expone `model_catalog_error`.
+
+La selección opcional `connect/codex-runtime.json` contiene únicamente versión, ruta y hash del ejecutable bajo el directorio de runtimes de Axx. Sustituye un `AXX_CODEX_PATH` heredado que todavía apunta a un runtime gestionado anterior; un override explícito fuera de ese directorio conserva prioridad. No contiene credenciales ni modifica la configuración global de Codex.
 
 El paquete privado lleva manifiestos portable y Codex separados. El override de instancia de prueba `AXX_CONNECT_DATA_DIR` se permite en `.mcp.json` mediante `env_vars`, según la [documentación de plugins](https://developers.openai.com/api/docs/guides/agents-api/tools/plugins). El esquema portable 1.0.0 no acepta esa propiedad; conserva el lanzamiento normal del usuario sin inventar extensiones ni suponer fusión de manifiestos.
 

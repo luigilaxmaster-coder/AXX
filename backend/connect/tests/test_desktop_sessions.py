@@ -16,7 +16,7 @@ class DesktopSessionTests(unittest.TestCase):
     def test_codex_discovery_preserves_explicit_path_and_supports_isolated_appdata(self):
         from backend.connect.provider import discover_codex
         import os
-        with tempfile.TemporaryDirectory() as d,patch('backend.connect.provider.Path.home',return_value=Path(d)),patch.dict(os.environ,{'APPDATA':str(Path(d)/'isolated')}):
+        with tempfile.TemporaryDirectory() as d,patch('backend.connect.provider.Path.home',return_value=Path(d)),patch.dict(os.environ,{'APPDATA':str(Path(d)/'isolated'), 'LOCALAPPDATA':str(Path(d)/'local')}):
             os.environ.pop('AXX_CODEX_PATH',None)
             exe=Path(d)/'AppData/Roaming/npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'
             exe.parent.mkdir(parents=True);exe.touch()
