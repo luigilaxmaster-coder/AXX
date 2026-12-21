@@ -166,7 +166,17 @@ Nada de esta sección está instalado: la aplicación instalada sigue siendo 0.3
 | Space «Trabajando» con la misión terminada | FAIL_REAL instalado → corregido en fuente | `listing()` no conciliaba misiones; `test_spaces_service.py` |
 | Abrir aplicación por comando | FAIL_REAL instalado (Bloc de notas, 25 s) → corregido en fuente | Coherente con entrada física durante la comprobación; además un lanzamiento sin verificar bloqueaba la aplicación para siempre. `test_presence_chrome.py`, `test_unified_execution.py`. Calculadora: PASS_REAL (0,2–1,1 s) |
 | Grabación de pantalla, transcripción local, voz, conversor, música, Code Studio (abrir, LSP, Git) | PASS_REAL instalado | Sondas de sesión del propietario |
-| Code Studio «Ejecutar pruebas Python», Design Studio, Computer Use, OMNIS, TaskGraph real | NOT_TESTED | — |
+| Code Studio «Ejecutar pruebas Python» | PASS_REAL en el backend compilado (5e351718) | 1 prueba ejecutada, salida 0 |
+| Design Studio | PASS_FIXTURE sobre el backend compilado | 60 opciones de 6 pestañas guardan y persisten. «Intensidad de aura» no actuaba con cuatro de los seis bordes del Notch: corregido en fuente |
+| Control de ventanas (leer, escribir, pulsar, cerrar) | FAIL_REAL en el backend compilado → PASS_REAL en fuente | Las aplicaciones clásicas de Windows se veían como paneles sin nombre porque el lector no registraba los proveedores de accesibilidad. Texto escrito y botón pulsado en una ventana propia; el archivo resultante coincide y la contraseña no se filtra |
+| Lista de acciones `/axx-api/actions` (PC y teléfono) | FAIL → corregido en fuente (88 herramientas) | `space_members_add` no declaraba versión y rompía la respuesta completa; 95c27153 (instalada) contiene el mismo código |
+| Computer Use con un Act | PASS_REAL en fuente (modelo guionizado) | `AXX_REAL_COMPUTER=1`: ventana, lectura, captura y clic reales, efecto comprobado |
+| OCR de escritorio y señalamiento visual | FAIL_REAL → OCR PASS_REAL en fuente; señalamiento PASS_FIXTURE | El borde translúcido de Windows 11 cambia 1–2 niveles y la lectura se descartaba. Se admite hasta 3/255; un cambio visible se sigue rechazando |
+| Guía visual, Excel, Word, PowerPoint, navegador, catálogo de aplicaciones | PASS_REAL en fuente | Baterías nativas `AXX_REAL_GUIDE`, `AXX_RUN_OFFICE_FIXTURE`, `AXX_TEST_BROWSER_NATIVE`, `AXX_RUN_BROWSER_FIXTURE`, `AXX_RUN_UIA_FIXTURE` |
+| Reconocimiento de voz local | PARTIAL | 6 de 7: con voz sintética transcribió «inglese» por «inglés». Micrófono real sin probar |
+| OMNIS Autopilot | FAIL (desconectado) → corregido en fuente; PASS_FIXTURE | Se creaba la misión y nadie la ejecutaba. Ahora corre en un Space con un equipo de Acts, admite pausa, continuación y cancelación, y no se repite sin que el propietario la reanude. Falta una ejecución con modelo real |
+| OMNIS Guardian, relevo entre Acts, tiers, evolución | PASS_REAL en fuente (HTTP) | Un recurso ocupado por otro Act respondía 500; ahora 409 con el motivo |
+| TaskGraph y herramientas de los Acts | PASS_REAL con Ollama Cloud | Misión GENESIS 1: capturas, formas, documentos y tres narrativas producidas por los Acts; en pausa por el límite diario |
 | Teléfono por Tailscale · Gemini Native Live · conexión Ollama `axxx3` | BLOCKED | Requieren al propietario: iniciar sesión, autorizar uso, renovar clave |
 
 Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_windows_automation.py` y `test_provider_capability::test_act_inference_has_its_own_response_contract_and_no_tools`.

@@ -83,7 +83,8 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
         'experimental': False,
         'description': (
             '[EJECUTIVA] Crea, pausa, reanuda o lista misiones reales en el motor Autopilot de AXX OMNIS '
-            '(action: create|pause|resume|list; title/goal para create; mission_id para pause/resume).'
+            '(action: create|pause|resume|list; title/goal para create; mission_id para pause/resume). La misión la ejecuta un equipo '
+            'de Acts en un Space nuevo, en segundo plano: crearla no significa que haya terminado.'
         ),
         'parameters': {
             'type': 'object',
@@ -887,7 +888,8 @@ def _execute_omnis_tool(
             if not title:
                 raise ValueError('Se requiere title o goal para crear una misión en Autopilot')
             mid = str(inputs.get('mission_id') or f'mission-{op_id[-12:]}').strip()
-            created = ap.create_mission(mid, str(inputs.get('goal') or title), [{'id': 'req-1', 'description': title}])
+            created = ap.create_mission(mid, str(inputs.get('goal') or title), [{'id': 'req-1', 'description': title}],
+                                        budget_usd=1.5)  # the same planning limit as a Space mission
             return {'consultative': False, 'verification': 'sqlite_persisted', 'output': {'action': 'created', 'mission': created}}
         mid = str(inputs.get('mission_id') or '').strip()
         if not mid:

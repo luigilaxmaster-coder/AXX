@@ -514,7 +514,7 @@ class SpacesService:
                     self._save(space)
                 self._event(sid, 'mission.finished', {'mission_id': row['mission_id'], 'status': status})
 
-    def run(self, sid, body):
+    def run(self, sid, body, *, budget_usd=None):
         if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal', 'tools'}
                 or body.get('provider', 'ollama_cloud') not in ('ollama_cloud', 'axx-connect')
                 or type(body.get('include_browser_context', False)) is not bool
@@ -614,6 +614,8 @@ class SpacesService:
                 if with_tools:
                     from backend.agents.mission_engine import TOOL_MISSION_BUDGET, TOOL_MISSION_CALLS
                     limits = {'budget_usd': TOOL_MISSION_BUDGET, 'max_model_calls': TOOL_MISSION_CALLS}
+                if budget_usd is not None:
+                    limits['budget_usd'] = min(limits['budget_usd'], float(budget_usd))
                 dispatch_started = True
                 result = self.missions.start_mission(
                     instruction=instruction, conversation_id=space['memory_scope'],

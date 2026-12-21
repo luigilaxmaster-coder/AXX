@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from PIL import Image
-from backend.actions import windows_automation as uia
+from backend.actions import visual_grounding, windows_automation as uia
 from backend.actions.visual_grounding import propose_grounding
 
 
@@ -99,6 +99,16 @@ class VisualGroundingTests(unittest.TestCase):
             Image.new('RGB', (100, 80), 'red'), self.document['source'])
         with self.assertRaisesRegex(ValueError, 'STALE_OBSERVATION'):
             self.call()
+
+    def test_only_an_invisible_edge_blend_counts_as_the_same_image(self):
+        for levels, accepted in ((3, True), (4, False)):
+            base = Image.new('RGB', (100, 80), (90, 90, 90))
+            fresh = base.copy(); fresh.putpixel((50, 0), (90 + levels, 90, 90))
+            capture = type('Capture', (), {'capture_pixels': lambda s, *a, **k: (fresh, self.document['source'])})()
+            crop = (0, 0, 100, 80)
+            with self.subTest(levels=levels), patch('backend.actions.visual_grounding._current'):
+                check = lambda: visual_grounding.verify_window_crop(self.observed, capture, crop, self.document['source'], base, threading.Event())
+                check() if accepted else self.assertRaisesRegex(ValueError, 'STALE_OBSERVATION', check)
 
     def test_misaligned_source_is_rejected_before_submission(self):
         self.document['source']['x'] += 1

@@ -76,11 +76,10 @@ class DesktopOcrTool:
             capture = getattr(runtime, 'capture_service', None)
             _current(observed)
             frame, crop, source, shot = captured_window(observed, capture)
-            digest = hashlib.sha256(frame.tobytes()).hexdigest()
             with tempfile.TemporaryDirectory(prefix='axx-ocr-') as folder:
                 path = Path(folder)/'crop.png'; frame.save(path)
                 output = run_inspector('ocr', str(path), cancelled)
-            verify_window_crop(observed, capture, crop, source, digest, cancelled)
+            verify_window_crop(observed, capture, crop, source, frame, cancelled)
             output.pop('path', None)
             output.update(observation_id=inputs['observation_id'], source_sha256=shot['sha256'],
                           transform={'scale_x':1,'scale_y':1,'offset_x':source['x']+crop[0],'offset_y':source['y']+crop[1]})

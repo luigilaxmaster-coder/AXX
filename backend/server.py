@@ -2982,7 +2982,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             print('Syndicate provisioning deferred:', type(exc).__name__, file=sys.stderr)
         server.evolution_runtime.routines.reconcile_on_startup(recover_running=True)
         server.evolution_runtime.routines.start_scheduler(poll_interval_sec=1.0)
-        server.evolution_runtime.autopilot.start_resident()
+        runtime = server.evolution_runtime
+        runtime.autopilot.start_resident(**runtime.autopilot.space_callbacks(runtime.spaces, runtime.missions))
         from backend.mobile.gateway import MobileGateway
         server.mobile = MobileGateway.for_backend(server, state_path, state_dir)
         executor.input_control = server.mobile.control

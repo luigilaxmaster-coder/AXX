@@ -3429,27 +3429,32 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/omnis/handoff/lease':
             op = body.get('op')
-            if op == 'acquire':
-                res = self.rt.mutable_handoff.acquire_lease(body['resource_id'], body['owner_agent'], float(body.get('ttl_s', 300.0)))
-            elif op == 'release':
-                res = self.rt.mutable_handoff.release_lease(body['resource_id'], body['owner_agent'], int(body['fencing_token']))
-            elif op == 'transfer':
-                res = self.rt.mutable_handoff.transfer_ownership(
-                    resource_id=body['resource_id'],
-                    from_agent=body['from_agent'],
-                    to_agent=body['to_agent'],
-                    workspace=body['workspace'],
-                    base_sha=body['base_sha'],
-                    diff_sha256=body['diff_sha256'],
-                    confirmed_artifacts=body.get('confirmed_artifacts') or {},
-                    remaining_requirements=body.get('remaining_requirements') or [],
-                    budget_remaining_usd=float(body.get('budget_remaining_usd', 0.25)),
-                    unknown_operations=body.get('unknown_operations'),
-                )
-            elif op == 'confirm':
-                res = self.rt.mutable_handoff.confirm_receipt(body['handoff_id'], body['to_agent'], int(body['fencing_token']))
-            else:
-                raise ValueError(f'Unknown handoff lease op: {op}')
+            try:
+                if op == 'acquire':
+                    res = self.rt.mutable_handoff.acquire_lease(body['resource_id'], body['owner_agent'], float(body.get('ttl_s', 300.0)))
+                elif op == 'release':
+                    res = self.rt.mutable_handoff.release_lease(body['resource_id'], body['owner_agent'], int(body['fencing_token']))
+                elif op == 'transfer':
+                    res = self.rt.mutable_handoff.transfer_ownership(
+                        resource_id=body['resource_id'],
+                        from_agent=body['from_agent'],
+                        to_agent=body['to_agent'],
+                        workspace=body['workspace'],
+                        base_sha=body['base_sha'],
+                        diff_sha256=body['diff_sha256'],
+                        confirmed_artifacts=body.get('confirmed_artifacts') or {},
+                        remaining_requirements=body.get('remaining_requirements') or [],
+                        budget_remaining_usd=float(body.get('budget_remaining_usd', 0.25)),
+                        unknown_operations=body.get('unknown_operations'),
+                    )
+                elif op == 'confirm':
+                    res = self.rt.mutable_handoff.confirm_receipt(body['handoff_id'], body['to_agent'], int(body['fencing_token']))
+                else:
+                    raise ValueError(f'Unknown handoff lease op: {op}')
+            except RuntimeError as exc:  # another Act holds it, or the hand-off no longer matches: a conflict, not a server failure
+                code, _, message = str(exc).partition(': ')
+                self.handler._send_json(409, {'error': {'code': code, 'message': message}})
+                return True
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/omnis/evolution/experience':

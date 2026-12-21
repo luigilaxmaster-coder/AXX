@@ -39,6 +39,7 @@ class AutopilotEngine:
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
         self._human_busy = threading.Event()
+        self._step_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._db = sqlite3.connect(str(self.state_path), timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.execute('PRAGMA journal_mode=WAL')
@@ -205,6 +206,7 @@ class AutopilotEngine:
                 'UPDATE omnis_autopilot_missions SET state=?, no_progress_streak=0, updated_at=? WHERE mission_id=?',
                 ('pending', time.time(), mission_id),
             )
+        self._record_tick(mission_id, 'AUTHORIZE', 'resumed', {})
         return self.get_mission(mission_id)
 
     def cancel_mission(self, mission_id: str) -> dict[str, Any]:
@@ -236,7 +238,65 @@ class AutopilotEngine:
                 (mission_id, phase, outcome, json.dumps(detail, sort_keys=True), time.time()),
             )
 
-    def step_once(
+    def step_once(self, **callbacks) -> dict[str, Any]:
+        """Run one bounded cycle; a mission can take minutes, so a second caller never steps over it."""
+        if not self._step_lock.acquire(blocking=False):
+            return {'acted': False, 'reason': 'busy'}
+        try:
+            return self._step(**callbacks)
+        finally:
+            self._step_lock.release()
+
+    def space_callbacks(self, spaces, missions) -> dict[str, Callable]:
+        """Run each mission once as a real Space mission: its own folder, a team of Acts, visible in Spaces."""
+        def planner(mission, _observed):
+            with self._lock:
+                last = self._db.execute(
+                    "SELECT outcome FROM omnis_autopilot_ticks WHERE mission_id=? AND outcome IN ('delegated', 'finished', 'resumed') "
+                    'ORDER BY tick_id DESC LIMIT 1', (mission['mission_id'],)).fetchone()
+            # A run that ended, or that a restart cut short, is repeated only when the owner resumes it.
+            return {'id': 'space-mission'} if last is None or last[0] == 'resumed' else None
+
+        def executor(mission, _action):
+            mid, objective = mission['mission_id'], mission['objective']
+            wanted = '; '.join(str(r.get('description') or r.get('path') or '') for r in mission['requirements'] if isinstance(r, dict))
+            instruction = objective + (f'\nDebe quedar cumplido: {wanted}' if wanted and wanted != objective else '')
+            suggested = spaces.suggest({'instruction': objective[:8000]})
+            members = list(dict.fromkeys(['ATLAS', *suggested['member_act_ids'], 'FORGE', 'MUSE', 'SCOUT', 'SENTINEL']))
+            spaces.listing()  # settles a previous run, which changes the Space's revision
+            space = spaces.create({'owner_act_id': 'ATLAS', 'member_act_ids': members, 'space_type': 'TEAM',
+                                   'display_name': suggested['display_name'], 'idempotency_key': ('autopilot:' + mid)[:160]})
+            self._record_tick(mid, 'EXECUTE', 'delegated', {'space_id': space['space_id']})
+            try:
+                run_id = spaces.run(space['space_id'], {'instruction': instruction[:8000], 'revision': space['revision'], 'tools': True},
+                                    budget_usd=mission['budget_usd'] - mission['spent_usd'])['mission']['mission_id']
+            except ValueError as exc:
+                return {'progressed': False, 'status': 'failed', 'space_id': space['space_id'], 'error': str(exc)[:300], 'cost_usd': 0.0}
+            paused = False
+            while (run := missions.get_mission(run_id))['status'] == 'running':
+                state = self.get_mission(mid)['state']
+                if self._stop_event.is_set() or state == 'cancelled':
+                    missions.cancel_mission(run_id)
+                    if self._stop_event.is_set():
+                        break
+                elif (state == 'paused') != paused:
+                    paused = not paused
+                    (missions.pause_mission if paused else missions.resume_mission)(run_id)
+                self._stop_event.wait(min(self.poll_interval_s, .5))
+            result = run['result'] or {}
+            self._record_tick(mid, 'EXECUTE', 'finished', {'run_id': run_id, 'status': run['status']})
+            return {'progressed': run['status'] == 'completed', 'status': run['status'], 'run_id': run_id,
+                    'space_id': space['space_id'], 'folder': space['workspace_root'], 'error': result.get('error'),
+                    'cost_usd': (result.get('budget_state') or {}).get('spent_usd', 0.0)}
+
+        def verifier(mission):
+            last = (mission['evidence'] or [{}])[-1].get('result') or {}
+            # The mission engine only reports 'completed' once every Act, SENTINEL included, has passed.
+            return {'goal_verified': last.get('status') == 'completed' and mission['state'] != 'cancelled', **last}
+
+        return {'planner': planner, 'executor': executor, 'verifier': verifier}
+
+    def _step(
         self,
         *,
         observer: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
