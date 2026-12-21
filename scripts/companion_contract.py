@@ -9,7 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = {'contract', 'renderer_build', 'backend_tests', 'browser_tests'}
-SHARED_MEMORY_INPUTS = ('backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
+SHARED_MEMORY_INPUTS = ('backend/host_environment.py', 'backend/tests/test_host_environment.py',
+    'backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
     'backend/agents/reflex.py', 'backend/inference/vault.py', 'backend/inference/budget.py',
     'backend/actions/window_events.py', 'backend/tests/test_window_events.py',
     'backend/agents/requirement_findings.py', 'backend/tests/test_requirement_findings.py',
