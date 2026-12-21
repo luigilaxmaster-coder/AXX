@@ -285,6 +285,14 @@ class VoiceAsrCorpusTests(unittest.TestCase):
             self.assertEqual({k: adapter.route.call_args[0][0].get(k) for k in ('provider_name', 'model')}, {'provider_name': 'axx1.1', 'model': 'deepseek'})
             self.assertEqual(post_translate({'text': 'Hola', 'provider_name': 7})[0], 400)
 
+            # A chosen chat-only connection (it declares no translation task) still translates, as a chat turn.
+            saved = adapter.route.side_effect
+            adapter.route.side_effect = lambda env, **_: ({'ok': True, 'message': {'content': 'Hello'}} if env['task'] == 'chat' else
+                                                         {'ok': False, 'error': {'code': 'NO_PROVIDER_AVAILABLE', 'message': '(axx1.1: TASK_UNSUPPORTED)'}})
+            st_chat, res_chat = post_translate({'text': 'Hola', 'provider_name': 'axx1.1', 'model': 'deepseek'})
+            self.assertEqual((st_chat, res_chat['translated_text']), (200, 'Hello'))
+            adapter.route.side_effect = saved
+
             st_bad, _ = post_translate({'text': 'hola', 'source_lang': 'xx', 'target_lang': 'en'})
             self.assertEqual(st_bad, 400)
 

@@ -10515,7 +10515,7 @@ var Axx;
         updateReader() {
             const r = this.reader, text = r.chunks[r.index] || '', active = ['starting', 'speaking', 'paused'].includes(r.state);
             sx('reader-mini').hidden = !active;
-            const stateNames = { empty: 'Pega o carga un texto.', ready: 'Texto preparado. Pulsa Reproducir.', starting: 'Solicitando la voz del sistema…', speaking: 'Leyendo · ' + (r.hasBoundary ? 'resaltado por palabra.' : 'resaltado por fragmento.'), paused: 'En pausa. Continuar retoma la última palabra o el fragmento actual.', ended: 'Lectura terminada.', error: 'La voz no pudo continuar. El texto se conserva.' };
+            const stateNames = { empty: 'Pega o carga un texto.', ready: 'Texto preparado. Pulsa Reproducir.', starting: r.current?.engine === 'moss-onnx' ? 'Preparando tu voz de Axx… la primera lectura tarda unos segundos.' : 'Solicitando la voz del sistema…', speaking: 'Leyendo · ' + (r.hasBoundary ? 'resaltado por palabra.' : 'resaltado por fragmento.'), paused: 'En pausa. Continuar retoma la última palabra o el fragmento actual.', ended: 'Lectura terminada.', error: 'La voz no pudo continuar. El texto se conserva.' };
             sx('reader-state').textContent = stateNames[r.state];
             sx('reader-title').textContent = r.title;
             sx('reader-progress').textContent = r.chunks.length ? `${r.index + 1} / ${r.chunks.length}` : '0 / 0';

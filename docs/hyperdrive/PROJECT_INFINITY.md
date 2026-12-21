@@ -190,6 +190,26 @@ Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_win
 - Acts (cloud-only) produced the first 30 s trailer cut (`build/genesis-entrega/AXX-primer-corte-v1.mp4`, sha256 73c8805057f9…); four defects recorded by ATLAS in the same folder.
 - Fixed while running the Acts: forgotten Space owner gets a closing task; a model stuck on one error hands over; folder listings, key names and scrolling in recordings; renders fail when a page image is missing.
 
+### Matriz posinstalación (app instalada en modo prueba, CDP 9333, micrófono simulado con voz Piper)
+
+| Función | Estado | Evidencia / causa |
+|---|---|---|
+| Chat · Ollama Cloud | PASS_REAL | «Tokio», 5.8 s, deepseek-v4.1-flash |
+| AX Connect · sesión y catálogo | PASS_REAL | autenticado, 9 modelos reales, runtime 0.178.0 |
+| AX Connect · turno | BLOCKED | cuota del plan: ventana de 5 h al 100 %, semanal al 99 %; AXX no usa créditos alternativos |
+| Magic Pen · AX Connect | BLOCKED | misma cuota |
+| Magic Pen · Ollama Cloud (AXX Ultra Geometry, gemma4:31b) | PASS_REAL | captura real; título y tres piezas leídos en 8.8 s; elección guardada del propietario intacta |
+| LIVE · Hybrid (pregunta) | PASS_REAL | ASR local → «La capital de Francia es París», voz MOSS; barge-in cancela la tarea anterior |
+| LIVE · orden de escritorio | FAIL → corregido en fuente | «La autorización cambió antes del despacho»: una receta reutilizada aportaba la memoria de otra conversación y la comprobación de despacho exigía también la propia; `CommandService` ahora la incluye (y la sigue verificando vigente) al validar |
+| Chat · «Abre la calculadora de Windows.» | FAIL → corregido en fuente | el reconocedor no quitaba «de Windows»/«en mi PC» del nombre |
+| LIVE · Native (Gemini) | BLOCKED | sin autorización del propietario para usar la clave |
+| Herramientas locales (cronómetro, calculadora, texto, notas, tareas, imágenes, archivos, alcance, temporizador) | PASS_REAL | sonda `tools_real` |
+| Traductor «Traductor de Axx» | FAIL → corregido en fuente | conexión solo-chat devolvía TASK_UNSUPPORTED; ahora traduce como turno de chat |
+| Lector (voz MOSS) | PARTIAL → texto corregido | arranque en frío ~20 s mostraba «Solicitando la voz del sistema…»; en caliente 7.2 s |
+| Acts / Spaces / TaskGraph | PASS_REAL | misión `mission-o2-8932f1a2c3df` produjo el primer corte del tráiler con Ollama Cloud |
+
+Las correcciones «en fuente» llegan a la app con la próxima compilación e instalación verificadas.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
