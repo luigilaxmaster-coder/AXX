@@ -431,11 +431,12 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
       assert.equal(turn.signature, conversationTurns.baseSignature);
       assert.equal(turn.connection, conversationTurns.baseConnection);
     }
-    assert.deepEqual(conversationTurns.changedConnection.requests, [], 'Another connection must be rejected before IPC dispatch');
-    assert.match(conversationTurns.changedConnection.error, /Conecta|verifica|conexión|modelo/);
+    // The backend owns named-connection admission: the exact name must reach it, never the one already connected.
+    assert.equal(conversationTurns.changedConnection.requests.length, 1);
+    assert.equal(conversationTurns.changedConnection.requests[0].args.body.provider_name, 'different-unverified-connection');
     assert.equal(conversationTurns.changedConnection.signature, conversationTurns.baseSignature);
     assert.equal(conversationTurns.changedConnection.connection, conversationTurns.baseConnection);
-    results.push('Voice rejects uncatalogued models, ignores legacy route overrides, and BrainClient rejects another connection before model dispatch');
+    results.push('Voice rejects uncatalogued models, ignores legacy route overrides, and another named connection reaches backend admission without being replaced by the connected one');
     const voiceAction = await page.evaluate(async () => {
       const c = Axx.companion, savedVoiceModel = c.data.prefs.voiceModel, savedMode = c.data.prefs.selection_mode;
       const savedModels = c.brain.models, savedConnected = c.brain.connected;

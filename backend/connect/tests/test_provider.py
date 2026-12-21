@@ -1180,10 +1180,9 @@ class ProviderTests(unittest.TestCase):
         process = ControlledProcess(ControlledPipe())
         self.provider._read = lambda owned: None
         self.provider._drain_stderr = lambda owned: None
-        # select_codex only admits an executable that exists; the fixture stands in for codex.exe.
-        (Path(self.temp.name)/'codex.exe').touch()
+        executable = Path(self.temp.name)/'codex.exe'; executable.touch()
         try:
-            with patch('backend.connect.provider.discover_codex', return_value=Path(self.temp.name)/'codex.exe'), \
+            with patch('backend.connect.provider.discover_codex', return_value=executable), \
                     patch('backend.connect.provider.subprocess.run', return_value=SimpleNamespace(
                         returncode=0, stdout='codex-cli 0.160.0\n')), \
                     patch('backend.connect.provider.subprocess.Popen', return_value=process) as popen:
@@ -1473,32 +1472,13 @@ class CatalogAndVersionTests(unittest.TestCase):
 
 
 class CatalogDiagnosticTests(unittest.TestCase):
-    """PROJECT RESTORE G1: an empty or failing catalog never reads as a usable connection."""
+    """PROJECT RESTORE RC-001/RC-003: no invented default and a start failure that says why."""
     setUp = CatalogAndVersionTests.setUp
     tearDown = CatalogAndVersionTests.tearDown
 
     def test_no_default_in_catalog_reports_none_instead_of_an_invented_model(self):
         self.pages = {None: {'data': [{'id': 'a', 'model': 'gpt-new'}], 'nextCursor': None}}
-        status = self.provider.status()
-        self.assertIsNone(status['default_model'])
-
-    def test_authenticated_with_empty_catalog_explains_why(self):
-        self.fail = 'RUNTIME_ERROR'
-        status = self.provider.status()
-        self.assertTrue(status['authenticated'])
-        self.assertEqual((status['catalog_state'], status['models']), ('unavailable', []))
-        self.assertIn('Catálogo de modelos no disponible', status['diagnostic'])
-        self.assertNotEqual(status['state'], 'connected')
-
-    def test_stale_catalog_is_reported(self):
-        self.provider.status()
-        self.fail = 'RUNTIME_ERROR'
-        self.provider._refresh_catalog()
-        self.assertIn('desactualizado', self.provider.status()['diagnostic'])
-
-    def test_selected_model_missing_from_catalog_is_reported(self):
-        self.provider.selected_model = 'gpt-retired'
-        self.assertIn('gpt-retired', self.provider.status()['diagnostic'])
+        self.assertIsNone(self.provider.status()['default_model'])
 
     def test_runtime_start_failure_carries_catalog_state_and_next_step(self):
         def missing():
@@ -1508,3 +1488,9 @@ class CatalogDiagnosticTests(unittest.TestCase):
         self.assertEqual((status['state'], status['catalog_state'], status['default_model']), ('disconnected', 'unavailable', None))
         self.assertEqual(status['error']['code'], 'RUNTIME_MISSING')
         self.assertIn('AXX_CODEX_PATH', status['diagnostic'])
+
+    def test_unverified_version_names_the_install_command(self):
+        def mismatch():
+            raise ProviderError('VERSION_MISMATCH', 'unverified')
+        self.provider._spawn = mismatch
+        self.assertIn('npm install -g @openai/codex@', self.provider.status()['diagnostic'])

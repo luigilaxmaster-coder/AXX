@@ -1,4 +1,4 @@
-// PROJECT RESTORE G1: the AX Connect card states why the engine is unusable (no runtime, empty or stale
+// PROJECT RESTORE RC-10: the AX Connect card states why the engine is unusable (no runtime, empty or stale
 // catalog) instead of showing a silent "disconnected", and the model test stays disabled without models.
 // Runs the real 1.AXX/scripts/axx-connect.js in a VM with a minimal DOM; no backend, model or desktop effects.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), path = require('node:path');
@@ -34,9 +34,9 @@ const verify = () => document.getElementById('axx-connect-verify');
     await Axx.companion.refreshChatGPTUI();
     assert.match(status(), /AXX_CODEX_PATH/); assert.equal(verify().disabled, true);
     engine = {state: 'authenticated', authenticated: true, models: [], catalog_state: 'unavailable', runtime: {version: '0.160.0'},
-        diagnostic: 'Catálogo de modelos no disponible: fixture.'};
+        catalog_error: {message: 'fixture'}};
     await Axx.companion.refreshChatGPTUI();
-    assert.match(status(), /Catálogo de modelos no disponible/); assert.match(status(), /Codex 0\.160\.0/); assert.equal(verify().disabled, true);
+    assert.match(status(), /sin catálogo de modelos/); assert.match(status(), /Codex 0\.160\.0/); assert.equal(verify().disabled, true);
     engine = {state: 'authenticated', authenticated: true, models: ['gpt-6.1-sol'], catalog_state: 'fresh', runtime: {version: '0.178.0'}, diagnostic: null};
     await Axx.companion.refreshChatGPTUI();
     assert.doesNotMatch(status(), /—/); assert.equal(verify().disabled, false);

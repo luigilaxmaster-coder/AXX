@@ -6,7 +6,7 @@ param(
 # PROJECT RESTORE G0/G1 on the owner's Windows host. Read-only for the installed app and for Codex:
 # it installs nothing, changes no setting, sends no model turn and prints no account e-mail or token.
 # Receipts go to build\restore\g1 (ignored by git). Copy the sanitized JSON files you want to share
-# into evidence\restore\g1\windows\ and commit them, as described in docs\restore\WINDOWS-HANDOFF.md.
+# into evidence\restore\g1\windows\ and commit them, as described in docs\recovery\PROJECT_RESTORE.md.
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 Set-Location $root

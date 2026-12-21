@@ -14,6 +14,10 @@ import sys
 import tempfile
 import time
 import wave
+if __package__ in (None, ''):
+    # Preserve the existing direct-file CLI entry point as well as -m usage.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from backend.host_environment import host_environment
 
 
 def receipt(status: str, reason: str) -> dict:
@@ -27,7 +31,7 @@ def receipt(status: str, reason: str) -> dict:
         'cleanup_started': False, 'disconnect_done': False, 'native_stop': 'NOT_RUN',
         'interruption': 'NOT_RUN',
         'media_mode': 'external', 'source_attached': False, 'playout_candidate': False, 'unmute': 'NOT_RUN', 'resume': 'NOT_RUN',
-        'environment': {'python': platform.python_version(), 'platform': platform.system(), 'architecture': platform.machine()},
+        'environment': {'python': platform.python_version(), 'platform': host_environment().system, 'architecture': host_environment().machine},
         'native_import_probe': 'NOT_RUN',
     }
 

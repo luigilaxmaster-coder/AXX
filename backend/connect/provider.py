@@ -31,6 +31,9 @@ CODEX_VERSION = '0.160.0'  # oldest verified runtime; kept for callers that repo
 # model/list, thread/turn lifecycle, approvals) with real calls. Newest first. Alpha builds are never
 # admitted. The model catalog is served by version, so an old runtime only ever sees old models.
 VERIFIED_CODEX_VERSIONS = ('0.178.0', '0.160.0')
+CATALOG_TTL = 300        # a fresh list is read again so new models appear without restarting Axx
+CATALOG_RETRY = 60       # a failed read is not repeated on every status call
+MAX_CATALOG_PAGES = 20
 TERMINAL = {'completed', 'failed', 'cancelled', 'unknown', 'limit_reached'}
 MAX_EVENTS = 4096
 MAX_RESPONSE = 512 * 1024
@@ -173,6 +176,13 @@ def _error_code(value):
 def discover_codex():
     """Resolve a real executable; never invoke a shell shim or install implicitly."""
     explicit = os.environ.get('AXX_CODEX_PATH')
+    # The app's reviewed runtime selection survives launches from a process
+    # that still inherited Axx's older managed AXX_CODEX_PATH. An explicit
+    # custom runtime outside the Axx runtime directory keeps precedence.
+    from .runtime_selection import selected_runtime
+    managed = selected_runtime(explicit)
+    if managed is not None:
+        return managed
     if explicit:
         candidates = [Path(explicit)]
     else:
@@ -240,7 +250,6 @@ def _runtime_diagnostic(code, message):
                             + ', '.join(VERIFIED_CODEX_VERSIONS) + '). Instala una con: npm install -g @openai/codex@'
                             + VERIFIED_CODEX_VERSIONS[0] + ' (o define AXX_CODEX_PATH con un codex.exe verificado).',
         'UNSUPPORTED_PROVIDER_CONFIG': 'La configuración de Codex usa una URL o clave API propia; Axx Connect solo usa la sesión oficial de ChatGPT.',
-        'DISCONNECTED': 'Axx Connect está desconectado localmente. Usa Reconectar Axx.',
     }
     return hints.get(code) or ('No se pudo iniciar Codex (' + str(code) + '): ' + str(message))
 
@@ -279,6 +288,7 @@ class CodexProvider:
         self.next_id = 0
         self.account = None
         self.runtime_error = None
+        self.runtime_version = None
         self.verified_model = None
         self.verified_at = None
         self.account_fingerprint = None
@@ -295,6 +305,7 @@ class CodexProvider:
         self.catalog_epoch = None
         self.catalog_checked_at = None
         self.catalog_checked_epoch = None
+        self.catalog_lock = threading.Lock()
         self.auth_failed = False
         self.engine_state = None
         self.local_enabled = True
@@ -518,37 +529,68 @@ class CodexProvider:
                 raise
 
     def _refresh_catalog(self):
-        """Read every model/list page. A failure keeps the last valid list for this account, marked stale."""
-        epoch = self.account_epoch
-        self.catalog_checked_at, self.catalog_checked_epoch = time.monotonic(), epoch
-        rows, cursor = [], None
-        try:
-            for _page in range(20):
-                params = {'limit': 100, 'includeHidden': False}
-                if cursor:
-                    params['cursor'] = cursor
-                page = self._rpc('model/list', params)
-                rows.extend({'id': row.get('id'), 'model': row.get('model'),
-                    'display_name': row.get('displayName'), 'description': row.get('description'),
-                    'input_modalities': row.get('inputModalities'), 'is_default': bool(row.get('isDefault')),
-                    'reasoning_efforts': row.get('supportedReasoningEfforts')} for row in page.get('data', []))
-                cursor = page.get('nextCursor')
-                if not cursor:
-                    break
-        except ProviderError as exc:
-            with self.lock:
-                self.catalog_error = {'code': exc.code, 'message': _safe_error(exc)}
-                same_account = self.catalog_epoch == epoch
-                if not (same_account and self.model_catalog):
-                    self.model_catalog = []
-                self.catalog_state = 'stale' if self.model_catalog else 'unavailable'
+        """Read every model/list page and publish it atomically.
+
+        A failure keeps the last valid list for this account, marked stale. Concurrent status
+        readers share one refresh instead of queueing a second identical read.
+        """
+        if not self.catalog_lock.acquire(blocking=False):
             return
-        with self.lock:
-            if self.account_epoch != epoch:
-                return  # the account changed mid-read; the next status call reads it again
-            self.model_catalog = [row for row in rows if row.get('model')]
-            self.catalog_epoch, self.catalog_error = epoch, None
-            self.catalog_state = 'fresh' if self.model_catalog else 'unavailable'
+        try:
+            epoch = self.account_epoch
+            self.catalog_checked_at, self.catalog_checked_epoch = time.monotonic(), epoch
+            try:
+                rows = self._read_catalog_pages()
+            except ProviderError as exc:
+                with self.lock:
+                    self.catalog_error = {'code': exc.code, 'message': _safe_error(exc)}
+                    if self.catalog_epoch != epoch:
+                        self.model_catalog = []
+                    self.catalog_state = 'stale' if self.model_catalog else 'unavailable'
+                return
+            with self.lock:
+                if self.account_epoch != epoch:
+                    return  # the account changed mid-read; the next status call reads it again
+                self.model_catalog = rows
+                self.catalog_epoch, self.catalog_error = epoch, None
+                self.catalog_state = 'fresh'
+        finally:
+            self.catalog_lock.release()
+
+    def _read_catalog_pages(self):
+        rows, cursor, seen = {}, None, set()
+        for _page in range(MAX_CATALOG_PAGES):
+            params = {'limit': 100, 'includeHidden': False}
+            if cursor:
+                params['cursor'] = cursor
+            page = self._rpc('model/list', params)
+            data = page.get('data') if isinstance(page, dict) else None
+            if not isinstance(data, list):
+                raise ProviderError('MODEL_CATALOG_INVALID', 'Codex no devolvió un catálogo de modelos válido.')
+            for row in data:
+                if isinstance(row, dict) and isinstance(row.get('model'), str) and row['model']:
+                    rows[row['model']] = {'id': row.get('id'), 'model': row['model'],
+                        'display_name': row.get('displayName'), 'description': row.get('description'),
+                        'input_modalities': row.get('inputModalities'), 'is_default': bool(row.get('isDefault')),
+                        'reasoning_efforts': row.get('supportedReasoningEfforts')}
+            cursor = page.get('nextCursor')
+            if not cursor:
+                break
+            if not isinstance(cursor, str) or cursor in seen:
+                raise ProviderError('MODEL_CATALOG_INVALID', 'Codex devolvió una página de modelos repetida.')
+            seen.add(cursor)
+        else:
+            raise ProviderError('MODEL_CATALOG_INVALID', 'El catálogo de Codex supera el límite de páginas.')
+        if not rows:
+            raise ProviderError('MODEL_CATALOG_EMPTY', 'Codex respondió sin ningún modelo para esta cuenta.')
+        return list(rows.values())
+
+    def _catalog_due(self):
+        """A different account never reuses the previous account's list; otherwise refresh by age."""
+        if self.catalog_checked_epoch != self.account_epoch or self.catalog_checked_at is None:
+            return True
+        age = time.monotonic() - self.catalog_checked_at
+        return age > (CATALOG_TTL if self.catalog_state == 'fresh' else CATALOG_RETRY)
 
     def _catalog_view(self):
         default = next((row['model'] for row in self.model_catalog if row.get('is_default')), None)
@@ -558,19 +600,6 @@ class CodexProvider:
                 # Never present a model name the runtime did not list as its default.
                 'default_model': default,
                 'selected_model_in_catalog': any(row.get('model') == self.selected_model for row in self.model_catalog)}
-
-    def _connected_diagnostic(self, snapshot):
-        """A running runtime with an empty or stale list is not a usable connection."""
-        if not snapshot['authenticated']:
-            return 'Inicia sesión en Codex con ChatGPT; no se permite API de pago.'
-        if self.catalog_state == 'unavailable':
-            reason = (self.catalog_error or {}).get('message') or 'Codex no devolvió modelos para esta cuenta.'
-            return 'Catálogo de modelos no disponible: ' + reason + ' Pulsa Reconectar Axx para volver a leerlo.'
-        if self.catalog_state == 'stale':
-            return 'Catálogo desactualizado: se conserva la última lista válida de esta cuenta mientras Codex no responde.'
-        if not any(row.get('model') == self.selected_model for row in self.model_catalog):
-            return 'El modelo elegido (' + str(self.selected_model) + ') no figura en el catálogo de Codex ' + str(self.runtime_version or '') + '. Elige otro modelo.'
-        return None
 
     @staticmethod
     def _drain_stderr(process):
@@ -1014,9 +1043,7 @@ class CodexProvider:
         try:
             self._spawn()
             snapshot = self._account_snapshot()
-            # A different account (or a failed first read) never reuses the previous account's list.
-            if self.catalog_checked_epoch != self.account_epoch or (self.catalog_state != 'fresh' and (
-                    self.catalog_checked_at is None or time.monotonic() - self.catalog_checked_at > 60)):
+            if self._catalog_due():
                 self._refresh_catalog()
             with self.lock:
                 if not self.local_enabled:
@@ -1027,7 +1054,7 @@ class CodexProvider:
                     'allow_paid': False, 'executor_connected': self.dispatcher is not None,
                     'local_connection_enabled': True, 'managed_credentials_revoked_by_axx': False,
                     'extra_credit_fallback': False,
-                    'diagnostic': self._connected_diagnostic(snapshot)}
+                    'diagnostic': None if snapshot['authenticated'] else 'Inicia sesión en Codex con ChatGPT; no se permite API de pago.'}
         except Exception as exc:
             with self.lock:
                 if not self.local_enabled:
@@ -1036,9 +1063,7 @@ class CodexProvider:
                     'allow_paid': False, 'runtime': {'available': False, 'version': self.runtime_version,
                     'verified_versions': list(VERIFIED_CODEX_VERSIONS), 'experimental': True}, 'executor_connected': self.dispatcher is not None,
                     'selected_model': self.selected_model, 'default_model': None,
-                    'models': [], 'model_catalog': [], 'catalog_is_entitlement_check': False,
-                    'catalog_state': 'unavailable', 'selected_model_in_catalog': False,
-                    'catalog_error': {'code': getattr(exc, 'code', 'RUNTIME_ERROR'), 'message': _safe_error(exc)},
+                    'models': [], 'model_catalog': [], 'catalog_state': 'unavailable', 'catalog_is_entitlement_check': False,
                     'error': {'code': getattr(exc, 'code', 'RUNTIME_ERROR'), 'message': _safe_error(exc)},
                     'diagnostic': _runtime_diagnostic(getattr(exc, 'code', 'RUNTIME_ERROR'), _safe_error(exc))}
 
@@ -1051,8 +1076,7 @@ class CodexProvider:
                             'experimental': True, 'transport': 'stdio'},
                 'executor_connected': self.dispatcher is not None,
                 'selected_model': self.selected_model, 'default_model': None,
-                'models': [], 'model_catalog': [], 'catalog_is_entitlement_check': False,
-                'catalog_state': 'unavailable', 'catalog_error': None, 'selected_model_in_catalog': False,
+                'models': [], 'model_catalog': [], 'catalog_state': 'unavailable', 'catalog_is_entitlement_check': False,
                 'diagnostic': 'Axx desconectado localmente. Las credenciales compartidas de Codex no se han revocado. Usa Reconectar para volver a comprobarlas.'}
 
     def _account_snapshot(self):

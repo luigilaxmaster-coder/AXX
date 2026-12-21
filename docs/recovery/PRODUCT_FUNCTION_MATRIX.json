@@ -1,7 +1,7 @@
 {
   "schema": "axx.restore.product_function_matrix/v1",
   "updated": "2026-12-21",
-  "source_commit_base": "df3eaf0",
+  "source_commit_base": "claude/awesome-noether-yjnto2@3cc947d (PR #13) + PR #12",
   "states": [
     "PASS_REAL",
     "PASS_FIXTURE",
@@ -26,7 +26,7 @@
       "provider": "AX Connect (Codex app-server)",
       "expected": "Runtime verificado arrancado o diagnóstico con el siguiente paso",
       "actual_before": "'Motor: disconnected' sin motivo",
-      "defect": "RC-001, RC-002",
+      "defect": "RC-10, RC-10",
       "fix": "Diagnóstico accionable en status() y en la tarjeta",
       "tests": [
         "CatalogDiagnosticTests",
@@ -67,7 +67,7 @@
       "service": "CodexProvider._refresh_catalog",
       "expected": "Catálogo completo; vacío o caducado nunca se presenta como conexión correcta",
       "actual_before": "default_model inventado; catálogo vacío sin explicación",
-      "defect": "RC-001, RC-003",
+      "defect": "RC-10, RC-11",
       "fix": "catalog_state + diagnostic; default_model del runtime o null",
       "tests": [
         "CatalogAndVersionTests",
@@ -120,7 +120,7 @@
       "area": "AX Connect",
       "purpose": "Herramientas de proyecto solo con runtime verificado",
       "service": "backend/connect/codex_project.py",
-      "defect": "RC-004",
+      "defect": "RC-12",
       "fix": "select_codex()",
       "tests": [
         "ProjectRuntimeAdmissionTests"
