@@ -151,6 +151,10 @@ function audioManagerSandbox(withResonance = true) {
     assert.equal(r.cue('rm -rf /'), false);
     listeners['axx-live-started'][0]();
     assert.equal(emitted.pop().type, 'live-start');
+    Axx.dive = { state: { open: true } };
+    listeners['axx-live-started'][0]();
+    assert.equal(emitted.length, 0, 'Dive entry must not also play the LIVE cue');
+    delete Axx.dive;
     listeners['axx-sound-cue'][0]({ detail: { event: 'dive-in' } });
     assert.equal(emitted.pop().type, 'dive-in');
     listeners['axx-sound-cue'][0]({ detail: { event: 42 } });
@@ -234,6 +238,8 @@ function audioManagerSandbox(withResonance = true) {
     const notch = read('notch/notch-ui.js');
     assert.match(notch, /resonance\.cue\(signal, \{ surface: 'notch', palette \}\)/);
     assert.match(html, /this\.emit\('sleep'\); this\.app\.setVisible\(false\)/);
+    assert.match(read('axx-resonance.js'), /axx-dive-active/);
+    assert.match(read('live/dive.js'), /classList\.add\('axx-dive-active'\)/);
   });
 
   console.log(JSON.stringify({ kind: 'AXX_RESONANCE_NODE', passed, failed }, null, 2));

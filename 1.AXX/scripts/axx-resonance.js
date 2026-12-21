@@ -307,7 +307,16 @@
     if (!win || !doc) return resonance;
 
     // Eventos reales ya emitidos por los módulos (sin sondeo ni temporizadores).
-    win.addEventListener('axx-live-started', () => cue('live-start'));
+    // Dive entra arrancando LIVE: su propia señal sustituye a la de LIVE.
+    win.addEventListener('axx-live-started', () => { if (!(Axx.dive && Axx.dive.state && Axx.dive.state.open)) cue('live-start'); });
+    // Dive marca su modo visible con una clase en <html>; observarla no cuesta nada en reposo.
+    if (typeof win.MutationObserver === 'function' && doc.documentElement) {
+      let diving = doc.documentElement.classList.contains('axx-dive-active');
+      new win.MutationObserver(() => {
+        const now = doc.documentElement.classList.contains('axx-dive-active');
+        if (now !== diving) { diving = now; cue(now ? 'dive-in' : 'dive-out'); }
+      }).observe(doc.documentElement, { attributes: true, attributeFilter: ['class'] });
+    }
     win.addEventListener('axx-live-stopped', () => cue('live-end'));
     // Contrato genérico para módulos de otras ramas (Dive, Spaces, Acts…):
     //   dispatchEvent(new CustomEvent('axx-sound-cue', {detail: {event: 'dive-in'}}))
