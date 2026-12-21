@@ -195,7 +195,8 @@ async function mount() {
         const code = await bounded(hostExit, 3000, 'fixture exit status');
         if (code !== 0) {
           const kind = childErrors.match(/^[A-Za-z]+(?:Error|Exception):/gm)?.at(-1) || 'no exception type';
-          throw Error('Fixture exited unsuccessfully during cleanup (' + code + ', ' + kind + ')');
+          const file = childErrors.match(/^PermissionError: .*?([^\\/'"]+)['"]\s*$/m)?.[1];
+          throw Error('Fixture exited unsuccessfully during cleanup (' + code + ', ' + kind + (file ? ' ' + file : '') + ')');
         }
       }
     } catch (error) { failure ||= error; }
