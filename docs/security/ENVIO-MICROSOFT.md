@@ -1,6 +1,6 @@
 # Enviar AXX a Microsoft: guía de envío
 
-Estado: `NOT_SUBMITTED`. El envío lo haces tú con tu cuenta de Microsoft; nadie más puede ni debe hacerlo. Por qué ocurre la detección: [DEFENDER-SMARTSCREEN-ANALISIS](DEFENDER-SMARTSCREEN-ANALISIS.md). Expedientes previos: [0.37.0](DEFENDER-20261218-MICROSOFT-SUBMISSION.md), [0.36.0](MICROSOFT-SUBMISSION-0.36.0.md).
+Estado: muestra 0.37.0 `SUBMITTED` el 21-12-2026, en análisis (ver registro). La 0.37.2 no se ha enviado. El envío lo haces tú con tu cuenta de Microsoft; nadie más puede ni debe hacerlo. Por qué ocurre la detección: [DEFENDER-SMARTSCREEN-ANALISIS](DEFENDER-SMARTSCREEN-ANALISIS.md). Expedientes previos: [0.37.0](DEFENDER-20261218-MICROSOFT-SUBMISSION.md), [0.36.0](MICROSOFT-SUBMISSION-0.36.0.md).
 
 ## Qué enviar
 
@@ -81,4 +81,4 @@ La medida duradera para que cada versión no empiece de cero es firmar siempre c
 
 | Fecha | Submission ID | Muestra | Respuesta |
 | --- | --- | --- | --- |
-| Pendiente | | | |
+| 2026-12-21 17:06 (UTC-04:00) | `5675f4a2-9074-4a2c-b91d-5ddcd35a59a1` | `Axx-0.37.0-release.exe`, SHA-256 `83C3F29D…`; opinión declarada: detección incorrecta | En curso (*In progress*), sin comentario del analista |
