@@ -32,8 +32,11 @@ class HostEnvironmentTests(unittest.TestCase):
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(sys, 'platform', 'win32'))
-        version_call = stack.enter_context(patch.object(sys, 'getwindowsversion',
-            return_value=version or WindowsVersion(), create=True))
+        version = version or WindowsVersion()
+        version_call = stack.enter_context(patch.object(host, '_native_windows_version',
+            return_value=(version.platform_version, version.product_type, 0, 0)))
+        stack.enter_context(patch.object(sys, 'getwindowsversion',
+            side_effect=AssertionError('Manifest/base-DLL version fallback'), create=True))
         arch_call = stack.enter_context(patch.object(host, '_native_windows_machine', return_value=machine))
         for name in ('uname', 'system', 'release', 'version', 'machine', 'processor', 'platform', '_wmi_query'):
             stack.enter_context(patch.object(platform, name, side_effect=AssertionError('WMI-dependent platform call: ' + name), create=True))
@@ -75,10 +78,14 @@ class HostEnvironmentTests(unittest.TestCase):
         for numbers, product_type, expected in cases:
             with self.subTest(numbers=numbers, product_type=product_type), \
                  patch.object(sys, 'platform', 'win32'), \
-                 patch.object(sys, 'getwindowsversion', return_value=WindowsVersion(numbers, product_type), create=True), \
+                 patch.object(host, '_native_windows_version', return_value=(numbers, product_type, 0, 0)), \
                  patch.object(host, '_native_windows_machine', return_value='AMD64'):
                 host.host_environment.cache_clear()
                 self.assertEqual(host.host_environment().release, expected)
+
+    def test_running_os_build_does_not_use_the_base_dll_build(self):
+        self.windows(WindowsVersion((10, 0, 26300)))
+        self.assertEqual(host.host_environment().version, '10.0.26300')
 
     def test_native_architecture_failure_uses_wow64_metadata_without_wmi(self):
         with patch.object(host, '_native_windows_machine', side_effect=OSError('unavailable')), \

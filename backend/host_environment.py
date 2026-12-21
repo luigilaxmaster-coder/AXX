@@ -40,6 +40,30 @@ class HostEnvironment:
     description: str
 
 
+def _native_windows_version() -> tuple[tuple[int, int, int], int, int, int]:
+    """Read OS metadata through the documented RtlGetVersion API.
+
+    https://learn.microsoft.com/windows/win32/devnotes/rtlgetversion
+    sys.getwindowsversion().platform_version can describe the base DLL build
+    rather than the running OS build. This metadata is not a capability gate.
+    """
+    class VersionInfo(ctypes.Structure):
+        _fields_ = [('size', ctypes.c_uint32), ('major', ctypes.c_uint32),
+            ('minor', ctypes.c_uint32), ('build', ctypes.c_uint32),
+            ('platform', ctypes.c_uint32), ('service_pack', ctypes.c_wchar * 128),
+            ('sp_major', ctypes.c_uint16), ('sp_minor', ctypes.c_uint16),
+            ('suite_mask', ctypes.c_uint16), ('product_type', ctypes.c_uint8),
+            ('reserved', ctypes.c_uint8)]
+    info = VersionInfo()
+    info.size = ctypes.sizeof(info)
+    api = ctypes.WinDLL('ntdll', use_last_error=True).RtlGetVersion
+    api.argtypes = [ctypes.POINTER(VersionInfo)]
+    api.restype = ctypes.c_long
+    if api(ctypes.byref(info)) != 0:
+        raise OSError('Native Windows version query failed')
+    return (info.major, info.minor, info.build), info.product_type, info.sp_major, info.sp_minor
+
+
 def _native_windows_machine() -> str:
     class SystemInfo(ctypes.Structure):
         _fields_ = [('architecture', ctypes.c_uint16), ('reserved', ctypes.c_uint16),
@@ -75,15 +99,14 @@ def host_environment() -> HostEnvironment:
                                platform.machine(), platform.processor(), platform.platform())
     release = version = service_pack = ''
     try:
-        winver = sys.getwindowsversion()
-        native = getattr(winver, 'platform_version', None) or winver[:3]
+        native, product_type, sp_major, sp_minor = _native_windows_version()
         numbers = tuple(int(part) for part in native[:3])
-        if len(numbers) != 3 or any(part < 0 for part in numbers):
+        if len(numbers) != 3 or numbers[0] <= 0 or any(part < 0 for part in numbers) or product_type not in (1, 2, 3):
             raise ValueError('Invalid native Windows version')
         version = '.'.join(map(str, numbers))
-        labels = _CLIENT_RELEASES if getattr(winver, 'product_type', 1) == 1 else _SERVER_RELEASES
+        labels = _CLIENT_RELEASES if product_type == 1 else _SERVER_RELEASES
         release = next((label for threshold, label in labels if numbers >= threshold), '')
-        service_pack = 'SP' + str(getattr(winver, 'service_pack_major', 0))
+        service_pack = 'SP' + str(sp_major) + ('.' + str(sp_minor) if sp_minor else '')
     except (AttributeError, OSError, TypeError, ValueError):
         LOG.warning('Native Windows version unavailable; host version remains unknown')
     machine = _windows_machine()
