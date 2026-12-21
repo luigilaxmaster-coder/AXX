@@ -181,6 +181,15 @@ Nada de esta sección está instalado: la aplicación instalada sigue siendo 0.3
 
 Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_windows_automation.py` y `test_provider_capability::test_act_inference_has_its_own_response_contract_and_no_tools`.
 
+## INSTALLED · 0.37.1 @7332fef6 (2026-12-21 18:41)
+
+- Build receipt `build/release-current/build-result.json`: source 7332fef6, clean tree, 4 artifact hashes match; companion validation exit 0.
+- Defender real-time protection on; MpCmdRun custom scan of installer, Axx.exe, `dist/axx-backend` and dictation worker: no threats; no exclusions, 0 detections in the last hour.
+- `install-verified-windows.ps1`: `INSTALLED_RUNTIME_STARTED`, installer exit 0, installed-files PASS (Axx.exe differs from the release exe only by Tauri's 3-byte NSIS marker, as in earlier installs).
+- PASS_REAL after install: Chat request through the installed backend, Ollama Cloud `deepseek-v4.1-flash`, answer «Tokio» in 5.8 s. Other functions not re-tested after this install: NOT_TESTED.
+- Acts (cloud-only) produced the first 30 s trailer cut (`build/genesis-entrega/AXX-primer-corte-v1.mp4`, sha256 73c8805057f9…); four defects recorded by ATLAS in the same folder.
+- Fixed while running the Acts: forgotten Space owner gets a closing task; a model stuck on one error hands over; folder listings, key names and scrolling in recordings; renders fail when a page image is missing.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
