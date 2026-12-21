@@ -347,6 +347,7 @@ def main() -> int:
                     "(sid) => Array.from(document.querySelectorAll('#omega4-portal-host select[aria-label=\"Espacio y especialista\"] option'))"
                     ".some(o => o.value === sid)", arg=sid, timeout=20000)
                 select_space.select_option(sid)
+                host.locator('.axx-space-more:not([open]) > summary').click()
                 host.get_by_role('button', name='Actividad y resultados').click(timeout=12000)
                 try:
                     page.wait_for_function(

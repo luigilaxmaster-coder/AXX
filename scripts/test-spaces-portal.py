@@ -58,6 +58,7 @@ with sync_playwright() as p:
     assert run_call['body']['revision'] == 3
     assert 'C:/space/copy.txt' in run_call['body']['instruction']
     page.get_by_label('Espacio y especialista').select_option('s2')
+    page.get_by_text('Controles del navegador', exact=True).click()  # folded by default; stays open for the desktop below
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Iniciar navegador').click()
     try:

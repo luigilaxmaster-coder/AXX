@@ -312,6 +312,7 @@ def main() -> int:
                     raise RuntimeError('No desktop pending step was observed')
 
                 # Refresh the portal detail and approve the pending Act step through the installed UI.
+                host.locator('.axx-space-more:not([open]) > summary').click()
                 host.get_by_role('button', name='Actividad y resultados').click()
                 review = host.get_by_role('button', name='Revisar paso del Act')
                 review.wait_for(timeout=20000)

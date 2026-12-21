@@ -1618,16 +1618,19 @@
       bodyEl.append(box);
     }
 
+    let spacesHost = null, spacesItems = '';
     function renderBody(state, ctx) {
       if (state.content !== 'agents' || state.size !== 'expanded') subscriptionSurface?.hide();
       if (state.content !== 'chat' || state.size !== 'expanded') chatSurface?.hide();
       // Activity snapshots must not detach the live composer and lose its focus,
       // selected text, picker or scroll position while the user is writing.
       if(state.content==='chat'&&state.size==='expanded'&&chatSurface?.root.parentNode===bodyEl)return;
+      const itemsKey = JSON.stringify((ctx.portalItems || []).map(i => i.path || i.id || i.name));
+      if(state.content==='spaces'&&state.size==='expanded'&&spacesHost?.parentNode===bodyEl&&itemsKey===spacesItems)return;
       bodyEl.innerHTML = '';
       if (state.size === 'compact' || state.size === 'ambient' || state.size === 'stage') return;
 
-      if (state.size === 'expanded' && !['chat', 'media', 'agents'].includes(state.content)) {
+      if (state.size === 'expanded' && !['chat', 'media', 'agents', 'spaces'].includes(state.content)) {
         const meta = VIEW_META[state.content] || VIEW_META.orbit;
         const intro = createEl('div', 'notch-view-heading');
         if (state.content === 'orbit' || state.content === 'home') {
@@ -1665,9 +1668,9 @@
       } else if (state.content === 'portal') {
         renderPortalView(state, ctx);
       } else if (state.content === 'spaces') {
-        const spacesHost = createEl('div', 'notch-surface-block');
+        spacesHost = createEl('div', 'axx-space-host'); spacesItems = itemsKey;
         bodyEl.append(spacesHost);
-        window.Axx?.spacesPortal?.render(spacesHost, ctx.portalItems);
+        window.Axx?.spacesPortal?.render(spacesHost, ctx.portalItems, true);
         if (ctx.portalItems?.length) {
           const actionRow = createEl('div', 'notch-portal-toolbar');
           const toChat = createEl('button', 'notch-pill-btn', { type: 'button', text: 'Preparar en chat' });

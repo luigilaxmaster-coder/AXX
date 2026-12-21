@@ -24,7 +24,7 @@
       orbit: [596, 536], home: [596, 536], parallel: [620, 440],
       media: [440, 490], agents: [620, 650], voice: [540, 432],
       resources: [600, 524], recall: [590, 444], portal: [624, 520], intent: [608, 548],
-      chat: [660, 688]
+      chat: [660, 688], spaces: [640, 668]
     }
   });
 

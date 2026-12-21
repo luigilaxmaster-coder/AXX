@@ -119,6 +119,27 @@
     return img;
   }
 
+  // One <img> per place, reused across repaints so a portrait never flashes. null when the Act has no look yet.
+  const faces = new Map();
+  function face(act, spot, size, className) {
+    if (!act?.appearance) return null;
+    const key = [spot, act.agent_id, size].join('|'), wanted = JSON.stringify(act.appearance);
+    let img = faces.get(key);
+    if (!img) {
+      img = Object.assign(document.createElement('img'), {className, alt: '', width: size, height: size, draggable: false});
+      faces.set(key, img); if (faces.size > 300) faces.delete(faces.keys().next().value);
+    }
+    if (img.dataset.look !== wanted) {
+      img.dataset.look = wanted;
+      void portrait(act.appearance, size * 2).then(url => {
+        const src = url || act.thumbnail?.svg && 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(act.thumbnail.svg);
+        if (src && img.dataset.look === wanted) img.src = src;
+      });
+    }
+    return img;
+  }
+  const tint = act => Axx.PALETTES[act?.appearance?.palette_id]?.colors?.[0] || '';
+
   // ---- Live: a single animated renderer that moves to whichever host shows the working/edited Act ----
   const live = {renderer: null, canvas: null, host: null, key: '', look: null, state: ''};
   // A panel can hide its connected subtree without removing the canvas. Stop
@@ -185,6 +206,6 @@
     return host;
   }
 
-  Axx.actAvatar = {portrait, paint, show, hide, setState, rotatable, normal, material, FINISH, MATERIAL_LABEL, GESTURES, MOTION,
+  Axx.actAvatar = {portrait, paint, face, tint, show, hide, setState, rotatable, normal, material, FINISH, MATERIAL_LABEL, GESTURES, MOTION,
     get liveHost() { return live.host; }};
 })(window.Axx);

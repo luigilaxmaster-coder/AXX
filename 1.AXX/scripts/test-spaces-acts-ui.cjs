@@ -57,7 +57,17 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
   await page.evaluate(()=>{Axx.notch.setPreferences({enabled:true});Axx.notch.dockNow();});
   await page.waitForFunction(()=>Axx.notch.getState().physical==='docked');
   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'spaces',size:'expanded',activate:true}));
-  await page.getByRole('button',{name:'Spaces · Galería',exact:true}).click();await page.locator('.axx-space-card').first().waitFor();
+  // The Notch view opens on its own content: no extra click, and the chosen Act with its mission box fits without scrolling.
+  await page.locator('.axx-space-card').first().waitFor();
+  assert.equal(await page.getByRole('button',{name:'Cerrar Spaces'}).count(),0);
+  if(tag!=='before'){
+   await page.waitForFunction(()=>document.querySelector('.axx-space-stage canvas.axx-act-live'));
+   if(width===1440)assert.equal(await page.evaluate(()=>{const b=document.querySelector('#notch-body').getBoundingClientRect(),s=[...document.querySelectorAll('.axx-space-mission .axx-space-primary')][0].getBoundingClientRect();return s.bottom<=b.bottom;}),true,'the mission box must be visible without scrolling');
+   const goal=page.getByRole('textbox',{name:'Objetivo de la misión'});await goal.fill('Un objetivo largo');await goal.evaluate(e=>e.setSelectionRange(2,2));
+   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'spaces',size:'expanded',activate:true}));await page.waitForTimeout(200);
+   assert.deepEqual(await goal.evaluate(e=>[document.activeElement===e,e.value,e.selectionStart]),[true,'Un objetivo largo',2],'Notch activity must not take the caret while writing a mission');
+   await goal.fill('');
+  }
   await page.screenshot({path:path.join(out,`${tag}-spaces-${theme}-${width}.png`),animations:'disabled'});
   if(tag!=='before'){
    const thumb=page.locator('.axx-space-card[data-space-id="space-scout"] img.axx-space-thumb');
@@ -75,6 +85,7 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
   await page.screenshot({path:path.join(out,`${tag}-spaces-bottom-${theme}-${width}.png`),animations:'disabled'});
   await page.locator('#notch-body').evaluate(e=>e.scrollTop=0);
   if(tag!=='before'){
+   await page.getByRole('button',{name:'Buscar',exact:true}).click();
    const search=page.getByRole('searchbox',{name:'Buscar Spaces'});await search.fill('FORGE');await page.waitForTimeout(30);
    assert.equal(await search.evaluate(e=>document.activeElement===e),true);
    await search.fill('');await page.waitForTimeout(30);assert.equal(await search.evaluate(e=>document.activeElement===e),true);

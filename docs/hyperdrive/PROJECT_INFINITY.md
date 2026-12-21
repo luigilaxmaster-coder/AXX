@@ -154,6 +154,23 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
   - **Canario de aislamiento AX Connect sobre 0.178.0: PASS_REAL (cobertura finita).** El script usa ahora el mismo resolvedor de producción (`select_codex`). Primera ejecución: el harness se detuvo antes del turno (`HARNESS_FEATURE_CONTROL_UNVERIFIED`) porque 0.178.0 informa `realtime_conversation` con `stage: removed` (el flag dejó de existir y siempre lee activo; 0.160.0 no lo tenía). Se admite solo ese flag retirado y solo con `stage == 'removed'`, con una aserción de que `ALLOWED_RPC` no contiene métodos realtime; cualquier otro flag activo sigue fallando. Segunda ejecución: turno real en gpt-6.3-astra (modelo exacto verificado, 18,3 s), la herramienta Axx `axx_system_telemetry` pasó por CommandService/ActionExecutor con postcondiciones, 0 aprobaciones aceptadas, ningún marcador de shell/MCP/lectura/imagen, nonce no leído, fixtures intactos. Evidencia local en `evidence/axx-connect/isolation-prepared-27dce69c8726/` (ignorada por git).
   - **Spaces: PASS_REAL instalado.** Lista (15 espacios), creación `RESTORE prueba` (LIGHT, ATLAS) y ciclo PAUSED→READY→SUSPENDED→READY→ARCHIVED persistido con revisión 1→6 releída tras cada paso; reanudar un archivado se rechaza ("Archived space cannot be resumed"). El espacio de prueba queda archivado.
   - **Companion:** `validate_companion.py` **PASS** sobre `838fdce6` (recibo `build/companion-validation.json`; validación física aparte, no ejecutada). Defender: protección en tiempo real activa, firmas al día, 14 registros históricos del 18-12 y ninguno nuevo.
+## RESTORE · Spaces, Notch y funciones locales (2026-12-21)
+
+Nada de esta sección está instalado: la aplicación instalada sigue siendo 0.37.1@95c27153.
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Formas de los Acts en Spaces y Acts | PASS_FIXTURE + vista previa con los Acts reales del propietario | Causa: en modo Notch `tendrilsBlocked()` borraba todos los renderizadores, no solo el avatar flotante. `test_act_avatar_lifecycle.py`, `test-spaces-studio-ui.py` |
+| Spaces dentro del Notch | PASS_FIXTURE (1440 y 390 px) | Una sola vista: Acts por su forma, el elegido animado, equipo, misión y plan. `test-spaces-acts-ui.cjs`, `test-spaces-portal.py`, 7 suites `test-notch-*` |
+| Cursor al escribir una misión en el Notch | Corregido, PASS_FIXTURE | Cada actividad reconstruía el panel y quitaba el foco |
+| Space «Trabajando» con la misión terminada | FAIL_REAL instalado → corregido en fuente | `listing()` no conciliaba misiones; `test_spaces_service.py` |
+| Abrir aplicación por comando | FAIL_REAL instalado (Bloc de notas, 25 s) → corregido en fuente | Coherente con entrada física durante la comprobación; además un lanzamiento sin verificar bloqueaba la aplicación para siempre. `test_presence_chrome.py`, `test_unified_execution.py`. Calculadora: PASS_REAL (0,2–1,1 s) |
+| Grabación de pantalla, transcripción local, voz, conversor, música, Code Studio (abrir, LSP, Git) | PASS_REAL instalado | Sondas de sesión del propietario |
+| Code Studio «Ejecutar pruebas Python», Design Studio, Computer Use, OMNIS, TaskGraph real | NOT_TESTED | — |
+| Teléfono por Tailscale · Gemini Native Live · conexión Ollama `axxx3` | BLOCKED | Requieren al propietario: iniciar sesión, autorizar uso, renovar clave |
+
+Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_windows_automation.py` y `test_provider_capability::test_act_inference_has_its_own_response_contract_and_no_tools`.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.

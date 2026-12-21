@@ -55,24 +55,9 @@
     try { localStorage.setItem(PIN_KEY, JSON.stringify(next)); } catch { S.message = 'No se pudo guardar el Space fijado.'; }
     render();
   }
-  // Each Act is shown as its own AXX form (act-avatar.js). One <img> per place, reused across repaints so it never flashes.
-  const faces = new Map();
-  function face(id, spot, size) {
-    const act = actOf(id), look = act?.appearance;
-    if (!look || !A.actAvatar?.portrait) return null;
-    const key = spot + '|' + id + '|' + size, wanted = JSON.stringify(look);
-    let img = faces.get(key);
-    if (!img) faces.set(key, img = el('img', {class: 'ss-face', alt: '', width: size, height: size, draggable: 'false'}));
-    if (img.dataset.look !== wanted) {
-      img.dataset.look = wanted;
-      void A.actAvatar.portrait(look, size * 2).then(url => {
-        const src = url || act.thumbnail?.svg && 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(act.thumbnail.svg);
-        if (src && img.dataset.look === wanted) img.src = src;
-      });
-    }
-    return img;
-  }
-  const tint = id => A.PALETTES?.[actOf(id)?.appearance?.palette_id]?.colors?.[0] || '';
+  // Each Act is shown as its own AXX form (act-avatar.js).
+  const face = (id, spot, size) => A.actAvatar?.face(actOf(id), spot, size, 'ss-face');
+  const tint = id => A.actAvatar?.tint(actOf(id));
   const tinted = (node, id) => { const c = tint(id); if (c) node.style.setProperty('--act', c); return node; };
   const named = (id, spot, size) => [face(id, spot, size), el('span', {text: id})];
   // The host marked with data-live-act gets the single animated renderer after each paint.
@@ -527,7 +512,7 @@
     S.open = false; ++S.lifecycle; ++S.loadRevision; ++S.detailRevision;
     clearTimeout(S.timer); S.timer = 0;
     S.thumbs.clear(); S.frame = null; S.detail = null; S.cursors = []; S.cursorSeq = 0;
-    if (root) { restAvatar(); root.hidden = true; root.replaceChildren(); faces.clear(); }
+    if (root) { restAvatar(); root.hidden = true; root.replaceChildren(); }
     A.liveUiBridge?.applySavedSurfaceStyles?.(true);
     lastFocus?.focus?.({preventScroll: true});
   }
@@ -551,7 +536,7 @@
       else root.replaceChildren();
     };
   }
-  A.spacesStudio = {open, close, preview, get state() { return S; }, render, refreshDelay};
+  A.spacesStudio = {facts: {WORK, MOOD, workState, roleOf}, open, close, preview, get state() { return S; }, render, refreshDelay};
   // Index this existing studio through the shared catalogue, not another router.
   if (Array.isArray(A.FEATURES) && !A.FEATURES.some(feature => feature.id === 'spaces')) {
     A.FEATURES.push({id: 'spaces', family: 'actions', title: 'Spaces', view: 'spaces',
