@@ -92,6 +92,13 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
   - Inteligencia repetía «Inteligencia y asistencia» como título de la ventana y otra vez en la primera tarjeta; se quitó el duplicado y el hub conserva su `aria-label`.
   - Capturas: `build/skyline/g6-before|g6-after/*.png` (BROWSER_FIXTURE, host nativo simulado).
   - Pruebas: phase7, lanzadores del catálogo, `test-sound-runtime`, `test-dictation-runtime` y `test-simplicity-ui` PASS. Esta última esperaba el título duplicado; ahora espera el hub por su etiqueta. `test-file-transcription.cjs` queda BLOCKED (falta el paquete npm `playwright`).
+- G7 · Escenario integrado de aceptación (`backend/tests/test_g7_acceptance_scenario.py`, UNIT/integración con los servicios reales):
+  - Un mismo Space recorre la jornada completa: creación idempotente, asignación de SCOUT por voz (CommandService → ActionExecutor), recurso con hash, misión con corrección, pausa y reanudación, rechazo de hibernar con la misión activa, caída y reinicio, finalización, hibernación y despertar, y traspaso verificado del recurso.
+  - Cada efecto se cuenta en el límite del motor de misiones: repetir la petición, reiniciar o repetir la asignación nunca lanza una segunda misión ni repite un control.
+  - Tras un reinicio, la ejecución queda UNCERTAIN y no se declara viva: no admite controles ni una misión nueva hasta que el motor informe el resultado. Con el motor real, la misión cuyo hilo murió con el proceso vuelve como `interrupted`; el Space la concilia como INTERRUPTED y vuelve a aceptar trabajo.
+  - La primera versión de la prueba esperaba RUNNING después del reinicio. El código conserva UNCERTAIN a propósito (`bind_missions`), así que se corrigió la expectativa, no el producto.
+  - Resultado: 2 PASS, estable en 3 repeticiones. Suites vecinas (Spaces, contexto de misión, delegación): 24 PASS.
+  - Sin probar en NATIVE: la caída real del proceso instalado y la conversación con un modelo durante la misión.
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).
