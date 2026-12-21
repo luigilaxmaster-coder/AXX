@@ -76,6 +76,11 @@
 /* Focus */
 #axx-spaces-studio .ss-focus-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
 #axx-spaces-studio .ss-focus-head h2 { margin: 0; font-size: 21px; }
+#axx-spaces-studio .ss-thread { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; max-height: 260px; overflow: auto; }
+#axx-spaces-studio .ss-msg { padding: 8px 12px; border-radius: 12px; background: var(--surface-subtle, #1f2125); font-size: 13px; }
+#axx-spaces-studio .ss-msg[data-role="user"] { justify-self: end; max-width: 85%; background: var(--surface-raised, #23252a); }
+#axx-spaces-studio .ss-msg b { display: block; font-size: 12px; color: var(--muted, #a5a9b2); }
+#axx-spaces-studio .ss-msg p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #axx-spaces-studio .ss-field { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #f3f4f61f); background: var(--field, #202227); color: var(--ink, #f3f4f6); font: inherit; resize: vertical; }
 #axx-spaces-studio .ss-drop { padding: 16px; border-radius: 12px; border: 1px dashed var(--line, #f3f4f61f); color: var(--secondary, #a5a9b2); font-size: 13px; }
 #axx-spaces-studio .ss-drop[data-drop="true"] { border-color: var(--accent, #b0baf0); color: var(--ink, #f3f4f6); }

@@ -39,6 +39,7 @@ FIXTURE = r"""() => {
     if (path.endsWith('/run-control')) return {ok:true};
     if (path.endsWith('/desktop-preview')) return {frame_sha256:'a'.repeat(64), png_base64:'iVBORw0KGgo='};
     if (path.endsWith('/run-correct')) return {mission_id:body.mission_id, corrected:true, receipt:{}};
+    if (path === '/axx-api/chat') return {choices:[{message:{role:'assistant', content:'Vamos por las pruebas del cobro recurrente.'}}]};
     if (path.startsWith('/axx-api/workspaces/v1/cursors/frames')) return {next_seq:3, latest_seq:3, dropped:0, backpressure:false, frames:[
       {seq:1, cursor_id:'forge-run1', correlating_event_id:'exec:op1', event_type:'tool.dispatched', run_id:'r1', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:412.4, y:300, action_state:'click', ts_ms:Date.now()},
       {seq:2, cursor_id:'scout-run2', correlating_event_id:'exec:op2', event_type:'tool.dispatched', run_id:'r2', agent_id:'SCOUT', workspace_id:'space:sp-scout', surface_type:'browser', x:5, y:5, action_state:'type', ts_ms:Date.now()},
@@ -248,13 +249,25 @@ def main() -> int:
                     page.screenshot(path=str(args.out / f'flow-{theme}-{width}.png'))
                     accessibility.append(check_accessibility(page))
                     page.locator('#axx-spaces-studio .ss-tab[data-view="focus"]').click()
-                    # Talk to the running team through the fenced correction endpoint.
-                    page.get_by_role('textbox', name='Indicación para el equipo').fill('Usa la API v2 del proveedor')
-                    page.get_by_role('button', name='Enviar indicación').click()
+                    # A question is a conversation with the owner Act: Space context as data, no tools, mission untouched.
+                    page.get_by_role('textbox', name='Mensaje para el equipo').fill('¿Cómo va el cobro?')
+                    page.keyboard.press('Control+Enter')
+                    page.wait_for_selector('#axx-spaces-studio .ss-thread .ss-msg[data-role="assistant"]')
+                    chat = page.evaluate("() => __ss.posts.filter(p => p.path === '/axx-api/chat').at(-1).body")
+                    assert chat['act_id'] == 'syndicate-forge' and 'axx_tools' not in chat and 'tools' not in chat, chat
+                    assert chat['messages'][0]['role'] == 'system' and 'Implementa el cobro recurrente' in chat['messages'][0]['content'] and 'spec.md' in chat['messages'][0]['content'], chat['messages'][0]
+                    assert chat['messages'][-1] == {'role': 'user', 'content': '¿Cómo va el cobro?'}, chat['messages'][-1]
+                    assert not page.evaluate("() => __ss.posts.some(p => p.path.endsWith('/run-correct'))"), 'a question must not correct the mission'
+                    assert 'Vamos por las pruebas' in page.locator('#axx-spaces-studio .ss-thread').inner_text()
+                    # Correcting the running mission is a separate, explicit action through the fenced endpoint.
+                    page.get_by_role('textbox', name='Mensaje para el equipo').fill('Usa la API v2 del proveedor')
+                    page.get_by_role('button', name='Corregir misión').click()
                     page.wait_for_function("() => __ss.posts.some(p => p.path.endsWith('/sp-forge/run-correct'))")
                     steer = page.evaluate("() => __ss.posts.find(p => p.path.endsWith('/sp-forge/run-correct')).body")
                     assert steer == {'mission_id': 'm1', 'instruction': 'Usa la API v2 del proveedor'}, steer
-                    page.wait_for_function("() => document.querySelector('#axx-spaces-studio .ss-status').textContent.includes('Indicación entregada')")
+                    page.wait_for_function("() => document.querySelector('#axx-spaces-studio .ss-status').textContent.includes('Corrección entregada')")
+                    if width == 1366 and theme == 'dark':
+                        page.screenshot(path=str(args.out / 'focus-conversation-1366.png'))
                     page.get_by_role('textbox', name='Objetivo de la misión').fill('Añade pruebas al cobro recurrente')
                     page.keyboard.press('Control+Enter')
                     page.wait_for_function("() => __ss.posts.some(p => p.path.endsWith('/sp-forge/run'))")
