@@ -99,6 +99,8 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
   - una capa que muestra lo que AXX percibe (ventana, elementos UIA y destino del señalado) y la acción en curso;
   - salida con Escape mediante la detención de `hyperdrive_session`;
   - envío del contexto a Acts, Spaces o Magic Pen por los comandos tipados existentes.
+- **Estado del traspaso (commit posterior a d2bc71ec):** Dive sale antes de abrir el destino para que su capa no aparezca en la captura. Chat recibe la misma conversación de LIVE. Magic Pen recibe el último señalado verificado de LIVE por su evento existente `axx-magic-pen-point`, solo si sigue dentro de su caducidad (`expires_at_ms`, 10 s como máximo) cuando Magic Pen ya capturó la pantalla; si caducó, no se envía nada. Spaces solo se abre: no tiene una API para adjuntar una ventana o una observación, así que no recibe contexto (PARTIAL). Acts todavía no tiene traspaso.
+- **Sonido:** al entrar y salir, Dive emite `dive-in` y `dive-out` por el gancho `axx-sound-cue` del motor central de sonido (PR #15). Sin motor, el evento no hace nada.
 
 ## Handoff automatizado para OpenCode (instalación privada en el PC del propietario)
 

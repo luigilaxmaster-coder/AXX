@@ -32,12 +32,12 @@ const FEATURES = [];
 const Axx = {FEATURES, freefallLive: engine, designLabPreview: false,
   backendRequest: async (m, p, b) => { calls.push([m, p, b]); return p.startsWith('/axx-api/live/status')
     ? {session: {screen_shared: false, target: {title: 'Bloc de notas'}, perception: {mode: 'rest'}, control: {state: 'human'}}} : {ok: true}; },
-  spacesStudio: {open() { calls.push(['spaces.open']); }}, magicPen: {open() { calls.push(['pen.open']); }},
+  spacesStudio: {open() { calls.push(['spaces.open']); }}, magicPen: {active: false, state: 'idle', open() { calls.push(['pen.open']); this.active = true; this.state = 'opening'; }, isOpen() { return this.active; }},
   chatWorkspace: {async select(id) { calls.push(['chat.select', id]); }},
   companion: {openFeature(id) { calls.push(['openFeature', id]); return true; }}};
-const cues = [];
+const cues = [], points = [];
 const context = {window: {Axx}, document, console, Date, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
-  dispatchEvent(e) { if (e.type === 'axx-sound-cue') cues.push(e.detail.event); return true; }, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}};
+  dispatchEvent(e) { if (e.type === 'axx-sound-cue') cues.push(e.detail.event); if (e.type === 'axx-magic-pen-point') points.push(e.detail); return true; }, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}};
 vm.runInNewContext(fs.readFileSync(path.join(root, '1.AXX/scripts/live/dive.js'), 'utf8'), context);
 const flush = () => new Promise(r => setImmediate(r));
 (async () => {
@@ -76,6 +76,18 @@ const flush = () => new Promise(r => setImmediate(r));
   await Axx.dive.enter(); Axx.dive.handOff('chat');
   assert.ok(calls.some(c => c[0] === 'chat.select' && c[1] === 'conv-1') && calls.some(c => c[0] === 'openFeature' && c[1] === 'chat'));
   await Axx.dive.enter(); Axx.dive.handOff('spaces'); assert.ok(calls.some(c => c[0] === 'spaces.open'));
+  // Magic Pen: a verified pointing still inside its expiry is re-delivered once Pen has captured; an expired one never.
+  engine.metrics.lastPointing = {x: 40, y: 60, observation_id: 'obs-1', expires_at_ms: Date.now() + 5000};
+  timers.length = 0;
   await Axx.dive.enter(); Axx.dive.handOff('magic-pen'); assert.ok(calls.some(c => c[0] === 'pen.open'));
-  console.log('DIVE_CONTRACT_PASS (catalogue, profile switch, LIVE entry, status-only polling, Escape exit, hand-offs, sound cues)');
+  const carry = timers.find(t => t.ms === 200);
+  assert.ok(carry, 'waits for Magic Pen instead of dispatching blind');
+  carry.f(); assert.equal(points.length, 0, 'nothing is delivered before Magic Pen has its capture');
+  Axx.magicPen.state = 'selecting'; timers.at(-1).f();
+  assert.equal(points.length, 1); assert.equal(points[0].observation_id, 'obs-1'); assert.equal(points[0].source, 'dive_hand_off');
+  Axx.magicPen.active = false; Axx.magicPen.state = 'idle'; timers.length = 0;
+  engine.metrics.lastPointing = {x: 1, y: 1, observation_id: 'obs-2', expires_at_ms: Date.now() - 1};
+  await Axx.dive.enter(); Axx.dive.handOff('magic-pen');
+  assert.ok(!timers.some(t => t.ms === 200) && points.length === 1, 'expired pointing is not carried');
+  console.log('DIVE_CONTRACT_PASS (catalogue, profile switch, LIVE entry, status-only polling, Escape exit, hand-offs, pointing carry-over, sound cues)');
 })().catch(error => { console.error(error); process.exit(1); });

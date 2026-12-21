@@ -126,16 +126,36 @@
     } catch (error) { S.error = String(error?.message || error).slice(0, 200); renderHud(); }
   }
 
+  // Magic Pen already listens for verified LIVE pointing; a target that is still inside its own
+  // expiry window is re-delivered once Magic Pen has captured the screen. Nothing is synthesised.
+  function carryPointing(target) {
+    if (!target || !Number.isFinite(target.expires_at_ms) || target.expires_at_ms <= Date.now()) return false;
+    const tick = () => {
+      const pen = A.magicPen;
+      if (!pen?.isOpen?.() || target.expires_at_ms <= Date.now()) return;
+      if (pen.state === 'selecting') {
+        globalThis.dispatchEvent?.(new CustomEvent('axx-magic-pen-point', {detail: {...target, source: 'dive_hand_off'}}));
+        return;
+      }
+      setTimeout(tick, 200);
+    };
+    setTimeout(tick, 200);
+    return true;
+  }
+
   // Hand-offs open the existing owners with the same LIVE conversation; nothing runs by itself.
+  // Dive leaves first so its HUD is gone before the destination captures the screen.
   function handOff(target) {
-    const conversation = live()?._state?.conversationId || null;
+    const engine = live();
+    const conversation = engine?._state?.conversationId || null;
+    const pointing = engine?.metrics?.lastPointing || null;
+    exit('hand_off');
     if (target === 'spaces') A.spacesStudio?.open?.();
-    else if (target === 'magic-pen') A.magicPen?.open?.();
+    else if (target === 'magic-pen') { A.magicPen?.open?.(); carryPointing(pointing); }
     else if (target === 'chat') {
       if (conversation) void A.chatWorkspace?.select?.(conversation);
       A.companion?.openFeature?.('chat');
     }
-    exit('hand_off');
   }
 
   function ensureHud() {
