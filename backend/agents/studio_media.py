@@ -363,6 +363,10 @@ def act_forms(folder: Path, ws: Path, call, *, stopped=lambda: False):
     return {'folder': folder.name, 'made': made, 'size': size, 'files': pattern}
 
 
+KEYS = {**{k.lower(): k for k in ('Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown',
+                                'ArrowLeft', 'ArrowRight')}, 'up': 'ArrowUp', 'down': 'ArrowDown', 'left': 'ArrowLeft', 'right': 'ArrowRight', 'esc': 'Escape'}
+
+
 def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
     """Record the real interface being used, one exact frame at a time, with demonstration data."""
     from playwright.sync_api import Error, sync_playwright
@@ -411,8 +415,14 @@ def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
                                 page.keyboard.type(letter)
                                 roll(.05)
                         elif action == 'key':
-                            page.keyboard.press(str(value)[:30])
+                            name = str(value)[:30].replace('_', '').replace(' ', '').lower()
+                            page.keyboard.press(KEYS.get(name, str(value)[:30]))
                             roll(.3)
+                        elif action == 'scroll':
+                            page.mouse.move(width / scale / 2, height / scale / 2)
+                            for _ in range(15):
+                                page.mouse.wheel(0, number(step, 'scroll', 300, -5000, 5000) / 15)
+                                roll(1 / fps)
                         else:
                             raise ValueError(f'Paso desconocido: {action}')
                         done.append({'at': at, 'step': step})

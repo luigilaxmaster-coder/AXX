@@ -75,6 +75,24 @@ def test_finish_needs_real_files_and_errors_return_to_the_act(tmp_path, monkeypa
     assert ['No existe el archivo' in told[0], 'JSON' in told[1], 'sale del espacio' in told[2]] == [True] * 3
 
 
+def test_a_model_stuck_on_the_same_error_hands_over_and_folders_are_listed(tmp_path, monkeypatch):
+    stuck = {'tool': 'write_file', 'path': 'a.md'}
+    e = engine(tmp_path, {'FORGE': [stuck, stuck, stuck, {'tool': 'write_file', 'path': 'a.md', 'content': 'hola'},
+                                    {'tool': 'finish', 'summary': 'x', 'files': ['a.md']}]}, monkeypatch)
+    models, route = [], e.adapter.route
+    monkeypatch.setattr(e.adapter, 'route', lambda envelope, **k: (models.append(envelope['model']), route(envelope, **k))[1])
+    ws = tmp_path / 'ws'
+    for i in range(12):
+        (ws / 'formas').mkdir(parents=True, exist_ok=True); (ws / 'formas' / f'{i:03d}.png').write_bytes(b'x')
+    out = act_tools.run_act(e, act='FORGE', mission_id='m', trace_id='t', task_id='1', goal='g', brief='b', ws=ws,
+                            handoffs=[], budget_state={'limit_usd': 5, 'spent_usd': 0, 'reserved_usd': 0, 'max_calls': 9, 'calls': 0})
+    assert out['ok'] and models[:3] == [models[0]] * 3 and models[3] != models[0]
+    box = act_tools.ActToolbox(e, mission_id='m', trace_id='t', act='FORGE', ws=ws, budget_state={})
+    assert box.list_files({'path': 'formas'}) == {'files': ['formas/000.png … formas/011.png (12 archivos)'], 'total': 12}
+    with pytest.raises(act_tools.ToolError):
+        box.list_files({'path': '..'})
+
+
 @pytest.mark.parametrize('name', ['../x.md', 'C:/x.md', '.oculto/x.md', '', '/etc/x', 'a/../../x'])
 def test_paths_stay_in_the_space(tmp_path, name):
     with pytest.raises(act_tools.ToolError):

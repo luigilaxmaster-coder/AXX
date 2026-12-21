@@ -10,15 +10,19 @@ LOS SEIS BLOQUES (30 s):
 - b5, 4 s: dos capturas reales de herramientas, encuadradas de cerca (convertidor y calculadora con un resultado). Rótulo: "Convierte tus archivos."
 - b6, 6 s: las formas se apartan, queda el avatar de AXX en el centro. Rótulo final: "AXX. En tu Windows."
 
-TAREAS (nueve como máximo, en paralelo las que no dependan de otra):
-1. YA HECHO, no lo repitas: formas/<nombre>/000.png a 059.png, una vuelta completa de axx, atlas, flow, ledger, muse, operator, chronos y forge.
-2. OPERATOR: tomas/chat.mp4, tomas/spaces.mp4, tomas/convertidor.mp4 y tomas/calculadora.mp4 con capture_axx. Spaces se graba a 1920x1080 con scale 1.5, espera 3 s después de abrir para que se dibujen las formas. Los demás apartados abren una ventana estrecha arriba a la izquierda: grábalos con width 1080, height 1620 y scale 1.8 para que la ventana llene la imagen. En el Chat: open chat, espera, escribe "¿En qué me puedes ayudar hoy?", Enter y espera 4 s; en la calculadora pulsa Calcular para que salga el resultado. Mira una vez cada toma con look y entrega.
-3. FORGE: planos/b1.mp4, planos/b4.mp4 y planos/b6.mp4 (no dependen de nadie: empieza ya).
-4. PRISM: planos/b2.mp4, planos/b3.mp4 y planos/b5.mp4 (depende de 2).
-5. PULSE: ya hay un musica/corte.wav de 30 s; mídelo, corrige solo lo que suene mal y entrega. Debe ser: 30 s, estéreo 48 kHz, con la biblioteca estándar de Python: graves, pads cálidos, pulso y golpes en los segundos 3, 8, 14, 20 y 24, y un final que resuelve. Afinado y limpio, nada agrio.
-6. FLOW: une b1 a b6 en orden con la música en final/primer_corte.mp4 y comprueba duración, tamaño y sonido (depende de 3, 4 y 5).
-7. SENTINEL: mira un fotograma cada 2 segundos de final/primer_corte.mp4, mide el sonido y escribe revision/corte.json con puntuación y defectos con su segundo. Rechaza solo si hay texto cortado, planos vacíos, imagen rota o falta sonido (depende de 6).
-8. ATLAS (dueño del espacio, tarea final obligatoria en el plan): comprueba que final/primer_corte.mp4 existe y escribe final/entrega.md con duración, bloques y defectos pendientes (depende de 7).
+TAREAS (exactamente estas once, cada plano es una tarea separada para que un fallo no arrastre a los demás):
+Ya existen y no se repiten: formas/<nombre>/000.png a 059.png, una vuelta completa de axx, atlas, flow, ledger, muse, operator, chronos y forge; y musica/corte.wav, 30 s, aprobada.
+1. OPERATOR toma_chat: tomas/chat.mp4 con capture_axx, width 1080, height 1620, scale 1.8, steps [{"open":"chat"},{"wait":1},{"type":"¿Cuál es la capital de Japón?"},{"key":"Enter"},{"wait":3}]. La respuesta corta cabe entera en la ventana.
+2. OPERATOR toma_spaces: tomas/spaces.mp4 a 1920x1080, scale 1.5, steps [{"open":"spaces"},{"wait":6}].
+3. OPERATOR toma_util: tomas/calculadora.mp4 y tomas/convertidor.mp4, width 1080, height 1620, scale 1.8; calculadora con [{"open":"calculator"},{"wait":0.6},{"click":"Calcular"},{"wait":2}]; convertidor con [{"open":"converter"},{"wait":2.5}].
+4. FORGE plano_b1: planos/b1.mp4 (no depende de nadie).
+5. PRISM plano_b4: planos/b4.mp4 (no depende de nadie).
+6. FORGE plano_b6: planos/b6.mp4 (no depende de nadie).
+7. PRISM plano_b2: planos/b2.mp4 (depende de toma_chat).
+8. FORGE plano_b3: planos/b3.mp4 (depende de toma_spaces).
+9. PRISM plano_b5: planos/b5.mp4 (depende de toma_util).
+10. FLOW montaje: une b1 a b6 en orden con la música en final/primer_corte.mp4 y comprueba duración, tamaño y sonido (depende de los seis planos).
+11. ATLAS cierre: mira con look final/primer_corte.mp4 y escribe final/entrega.md con duración, bloques y defectos pendientes (depende de montaje).
 
 CÓMO SE HACEN LOS PLANOS:
 - Cada plano es una página planos/<id>.html con window.seek(t) determinista, y su vídeo se hace con el render de la herramienta a 1920x1080 y 30 fps con la duración exacta.
