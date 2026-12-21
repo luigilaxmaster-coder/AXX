@@ -192,6 +192,7 @@
     if (!spaces.some(s => s.space_id === id)) throw Error('El Space ya no está disponible.');
     expanded = true;
     selectSpace(id);
+    A.resonance?.cue('space-enter');
     return {space_id: id};
   }
   function allActIds() {

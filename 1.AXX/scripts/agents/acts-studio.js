@@ -1494,7 +1494,12 @@
     if (!box) return;
     clearTimeout(presenceTimers.get(box)); clearInterval(presenceClocks.get(box));
     if (!act) { box.hidden = true; AV?.hide(box.firstChild); return; }
+    const previous = box.hidden ? '' : box.dataset.state;
     box.hidden = false; box.dataset.state = st;
+    if (previous !== st) {
+      const cue = {working: previous === 'planning' ? '' : 'act-start', planning: previous === 'working' ? '' : 'act-start', completed: 'act-done', failed: 'act-failed', awaiting_approval: 'act-approval'}[st];
+      if (cue) Axx.resonance?.cue(cue);
+    }
     const metaLine = el('small', {className: 'axx-act-presence-meta'});
     box.lastChild.replaceChildren(el('strong', {textContent: act.name}), ' ', el('span', {textContent: text || STATE_LABEL[st] || st}), metaLine);
     if (meta?.startedAt) {
