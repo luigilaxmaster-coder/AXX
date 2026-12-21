@@ -13,6 +13,7 @@ Instalación 0.37.1 desde `7462e926`; su recibo confirma arranque, no aceptació
 3. Magic Pen omitía el esquema estricto para modelos Connect con aptitud 2D. Las solicitudes reales fallaban con `A strict output schema is required.` Se reproduce generación y edición mediante el servicio y se proporciona el esquema correspondiente, sin alterar sus resultados de aptitud ni presentar 2D como 3D.
 4. LIVE tenía Native seleccionado y deshabilitado, pero lo clasificaba como advertencia opcional. Ahora es un problema del motor seleccionado y no anuncia preparación completa. No habilita Gemini, compras, permisos ni cambios de proveedor automáticamente.
 5. Los seguimientos de voz de LIVE forzaban la recomendación Hybrid/Ollama aunque el usuario hubiera seleccionado ChatGPT manualmente en ese chat. Ahora conservan el transporte personal de Connect, sus comprobaciones de cuenta/cuota y su modelo de voz. La política automática y el proveedor principal se conservan. Si Native comunica fallback Hybrid, el cliente muestra el modo que realmente continúa sin reescribir el perfil guardado.
+6. Un guardado diferido del chat podía ejecutarse durante la lectura que adopta un contexto rotado por cambios de perfil o grupo. Se cancela ese temporizador antes de la lectura y se reprograma el borrador cuando la identidad sigue vigente. La regresión usa HTTP y SQLite reales, demora la lectura más que el guardado y comprueba el borrador, el contexto nuevo y la ausencia de errores adicionales. Los resultados del contexto anterior siguen siendo rechazados.
 
 ## Evidencia
 
@@ -21,6 +22,9 @@ Instalación 0.37.1 desde `7462e926`; su recibo confirma arranque, no aceptació
 - LIVE, Magic Pen básico, HTTP y convertidor: 62 pruebas aprobadas.
 - Chat, comandos, grabación, memoria, Code Studio y aplicaciones: 111 pruebas unittest aprobadas. Spaces: diez pruebas pytest aprobadas.
 - Chat: nueve comprobaciones de interacción en navegador, sin errores de página.
+- Chat y grupos: diez comprobaciones HTTP/SQLite y navegador, incluida la carrera de perfil con lectura demorada y conservación del borrador.
+- Companion: 90 pruebas de navegador y la matriz de 120 combinaciones de pantalla aprobadas localmente. El gate integrado conserva un recibo separado que debe coincidir con la fuente final.
+- Contratos de Magic Pen: apertura, herramientas, edición, presentación 3D, exportación, cancelación, guía, historial, accesibilidad y liberación de recursos aprobados con frontera nativa simulada. Se informa progreso por comprobación; no sustituye aceptación nativa.
 - LIVE/Connect: cuatro regresiones de navegador con IPC y audio inertes comprueban la prioridad manual, la conservación de Hybrid y del modelo guardado, el bloqueo automático y el estado real del fallback.
 - Catálogo: 48 de 48 accesos abiertos en procesos/navegadores nuevos con IPC inerte. Descripción, destino y alcance por función: `build/functional/features/`. Prueba navegación, no efectos de herramientas.
 - Proveedor real y entradas sintéticas: Magic Pen completó un diagrama 2D y una escena 3D de un cubo, con documento persistido y hash. No acredita objetos no vistos, calidad profesional, render nativo ni aprobación humana.
@@ -43,5 +47,7 @@ Para seleccionar conscientemente el ejecutable oficial ya instalado se usa `scri
 ## Entrega y límites
 
 La fuente no modifica la instalación ni el runtime elegido por su entorno. La entrega necesita versión nueva, build/instalación verificados, gate Companion final y aceptación nativa. El catálogo importado incluye miles de comandos documentales; su presencia no los hace ejecutables.
+
+El expediente `docs/security/PRESENCE-MICROSOFT-SUBMISSION.md` mantiene el veredicto `UNRESOLVED` y condiciona instalación y aceptación instalada a la respuesta oficial. Cero amenazas activas en el preflight no resuelve ese expediente. La primera compilación de esta recuperación ya ejecutó las comprobaciones empaquetadas del backend antes de revisar esa condición; no se presenta como una candidata que nunca se ejecutó. Las siguientes operaciones nativas requieren resolver la condición con el propietario.
 
 No se declara funcionalidad física por un estado ready, una tarjeta abierta, un test aislado o un recibo de arranque. Instalación, publicación, micrófono/altavoz, teléfono, servicios externos y calidad profesional se registran por separado.
