@@ -844,6 +844,16 @@
       headerEl.setPointerCapture?.(ev.pointerId);
       pulledToUndock = false;
     });
+    // Keep the Dive chip in step with Dive itself (entered from the radial, left with Escape, disabled in the profile).
+    window.addEventListener('axx-dive-state', (ev) => {
+      const { open = false, enabled = null } = ev.detail || {};
+      document.querySelectorAll('.notch-dive-pill').forEach((chip) => {
+        chip.hidden = enabled === false;
+        chip.setAttribute('aria-pressed', String(Boolean(open)));
+        const label = chip.querySelector('span');
+        if (label) label.textContent = open ? 'Salir de Dive' : 'Dive';
+      });
+    });
     window.addEventListener('pointermove', (ev) => {
       if(ev.pointerId!==pullPointerId)return;
       if(pulledToUndock){handlers.onPullAvatarMove?.({x:ev.clientX,y:ev.clientY});return;}

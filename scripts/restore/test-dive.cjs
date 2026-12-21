@@ -35,9 +35,9 @@ const Axx = {FEATURES, freefallLive: engine, designLabPreview: false,
   spacesStudio: {open() { calls.push(['spaces.open']); }}, magicPen: {active: false, state: 'idle', open() { calls.push(['pen.open']); this.active = true; this.state = 'opening'; }, isOpen() { return this.active; }},
   chatWorkspace: {async select(id) { calls.push(['chat.select', id]); }},
   companion: {openFeature(id) { calls.push(['openFeature', id]); return true; }}};
-const cues = [], points = [];
+const cues = [], points = [], states = [];
 const context = {window: {Axx}, document, console, Date, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
-  dispatchEvent(e) { if (e.type === 'axx-sound-cue') cues.push(e.detail.event); if (e.type === 'axx-magic-pen-point') points.push(e.detail); return true; }, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}};
+  dispatchEvent(e) { if (e.type === 'axx-sound-cue') cues.push(e.detail.event); if (e.type === 'axx-magic-pen-point') points.push(e.detail); if (e.type === 'axx-dive-state') states.push(`${e.detail.open}|${e.detail.enabled}`); return true; }, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}};
 vm.runInNewContext(fs.readFileSync(path.join(root, '1.AXX/scripts/live/dive.js'), 'utf8'), context);
 const flush = () => new Promise(r => setImmediate(r));
 (async () => {
@@ -70,6 +70,8 @@ const flush = () => new Promise(r => setImmediate(r));
   assert.ok(stopped && calls.some(c => c[0] === 'interrupt') && Axx.dive.state.open === false);
   assert.ok(!document.documentElement.classList.set.has('axx-dive-active'));
   assert.deepEqual([...cues], ['dive-in', 'dive-out'], 'leaving fires dive-out');
+  assert.deepEqual([...states].slice(-2), ['true|true', 'false|true'], 'Dive announces open/close for the Notch chip');
+  assert.ok(states.every((s, i) => i === 0 || s !== states[i - 1]), 'announced only on change');
   const before = calls.length; await timers.at(-1).f(); await flush();
   assert.equal(calls.length, before, 'no status read after leaving Dive');
   // Hand-offs open the existing owners with the same conversation.

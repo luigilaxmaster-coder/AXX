@@ -200,6 +200,12 @@
   }
 
   function render() {
+    // Other surfaces (the Notch chip) follow Dive's open/enabled state; announced only on change.
+    const announced = S.open + '|' + S.enabled;
+    if (announced !== S.announced) {
+      S.announced = announced;
+      try { globalThis.dispatchEvent?.(new CustomEvent('axx-dive-state', {detail: {open: S.open, enabled: S.enabled}})); } catch {}
+    }
     renderHud();
     if (!S.view) return;
     const status = S.view.querySelector('.dive-view-status'), toggle = S.view.querySelector('.dive-view-toggle'), go = S.view.querySelector('.dive-view-enter');
