@@ -53,10 +53,27 @@ host queda en `PASS_FIXTURE` o `PARTIAL`, nunca en `PASS_REAL`.
 - **Corrección:** `_module_available()` devuelve `False` en ese caso.
 - **Estado:** `PASS_FIXTURE`.
 
+## RC-006 · Respuesta vacía cuando un modelo de razonamiento agota un objetivo adaptativo
+
+- **Síntoma:** en rutas automáticas sin `max_tokens` explícito, los objetivos por tarea de `27f95cd`
+  (visión 512, herramientas 256, clasificación 96, chat 1024) pueden consumirse en razonamiento. El
+  proveedor devuelve texto vacío con `finish_reason=length`, el router lo descarta sin ampliar el
+  presupuesto y termina en «All eligible providers exhausted».
+- **Corrección:** un reintento en el mismo proveedor con `max(4×objetivo, 4096)`, sin superar ningún
+  techo configurado (8192 en Ollama Cloud si no hay techo). Es un intento admitido y contado aparte.
+  Un `max_tokens` explícito del llamador nunca se amplía.
+- **Alcance real (corrige el mensaje del commit `3f375ce`):** solo cubre las rutas automáticas sin límite propio.
+  Magic Pen fija su presupuesto y ya tenía su propio escalado. LIVE unificado fija 384–512 tokens
+  (`backend/live/unified.py`), así que no le aplica: queda como hipótesis para G3 si R2 usa un modelo de razonamiento.
+- **Prueba:** `test_reasoning_model_that_spends_the_target_thinking_gets_one_roomier_retry` falla sin el
+  cambio; `test_explicit_budget_is_not_expanded_after_a_length_stop`; `test_reasoning_headroom_*`.
+- **Estado:** `PASS_FIXTURE`.
+
 ## Fixtures obsoletos corregidos (no son defectos del producto)
 
 - `test_hardened_features_are_requested_at_spawn_start_and_resume`: desde `bbe0595`, `select_codex`
   exige que el ejecutable exista; el fixture ahora lo crea.
+- `test_image_context_budget_and_declared_tasks_are_required`: esperaba 1024 en visión desde antes de `27f95cd`; ahora espera el objetivo adaptativo (512).
 - `test_act_inference_has_its_own_response_contract_and_no_tools`: desde `94d8b48` la inferencia de Acts
   exige una lectura de plan completa por encima de la reserva del 30 %; el fixture la aporta.
 

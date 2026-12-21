@@ -23,7 +23,7 @@ Un fixture, un test de backend o una compilación verde no prueban la función r
 | --- | --- | --- |
 | G0 · Identidad del repo y la instalación | **PARTIAL** | Repo verificado (abajo). Instalación real: `BLOCKED`, requiere `scripts/restore/run-g1-windows.ps1` en el host. |
 | G1 · AX Connect y catálogo | **PARTIAL** | Transporte real y contrato verificados con Codex 0.160.0 / 0.178.0 en Linux; diagnóstico corregido. Login, turno real e instalación Windows: `BLOCKED`. |
-| G2 · Proveedores y selección de modelos | NOT_TESTED | Siguiente prioridad. |
+| G2 · Proveedores y selección de modelos | **PARTIAL** | RC-006 corregido en el router; el resto de proveedores está pendiente. |
 | G3 · Chat, Magic Pen, LIVE | NOT_TESTED | |
 | G4 · Acts, Spaces, Dive, OMNIS, Computer Use | NOT_TESTED | |
 | G5 · Inventario de funciones | NOT_TESTED | `PRODUCT_FUNCTION_MATRIX.json` iniciado con AX Connect. |
