@@ -3981,7 +3981,8 @@ var Axx;
         }
         draw(timeSeconds) {
             this.lastTime = timeSeconds;
-            if (!this.notchIdentityCapture && (this.hidden || Axx.notch?.tendrilsBlocked?.())) {
+            // The Notch replaces the floating avatar only; Act portraits have a stage of their own.
+            if (!this.notchIdentityCapture && (this.hidden || (!this.ownStage && Axx.notch?.tendrilsBlocked?.()))) {
                 this.raster?.clear(); this.image?.data.fill(0);
                 this.ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
                 return;

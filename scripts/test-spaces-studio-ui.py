@@ -93,7 +93,7 @@ def check_manage(page, out):
     assert page.locator('.ss-tile[data-space-id="sp-prism"] .ss-state').inner_text() == 'Requiere atención'
     # The fixture frame is a truncated PNG: an undecodable frame shows the Act glyph, never a broken-image icon.
     page.wait_for_selector('.ss-tile[data-space-id="sp-prism"] .ss-shot .ss-glyph')
-    assert page.locator('.ss-tile[data-space-id="sp-prism"] .ss-shot img').count() == 0
+    assert page.locator('.ss-tile[data-space-id="sp-prism"] .ss-shot > img').count() == 0
     before = page.evaluate('() => Axx.spacesStudio.state.selected')
     page.locator('.ss-tile[data-space-id="sp-prism"] .ss-pin').click()
     assert page.evaluate('() => Axx.spacesStudio.state.selected') == before, 'pinning must not open the Space'
@@ -146,6 +146,31 @@ def check_manage(page, out):
     assert body['body']['idempotency_key'] == 'dup-sp-forge-%d' % fr and body['body']['member_act_ids'] == ['FORGE'], body
     page.evaluate('() => { __ss.spaces.pop(); return Axx.spacesStudio.open("overview"); }')
     page.keyboard.press('Escape')
+
+
+def check_forms(page, out):
+    """Every Act shows its own AXX form, archived Spaces go last, and a refresh keeps the reader's scroll and caret."""
+    page.evaluate('''() => { Axx.spacesStudio.close(); return Axx.spacesStudio.open('overview').then(() => {
+      const S = Axx.spacesStudio.state;
+      S.acts = S.acts.map((a, i) => ({...a, appearance: {form_id: [1, 3, 7, 10][i % 4], palette_id: i % 9, material_preset: 'optical_glass'}}));
+      Axx.spacesStudio.render();
+    }); }''')
+    page.wait_for_function('''() => { const f = [...document.querySelectorAll('.ss-tile .ss-glyph > img')];
+      return f.length && f.every(i => i.src.startsWith('data:image/png') && i.naturalWidth); }''')
+    page.wait_for_selector('.ss-tile[data-selected="true"] canvas.axx-act-live')
+    forms = page.locator('.ss-tile .ss-glyph > img').evaluate_all('els => new Set(els.map(e => e.src)).size')
+    assert forms > 1, 'each Act must show a different form'
+    page.screenshot(path=str(out / 'spaces-forms.png'))
+    kept = page.evaluate('''() => { const S = Axx.spacesStudio.state; S.view = 'focus'; Axx.spacesStudio.render();
+      const root = document.getElementById('axx-spaces-studio'), view = root.querySelector('.ss-view'), box = view.querySelector('textarea');
+      box.value = 'Una misión larga'; box.dispatchEvent(new Event('input')); box.focus(); box.setSelectionRange(4, 4);
+      view.style.maxHeight = '120px'; view.scrollTop = 60; const was = view.scrollTop;
+      const style = document.createElement('style'); style.textContent = '#axx-spaces-studio .ss-view{max-height:120px}'; document.head.append(style);
+      Axx.spacesStudio.render();
+      const out = [was, root.querySelector('.ss-view').scrollTop, document.activeElement.selectionStart]; style.remove(); return out; }''')
+    assert kept[0] > 0 and kept[1] == kept[0] and kept[2] == 4, kept
+    page.evaluate('() => Axx.spacesStudio.close()')
+    assert page.evaluate('() => Axx.actAvatar.liveHost === null'), 'closing Spaces must stop the animated Act'
 
 
 def check_lifecycle(page):
@@ -392,6 +417,7 @@ def main() -> int:
                         page.keyboard.press('Escape')
                         check_manage(page, args.out)
                         check_lifecycle(page)
+                        check_forms(page, args.out)
                         check_design_integration(page, args.out)
                         page.evaluate('() => Axx.spacesStudio.open("focus")')
                         selected = page.evaluate('() => Axx.spacesStudio.state.selected')

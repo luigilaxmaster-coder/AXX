@@ -51,7 +51,7 @@
     const mode = document.body.dataset.renderMode;  // the constructor writes the global render mode; keep the app's value
     const r = new Axx.SoftwareRenderer(canvas, settingsFor(look, still));
     if (mode === undefined) delete document.body.dataset.renderMode; else document.body.dataset.renderMode = mode;
-    r.onError = () => {};
+    r.onError = () => {}; r.ownStage = true;
     return r;
   }
   const keyOf = (look, size) => [look.form_id, look.palette_id, look.material_preset, JSON.stringify(look.studio), look.scale, size].join('|');
@@ -59,13 +59,27 @@
   // ---- Still portraits: one hidden renderer, sequential queue, cached PNG per look and size ----
   const cache = new Map();
   let shot = null, queue = Promise.resolve();
+  // Forms differ a lot in width and height: crop to what was drawn so none is cut and all read at the same size.
+  function framed(canvas) {
+    const {width: w, height: h} = canvas, px = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+    let left = w, top = h, right = -1, bottom = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 12) {
+      if (x < left) left = x; if (x > right) right = x; if (y < top) top = y; bottom = y;
+    }
+    if (right < left) return canvas.toDataURL('image/png');
+    const side = Math.max(right - left + 1, bottom - top + 1) * 1.1, out = document.createElement('canvas');
+    out.width = out.height = w;
+    out.getContext('2d').drawImage(canvas, (left + right + 1 - side) / 2, (top + bottom + 1 - side) / 2, side, side, 0, 0, w, w);
+    return out.toDataURL('image/png');
+  }
   function portrait(rawLook, size = 128) {
     const look = normal(rawLook), key = keyOf(look, size);
     if (!cache.has(key)) {
       const job = queue.then(() => new Promise(resolve => tick(() => {
         try {
-          const r = stillRenderer(look, size); apply(r, look, true, 1.7); r.resize(); r.draw(0);
-          resolve(r.canvas.toDataURL('image/png'));
+          const r = stillRenderer(look, size); apply(r, look, true, 1); r.resize();
+          r.draw(0);
+          resolve(framed(r.canvas));
         } catch { resolve(null); }  // renderer unavailable: callers keep their SVG fallback
       })));
       queue = job; cache.set(key, job);
@@ -94,6 +108,7 @@
       const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:100%;display:block';
       stage.append(canvas); document.body.append(stage);
       shot = {size, stage, renderer: makeRenderer(canvas, look, true)};
+      shot.renderer.droplets = shot.renderer.tendril = () => {};  // a portrait is the form itself, without loose drops
     }
     return shot.renderer;
   }
@@ -105,7 +120,7 @@
   }
 
   // ---- Live: a single animated renderer that moves to whichever host shows the working/edited Act ----
-  const live = {renderer: null, canvas: null, host: null, key: '', look: null};
+  const live = {renderer: null, canvas: null, host: null, key: '', look: null, state: ''};
   // A panel can hide its connected subtree without removing the canvas. Stop
   // rendering while hidden, retaining the host/state so reopening resumes it.
   const visibilityObserver = new MutationObserver(syncVisibility);
@@ -140,13 +155,17 @@
       live.renderer = makeRenderer(live.canvas, look, false);
       live.renderer.onFrame = syncVisibility;
     }
-    if (live.key !== key) { apply(live.renderer, look, false, zoom); live.key = key; }
+    const changed = live.key !== key;
+    if (changed) { apply(live.renderer, look, false, zoom); live.key = key; }
+    const sameState = !changed && live.state === state;
     live.look = look;
     live.canvas.setAttribute('aria-label', Axx.FORMS[look.form_id].name + ' · ' + Axx.PALETTES[look.palette_id].name);
-    setState(state); observeVisibility(); syncVisibility();
+    if (!sameState) setState(state);  // a repaint of the same Act must not replay its gesture
+    observeVisibility(); syncVisibility();
   }
   function setState(state) {
     const r = live.renderer; if (!r) return;
+    live.state = state;
     r.setState(MOTION[state] || 'processing', state === 'working' ? .85 : .45);
     const gesture = live.look?.reactions?.[REACTION[state]];
     if (GESTURES[gesture]) r.performGesture20(gesture);
