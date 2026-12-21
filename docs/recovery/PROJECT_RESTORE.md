@@ -83,6 +83,23 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 6. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\actualizar-mi-pc.ps1`: compila la 0.37.2, guarda respaldo, instala y verifica. El propietario autorizó el 21-12-2026 la instalación solo en su PC, sin esperar el veredicto de Microsoft; no autorizó publicarla. `-Restaurar` recupera el programa anterior. Probado con PowerShell 7 en Linux y herramientas simuladas; falta su primera ejecución real en Windows.
 7. Repite el paso 4 y recorre los siete flujos. Anota cada resultado como `PASS_REAL`, `FAIL` o `BLOCKED`.
 
+## Dive: estado real (trazado el 21 de diciembre)
+
+- **No existe una superficie Dive.** Ningún archivo de `1.AXX` define una vista, un acceso del radial ni una acción del Notch llamada Dive. Fuera de una frase descriptiva en `simplicity.js` de la rama LUNA, no hay referencias en la interfaz.
+- **El indicador `features.dive` del perfil LIVE (`backend/live/service.py`) no lo lee ningún código.** Está activado, pero no cambia nada.
+- **Lo que sí existe** son patrones adaptados de proyectos externos y repartidos dentro de Computer Use, LIVE y Spaces (V0.31.0 GATE 3):
+  - OpenSky: rutas rápidas sin inferencia (`actions/fast_path.py`) y señalado (`actions/smart_pointing.py`, `live/protocol.py`).
+  - SpaceDive: detención con Escape, ratón o teclado (`agents/hyperdrive_session.py`), estabilización (`computer_vision.py`) y filtrado UIA (`sentinel.py`).
+  - DeskDive: captura nativa GDI (`actions/native_capture.py`), verificación previa y posterior (`actions/verification_engine.py`) y motor local (`actions/local_motor.py`).
+  - Cua Driver y Window Spaces (`workspaces/window_spaces.py`).
+- **Mediciones previas:** Dive A/B, con rutas rápidas de 0 llamadas y captura nativa unas 40 veces más rápida que UIA (0.33.0).
+- **Intención del propietario:** SKYLINE §9 llama a esto «experiencia propia de Skydive», es decir, LIVE conversacional con control del escritorio, integrado con Acts, Spaces y Magic Pen.
+- **Propuesta, pendiente de confirmar:** convertir Dive en el modo visible de esa capa existente, sin crear un motor nuevo:
+  - un acceso en el radial y el Notch que entra en el modo escritorio de LIVE (`freefall-live.js`) y gobierna el indicador `features.dive`;
+  - una capa que muestra lo que AXX percibe (ventana, elementos UIA y destino del señalado) y la acción en curso;
+  - salida con Escape mediante la detención de `hyperdrive_session`;
+  - envío del contexto a Acts, Spaces o Magic Pen por los comandos tipados existentes.
+
 ## Handoff automatizado para OpenCode (instalación privada en el PC del propietario)
 
 `scripts/restore/opencode-private-update.ps1` envuelve `scripts/actualizar-mi-pc.ps1` sin cambiarlo. Nunca publica releases ni sube instaladores, no eleva permisos y no toca Defender, SENTINEL ni Guardian.
