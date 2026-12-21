@@ -35,6 +35,18 @@ MAX_RESPONSE_CHARS = 240000  # bounded VIE recipes; legacy validators retain the
 TERMINAL_QUERY_STATES = frozenset({'completed', 'failed', 'cancelled', 'interrupted'})
 
 
+CODEX_TEXT_SCHEMA = {'type': 'object', 'additionalProperties': False,
+                     'properties': {'answer': {'type': 'string'}}, 'required': ['answer']}
+
+
+def codex_text(raw):
+    """Unwrap the strict envelope Codex needs around plain answers and guides."""
+    answer = parse_json(raw).get('answer')
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError('El proveedor no devolvió texto válido dentro del límite.')
+    return answer
+
+
 def _bounded_text(value, limit):
     """Safe deterministic normalization for an overlong narrative field.
 
@@ -780,9 +792,11 @@ class MagicPenService:
         return request
 
     def _provider(self, request):
-        if request.get('format') == 'presentation':
+        presentation = request.get('format') == 'presentation'
+        if presentation or request['provider'] in ('@omni', '@codex'):
             if request['selection_mode'] != 'manual':
                 raise ValueError('La presentación no admite selección automática ni cambio de proveedor.')
+            request = {'effort': 'auto', **request}  # text answers carry no effort
             if request['provider'] == '@omni':
                 return self._select_omni_route(request)
             if request['provider'] == '@codex':
@@ -1318,7 +1332,7 @@ class MagicPenService:
                 request = {**route_request, 'request_id': request_id,
                            'generation': {**generation, 'max_tokens': quote['max_tokens']}}
                 quote['dispatched'] = True
-                if presentation and chosen['name'] == '@codex':
+                if chosen['name'] == '@codex':
                     if not self.codex_provider:
                         quote['upstream_attempted'] = False
                         raise ValueError('Axx Connect con Codex no está disponible.')
@@ -1616,8 +1630,15 @@ class MagicPenService:
             context = prompt+'\nDISEÑO GLOBAL:\n'+json.dumps(design, ensure_ascii=False, separators=(',', ':'))
             context += '\nMANIFEST REAL A ENSAMBLAR (topología resumida):\n'+json.dumps(quality_manifest(plan), ensure_ascii=False, separators=(',', ':'))
             base_plan = plan
-            plan = stage('assembly', ASSEMBLY_CONTRACT, context, lambda raw: apply_patch(base_plan, raw)[0], 8192)
-            cached['assembled'] = {'base_sha256': base_hash, 'plan': plan}
+            try:
+                plan = stage('assembly', ASSEMBLY_CONTRACT, context, lambda raw: apply_patch(base_plan, raw)[0], 8192)
+                cached['assembled'] = {'base_sha256': base_hash, 'plan': plan}
+            except PlanError as exc:
+                # The last pass only adjusts contacts. Every part is already built and validated: keep them and say so.
+                plan = validate_plan(base_plan)
+                job['assembly_notice'] = 'El ajuste final de contactos no fue válido; se conservan las piezas tal como se construyeron.'
+                receipts.append({'stage': 'assembly', 'skipped': True, 'error': str(exc)[:300],
+                                 'provider': chosen['name'], 'model': chosen['model']})
             cached['receipts'] = copy.deepcopy(receipts)
             write_json(cache_path, cached)
         # Only report a skill as present if every generated geometry survived the
@@ -1789,7 +1810,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 return
             chosen = q['provider']
             presentation, guide, base_plan = request.get('format') == 'presentation', request.get('format') == 'guide', job.get('base_plan')
-            event_support = presentation or getattr(self.adapter, 'supports_cancel_event', False) is True
+            codex = chosen['name'] == '@codex'
+            event_support = presentation or codex or getattr(self.adapter, 'supports_cancel_event', False) is True
             if not event_support:
                 watcher = threading.Thread(target=self._watch_cancellation, args=(job,), name='axx-pen-cancel', daemon=True)
                 watcher.start()
@@ -1822,6 +1844,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     contract += ' La petición requiere scene 3D; una respuesta sin scene se rechaza. No omitas piezas funcionales para añadir anotaciones opcionales.'
                 if chosen['name'] == '@codex' or chosen.get('protocol') == 'anthropic':
                     contract += ' TRANSPORTE ESTRUCTURADO: devuelve {"plan_json":"<el JSON completo del plan o patch, codificado como string JSON>"}. AXX decodifica plan_json y valida toda la geometría en el backend.'
+            if codex and not presentation:
+                contract += ' TRANSPORTE: devuelve {"answer":"<respuesta completa; si se pide JSON, codificado como string>"}.'
             if compare_jpeg:
                 contract += ' ' + COMPARE_CONTRACT
             if explicit_3d and not vie:
@@ -1868,6 +1892,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     generation['effort'] = request['effective_effort']
             if vie and (chosen['name'] == '@codex' or chosen.get('protocol') == 'anthropic'):
                 generation['output_schema'] = CODEX_ENVELOPE_SCHEMA
+            if codex and 'output_schema' not in generation:  # Codex always needs a strict schema: 2D-only models, text and guides too
+                generation['output_schema'] = (output_schema('patch' if base_plan else 'presentation', strict=True)
+                                               if presentation else CODEX_TEXT_SCHEMA)
             if presentation and request.get('effective_effort'):
                 generation['effort'] = request['effective_effort']
             images = [{'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()}}]
@@ -1876,7 +1903,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 prompt += '\nMODO TEXTO: no se ha enviado la captura al proveedor. Construye desde la instrucción; no declares observaciones de una imagen ni medidas exactas.'
             if compare_jpeg:
                 images.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(compare_jpeg).decode()}})
-            deadline_ms = 240000 if presentation and chosen.get('spatial_3d') else 70000
+            deadline_ms = 240000 if presentation and (codex or chosen.get('spatial_3d')) else 70000
             route_request = {'request_id': 'pen-' + q['id'], 'conversation_id': 'pen-' + q['id'],
                 'task': 'chat' if request.get('input_mode') == 'text' else 'vision', 'selection_mode': request['selection_mode'], 'allow_paid': False,
                 'deadline_ms': deadline_ms,
@@ -1912,6 +1939,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 text = message.get('content') if isinstance(message, dict) else None
                 if not isinstance(text, str) or not text.strip() or len(text) > MAX_RESPONSE_CHARS:
                     raise ValueError('El proveedor no devolvió texto válido dentro del límite.')
+                if codex and not presentation:
+                    text = codex_text(text)
                 calls_usage.append(result.get('usage'))
                 changes = {'state': 'completed', 'response': text, 'route': result.get('route'), 'finished_at': time.time()}
                 total_usage = job.get('call_usage') or self._sum_usage(*calls_usage)
@@ -1927,6 +1956,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     changes.update(assembly_design=job['assembly_design'], assembly_receipts=job['assembly_receipts'],
                                    generation_strategy='model_subsystems')
                     changes['generation_methodology'] = copy.deepcopy(job.get('generation_methodology'))
+                    if job.get('assembly_notice'):
+                        changes['visual_notice'] = job['assembly_notice']
                 if job.get('refinement_receipts'):
                     changes['refinement_receipts'] = copy.deepcopy(job['refinement_receipts'])
                 if attempts:

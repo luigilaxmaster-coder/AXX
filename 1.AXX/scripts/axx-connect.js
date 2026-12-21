@@ -377,7 +377,7 @@
                 const qInput = document.getElementById('mp-question');
                 if (qInput) qInput.value = promptText;
                 if (mp.doc && typeof mp.ask === 'function') {
-                    void mp.ask(promptText, { format });
+                    void mp.ask({ format, question: promptText });
                 }
             }
             output = {active: Boolean(mp.active), has_document: Boolean(mp.doc), analysis_pending: Boolean(mp.analysisPending), action: i.action, question: i.question || ''};
