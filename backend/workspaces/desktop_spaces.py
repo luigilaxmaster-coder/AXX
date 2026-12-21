@@ -240,6 +240,14 @@ class DesktopSpaces:
             self._human_takeover_allows(self.spaces, sid, operation, parameters)
             return self.inputs(binding, operation, parameters)
 
+    def cursor_binding(self, session_id):
+        """Space and owner Act of a live desktop session, so its cursor frames bind to that Space."""
+        with self.spaces.lock:
+            for row in self.spaces.db.execute('SELECT space_id,binding FROM space_desktop_v1').fetchall():
+                if json.loads(row['binding']).get('session_id') == session_id:
+                    return {'space_id': row['space_id'], 'act_id': self.spaces._get(row['space_id'])['owner_act_id']}
+        return None
+
     def execute(self, inputs):
         with self.spaces.lock:
             rows = self.spaces.db.execute('SELECT space_id,binding FROM space_desktop_v1').fetchall()

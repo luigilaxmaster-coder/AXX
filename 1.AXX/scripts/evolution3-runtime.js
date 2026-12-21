@@ -127,16 +127,24 @@
   // Event-correlated virtual cursor telemetry: poll the authenticated backend with acknowledgement
   // backpressure (since=next_seq) and apply only real frames to the unified DOM overlay layer.
   const cursorTelemetry = {
-    timer: null, inFlight: false, since: 0, failures: 0, intervalMs: 1500, running: false,
+    timer: null, inFlight: false, since: 0, failures: 0, intervalMs: 1500, running: false, seen: new Map(), staleMs: 12000,
     pollOnce: function () {
       const overlay = evolution3.controllers.virtualCursors;
       if (!overlay || this.inFlight || typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
       this.inFlight = true;
       return callBackend('GET', '/axx-api/workspaces/v1/cursors/frames?since=' + encodeURIComponent(this.since) + '&limit=64')
         .then(function (data) {
-          const frames = Array.isArray(data && data.frames) ? data.frames : [];
+          // Space frames belong to an isolated guest surface and are drawn on that Space's preview, never over the host.
+          const frames = (Array.isArray(data && data.frames) ? data.frames : [])
+            .filter(function (f) { return !(f && typeof f.workspace_id === 'string' && f.workspace_id.indexOf('space:') === 0); });
+          const now = Date.now();
+          frames.forEach(function (f) { if (f && f.cursor_id) cursorTelemetry.seen.set(f.cursor_id, now); });
           if (frames.length) overlay.applyTelemetryBatch(frames);
-          else overlay.repositionAll();
+          // A cursor with no new real frame is obsolete: remove it instead of leaving it on screen.
+          cursorTelemetry.seen.forEach(function (at, id) {
+            if (now - at > cursorTelemetry.staleMs) { cursorTelemetry.seen.delete(id); if (overlay.cursors.has(id)) overlay.cancel(id, { count: false }); }
+          });
+          overlay.repositionAll();
           const next = Number(data && data.next_seq);
           if (Number.isFinite(next) && next >= cursorTelemetry.since) cursorTelemetry.since = next;
           cursorTelemetry.failures = 0;

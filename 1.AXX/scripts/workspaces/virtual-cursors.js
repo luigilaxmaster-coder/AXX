@@ -15,6 +15,7 @@
   const ALLOWED_EVENT_TYPES = new Set(['tool.dispatched', 'tool.progress', 'tool.completed']);
   const MAX_CURSORS = 64;
   const REMOVE_AFTER_COMPLETED_MS = 1400;
+  const HOST_SURFACES = new Set(['screen', 'desktop', 'window']);
 
   function finiteNumber(value, fallback) {
     const n = Number(value);
@@ -80,7 +81,8 @@
       if (sw > 0 && sh > 0) {
         x = (x / sw) * view.width;
         y = (y / sh) * view.height;
-      } else if (state.surface_type === 'screen' && view.dpr > 1) {
+      } else if (HOST_SURFACES.has(state.surface_type) && view.dpr > 1) {
+        // Host UIA/CUA coordinates are physical pixels (per-monitor DPI aware worker); CSS pixels divide by DPR.
         x = x / view.dpr;
         y = y / view.dpr;
       }

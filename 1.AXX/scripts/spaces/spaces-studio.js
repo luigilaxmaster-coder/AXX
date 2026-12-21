@@ -73,7 +73,19 @@
     if (Number.isInteger(r.next_seq) && r.next_seq >= S.cursorSeq) S.cursorSeq = r.next_seq;
     const byId = new Map(S.cursors.map(f => [f.cursor_id, f]));
     for (const f of r.frames) if (f?.workspace_id === 'space:' + id && f.correlating_event_id) byId.set(f.cursor_id, f);
-    S.cursors = [...byId.values()].sort((a, b) => b.seq - a.seq).slice(0, 8);
+    // Drop stale cursors: older than a minute or from an earlier lease generation of this Space.
+    const fresh = [...byId.values()].filter(f => Date.now() - f.ts_ms < CURSOR_TTL_MS);
+    const generation = Math.max(0, ...fresh.map(f => f.fencing_token || 0));
+    S.cursors = fresh.filter(f => (f.fencing_token || 0) === generation).sort((a, b) => b.seq - a.seq).slice(0, 8);
+  }
+  const CURSOR_TTL_MS = 60000;
+  // Place a cursor on the scaled preview only when the frame says which pixel space its x/y belong to.
+  function cursorMarks(kind) {
+    return S.cursors.filter(f => f.surface_type === kind && f.surface_width > 0 && f.surface_height > 0).map(f => {
+      const n = el('span', {class: 'ss-cursor', title: f.agent_id + ' · ' + f.action_state, 'aria-hidden': 'true', dataset: {cursor: f.cursor_id}}, el('b', {text: f.agent_id}));
+      n.style.left = (100 * f.x / f.surface_width) + '%'; n.style.top = (100 * f.y / f.surface_height) + '%';
+      return n;
+    });
   }
   const frameKind = s => s.space_type === 'BROWSER' && s.occupancy?.browser_bound ? 'browser'
     : ['DESKTOP', 'REMOTE'].includes(s.space_type) && s.occupancy?.desktop_bound ? 'desktop' : '';
@@ -196,7 +208,7 @@
     if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Resumen.'}));
     const occ = s.occupancy || {};
     const src = thumb(s);
-    const stage = el('div', {class: 'ss-stage'}, src ? el('img', {src, alt: 'Última vista recibida del ' + (frameKind(s) === 'desktop' ? 'escritorio' : 'navegador') + ' del Space'})
+    const stage = el('div', {class: 'ss-stage'}, src ? el('div', {class: 'ss-frame'}, el('img', {src, onload: e => e.target.naturalHeight && e.target.parentNode.style.setProperty('--ss-ar', e.target.naturalWidth / e.target.naturalHeight), alt: 'Última vista recibida del ' + (frameKind(s) === 'desktop' ? 'escritorio' : 'navegador') + ' del Space'}), cursorMarks(frameKind(s)))
       : el('p', {class: 'ss-sub', text: s.space_type === 'BROWSER'
         ? occ.browser_bound ? 'Esperando una vista reciente del navegador.' : 'Este Space no tiene un navegador vinculado.' : ['DESKTOP', 'REMOTE'].includes(s.space_type)
         ? occ.desktop_bound ? 'Esperando una vista reciente del escritorio.' : 'Vincula el escritorio desde «Abrir entorno» para observarlo y tomar el control.' : 'Este Space trabaja sin pantalla propia: su actividad aparece a la derecha.'}));

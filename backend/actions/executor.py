@@ -203,17 +203,28 @@ class ActionExecutor:
         fencing_token = int(fencing) if type(fencing) is int and fencing >= 0 else 0
         lease_id = inputs.get('window_key') or inputs.get('session_id') or inputs.get('observation_id') or inputs.get('path')
         observation_id = inputs.get('observation_id') or output.get('observation_id')
+        workspace_id = str(inputs.get('conversation_id') or inputs.get('workspace_id') or 'local')[:200]
+        size = {}
+        if tool_name == 'desktop_space_control':
+            # A Space desktop click lands on its 1024x768 guest frame; bind it to that Space and observed frame.
+            desktops = self.runtime_services.get('spaces_desktop_manager')
+            bound = desktops.cursor_binding(inputs.get('session_id')) if desktops is not None else None
+            if bound is None:
+                return
+            workspace_id, agent_id = 'space:' + bound['space_id'], str(bound['act_id'])[:120]
+            observation_id = params.get('frame_sha256') or observation_id
+            size = {'surface_width': 1024, 'surface_height': 768}
         event_id = 'exec:' + str(op_id)[:200]
         try:
             telemetry.register_real_tool_event(
                 event_id=event_id, event_type='tool.dispatched', run_id=run_id, agent_id=agent_id,
-                workspace_id=str(inputs.get('conversation_id') or inputs.get('workspace_id') or 'local')[:200],
+                workspace_id=workspace_id,
                 fencing_token=fencing_token, lease_id=str(lease_id) if lease_id is not None else None,
                 observation_id=str(observation_id) if observation_id is not None else None)
             telemetry.emit_cursor_frame(
                 cursor_id=str(agent_id).lower().replace(' ', '-')[:32] + '-' + str(op_id)[:12],
                 correlating_event_id=event_id, surface_type=surface, x=coords[0], y=coords[1],
-                action_state=str(inputs.get('action') or inputs.get('operation') or 'dispatched')[:80])
+                action_state=str(inputs.get('action') or inputs.get('operation') or 'dispatched')[:80], **size)
         except Exception:
             return
 

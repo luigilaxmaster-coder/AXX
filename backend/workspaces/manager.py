@@ -100,8 +100,13 @@ class VirtualCursorTelemetryService:
         x: float,
         y: float,
         action_state: str,
+        surface_width: int | None = None,
+        surface_height: int | None = None,
     ) -> dict[str, Any]:
-        """Emit a virtual cursor frame only if backed by a registered real tool event (I-10)."""
+        """Emit a virtual cursor frame only if backed by a registered real tool event (I-10).
+
+        ``surface_width``/``surface_height`` give the pixel space of ``x``/``y`` so a viewer can place the cursor
+        on a scaled preview; without them the frame is listed but never drawn over a picture."""
         if not isinstance(cursor_id, str) or not 1 <= len(cursor_id) <= 200:
             raise FabricatedCursorTelemetryError('Virtual cursor cursor_id is required')
         if not isinstance(surface_type, str) or not 1 <= len(surface_type) <= 80:
@@ -114,6 +119,13 @@ class VirtualCursorTelemetryService:
             raise FabricatedCursorTelemetryError('Virtual cursor coordinates must be finite numbers') from exc
         if not (math.isfinite(fx) and math.isfinite(fy)) or abs(fx) > 1_000_000 or abs(fy) > 1_000_000:
             raise FabricatedCursorTelemetryError('Virtual cursor coordinates out of bounds')
+        if (surface_width is None) != (surface_height is None):
+            raise FabricatedCursorTelemetryError('Virtual cursor surface size needs both width and height')
+        if surface_width is not None:
+            if any(type(v) is not int or not 1 <= v <= 32768 for v in (surface_width, surface_height)):
+                raise FabricatedCursorTelemetryError('Virtual cursor surface size must be positive integers')
+            if not (0 <= fx < surface_width and 0 <= fy < surface_height):
+                raise FabricatedCursorTelemetryError('Virtual cursor coordinates fall outside their surface')
         with self._lock:
             if not correlating_event_id or correlating_event_id not in self.registered_tool_events:
                 raise FabricatedCursorTelemetryError(
@@ -136,6 +148,8 @@ class VirtualCursorTelemetryService:
                 'x': fx,
                 'y': fy,
                 'action_state': action_state,
+                'surface_width': surface_width,
+                'surface_height': surface_height,
                 'affects_physical_host_cursor': False,
                 'ts_ms': int(time.time() * 1000),
             }

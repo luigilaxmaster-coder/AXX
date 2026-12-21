@@ -20,7 +20,7 @@ CHECK_JS = """() => {
     role: gallery?.getAttribute('role') || '',
     ids: cards.map(c => c.dataset.spaceId),
     selected: cards.filter(c => c.dataset.selected === 'true').map(c => c.dataset.spaceId),
-    empty: gallery?.textContent.includes('sin coincidencias') || false
+    empty: !!gallery?.querySelector('.axx-space-empty') && /filtros/.test(gallery.textContent)
   };
 }"""
 

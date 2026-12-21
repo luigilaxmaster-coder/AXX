@@ -42,7 +42,10 @@ FIXTURE = r"""() => {
     if (path.startsWith('/axx-api/workspaces/v1/cursors/frames')) return {next_seq:3, latest_seq:3, dropped:0, backpressure:false, frames:[
       {seq:1, cursor_id:'forge-run1', correlating_event_id:'exec:op1', event_type:'tool.dispatched', run_id:'r1', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:412.4, y:300, action_state:'click', ts_ms:Date.now()},
       {seq:2, cursor_id:'scout-run2', correlating_event_id:'exec:op2', event_type:'tool.dispatched', run_id:'r2', agent_id:'SCOUT', workspace_id:'space:sp-scout', surface_type:'browser', x:5, y:5, action_state:'type', ts_ms:Date.now()},
-      {seq:3, cursor_id:'ghost', correlating_event_id:'', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:1, y:1, action_state:'move', ts_ms:Date.now()}]};
+      {seq:3, cursor_id:'ghost', correlating_event_id:'', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:1, y:1, action_state:'move', ts_ms:Date.now()},
+      {seq:4, cursor_id:'forge-stale', correlating_event_id:'exec:op0', event_type:'tool.dispatched', run_id:'r0', agent_id:'FORGE', workspace_id:'space:sp-forge', surface_type:'desktop', x:9, y:9, action_state:'click', ts_ms:Date.now()-120000},
+      {seq:5, cursor_id:'prism-old-lease', correlating_event_id:'exec:op4', event_type:'tool.dispatched', run_id:'r4', agent_id:'PRISM', workspace_id:'space:sp-prism', fencing_token:4, surface_type:'desktop', x:10, y:10, surface_width:1024, surface_height:768, action_state:'click', ts_ms:Date.now()},
+      {seq:6, cursor_id:'prism-now', correlating_event_id:'exec:op5', event_type:'tool.dispatched', run_id:'r5', agent_id:'PRISM', workspace_id:'space:sp-prism', fencing_token:5, observation_id:'a'.repeat(64), surface_type:'desktop', x:512, y:192, surface_width:1024, surface_height:768, action_state:'click', ts_ms:Date.now()}]};
     if (/\/spaces\/[^/]+$/.test(path)) return {...detail, space: spaces.find(x => path.endsWith(x.space_id)) || spaces[0]};
     return {};
   };
@@ -272,6 +275,19 @@ def main() -> int:
                         page.locator('.ss-tile[data-space-id="sp-prism"]').click()
                         page.locator('.ss-tab[data-view=live]').click()
                         page.wait_for_selector('#axx-spaces-studio .ss-stage img[src^="data:image/png;base64,"]')
+                        # Only the current lease generation is drawn, at its position in the 1024x768 guest frame.
+                        page.wait_for_selector('#axx-spaces-studio .ss-frame .ss-cursor')
+                        marks = page.locator('#axx-spaces-studio .ss-frame .ss-cursor').evaluate_all('els => els.map(e => [e.dataset.cursor, e.style.left, e.style.top])')
+                        assert marks == [['prism-now', '50%', '25%']], marks
+                        # The host overlay never redraws a Space's guest click over the AXX window.
+                        assert page.locator('.axx-virtual-cursor').count() == 0, 'space frames leaked onto the host overlay'
+                        # Evidence capture: a drawn 1024x768 test frame (grid + target at 512,192) shows where the mark lands.
+                        page.evaluate('''() => { const c=document.createElement('canvas'); c.width=1024; c.height=768; const g=c.getContext('2d');
+                          g.fillStyle='#2b3440'; g.fillRect(0,0,1024,768); g.strokeStyle='#56606e'; for(let x=0;x<=1024;x+=128){g.beginPath();g.moveTo(x,0);g.lineTo(x,768);g.stroke();}
+                          for(let y=0;y<=768;y+=96){g.beginPath();g.moveTo(0,y);g.lineTo(1024,y);g.stroke();} g.strokeStyle='#ffcc00'; g.lineWidth=3; g.beginPath(); g.arc(512,192,22,0,7); g.stroke();
+                          document.querySelector('#axx-spaces-studio .ss-frame img').src=c.toDataURL(); }''')
+                        page.wait_for_function("() => document.querySelector('#axx-spaces-studio .ss-frame img').naturalWidth === 1024")
+                        page.screenshot(path=str(args.out / 'live-desktop-cursor-1366.png'))
                         page.keyboard.press('Escape')
                         check_lifecycle(page)
                         check_design_integration(page, args.out)

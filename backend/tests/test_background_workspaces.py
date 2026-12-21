@@ -352,3 +352,49 @@ class BackgroundWorkspacesTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SpaceCursorBindingTests(unittest.TestCase):
+    """G3.1: a Space desktop click is drawn on that Space's frame, with its pixel space, generation and observation."""
+
+    def test_surface_size_is_validated(self) -> None:
+        telemetry = VirtualCursorTelemetryService()
+        telemetry.register_real_tool_event(event_id='ev', event_type='tool.dispatched', run_id='r',
+                                           agent_id='NOVA', workspace_id='space:x', fencing_token=3)
+        for bad in ({'surface_width': 1024}, {'surface_width': 0, 'surface_height': 768},
+                    {'surface_width': 1024, 'surface_height': 768, 'x': 1024}):
+            kwargs = {'cursor_id': 'c', 'correlating_event_id': 'ev', 'surface_type': 'desktop',
+                      'x': 10, 'y': 10, 'action_state': 'click', **bad}
+            with self.assertRaises(FabricatedCursorTelemetryError):
+                telemetry.emit_cursor_frame(**kwargs)
+        frame = telemetry.emit_cursor_frame(cursor_id='c', correlating_event_id='ev', surface_type='desktop',
+                                            x=512, y=384, action_state='click', surface_width=1024, surface_height=768)
+        self.assertEqual((frame['surface_width'], frame['surface_height'], frame['fencing_token']), (1024, 768, 3))
+
+    def test_executor_binds_space_desktop_click_to_its_space(self) -> None:
+        from backend.actions.executor import ActionExecutor
+
+        class Desktops:
+            def cursor_binding(self, session_id):
+                return {'space_id': 'a' * 32, 'act_id': 'NOVA'} if session_id == 'sess-1' else None
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            telemetry = VirtualCursorTelemetryService()
+            executor.runtime_services.update(cursor_telemetry=telemetry, spaces_desktop_manager=Desktops())
+            inputs = {'session_id': 'sess-1', 'owner_run_id': 'run-1', 'fencing_token': 7, 'operation': 'click',
+                      'parameters': {'x': 100, 'y': 200, 'frame_sha256': 'f' * 64}}
+            executor._record_cursor_telemetry('desktop_space_control', inputs, {'state': 'succeeded', 'output': {}}, 'op-1')
+            # An unknown session or an unverified result never draws a cursor.
+            executor._record_cursor_telemetry('desktop_space_control', {**inputs, 'session_id': 'other'}, {'state': 'succeeded'}, 'op-2')
+            executor._record_cursor_telemetry('desktop_space_control', inputs, {'state': 'failed'}, 'op-3')
+            frames = telemetry.poll()['frames']
+        self.assertEqual(len(frames), 1)
+        f = frames[0]
+        self.assertEqual((f['workspace_id'], f['agent_id'], f['fencing_token'], f['observation_id']),
+                         ('space:' + 'a' * 32, 'NOVA', 7, 'f' * 64))
+        self.assertEqual((f['x'], f['y'], f['surface_width'], f['surface_height'], f['surface_type']), (100, 200, 1024, 768, 'desktop'))
+
+
+if __name__ == '__main__':
+    unittest.main()
