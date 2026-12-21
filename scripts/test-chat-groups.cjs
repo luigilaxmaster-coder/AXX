@@ -8,6 +8,7 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
 (async () => {
   const child = spawn('python', ['-m', 'backend.tests.chat_http_fixture'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let browser;
+  let delayNextContextRead = false;
   const failures = [];
   try {
     const config = await new Promise((resolve, reject) => {
@@ -18,6 +19,10 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     const page = await browser.newPage(); page.setDefaultTimeout(10000);
     const pageErrors = []; page.on('pageerror', e => pageErrors.push(e.message));
     await page.exposeFunction('backend', async (method, url, body) => {
+      if (delayNextContextRead && method === 'GET' && url.startsWith('/axx-api/chat/conversations?id=')) {
+        delayNextContextRead = false;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
       const r = await fetch('http://127.0.0.1:' + config.port + url, { method, headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
       const data = await r.json();
       if (!r.ok) { failures.push({ url, status: r.status, body: data }); throw Error(JSON.stringify(data)); }
@@ -115,10 +120,18 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     // server's current context instead of being aborted or answered with HTTP 400.
     const failuresBefore = failures.length;
     await page.evaluate(() => Axx.backendRequest('POST', '/axx-api/chat/profile', { name: 'Axx Test', instructions: 'Responde breve' }));
-    const profiled = await page.evaluate(() => Axx.companion.brain.chat({}, [{ role: 'user', content: 'Continuar' }]));
+    delayNextContextRead = true;
+    const profiled = await page.evaluate(() => {
+      const input = document.querySelector('#chat-input');
+      input.value = 'Borrador conservado al actualizar perfil'; input.dispatchEvent(new Event('input'));
+      Axx.companion.save();
+      return Axx.companion.brain.chat({}, [{ role: 'user', content: 'Continuar' }]);
+    });
     assert.match(JSON.stringify(profiled), /Responde breve/, 'request used the refreshed profile/context');
     assert.equal(failures.length, failuresBefore, 'no HTTP error for the request after rotation');
     assert.equal(await page.evaluate(() => Axx.chatWorkspace.active.connect_id), (await row(first)).connect_id);
+    await page.evaluate(() => Axx.chatWorkspace.flush());
+    assert.equal((await row(first)).draft, 'Borrador conservado al actualizar perfil');
 
     // 7. a rejected mutation is shown, not hidden, and does not change the active context.
     const activeBefore = await page.evaluate(() => ({ g: Axx.chatWorkspace.active.group_id, c: Axx.chatWorkspace.active.connect_id }));

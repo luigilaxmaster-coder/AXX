@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 from typing import Any
+from backend.host_environment import host_environment
 
 
 def artifact_path_error(path_str: str) -> str | None:
@@ -320,10 +321,10 @@ class SystemTelemetryTool(BaseTool):
                     pass
 
             data = {
-                'os': platform.system(),
-                'release': platform.release(),
-                'version': platform.version(),
-                'architecture': platform.machine(),
+                'os': host_environment().system,
+                'release': host_environment().release,
+                'version': host_environment().version,
+                'architecture': host_environment().machine,
                 'python_version': platform.python_version(),
                 'disk_total_gb': round(disk_usage.total / (1024**3), 2),
                 'disk_free_gb': round(disk_usage.free / (1024**3), 2),

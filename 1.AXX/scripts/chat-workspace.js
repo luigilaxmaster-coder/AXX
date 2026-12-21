@@ -227,10 +227,14 @@
     // whose results the server rejects by design. Typed drafts survive; in-flight requests are cancelled.
     async function syncContext() {
         if(!active)return false;
+        // A debounced save must not race the read that adopts a rotated context.
+        // The callers either flush after this read or save the new message; an
+        // unchanged identity reschedules the current draft below.
+        clearTimeout(timer);
         const id=active.id,row=await api('conversations?id='+encodeURIComponent(id));
         if(active?.id!==id)return false;
         if(row.id!==id||!validScope(row.memory_scope,id))throw Error('El chat no confirmó su generación de memoria.');
-        if(memoryContexts.get(id)===contextId(row)&&memoryScopes.get(id)?.generation===row.memory_scope.generation)return false;
+        if(memoryContexts.get(id)===contextId(row)&&memoryScopes.get(id)?.generation===row.memory_scope.generation){c.save();return false;}
         clearTimeout(timer);++contextRevision;applyRow(row,true);c.renderChat();return true;
     }
     // Mutations that rotate the context: persist pending state under the current context, mutate, adopt the new one.

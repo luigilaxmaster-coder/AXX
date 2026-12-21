@@ -901,7 +901,7 @@ class FunctionalMaturityManager:
     # ---- S-036: Unified Digital Twin / World State ----
     def collect_digital_twin(self, rt: Any, *, active_window: dict[str, Any] | None = None) -> dict[str, Any]:
         import os
-        import platform
+        from backend.host_environment import host_environment
         import shutil
 
         disk = shutil.disk_usage(Path(rt.base_dir if getattr(rt, 'base_dir', None) else '.'))
@@ -932,9 +932,9 @@ class FunctionalMaturityManager:
         return {
             'captured_at_utc': _utc_iso(),
             'host': {
-                'os': platform.system(),
-                'release': platform.release(),
-                'machine': platform.machine(),
+                'os': host_environment().system,
+                'release': host_environment().release,
+                'machine': host_environment().machine,
                 'cpu_count': os.cpu_count(),
                 'pid': os.getpid(),
                 'ram_total_mb': ram_total_mb,

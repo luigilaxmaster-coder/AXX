@@ -485,13 +485,18 @@ class AutomaticSelectionTests(unittest.TestCase):
 
     def test_image_context_budget_and_declared_tasks_are_required(self):
         self.config['providers'][0].update(capabilities=['text', 'vision'])
-        self.config['providers'][1].update(capabilities=['text', 'vision'], image_context_tokens=8192, tasks=['vision'])
+        self.config['providers'][1].update(capabilities=['text', 'vision'], image_context_tokens=8192, tasks=['vision'], max_output_tokens=800)
         adapter = self.adapter()
-        result = adapter.route({'selection_mode': 'automatic_free', 'task': 'vision', 'messages': [
-            {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,aaaa'}}]}]})
+        request = {'selection_mode': 'automatic_free', 'task': 'vision', 'messages': [
+            {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,aaaa'}}]}]}
+        result = adapter.route(request)
         self.assertTrue(result['ok'], result)
         self.assertEqual([name for name, _ in self.calls], ['b'])
-        self.assertEqual(self.calls[-1][1]['max_tokens'], 1024)
+        self.assertEqual(self.calls[-1][1]['max_tokens'], 512)
+        result = adapter.route({**request, 'generation': {'max_tokens': 1024}})
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(self.calls[-1][1]['max_tokens'], 800)
+        self.assertEqual([name for name, _ in self.calls], ['b', 'b'])
 
     def test_tool_capabilities_and_context_include_tool_definitions(self):
         self.config['providers'][1]['capabilities'] = ['text', 'tools']

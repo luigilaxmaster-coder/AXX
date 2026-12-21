@@ -83,7 +83,7 @@ async function mount() {
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.route('**/*', route => {
     if (route.request().url() === 'http://localhost/mission-attention-integration')
-      return route.fulfill({ contentType: 'text/html', body: '<section id="view-settings"></section><main id="panel" hidden></main><div id="activity-list"></div><span id="unread-count"></span>' });
+      return route.fulfill({ contentType: 'text/html', body: '<section id="view-settings"></section><main id="panel" hidden></main><div id="activity-list"></div><span id="unread-count"></span><button id="mark-read" hidden>Marcar leído</button>' });
     externalRequests.push(route.request().url().split('?')[0]); return route.abort();
   });
   await page.exposeFunction('testBridge', bridge);

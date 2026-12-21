@@ -178,7 +178,8 @@ def _probe_office_status(progid: str) -> dict[str, Any]:
     office_dirs = [Path('C:/Program Files/Microsoft Office'), Path('C:/Program Files (x86)/Microsoft Office')]
     dir_present = any(d.exists() for d in office_dirs)
     clsid = _query_winreg_progid(progid)
-    win32com_ok = importlib.util.find_spec('win32com.client') is not None
+    # find_spec on a submodule imports its parent and raises when the parent is absent.
+    win32com_ok = importlib.util.find_spec('win32com') is not None
     installed = bool(clsid or dir_present)
     return {
         'installed': installed,

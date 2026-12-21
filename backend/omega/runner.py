@@ -21,6 +21,7 @@ import time
 import uuid
 
 from backend.actions import windows_automation as uia
+from backend.host_environment import host_environment
 from backend.actions.command_language import LocalFollowUpState, resolve_zero_inference_intent
 from backend.actions.fast_path import resolve_fast_path
 from backend.actions.hyperdrive_contract import build_action_spec, validate_action_spec
@@ -315,11 +316,11 @@ def run_omega(
         'commit': commit,
         'executable': exe_info,
         'hardware': {
-            'machine': platform.machine(),
-            'processor': platform.processor(),
+            'machine': host_environment().machine,
+            'processor': host_environment().processor,
             'python': platform.python_version(),
             'cpu_count_logical': os.cpu_count(),
-            'os': platform.platform(),
+            'os': host_environment().description,
         },
         'started_utc': dt.datetime.now(dt.timezone.utc).isoformat(),
         'cloud_status': 'SKIPPED_QUICK' if profile == 'quick' else 'PENDING',
