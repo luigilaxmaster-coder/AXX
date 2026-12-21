@@ -185,7 +185,7 @@ class ActToolbox:
 
     def _chat(self, messages):
         """The recorded Chat is answered by this Act's own cloud model, exactly like the installed app would."""
-        r = self._infer(self.act, [m for m in messages if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant')], 1200)
+        r = self._infer(self.act, [m for m in messages if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant')], 4096)
         if not r.get('ok'):
             raise ToolError('El modelo no respondió al Chat: ' + str(r.get('error')))
         return {'choices': [{'message': {'role': 'assistant', 'content': r['content']}, 'finish_reason': 'stop'}],
@@ -209,7 +209,7 @@ class ActToolbox:
         for name in paths:
             jpeg = studio_media.still(inside(self.ws, name))
             parts.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(jpeg).decode()}})
-        r = self._infer('SENTINEL' if self.act == 'SENTINEL' else 'OPERATOR', [{'role': 'user', 'content': parts}], 1500, 'vision')
+        r = self._infer('SENTINEL' if self.act == 'SENTINEL' else 'OPERATOR', [{'role': 'user', 'content': parts}], 8192, 'vision')  # reasoning models spend part of it thinking
         if not r.get('ok'):
             raise ToolError('No se pudo mirar: ' + str(r.get('error')))
         return {'seen': r['content'][:4000], 'model': r.get('model')}
@@ -220,7 +220,7 @@ class ActToolbox:
             raise ToolError('Indica otro Act y una pregunta.')
         r = self._infer(act, [{'role': 'system', 'content': f'Eres {act}, Act de AXX: {WORK[act]}. {self.act} te pide ayuda. '
                                'Responde con precisión y sin inventar resultados.'},
-                              {'role': 'user', 'content': call['question'][:6000]}], 2048)
+                              {'role': 'user', 'content': call['question'][:6000]}])
         if not r.get('ok'):
             raise ToolError(f'{act} no respondió: {r.get("error")}')
         return {'act': act, 'answer': r['content'][:5000]}
