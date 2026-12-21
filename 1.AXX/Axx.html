@@ -8621,7 +8621,7 @@ var Axx;
                 return;
             }
             const sound = type === 'timer-completed' ? 'success' : type === 'cancelled' ? 'cancel' : type;
-            const channel = Axx.SIGNALS[sound]?.channel || (type.startsWith('dock') || ['back', 'pin', 'click', 'settle'].includes(type) ? 'ui' : type === 'timer-completed' || type === 'notification' ? 'notification' : 'state');
+            const channel = Axx.SIGNALS?.[sound]?.channel || (type.startsWith('dock') || ['back', 'pin', 'click', 'settle'].includes(type) ? 'ui' : type === 'timer-completed' || type === 'notification' ? 'notification' : 'state');
             if (Date.now() - event.at < 600 && !(channel === 'ui' && this.quietNavigation))
                 this.audio.play(sound, channel, event.id, false, event.detail?.palette);
             if (channel === 'ui' || type === 'call')
