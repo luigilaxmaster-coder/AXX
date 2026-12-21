@@ -10,22 +10,20 @@ LOS SEIS BLOQUES (30 s):
 - b5, 4 s: dos capturas reales de herramientas, encuadradas de cerca (convertidor y calculadora con un resultado). Rótulo: "Convierte tus archivos."
 - b6, 6 s: las formas se apartan, queda el avatar de AXX en el centro. Rótulo final: "AXX. En tu Windows."
 
-TAREAS (exactamente estas once, cada plano es una tarea separada para que un fallo no arrastre a los demás):
-Ya existen y no se repiten: formas/<nombre>/000.png a 059.png, una vuelta completa de axx, atlas, flow, ledger, muse, operator, chronos y forge; y musica/corte.wav, 30 s, aprobada.
-1. OPERATOR toma_chat: tomas/chat.mp4 con capture_axx, width 1080, height 1620, scale 1.8, steps [{"open":"chat"},{"wait":1},{"type":"¿Cuál es la capital de Japón?"},{"key":"Enter"},{"wait":3}]. La respuesta corta cabe entera en la ventana.
-2. OPERATOR toma_spaces: tomas/spaces.mp4 a 1920x1080, scale 1.5, steps [{"open":"spaces"},{"wait":6}].
-3. OPERATOR toma_util: tomas/calculadora.mp4 y tomas/convertidor.mp4, width 1080, height 1620, scale 1.8; calculadora con [{"open":"calculator"},{"wait":0.6},{"click":"Calcular"},{"wait":2}]; convertidor con [{"open":"converter"},{"wait":2.5}].
-4. FORGE plano_b1: planos/b1.mp4 (no depende de nadie).
-5. PRISM plano_b4: planos/b4.mp4 (no depende de nadie).
-6. FORGE plano_b6: planos/b6.mp4 (no depende de nadie).
-7. PRISM plano_b2: planos/b2.mp4 (depende de toma_chat).
-8. FORGE plano_b3: planos/b3.mp4 (depende de toma_spaces).
-9. PRISM plano_b5: planos/b5.mp4 (depende de toma_util).
-10. FLOW montaje: une b1 a b6 en orden con la música en final/primer_corte.mp4 y comprueba duración, tamaño y sonido (depende de los seis planos).
-11. ATLAS cierre: mira con look final/primer_corte.mp4 y escribe final/entrega.md con duración, bloques y defectos pendientes (depende de montaje).
+TAREAS (exactamente estas ocho, cada plano es una tarea separada para que un fallo no arrastre a los demás):
+Ya existen, están revisadas y no se repiten: formas/<nombre>/000.png a 059.png (una vuelta completa de axx, atlas, flow, ledger, muse, operator, chronos y forge); musica/corte.wav (30 s, aprobada); tomas/chat.mp4 (pregunta y respuesta real «Tokio»), tomas/spaces.mp4 (1920x1080, las formas de los doce Acts), tomas/calculadora.mp4 y tomas/convertidor.mp4.
+1. FORGE plano_b1: planos/b1.mp4 (no depende de nadie).
+2. PRISM plano_b4: planos/b4.mp4 (no depende de nadie).
+3. FORGE plano_b6: planos/b6.mp4 (no depende de nadie).
+4. PRISM plano_b2: planos/b2.mp4 (no depende de nadie).
+5. FORGE plano_b3: planos/b3.mp4 (no depende de nadie).
+6. PRISM plano_b5: planos/b5.mp4 (no depende de nadie).
+7. FLOW montaje: une b1 a b6 en orden con la música en final/primer_corte.mp4 y comprueba duración, tamaño y sonido (depende de los seis planos).
+8. ATLAS cierre: mira con look final/primer_corte.mp4 y escribe final/entrega.md con duración, bloques y defectos pendientes (depende de montaje).
 
 CÓMO SE HACEN LOS PLANOS:
 - Cada plano es una página planos/<id>.html con window.seek(t) determinista, y su vídeo se hace con el render de la herramienta a 1920x1080 y 30 fps con la duración exacta.
+- En las páginas, toda ruta empieza por /ws/ (la raíz del espacio): /ws/formas/axx/000.png, /ws/planos/chat_frames/001.jpg. Si el render dice que falta un archivo, corrige la ruta.
 - Para usar una toma dentro de una página: extrae fotogramas JPG numerados con ffmpeg, precárgalos con img.decode() y dibújalos en un canvas. No uses la etiqueta video.
 - Fondo #101114, texto #F3F4F6, tipografía Segoe UI Variable Display de 110 px o más, un solo rótulo por plano, en una línea, en la zona inferior o a un lado, sin tapar nada importante, visible al menos 1,5 s.
 - Las capturas estrechas van a un lado, altas y de cerca, con esquinas redondeadas y sombra suave, y el rótulo en el otro lado. Siempre con un movimiento de cámara lento y continuo; nunca una ventana quieta en medio de un fondo vacío.

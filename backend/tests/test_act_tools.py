@@ -188,3 +188,16 @@ def test_sandbox_keeps_accents_in_files_and_output(tmp_path):
     (tmp_path / 'g.md').write_text('canción', encoding='utf-8')
     r = act_tools.run_sandboxed_python(tmp_path / 'a.py', workspace_root=tmp_path)
     assert r['stdout'].strip() == 'ñandú · — canción', r
+
+
+def test_a_render_with_a_missing_image_fails_and_names_the_right_path(tmp_path):
+    pytest.importorskip('playwright')
+    (tmp_path / 'formas').mkdir(); (tmp_path / 'planos').mkdir()
+    (tmp_path / 'formas' / 'a.png').write_bytes(b'x')
+    page = '<img id=i src="{}"><script>window.seek = t => 0</script>'
+    (tmp_path / 'planos' / 'mal.html').write_text(page.format('formas/a.png'), encoding='utf-8')
+    with pytest.raises(RuntimeError, match='/ws/planos/formas/a.png'):
+        studio_media.render_html(tmp_path / 'planos' / 'mal.html', tmp_path / 'mal.mp4', tmp_path, {'seconds': .1, 'width': 320, 'height': 240})
+    (tmp_path / 'planos' / 'bien.html').write_text(page.format('/ws/formas/a.png'), encoding='utf-8')
+    assert studio_media.render_html(tmp_path / 'planos' / 'bien.html', tmp_path / 'bien.mp4', tmp_path,
+                                    {'seconds': .1, 'width': 320, 'height': 240})['frames'] == 3

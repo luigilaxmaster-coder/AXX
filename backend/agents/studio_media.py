@@ -173,7 +173,7 @@ def _browser(pw, width, height, scale=1):
     return browser, browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=scale, locale='es-ES')
 
 
-def _serve(page, folders, api=None):
+def _serve(page, folders, api=None, missing=None):
     """Answer every request from local folders (or the demo backend); nothing reaches the network."""
     def handle(route):
         url = urlsplit(route.request.url)
@@ -187,6 +187,8 @@ def _serve(page, folders, api=None):
                 if folder in target.parents and target.is_file():
                     kind = {'.js': 'application/javascript', '.mjs': 'application/javascript'}.get(target.suffix, mimetypes.guess_type(target.name)[0])
                     return route.fulfill(status=200, body=target.read_bytes(), content_type=kind or 'application/octet-stream')
+        if missing is not None and url.path not in missing:
+            missing.append(url.path)
         return route.fulfill(status=404, body='')
     page.route('**/*', handle)
 
@@ -207,13 +209,13 @@ def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: Fals
         folders.append(('/axx/', product_root(ws)))
     except RuntimeError:
         pass
-    problems = []
+    problems, missing = [], []
     try:
         with sync_playwright() as pw:
             browser, page = _browser(pw, width, height)
             try:
                 page.on('pageerror', lambda e: problems.append(str(e)[:300]))
-                _serve(page, folders)
+                _serve(page, folders, missing=missing)
                 page.goto(f'{ORIGIN}/ws/{source.relative_to(ws).as_posix()}', wait_until='load', timeout=60000)
                 page.evaluate('document.fonts.ready')
                 if not page.evaluate("typeof window.seek === 'function'"):
@@ -230,6 +232,12 @@ def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: Fals
                 browser.close()
     except Error as exc:
         raise RuntimeError('Render: ' + str(exc)[:600]) from None
+    missing = [m for m in missing if not m.endswith('/favicon.ico')]
+    if missing:  # an image that never loaded leaves an empty frame that looks finished
+        page_dir = '/ws/' + source.parent.relative_to(ws).as_posix().strip('.').strip('/')
+        raise RuntimeError(f'La página pidió archivos que no existen: {", ".join(missing[:5])}. La página está en {page_dir.rstrip("/")}/; '
+                           'una ruta relativa parte de ahí. Usa rutas que empiecen por /ws/ (los archivos del espacio, por ejemplo '
+                           '/ws/formas/axx/000.png) o ../ desde la carpeta de la página.')
     return {'path': out.name, 'frames': video.frames, 'page_errors': problems[:5]}
 
 
