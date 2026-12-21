@@ -687,6 +687,7 @@
     S.capturing = true;
     const detail = S.native.active || ['native', 'duplex_experimental'].includes(S.native.effectiveMode)
       ? 'Te escucho por Native Live. Habla con naturalidad.'
+      : S.native.mode === 'native' ? 'Te escucho en modo Hybrid: Native Live no está disponible.'
       : (S.duplexFull ? 'Te escucho. Habla con naturalidad; puedes interrumpir a Axx.' : 'Te escucho. Full-duplex degradado: usa Interrumpir durante la voz.');
     setState('listening', detail);
     window.dispatchEvent(new CustomEvent('axx-live-capturing', {
@@ -1328,6 +1329,7 @@
         break;
       case 'native.blocked': {
         S.native.active = false;
+        S.native.effectiveMode = 'hybrid';
         const reasons = {
           GDP_CREDITS_UNVERIFIED: 'autoriza el uso con topes locales o verifica créditos en Ajustes LIVE > Economía',
           CREDENTIAL_UNAVAILABLE: 'conecta tu API Key de Gemini en Configuración inicial (Vault)',
@@ -1353,6 +1355,7 @@
       }
       case 'native.fallback': {
         S.native.active = false;
+        S.native.effectiveMode = 'hybrid';
         stopNativeAudio();
         const detail = String(event.detail || event.last_error || '').trim();
         setDetail(('Native Live finalizó (' + String(event.reason || 'sesión') + '); continúo en Hybrid en la misma sesión.'

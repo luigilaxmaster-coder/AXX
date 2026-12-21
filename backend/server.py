@@ -2892,6 +2892,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         from backend.mcp_host.native_bridge import NativeMcpBridge
         executor.native_bridge = NativeMcpBridge(state_dir)
         services.append(executor.native_bridge)
+        threading.Thread(target=executor.native_bridge.warm, name='axx-gateway-warm', daemon=True).start()
         learning = ActionLearning(commands, adapter)
         commands.learning = learning
         anticipation = AnticipationService(commands)

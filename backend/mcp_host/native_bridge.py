@@ -36,6 +36,7 @@ class NativeMcpBridge:
         self.transport = self.server = self.thread = self.socket = None
         self.token = secrets.token_urlsafe(32)
         self.closed = False
+        self.warming = threading.Event()  # set only to abandon a warm-up on shutdown
         self.gateway = None
         self.configuration_error = False
         self.state_dir = state_dir
@@ -52,6 +53,13 @@ class NativeMcpBridge:
         return {'mode': 'gateway' if self.gateway or self.configuration_error else 'direct',
                 'state': self.state, 'last_operation_id': self.last_operation_id,
                 'endpoint': self.gateway['gateway_url'] if self.gateway else None}
+
+    def warm(self):
+        """Wake the owner's own gateway early: WSL sleeps while Axx is closed, and the first action paid 20-35 s or failed."""
+        with self.lock:
+            if not self.gateway or self.closed: return False
+            try: return ensure_gateway(self.gateway, self.state_dir, self.warming)
+            except ValueError: return False  # the first real action retries and reports it
 
     def _start(self, cancelled):
         if self.configuration_error:
@@ -203,6 +211,7 @@ class NativeMcpBridge:
 
     def close(self):
         self.closed = True
+        self.warming.set()
         with self.lock:
             if self.active: self.active['cancelled'].set()
         if self.transport: self.transport.close()

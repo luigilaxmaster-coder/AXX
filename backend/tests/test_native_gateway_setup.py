@@ -40,6 +40,26 @@ class GatewayRecoveryTests(unittest.TestCase):
             module.resume.assert_called_once_with(Path('owned/anythingmcp'),None)
             self.assertEqual(verify.call_count,2)
 
+    def test_warm_up_wakes_the_gateway_and_shutdown_abandons_it(self):
+        import threading, time
+        from unittest.mock import patch
+        from backend.mcp_host import native_bridge
+        bridge = native_bridge.NativeMcpBridge()
+        with patch.object(native_bridge, 'ensure_gateway') as resume:
+            self.assertFalse(bridge.warm())  # no gateway configured: nothing is started
+            resume.assert_not_called()
+            bridge.gateway = {'gateway_url': 'http://127.0.0.1:4000/mcp/x'}
+            entered = threading.Event()
+            def slow(_config, _state, cancelled):
+                entered.set()
+                if cancelled.wait(20): raise ValueError('cancelled')
+            resume.side_effect = slow
+            thread = threading.Thread(target=bridge.warm); thread.start()
+            self.assertTrue(entered.wait(5))
+            started = time.monotonic(); bridge.close(); thread.join(5)
+            self.assertLess(time.monotonic() - started, 5)
+            self.assertFalse(thread.is_alive())
+
     def test_failed_recovery_never_changes_route_or_ignores_network(self):
         config=dict(NETWORK,gateway_url='http://127.0.0.1:4000/mcp/owned')
         from unittest.mock import Mock
