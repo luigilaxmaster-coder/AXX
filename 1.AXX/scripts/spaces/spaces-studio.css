@@ -61,6 +61,22 @@
 #axx-spaces-studio .ss-cursor { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; background: var(--accent, #4c8dff); box-shadow: 0 1px 4px rgb(0 0 0 / .5); pointer-events: none; transition: left .2s ease, top .2s ease; }
 #axx-spaces-studio .ss-cursor b { position: absolute; left: 14px; top: -4px; padding: 2px 6px; border-radius: 6px; font: 600 11px/1.4 system-ui, sans-serif; color: #fff; background: rgb(0 0 0 / .65); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { #axx-spaces-studio .ss-cursor { transition: none; } }
+/* Work state per Space: one tonal pill per state, the same hue family the rest of AXX uses. */
+#axx-spaces-studio .ss-tile { position: relative; }
+#axx-spaces-studio [data-work="active"] .ss-state { color: var(--accent, #b0baf0); background: color-mix(in srgb, var(--accent, #b0baf0) 16%, transparent); }
+#axx-spaces-studio [data-work="waiting"] .ss-state, #axx-spaces-studio [data-work="paused"] .ss-state, #axx-spaces-studio [data-work="hibernated"] .ss-state { color: var(--warning, #f2c968); background: color-mix(in srgb, var(--warning, #f2c968) 14%, transparent); }
+#axx-spaces-studio [data-work="error"] .ss-state { color: var(--danger, #f2a7a0); background: color-mix(in srgb, var(--danger, #f2a7a0) 16%, transparent); }
+#axx-spaces-studio [data-work="done"] .ss-state, #axx-spaces-studio [data-work="ready"] .ss-state { color: var(--success, #9fc7ad); background: color-mix(in srgb, var(--success, #9fc7ad) 14%, transparent); }
+#axx-spaces-studio [data-work="active"] .ss-state::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+#axx-spaces-studio [data-work="error"] { border-color: color-mix(in srgb, var(--danger, #f2a7a0) 45%, transparent); }
+#axx-spaces-studio .ss-pin { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 44px; min-height: 44px; border: 0; border-radius: 12px; font-size: 18px; line-height: 1; cursor: pointer;
+  color: var(--ink, #f3f4f6); background: color-mix(in srgb, var(--surface, #191b1f) 72%, transparent); opacity: .72; }
+#axx-spaces-studio .ss-pin[aria-pressed="true"] { color: var(--warning, #f2c968); opacity: 1; }
+#axx-spaces-studio .ss-pin:hover, #axx-spaces-studio .ss-pin:focus-visible { opacity: 1; outline: 2px solid var(--accent, #b0baf0); outline-offset: 2px; }
+#axx-spaces-studio .ss-manage { margin-top: 4px; }
+#axx-spaces-studio .ss-danger { color: var(--danger, #f2a7a0); border-color: color-mix(in srgb, var(--danger, #f2a7a0) 55%, transparent); }
+#axx-spaces-studio .ss-facts li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#axx-spaces-studio .ss-pick { min-height: 44px; border-radius: 12px; padding: 0 12px; color: var(--ink, #f3f4f6); background: var(--surface-subtle, #1f2125); border: 1px solid var(--line, #f3f4f61f); font: inherit; }
 #axx-spaces-studio .ss-facts { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
 #axx-spaces-studio .ss-facts li { padding: 8px 12px; border-radius: 10px; background: var(--surface-subtle, #1f2125); overflow-wrap: anywhere; }
 #axx-spaces-studio .ss-live-side { padding: 4px 16px 16px; border-radius: 16px; background: var(--surface-subtle, #1f2125); max-height: 100%; overflow: auto; }

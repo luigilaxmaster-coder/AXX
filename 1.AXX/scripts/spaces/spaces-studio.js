@@ -37,14 +37,41 @@
   const isCurrent = epoch => S.open && !previewing && !A.designLabPreview && epoch === S.lifecycle;
   const detailFor = (value, id) => value?.space?.space_id === id ? value : null;
   const actOf = id => S.acts.find(a => String(a.agent_id).toUpperCase().replace(/^SYNDICATE-/, '') === id) || null;
-  const order = () => { try { const v = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-  const sorted = () => { const o = order(); return [...S.spaces].sort((a, b) => ((o.indexOf(a.space_id) + 1 || 1e9) - (o.indexOf(b.space_id) + 1 || 1e9))); };
+  const PIN_KEY = 'axx.spaces.pinned';
+  const stored = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const order = () => stored(ORDER_KEY), pins = () => stored(PIN_KEY);
+  // Pinned Spaces lead, then the user's drag order. Both are UI preferences, never part of the Space record.
+  const sorted = () => { const o = order(), p = pins(), rank = s => (p.includes(s.space_id) ? 0 : 1e9) + (o.indexOf(s.space_id) + 1 || 1e8);
+    return [...S.spaces].sort((a, b) => rank(a) - rank(b)); };
+  function togglePin(id) {
+    const p = pins(), next = p.includes(id) ? p.filter(x => x !== id) : [...p, id];
+    try { localStorage.setItem(PIN_KEY, JSON.stringify(next)); } catch { S.message = 'No se pudo guardar el Space fijado.'; }
+    render();
+  }
+  const glyph = (s, act) => el('span', {class: 'ss-glyph', 'aria-hidden': 'true'}, act?.name || s.owner_act_id, el('small', {text: TYPE[s.space_type] || 'Space'}));
+  // What the Space is doing now, from lifecycle + occupancy facts only; no state is inferred beyond them.
+  const WORK = {archived: 'Archivado', hibernated: 'Hibernado', paused: 'En pausa', waiting: 'Esperando verificación', active: 'Trabajando',
+    error: 'Requiere atención', done: 'Completado', ready: 'Listo'};
+  function workState(s) {
+    const o = s.occupancy || {}, last = o.last_run_status || '';
+    if (s.lifecycle_state === 'ARCHIVED') return 'archived';
+    if (s.lifecycle_state === 'SUSPENDED') return 'hibernated';
+    if (s.lifecycle_state === 'PAUSED') return 'paused';
+    if (o.active_runs > 0 || (s.active_missions || []).length) return last === 'UNCERTAIN' || last === 'STARTING' ? 'waiting' : 'active';
+    if (/^(FAILED|BLOCKED|INTERRUPTED)/.test(last)) return 'error';
+    if (last === 'COMPLETED' || last === 'SUCCEEDED') return 'done';
+    return 'ready';
+  }
+  const SAY = {'Control or reconcile active missions before suspending the space': 'Detén o concilia las misiones activas antes de hibernar o archivar.',
+    'Stop and release the browser before suspending the space': 'Libera el navegador del Space antes de hibernarlo.',
+    'Space revision conflict': 'El Space cambió mientras tanto; vuelve a intentarlo.', 'Archived space cannot be resumed': 'Un Space archivado no se puede reanudar.'};
+  const said = e => SAY[e?.message] || e?.message || String(e);
 
   async function perform(fn, done) {
     if (S.busy || previewing || A.designLabPreview) return;
     const epoch = S.lifecycle;
     S.busy = true; S.message = ''; render();
-    try { await fn(); if (done && isCurrent(epoch)) S.message = done; } catch (e) { if (isCurrent(epoch)) S.message = e?.message || String(e); }
+    try { await fn(); if (done && isCurrent(epoch)) S.message = done; } catch (e) { if (isCurrent(epoch)) S.message = said(e); }
     finally { S.busy = false; render(); }
   }
   async function load() {
@@ -155,14 +182,18 @@
     const grid = el('div', {class: 'ss-grid', role: 'list', 'aria-label': 'Todos los Spaces'});
     let dragId = '';
     for (const s of sorted()) {
-      const act = actOf(s.owner_act_id), src = thumb(s), running = (s.active_missions || []).length;
-      const tile = el('article', {class: 'ss-tile', role: 'listitem', tabindex: '0', draggable: 'true', 'aria-label': s.display_name || s.owner_act_id,
-        dataset: {spaceId: s.space_id, state: s.lifecycle_state || '', selected: String(s.space_id === S.selected)}},
-        el('div', {class: 'ss-shot'}, src ? el('img', {src, alt: 'Vista actual de ' + (s.display_name || 'este Space')}) : el('span', {class: 'ss-glyph', 'aria-hidden': 'true'}, act?.name || s.owner_act_id, el('small', {text: TYPE[s.space_type] || 'Space'}))),
+      const act = actOf(s.owner_act_id), src = thumb(s), running = (s.active_missions || []).length, work = workState(s), pinned = pins().includes(s.space_id);
+      const pin = el('button', {type: 'button', class: 'ss-pin', 'aria-pressed': String(pinned), 'aria-label': (pinned ? 'Dejar de fijar ' : 'Fijar ') + (s.display_name || s.owner_act_id),
+        title: pinned ? 'Fijado arriba' : 'Fijar arriba'}, pinned ? '★' : '☆');
+      pin.addEventListener('click', ev => { ev.stopPropagation(); togglePin(s.space_id); });
+      pin.addEventListener('keydown', ev => ev.stopPropagation());
+      const tile = el('article', {class: 'ss-tile', role: 'listitem', tabindex: '0', draggable: 'true', 'aria-label': (s.display_name || s.owner_act_id) + ' · ' + WORK[work],
+        dataset: {spaceId: s.space_id, state: s.lifecycle_state || '', work, pinned: String(pinned), selected: String(s.space_id === S.selected)}}, pin,
+        el('div', {class: 'ss-shot'}, src ? el('img', {src, alt: 'Vista actual de ' + (s.display_name || 'este Space'), onerror: e => e.target.replaceWith(glyph(s, act))}) : glyph(s, act)),
         el('div', {class: 'ss-meta'},
           el('strong', {text: s.display_name || s.owner_act_id}),
           el('span', {class: 'ss-sub', text: (TYPE[s.space_type] || s.space_type) + ' · ' + (act?.name || s.owner_act_id)}),
-          el('div', {class: 'ss-row'}, el('em', {class: 'ss-state', text: STATE[s.lifecycle_state] || s.lifecycle_state}),
+          el('div', {class: 'ss-row'}, el('em', {class: 'ss-state', text: WORK[work]}),
             el('span', {class: 'ss-sub', text: (running ? plural(running, 'misión', 'misiones') + ' · ' : '') + ago(s.last_activity)})),
           el('div', {class: 'ss-members', 'aria-label': 'Especialistas'}, (s.member_act_ids || []).slice(0, 6).map(m => el('span', {class: 'ss-chip', title: m, text: m})))));
       tile.addEventListener('click', () => void select(s.space_id));
@@ -280,21 +311,49 @@
     }, 'Misión iniciada.'), 'ss-primary');
     start.disabled = s.lifecycle_state !== 'READY';
     input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start.click(); } });
-    const lifecycle = s.lifecycle_state === 'ARCHIVED' ? null : btn(s.lifecycle_state === 'READY' ? 'Pausar' : 'Reanudar', () => void perform(async () => {
-      await api('POST', base + '/' + s.space_id + '/lifecycle', {state: s.lifecycle_state === 'READY' ? 'PAUSED' : 'READY', revision: s.revision}); await load();
-    }));
+    const setState = (state, done) => () => void perform(async () => {
+      await api('POST', base + '/' + s.space_id + '/lifecycle', {state, revision: s.revision}); S.armed = ''; await load();
+    }, done);
+    const archived = s.lifecycle_state === 'ARCHIVED';
+    const lifecycle = archived || s.lifecycle_state === 'SUSPENDED' ? null : btn(s.lifecycle_state === 'READY' ? 'Pausar' : 'Reanudar', setState(s.lifecycle_state === 'READY' ? 'PAUSED' : 'READY'));
+    const sleep = archived ? null : s.lifecycle_state === 'SUSPENDED' ? btn('Despertar', setState('READY', 'Space activo de nuevo.'))
+      : btn('Hibernar', setState('SUSPENDED', 'Space hibernado: conserva archivos, equipo e historial.'));
+    const duplicate = btn('Duplicar', () => void perform(async () => {
+      const r = await api('POST', base, {owner_act_id: s.owner_act_id, member_act_ids: s.member_act_ids || [s.owner_act_id], space_type: s.space_type,
+        display_name: String((s.display_name || s.owner_act_id) + ' · copia').slice(0, 120), idempotency_key: 'dup-' + s.space_id + '-' + s.revision});
+      if (!r?.space?.space_id) throw Error('No se confirmó la copia.');
+      await load(); await select(r.space.space_id, 'focus');
+    }, 'Copia creada con el mismo equipo; sin archivos ni misiones.'));
+    // Archiving cannot be undone, so it takes a second, explicit press.
+    const archive = archived ? null : S.armed === s.space_id
+      ? btn('Confirmar archivo', setState('ARCHIVED', 'Space archivado.'), 'ss-danger')
+      : btn('Archivar', () => { S.armed = s.space_id; S.message = 'Archivar no se puede deshacer. Pulsa «Confirmar archivo».'; render(); });
     const owner = actOf(s.owner_act_id);
     const drop = el('div', {class: 'ss-drop', tabindex: '0', text: 'Suelta archivos aquí para añadirlos al Space (se copian con huella; nunca se ejecutan).'});
     drop.addEventListener('dragover', ev => { ev.preventDefault(); drop.dataset.drop = 'true'; });
     drop.addEventListener('dragleave', () => { delete drop.dataset.drop; });
     drop.addEventListener('drop', ev => { ev.preventDefault(); delete drop.dataset.drop; void intake(s.space_id, ev.dataTransfer.files); });
-    const resources = el('ul', {class: 'ss-facts'}, (S.detail?.resources || []).slice(0, 12).map(r => el('li', {text: String(r.path || '').split(/[\\/]/).pop() + ' · ' + String(r.sha256 || '').slice(0, 10)})));
+    const targets = S.spaces.filter(x => x.space_id !== s.space_id && x.lifecycle_state === 'READY');
+    const resources = el('ul', {class: 'ss-facts'}, (S.detail?.resources || []).slice(0, 12).map(r => {
+      const name = String(r.path || '').split(/[\\/]/).pop();
+      const pick = targets.length && r.resource_id ? el('select', {class: 'ss-pick', 'aria-label': 'Pasar ' + name + ' a otro Space'},
+        el('option', {value: '', text: 'Pasar a…'}), targets.map(t => el('option', {value: t.space_id, text: t.display_name || t.owner_act_id}))) : null;
+      pick?.addEventListener('change', () => { if (pick.value) void perform(async () => {
+        const target = S.spaces.find(x => x.space_id === pick.value);
+        const r2 = await api('POST', base + '/' + s.space_id + '/handoff', {target_space_id: pick.value, resource_id: r.resource_id, revision: s.revision});
+        if (!r2?.resource?.verified_sha256 || r2.resource.verified_sha256 !== r.sha256) throw Error('El traspaso no se verificó.');
+        await load();
+        S.message = name + ' está ahora en ' + (target?.display_name || 'el otro Space') + ' (huella verificada).';
+      }); });
+      return el('li', {}, el('span', {text: name + ' · ' + String(r.sha256 || '').slice(0, 10)}), pick);
+    }));
     return el('section', {class: 'ss-view ss-focus'},
       el('div', {class: 'ss-focus-main'},
         el('header', {class: 'ss-focus-head'}, el('div', {}, el('h2', {text: s.display_name || s.owner_act_id}),
-          el('span', {class: 'ss-sub', text: (TYPE[s.space_type] || s.space_type) + ' · ' + (STATE[s.lifecycle_state] || s.lifecycle_state) + ' · responsable ' + s.owner_act_id})),
+          el('span', {class: 'ss-sub', text: (TYPE[s.space_type] || s.space_type) + ' · ' + WORK[workState(s)] + ' · responsable ' + s.owner_act_id})),
           el('div', {class: 'ss-row'}, owner && A.acts?.chooseForChat ? btn('Conversar con ' + s.owner_act_id, () => void perform(async () => { await A.acts.chooseForChat(owner.agent_id); close(); A.companion?.openFeature?.('chat'); })) : null,
             lifecycle, btn('Abrir entorno', () => void perform(() => openEnvironment(s))))),
+        el('div', {class: 'ss-row ss-manage', 'aria-label': 'Gestionar el Space'}, sleep, duplicate, archive),
         el('h3', {class: 'ss-h', text: 'Nueva misión'}), input, el('div', {class: 'ss-row'}, start, el('span', {class: 'ss-sub', text: s.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones.'})),
         talk(s),
         el('h3', {class: 'ss-h', text: 'Especialistas'}), members,

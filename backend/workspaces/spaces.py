@@ -316,7 +316,9 @@ class SpacesService:
         """Read-only facts the lifecycle guards enforce: what must be released before pausing or hibernating."""
         return {'browser_bound': bool(self.db.execute('SELECT 1 FROM space_browser_v1 WHERE space_id=?', (sid,)).fetchone()),
                 'desktop_bound': bool(self.desktop_bindings and self.desktop_bindings._binding(sid)),
-                'active_runs': self.db.execute("SELECT COUNT(*) FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','RUNNING','UNCERTAIN')", (sid,)).fetchone()[0]}
+                'active_runs': self.db.execute("SELECT COUNT(*) FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','RUNNING','UNCERTAIN')", (sid,)).fetchone()[0],
+                # Additive: the latest mission's recorded status, so a card can say done/error without a detail call.
+                'last_run_status': (self.db.execute('SELECT status FROM space_runs_v1 WHERE space_id=? ORDER BY rowid DESC LIMIT 1', (sid,)).fetchone() or [None])[0]}
 
     def listing(self):
         with self.lock:

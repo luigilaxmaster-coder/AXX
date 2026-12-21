@@ -139,7 +139,7 @@ def test_occupancy_matches_hibernation_guards(tmp_path):
     service = SpacesService(db, tmp_path / 'spaces', leases)
     space = service.listing()['spaces'][0]
     sid = space['space_id']
-    assert space['occupancy'] == {'browser_bound': False, 'desktop_bound': False, 'active_runs': 0}
+    assert space['occupancy'] == {'browser_bound': False, 'desktop_bound': False, 'active_runs': 0, 'last_run_status': None}
     with service.lock, service.db:
         service.db.execute('INSERT INTO space_browser_v1 VALUES (?, ?)', (sid, '{}'))
     space = next(s for s in service.listing()['spaces'] if s['space_id'] == sid)
@@ -264,4 +264,28 @@ def test_assign_specialist_by_text_or_voice_goes_through_typed_command(tmp_path)
     assert again['state'] == 'succeeded' and again['output']['already_member'] is True, again
     missing = commands.execute(commands.prepare('axx.spaces.members.add', {'act': 'SCOUT', 'space': 'no existe'}, 'text')['operation_id'])
     assert missing['state'] != 'succeeded' and 'No encuentro' in str(missing.get('error')), missing
+    service.close(); leases.close()
+
+
+def test_listing_reports_latest_run_status_for_cards(tmp_path):
+    class Missions:
+        def __init__(self): self.rows = {}
+        def start_mission(self, **kwargs):
+            mid = 'mission-' + str(len(self.rows)); self.rows[mid] = {'status': 'running', 'events': []}; return {'mission_id': mid}
+        def get_mission(self, mid): return self.rows[mid]
+    db = tmp_path / 'state.db'; leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases); missions = Missions(); service.bind_missions(missions)
+    card = lambda sid: next(s for s in service.listing()['spaces'] if s['space_id'] == sid)['occupancy']
+    space = service.listing()['spaces'][0]; sid = space['space_id']
+    first = service.run(sid, dict(instruction='Primera', revision=space['revision']))['mission']['mission_id']
+    assert card(sid)['last_run_status'] in ('STARTING', 'RUNNING') and card(sid)['active_runs'] == 1
+    missions.rows[first]['status'] = 'failed'
+    service.detail(sid)  # reconciliation happens where it already does
+    assert (card(sid)['last_run_status'], card(sid)['active_runs']) == ('FAILED', 0)
+    second = service.run(sid, dict(instruction='Segunda', revision=service._get(sid)['revision']))['mission']['mission_id']
+    missions.rows[second]['status'] = 'completed'; service.detail(sid)
+    # The newest run wins, so an old failure no longer marks the Space as needing attention.
+    assert card(sid)['last_run_status'] == 'COMPLETED'
+    other = service.listing()['spaces'][1]['space_id']
+    assert card(other)['last_run_status'] is None
     service.close(); leases.close()

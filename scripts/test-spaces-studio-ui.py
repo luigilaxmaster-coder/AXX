@@ -26,8 +26,9 @@ FIXTURE = r"""() => {
   const spaces = [
     {space_id:'sp-forge', display_name:'FORGE · API de pagos', owner_act_id:'FORGE', member_act_ids:['FORGE'], space_type:'LIGHT', lifecycle_state:'READY', revision:3, active_missions:['m1'], last_activity:Date.now()-120000, occupancy:{browser_bound:false,desktop_bound:false,active_runs:1}},
     {space_id:'sp-scout', display_name:'SCOUT · Fuentes', owner_act_id:'SCOUT', member_act_ids:['SCOUT'], space_type:'BROWSER', lifecycle_state:'PAUSED', revision:1, active_missions:[], last_activity:0, occupancy:{browser_bound:false,desktop_bound:false,active_runs:0}},
-    {space_id:'sp-prism', display_name:'PRISM · Interfaz', owner_act_id:'PRISM', member_act_ids:['PRISM'], space_type:'TEAM', lifecycle_state:'READY', revision:2, active_missions:[], last_activity:Date.now()-3600000, occupancy:{browser_bound:false,desktop_bound:false,active_runs:0}}];
-  const detail = {space: spaces[0], events:[{seq:2,kind:'space.lifecycle',at_ms:Date.now()-60000,data:{}}], resources:[{path:'C:/ensayo/spec.md',sha256:'ab12cd34ef'}],
+    {space_id:'sp-prism', display_name:'PRISM · Interfaz', owner_act_id:'PRISM', member_act_ids:['PRISM'], space_type:'TEAM', lifecycle_state:'READY', revision:2, active_missions:[], last_activity:Date.now()-3600000, occupancy:{browser_bound:false,desktop_bound:false,active_runs:0,last_run_status:'FAILED'}}];
+  window.__ss.spaces = spaces;
+  const detail = {space: spaces[0], events:[{seq:2,kind:'space.lifecycle',at_ms:Date.now()-60000,data:{}}], resources:[{resource_id:'res-1',path:'C:/ensayo/spec.md',sha256:'ab12cd34ef'}],
     missions:[{mission_id:'m1',status:'RUNNING',instruction:'Implementa el cobro recurrente',team_ids:['FORGE','SENTINEL'],graph:[{task_id:'spec',act:'ATLAS',goal:'Define',depends_on:[],state:'done'},{task_id:'build',act:'FORGE',goal:'Construye',depends_on:['spec'],state:'running'},{task_id:'review',act:'SENTINEL',goal:'Revisa',depends_on:['build'],state:'waiting'},{task_id:'docs',act:'MUSE',goal:'Documenta',depends_on:['spec'],state:'running'}],artifacts:[{title:'diff'}],activity:[{act_id:'FORGE',event_type:'task.started',ts_utc:new Date().toISOString()}]},
       {mission_id:'m0',status:'COMPLETED',instruction:'Revisa el contrato',team_ids:['FORGE'],artifacts:[],activity:[]}], transfers:[]};
   Axx.backendRequest = async (method, path, body) => {
@@ -35,6 +36,12 @@ FIXTURE = r"""() => {
     if (path === '/axx-api/workspaces/v1/spaces' && method === 'GET') return {spaces};
     if (path.startsWith('/axx-api/agents/v1/profiles')) return {profiles:['FORGE','SCOUT','PRISM','SENTINEL'].map(n=>({agent_id:'syndicate-'+n.toLowerCase(),name:n,role:'Especialista',enabled:true}))};
     if (path.endsWith('/members')) { const s = spaces.find(x => path.includes(x.space_id)); s.member_act_ids = body.member_act_ids; s.revision++; return {space:s}; }
+    if (path === '/axx-api/workspaces/v1/spaces' && method === 'POST') { const s = {...structuredClone(spaces.find(x => x.owner_act_id === body.owner_act_id)), ...body,
+      space_id:'sp-copy-' + spaces.length, lifecycle_state:'READY', revision:1, active_missions:[], occupancy:{browser_bound:false,desktop_bound:false,active_runs:0}}; spaces.push(s); return {space:s}; }
+    if (path.endsWith('/lifecycle')) { const s = spaces.find(x => path.includes('/' + x.space_id + '/'));
+      if (s.space_id === 'sp-forge' && body.state === 'SUSPENDED') throw Error('Control or reconcile active missions before suspending the space');
+      if (body.revision !== s.revision) throw Error('Space revision conflict'); s.lifecycle_state = body.state; s.revision++; return {space:s}; }
+    if (path.endsWith('/handoff')) return {resource:{resource_id:'res-2', space_id:body.target_space_id, verified_sha256:'ab12cd34ef'}};
     if (path.endsWith('/run')) return {mission:{mission_id:'m2'}};
     if (path.endsWith('/run-control')) return {ok:true};
     if (path.endsWith('/desktop-preview')) return {frame_sha256:'a'.repeat(64), png_base64:'iVBORw0KGgo='};
@@ -75,6 +82,70 @@ def check_accessibility(page):
     failures = [t for t in result['text'] if t['ratio'] < 4.5]
     assert not failures, failures
     return {'text_samples': len(result['text']), 'minimum_text_contrast': min(t['ratio'] for t in result['text'])}
+
+
+def check_manage(page, out):
+    """Card states, pin, hibernate/wake, two-step archive, duplicate and handoff all go through the real Space routes."""
+    page.evaluate('() => { localStorage.removeItem("axx.spaces.pinned"); return Axx.spacesStudio.open("overview"); }')
+    page.wait_for_selector('#axx-spaces-studio .ss-tile[data-space-id="sp-prism"]')
+    work = page.locator('#axx-spaces-studio .ss-tile').evaluate_all('els => Object.fromEntries(els.map(e => [e.dataset.spaceId, e.dataset.work]))')
+    assert work == {'sp-forge': 'active', 'sp-scout': 'paused', 'sp-prism': 'error'}, work
+    assert page.locator('.ss-tile[data-space-id="sp-prism"] .ss-state').inner_text() == 'Requiere atención'
+    # The fixture frame is a truncated PNG: an undecodable frame shows the Act glyph, never a broken-image icon.
+    page.wait_for_selector('.ss-tile[data-space-id="sp-prism"] .ss-shot .ss-glyph')
+    assert page.locator('.ss-tile[data-space-id="sp-prism"] .ss-shot img').count() == 0
+    before = page.evaluate('() => Axx.spacesStudio.state.selected')
+    page.locator('.ss-tile[data-space-id="sp-prism"] .ss-pin').click()
+    assert page.evaluate('() => Axx.spacesStudio.state.selected') == before, 'pinning must not open the Space'
+    assert page.locator('#axx-spaces-studio .ss-tile').first.get_attribute('data-space-id') == 'sp-prism'
+    assert page.locator('.ss-tile[data-space-id="sp-prism"] .ss-pin').get_attribute('aria-pressed') == 'true'
+    assert page.evaluate('() => JSON.parse(localStorage.getItem("axx.spaces.pinned"))') == ['sp-prism']
+    page.screenshot(path=str(out / 'overview-states-pinned-1366.png'))
+    page.locator('.ss-tile[data-space-id="sp-prism"] .ss-pin').click()
+    assert page.evaluate('() => JSON.parse(localStorage.getItem("axx.spaces.pinned"))') == []
+    page.locator('.ss-tile[data-space-id="sp-prism"]').click()
+    page.locator('.ss-tab[data-view=focus]').click()
+    manage = page.locator('#axx-spaces-studio .ss-manage')
+    r = page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-prism").revision')
+    manage.get_by_role('button', name='Hibernar').click()
+    manage.get_by_role('button', name='Despertar').wait_for()
+    last = page.evaluate('(k) => __ss.posts.filter(p => p.path.endsWith(k)).at(-1)', '/lifecycle')
+    assert last == {'path': '/axx-api/workspaces/v1/spaces/sp-prism/lifecycle', 'body': {'state': 'SUSPENDED', 'revision': r}}, last
+    manage.get_by_role('button', name='Despertar').click()
+    manage.get_by_role('button', name='Hibernar').wait_for()
+    assert page.evaluate('(k) => __ss.posts.filter(p => p.path.endsWith(k)).at(-1)', '/lifecycle')['body'] == {'state': 'READY', 'revision': r + 1}
+    manage.get_by_role('button', name='Archivar').click()
+    archived = lambda: page.evaluate('() => __ss.posts.filter(p => p.path.endsWith("/lifecycle") && p.body.state === "ARCHIVED").length')
+    assert archived() == 0, 'archive must not post before confirmation'
+    assert 'no se puede deshacer' in page.locator('#axx-spaces-studio .ss-status').inner_text()
+    manage.get_by_role('button', name='Confirmar archivo').click()
+    page.wait_for_function('() => __ss.spaces.find(s => s.space_id === "sp-prism").lifecycle_state === "ARCHIVED"')
+    assert page.evaluate('(k) => __ss.posts.filter(p => p.path.endsWith(k)).at(-1)', '/lifecycle')['body'] == {'state': 'ARCHIVED', 'revision': r + 2}
+    page.wait_for_function('() => !document.querySelector("#axx-spaces-studio .ss-manage button")?.textContent.includes("Archivar")')
+    # Restore the fixture Space so later checks see it as before.
+    page.evaluate('() => { const s = __ss.spaces.find(x => x.space_id === "sp-prism"); s.lifecycle_state = "READY"; }')
+    page.locator('.ss-tab[data-view=overview]').click()
+    page.locator('.ss-tile[data-space-id="sp-forge"]').click()
+    page.locator('.ss-tab[data-view=focus]').click()
+    page.locator('#axx-spaces-studio .ss-manage').get_by_role('button', name='Hibernar').click()
+    page.wait_for_function('() => document.querySelector("#axx-spaces-studio .ss-status")?.textContent.includes("Detén o concilia")')
+    assert page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-forge").lifecycle_state') == 'READY'
+    assert 'Trabajando' in page.locator('#axx-spaces-studio .ss-sub', has_text='responsable').inner_text()  # Focus and card say the same state
+    fr = page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-forge").revision')
+    pick = page.get_by_role('combobox', name='Pasar spec.md a otro Space')
+    assert pick.locator('option').evaluate_all('o => o.map(x => x.value)') == ['', 'sp-prism']  # only other READY Spaces
+    pick.select_option('sp-prism')
+    page.wait_for_function('() => document.querySelector("#axx-spaces-studio .ss-status")?.textContent.includes("huella verificada")')
+    assert page.evaluate('(k) => __ss.posts.filter(p => p.path.endsWith(k)).at(-1)', '/handoff') == {'path': '/axx-api/workspaces/v1/spaces/sp-forge/handoff',
+                                                       'body': {'target_space_id': 'sp-prism', 'resource_id': 'res-1', 'revision': fr}}
+    page.screenshot(path=str(out / 'focus-manage-1366.png'))
+    page.locator('#axx-spaces-studio .ss-manage').get_by_role('button', name='Duplicar').click()
+    page.wait_for_function('() => Axx.spacesStudio.state.selected === "sp-copy-3"')
+    body = page.evaluate('(k) => __ss.posts.filter(p => p.path.endsWith(k)).at(-1)', '/spaces')
+    assert body['path'] == '/axx-api/workspaces/v1/spaces' and body['body']['display_name'] == 'FORGE · API de pagos · copia', body
+    assert body['body']['idempotency_key'] == 'dup-sp-forge-%d' % fr and body['body']['member_act_ids'] == ['FORGE'], body
+    page.evaluate('() => { __ss.spaces.pop(); return Axx.spacesStudio.open("overview"); }')
+    page.keyboard.press('Escape')
 
 
 def check_lifecycle(page):
@@ -319,6 +390,7 @@ def main() -> int:
                         page.wait_for_function("() => document.querySelector('#axx-spaces-studio .ss-frame img').naturalWidth === 1024")
                         page.screenshot(path=str(args.out / 'live-desktop-cursor-1366.png'))
                         page.keyboard.press('Escape')
+                        check_manage(page, args.out)
                         check_lifecycle(page)
                         check_design_integration(page, args.out)
                         page.evaluate('() => Axx.spacesStudio.open("focus")')
@@ -348,7 +420,8 @@ def main() -> int:
                           'late_reply_cannot_cross_spaces', 'closed_window_discards_preview_and_cache', 'closed_open_request_cannot_restart_polling',
                           'environment_handoff_preserves_real_space_id', 'all_button_targets_44px', 'text_contrast_4_5', 'confirmed_theme',
                           'existing_catalogue_entry', 'design_lab_original_dom_inert_no_requests', 'design_lab_releases_root_and_polling',
-                          'window_and_component_preferences_survive_fresh_renderer', 'avatar_preferences_preserved', 'cursor_frames_scoped_and_event_bound', 'running_mission_steering_fenced', 'bound_desktop_real_frame']}
+                          'window_and_component_preferences_survive_fresh_renderer', 'avatar_preferences_preserved', 'cursor_frames_scoped_and_event_bound', 'running_mission_steering_fenced', 'bound_desktop_real_frame',
+                          'work_state_from_backend_facts', 'pin_first_local_only', 'hibernate_wake_fenced', 'archive_two_step', 'duplicate_idempotent', 'resource_handoff_verified', 'refusal_explained', 'undecodable_frame_falls_back', 'focus_matches_card_state']}
     receipt['inputs'] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in
                         (ROOT/'1.AXX/scripts/spaces/spaces-studio.js', ROOT/'1.AXX/scripts/spaces/spaces-studio.css',
                          ROOT/'1.AXX/scripts/notch/spaces-portal.js', ROOT/'1.AXX/scripts/notch/notch-coordinator.js',
