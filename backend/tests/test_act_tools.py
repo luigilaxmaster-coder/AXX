@@ -109,3 +109,20 @@ def test_web_search_runs_in_the_worker_and_never_returns_the_key(monkeypatch):
     for value in ('http://a.b', 'https://u:p@a.b', 'file:///c:/x'):
         with pytest.raises(adapter.RequestError):
             adapter.InferenceAdapter.web(fake, 'cloud', 'fetch', value)
+
+
+def test_calls_with_nested_arguments_and_fenced_files_are_understood():
+    assert act_tools.parse_call('{"tool": "measure", "args": {"path": "a.mp4"}}')['path'] == 'a.mp4'
+    assert act_tools.parse_call('{"tool": "ffmpeg", "args": ["-i", "a"]}')['args'] == ['-i', 'a']
+    call = act_tools.parse_call('{"tool": "write_file", "path": "a.md"}\n```md\nuno\n```js\nx\n```\ndos\n```')
+    assert act_tools.parse_call('{"tool": "x"}\n<<<BODY\nprint(1)\nBODY')['body'] == 'print(1)'
+    assert act_tools.parse_call('{"tool": "x"}\n\nBODY\na\nBODY = 2\nBODY>>>')['body'] == 'a\nBODY = 2'
+    assert 'body' not in act_tools.parse_call('{"tool": "x"}\n<<<BODY\ncortado a medi')
+    assert call['body'] == 'uno\n```js\nx\n```\ndos'
+
+
+def test_sandbox_keeps_accents_in_files_and_output(tmp_path):
+    (tmp_path / 'a.py').write_text("t = open('g.md').read(); print('ñandú · — ' + t)", encoding='utf-8')
+    (tmp_path / 'g.md').write_text('canción', encoding='utf-8')
+    r = act_tools.run_sandboxed_python(tmp_path / 'a.py', workspace_root=tmp_path)
+    assert r['stdout'].strip() == 'ñandú · — canción', r
