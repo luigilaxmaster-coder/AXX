@@ -431,11 +431,15 @@ class AutonomousMissionEngine:
                 est_usd = None
                 if isinstance(in_tok, int) and isinstance(out_tok, int):
                     est_usd = round((in_tok / 1000.0) * _PRICING_PER_1K['input'] + (out_tok / 1000.0) * _PRICING_PER_1K['output'], 6)
+                failure = res.get('error') if isinstance(res.get('error'), dict) else {}
+                untouched = False in (res.get('upstream_attempted'), failure.get('upstream_attempted'))
                 with self._budget_lock:
                     budget_state['reserved_usd'] = max(0.0, budget_state['reserved_usd'] - est_reserve)
+                    if untouched:  # nothing reached the provider: waiting must not use up the mission
+                        budget_state['calls'] -= 1
                     if est_usd is not None:
                         budget_state['spent_usd'] += est_usd
-                    elif res.get('upstream_attempted') is not False:
+                    elif not untouched:
                         # Unknown usage must not release the entire budget reservation.
                         budget_state['spent_usd'] += est_reserve
                         budget_state['unknown_usage_reservations'] = budget_state.get('unknown_usage_reservations', 0) + 1
@@ -572,6 +576,19 @@ class AutonomousMissionEngine:
             'request_id': req_id, 'latency_ms': lat_ms, 'input_tokens': in_tok, 'output_tokens': out_tok,
             'quota_snapshot': usage, 'error': None if ok else (run_state.get('error') or run_state.get('state')),
         }
+
+    def _route_waiting(self, **request) -> dict[str, Any]:
+        """A long tool mission waits out a busy or briefly unavailable cloud instead of failing at once."""
+        control = self._mission_controls.get(request['mission_id'])
+        for attempt in range(22):  # about ten minutes: longer than any provider pause after an error
+            r = self._route_inference(**request)
+            if r.get('ok') or r.get('error') not in ('BUSY', 'UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'DEADLINE_EXCEEDED', 'empty_content') or attempt == 21:
+                break
+            if control and control['cancel'].wait(min(30, 2 ** attempt)):
+                break
+            if not control:
+                time.sleep(min(30, 2 ** attempt))
+        return r
 
     def _route_inference(
         self,
@@ -986,7 +1003,7 @@ class AutonomousMissionEngine:
                 )
                 if with_tools:
                     atlas_sys, atlas_usr = tool_plan_prompt(space_context, instruction, ws_files)
-                p_res = self._route_inference(
+                p_res = (self._route_waiting if with_tools else self._route_inference)(
                     mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
                     primary_model=PACKS['ATLAS']['primary'], fallback_model=PACKS['ATLAS']['secondary'],
                     messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': atlas_usr}],
@@ -997,11 +1014,11 @@ class AutonomousMissionEngine:
                     try:
                         plan_obj = _extract_json_object(p_res['content'])
                     except Exception as exc:
-                        rep = self._route_inference(
+                        rep = (self._route_waiting if with_tools else self._route_inference)(
                             mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
                             primary_model=PACKS['ATLAS']['secondary'], fallback_model=PACKS['ATLAS']['primary'],
-                            messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': f'Corrige JSON ({exc}):\n{p_res["content"][:500]}'}],
-                            max_tokens=1536, temperature=0.0, budget_state=budget_state,
+                            messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': atlas_usr if with_tools else f'Corrige JSON ({exc}):\n{p_res["content"][:500]}'}],
+                            max_tokens=8192 if with_tools else 1536, temperature=0.0, budget_state=budget_state,
                             provider_preference=provider_preference, enforce_reserve=enforce_reserve,
                         )
                         if rep.get('ok'):
@@ -1203,27 +1220,31 @@ class AutonomousMissionEngine:
                    'error': str(node_results.get(n['task_id'], {}).get('error') or '')[:300],
                    'result': str((node_results.get(n['task_id'], {}).get('handoff') or {}).get('result') or '')[:400]} for n in nodes]
         system, _ = tool_plan_prompt(space_context, instruction, [])
-        r = self._route_inference(
-            mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', primary_model=PACKS['ATLAS']['primary'],
-            fallback_model=PACKS['ATLAS']['secondary'], max_tokens=6144, temperature=0.2, budget_state=budget_state, deadline_ms=180000,
-            messages=[{'role': 'system', 'content': system}, {'role': 'user', 'content':
-                f'Encargo:\n{instruction[:6000]}\n\nEstado:\n{json.dumps(report, ensure_ascii=False)}\n\nFallidas: {sorted(failures)}\n'
-                f'Revisión: {json.dumps(review.get("defects") or "sin revisión aprobada", ensure_ascii=False)}\n'
-                f'Ronda {round_no}. Devuelve SOLO las tareas nuevas necesarias para corregirlo, con otro enfoque si algo falló, '
-                f'y termina con una revisión de SENTINEL. Los task_id empiezan por r{round_no}-. depends_on puede citar tareas terminadas.'}])
-        try:
-            if not r.get('ok'):
-                raise ValueError(str(r.get('error')))
-            fixes = _normalize_task_graph_nodes([
-                {**n, 'task_id': str(n.get('task_id')) if str(n.get('task_id')).startswith(f'r{round_no}-') else f'r{round_no}-{n.get("task_id")}',
-                 '_deps': n.get('depends_on')} for n in _extract_json_object(r['content']).get('nodes', []) if isinstance(n, dict)], instruction)
-            allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
-            if not fixes or len(fixes) > 16 or any(n['act'] not in allowed for n in fixes) or {n['task_id'] for n in fixes} & {n['task_id'] for n in nodes}:
-                raise ValueError('invalid repair graph')
-        except ValueError as exc:
-            self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.repair_failed',
-                            provenance='failed', verification_status='CONTRADICTED', details={'round': round_no, 'error': str(exc)[:200]})
-            return []
+        for attempt in range(3):
+            r = self._route_waiting(
+                mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', primary_model=PACKS['ATLAS']['primary'],
+                fallback_model=PACKS['ATLAS']['secondary'], max_tokens=6144, temperature=0.2, budget_state=budget_state, deadline_ms=180000,
+                messages=[{'role': 'system', 'content': system}, {'role': 'user', 'content':
+                    f'Encargo:\n{instruction[:6000]}\n\nEstado:\n{json.dumps(report, ensure_ascii=False)}\n\nFallidas: {sorted(failures)}\n'
+                    f'Revisión: {json.dumps(review.get("defects") or "sin revisión aprobada", ensure_ascii=False)}\n'
+                    f'Ronda {round_no}. Devuelve SOLO las tareas nuevas necesarias para corregirlo, con otro enfoque si algo falló, '
+                    f'y termina con una revisión de SENTINEL. Los task_id empiezan por r{round_no}-. depends_on puede citar tareas terminadas.'}])
+            try:
+                if not r.get('ok'):
+                    raise ValueError(str(r.get('error')))
+                fixes = _normalize_task_graph_nodes([
+                    {**n, 'task_id': str(n.get('task_id')) if str(n.get('task_id')).startswith(f'r{round_no}-') else f'r{round_no}-{n.get("task_id")}',
+                     '_deps': n.get('depends_on')} for n in _extract_json_object(r['content']).get('nodes', []) if isinstance(n, dict)], instruction)
+                allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
+                if not fixes or len(fixes) > 16 or any(n['act'] not in allowed for n in fixes) or {n['task_id'] for n in fixes} & {n['task_id'] for n in nodes}:
+                    raise ValueError('invalid repair graph')
+            except ValueError as exc:
+                self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.repair_failed',
+                                provenance='failed', verification_status='CONTRADICTED', details={'round': round_no, 'error': str(exc)[:200]})
+                if attempt == 2:
+                    return []
+            else:
+                break
         done = {t for t, v in node_results.items() if v.get('ok')}
         for n in fixes:  # the normalizer only knows this round; keep valid links to earlier finished work
             n['depends_on'] = list(dict.fromkeys(n['depends_on'] + [d for d in n.pop('_deps') or [] if d in done]))

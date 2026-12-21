@@ -87,6 +87,13 @@
     }
     return cache.get(key);
   }
+  // The same form drawn from `count` angles of one full turn, on transparent PNG (video work in a Space).
+  function turn(rawLook, size, index, count) {
+    const look = normal(rawLook), r = stillRenderer(look, size);
+    apply(r, look, true, 1); r.resize(); r.angle = [-.18, .08 + 2 * Math.PI * index / count];
+    r.draw(0);
+    return r.canvas.toDataURL('image/png');
+  }
   // AXX's native input indicator (windows_input) draws the renderer's shading LUT around the real cursor. While an Act
   // controls the mouse it lends its own palette/finish here; the key changes with the look so the table is re-sent.
   function material(rawLook) {
@@ -207,6 +214,6 @@
     return host;
   }
 
-  Axx.actAvatar = {portrait, paint, face, tint, show, hide, setState, rotatable, normal, material, FINISH, MATERIAL_LABEL, GESTURES, MOTION,
+  Axx.actAvatar = {portrait, turn, paint, face, tint, show, hide, setState, rotatable, normal, material, FINISH, MATERIAL_LABEL, GESTURES, MOTION,
     get liveHost() { return live.host; }};
 })(window.Axx);

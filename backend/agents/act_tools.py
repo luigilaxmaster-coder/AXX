@@ -23,7 +23,7 @@ from .syndicate_catalog import PACKS
 
 MAX_STEPS = 40
 TEXT_TYPES = ('.md', '.txt', '.json', '.csv', '.srt', '.vtt', '.html', '.css', '.js', '.svg', '.py')
-BODY = re.compile(r'^(?:<<<)?BODY[ \t]*\r?\n(.*?)(?:\r?\n)?(?:BODY>>>|(?<=\n)BODY|(?<=\n)>>>)[ \t]*$', re.S | re.M)
+BODY = re.compile(r'(?:<<<|^)BODY[ \t]*\r?\n(.*?)(?:\r?\n)?(?:BODY>>>|(?<=\n)BODY|(?<=\n)>>>)[ \t]*$', re.S | re.M)
 FENCE = re.compile(r'\s*```[\w-]*\r?\n(.*)\r?\n```\s*$', re.S)
 WORK = {
     'ATLAS': 'planificación técnica, coordinación y resolución de problemas', 'SCOUT': 'investigación con fuentes reales',
@@ -40,6 +40,8 @@ TOOLS = (
     'puede usar los recursos reales de AXX en /axx/) · '
     'capture_axx {"out","width","height","fps","steps"} (graba AXX real con datos de demostración; steps es una lista de '
     '{"open":"nombre del apartado"} | {"click":"texto visible"} | {"type":"texto"} | {"key":"Enter"} | {"wait":segundos}) · '
+    'act_forms {"out":"carpeta","acts":["AXX","MUSE"...],"size","frames"} (las formas 3D reales de AXX y sus Acts en PNG transparente; '
+    'frames>1 da una vuelta completa en carpeta/act/000.png) · '
     'ffmpeg {"args":[...]} (rutas relativas al espacio) · measure {"path"} (formato, cortes y volumen reales) · '
     'look {"paths":[...],"question"} (ver imágenes o fotogramas de un vídeo) · ask_act {"act","question"} · '
     'finish {"summary","files":[...],"verdict":"approved|rejected","defects":[...]}')
@@ -54,24 +56,27 @@ def parse_call(text: str) -> dict[str, Any]:
     head = BODY.sub('', text)
     start = head.find('{')
     if start < 0:
-        raise ToolError('Responde con un objeto JSON {"tool": ...}.')
+        raise ToolError('Responde con un objeto JSON, por ejemplo {"tool": "read_file", "path": "guion.md"}.')
     try:
         call, end = json.JSONDecoder(strict=False).raw_decode(head[start:])
     except ValueError as exc:
         raise ToolError(f'JSON inválido: {exc}. Usa comillas simples dentro de los textos.') from None
     if not isinstance(call, dict) or not isinstance(call.get('tool'), str):
         raise ToolError('Falta el campo "tool".')
-    if isinstance(call.get('args'), dict):  # several models nest the arguments
-        call = {**call.pop('args'), **call}
+    for key in ('args', 'arguments', 'parameters', 'input'):  # several models nest the arguments
+        if isinstance(call.get(key), dict):
+            call = {**call.pop(key), **call}
     body = BODY.search(text) or FENCE.match(head[start + end:])
     if body:
         call['body'] = body[1]
+    elif '<<<BODY' in text:
+        call['unclosed'] = '<<<BODY'
     return call
 
 
 def inside(ws: Path, name: Any, *, write: bool = False) -> Path:
     if not isinstance(name, str) or not name.strip() or len(name) > 240 or re.search(r'[:*?"<>|\x00]', name):
-        raise ToolError('Ruta no válida: usa una ruta relativa dentro del espacio.')
+        raise ToolError('Falta una ruta relativa válida. Ejemplo: {"tool": "read_file", "path": "guion.md"}')
     root = ws.resolve()
     target = (root / name).resolve()
     if target == root or root not in target.parents or any(p.startswith('.') for p in target.relative_to(root).parts):
@@ -90,17 +95,10 @@ class ActToolbox:
 
     def _infer(self, act, messages, max_tokens=8192, task='chat'):
         pack = PACKS[act]
-        for attempt in range(6):
-            r = self.engine._route_inference(
-                mission_id=self.mission_id, trace_id=self.trace_id, act_id=act, primary_model=pack['primary'],
-                fallback_model=pack['secondary'], messages=messages, task=task, max_tokens=max_tokens, temperature=0.3,
-                budget_state=self.budget_state, deadline_ms=240000)
-            if r.get('ok') or r.get('error') not in ('BUSY', 'UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE'):
-                return r
-            if self.stopped():
-                break
-            time.sleep(min(20, 2 ** attempt))
-        return r
+        return self.engine._route_waiting(
+            mission_id=self.mission_id, trace_id=self.trace_id, act_id=act, primary_model=pack['primary'],
+            fallback_model=pack['secondary'], messages=messages, task=task, max_tokens=max_tokens, temperature=0.3,
+            budget_state=self.budget_state, deadline_ms=240000)
 
     def stopped(self) -> bool:
         control = self.engine._mission_controls.get(self.mission_id)
@@ -126,6 +124,8 @@ class ActToolbox:
     def write_file(self, call):
         path = inside(self.ws, call.get('path'), write=True)
         body = call.get('body', call.get('content'))
+        if '<<<BODY' in str(call.get('unclosed')):
+            raise ToolError('El contenido llegó cortado, sin BODY>>>. Si es largo, escríbelo en partes con "append": true.')
         if path.suffix.lower() not in TEXT_TYPES or not isinstance(body, str) or len(body) > 300000:
             raise ToolError('Falta el contenido entre <<<BODY y BODY>>>, o el tipo no es uno de estos: ' + ', '.join(TEXT_TYPES))
         with path.open('a' if call.get('append') is True else 'w', encoding='utf-8', newline='\n') as stream:
@@ -168,6 +168,9 @@ class ActToolbox:
     def capture_axx(self, call):
         return studio_media.capture_axx(inside(self.ws, call.get('out'), write=True), self.ws, call, stopped=self.stopped)
 
+    def act_forms(self, call):
+        return studio_media.act_forms(inside(self.ws, call.get('out') or 'formas', write=True), self.ws, call, stopped=self.stopped)
+
     def ffmpeg(self, call):
         return studio_media.ffmpeg(call.get('args'), self.ws, stopped=self.stopped)
 
@@ -201,7 +204,7 @@ class ActToolbox:
 
 
 NAMES = ('list_files', 'read_file', 'write_file', 'web_search', 'web_read', 'run_python', 'render_html', 'capture_axx',
-         'ffmpeg', 'measure', 'look', 'ask_act')
+         'act_forms', 'ffmpeg', 'measure', 'look', 'ask_act')
 
 
 def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, handoffs, budget_state, max_steps=MAX_STEPS):
@@ -262,8 +265,8 @@ def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, hand
                           provenance='deterministic_tool', verification_status='CONFIRMED' if ok else 'CONTRADICTED',
                           latency_ms=round((time.monotonic() - started) * 1000, 1),
                           details={'task_id': task_id, 'step': step, 'tool': name, 'ok': ok,
-                                   'args': {k: str(v)[:200] for k, v in (call.items() if name != 'reply' else ()) if k not in ('tool', 'body', 'content')},
-                                   **({} if ok else {'reply': r['content'][:600]}), 'result': text[:600], 'sha256': hashlib.sha256(text.encode()).hexdigest()})
+                                   'args': {k: str(v)[:200] for k, v in (call.items() if name != 'reply' else ()) if k not in ('tool', 'body', 'content', 'unclosed')},
+                                   **({} if ok else {'reply': r['content'][:500] + ' … ' + r['content'][-200:]}), 'result': text[:600], 'sha256': hashlib.sha256(text.encode()).hexdigest()})
         history.append({'role': 'user', 'content': f'Resultado de {name} (paso {step}/{max_steps}):\n{text[:14000]}' +
                         ('\nQuedan pocos pasos: corrige lo imprescindible y responde finish.' if max_steps - step <= 7 else '')})
     return {'ok': False, 'provenance': 'failed', 'error': 'Límite de pasos. ' + last_error, 'tool_calls': used}

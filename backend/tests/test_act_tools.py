@@ -47,6 +47,7 @@ CONTEXT = {'space_id': 'a' * 32, 'owner_act_id': 'MUSE', 'member_act_ids': ['MUS
 def test_rejected_review_is_repaired_by_the_acts(tmp_path, monkeypatch):
     e = engine(tmp_path, {
         'ATLAS': [plan(('guion', 'MUSE', 'escribe', []), ('rev', 'SENTINEL', 'revisa', ['guion'])),
+                  '{"nodes": [roto',
                   plan(('guion2', 'MUSE', 'corrige', ['guion']), ('rev2', 'SENTINEL', 'revisa', ['guion2']))],
         'MUSE': [write('guion.md', 'version "uno"\n{x}'), {'tool': 'finish', 'summary': 'listo', 'files': ['guion.md']},
                  write('guion.md', 'version dos'), {'tool': 'finish', 'summary': 'mejor', 'files': ['guion.md']}],
@@ -111,12 +112,24 @@ def test_web_search_runs_in_the_worker_and_never_returns_the_key(monkeypatch):
             adapter.InferenceAdapter.web(fake, 'cloud', 'fetch', value)
 
 
+def test_a_busy_cloud_does_not_kill_the_plan(tmp_path, monkeypatch):
+    e = engine(tmp_path, {'MUSE': [write('a.md', 'x'), {'tool': 'finish', 'summary': 's', 'files': ['a.md']}],
+                          'ATLAS': [plan(('a', 'MUSE', 'escribe', []), ('b', 'SENTINEL', 'revisa', ['a']))],
+                          'SENTINEL': [{'tool': 'finish', 'summary': 's', 'files': ['a.md'], 'verdict': 'approved'}]}, monkeypatch)
+    real, busy = e.adapter.route, [1]
+    e.adapter.route = lambda env, **k: {'ok': False, 'error': {'code': 'BUSY', 'upstream_attempted': False}} if busy and not busy.pop() - 1 else real(env, **k)
+    r = e.start_mission(instruction='escribe', workspace_root=tmp_path / 'ws', space_context=CONTEXT, max_model_calls=100, budget_usd=5)
+    assert r['status'] == 'completed'
+
+
 def test_calls_with_nested_arguments_and_fenced_files_are_understood():
     assert act_tools.parse_call('{"tool": "measure", "args": {"path": "a.mp4"}}')['path'] == 'a.mp4'
+    assert act_tools.parse_call('{"tool": "measure", "arguments": {"path": "a.mp4"}}')['path'] == 'a.mp4'
     assert act_tools.parse_call('{"tool": "ffmpeg", "args": ["-i", "a"]}')['args'] == ['-i', 'a']
     call = act_tools.parse_call('{"tool": "write_file", "path": "a.md"}\n```md\nuno\n```js\nx\n```\ndos\n```')
     assert act_tools.parse_call('{"tool": "x"}\n<<<BODY\nprint(1)\nBODY')['body'] == 'print(1)'
     assert act_tools.parse_call('{"tool": "x"}\n\nBODY\na\nBODY = 2\nBODY>>>')['body'] == 'a\nBODY = 2'
+    assert act_tools.parse_call('Reintento: {"tool": "x"} <<<BODY\nprueba\nBODY>>>')['body'] == 'prueba'
     assert 'body' not in act_tools.parse_call('{"tool": "x"}\n<<<BODY\ncortado a medi')
     assert call['body'] == 'uno\n```js\nx\n```\ndos'
 

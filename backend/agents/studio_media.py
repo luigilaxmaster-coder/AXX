@@ -224,6 +224,7 @@ def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: Fals
                         page.evaluate('t => Promise.resolve(window.seek(t)).then(() => 0)', index / fps)
                         video.add(_shot(session))
             finally:
+                page.unroute_all(behavior='ignoreErrors')
                 browser.close()
     except Error as exc:
         raise RuntimeError('Render: ' + str(exc)[:600]) from None
@@ -292,6 +293,50 @@ BRIDGE = """window.__TAURI__ = { event: { listen: async () => () => {} }, core: 
   const data = await r.json(); if (!r.ok) throw new Error(data?.error?.message || data?.error || 'HTTP ' + r.status); return data; } } };"""
 
 
+def _open_axx(page, root, demo):
+    page.add_init_script(BRIDGE)
+    _serve(page, [('/', root)], demo.answer)
+    page.goto(ORIGIN + '/Axx.html', wait_until='load', timeout=90000)
+    page.wait_for_function('window.Axx && Axx.FEATURES && Axx.actAvatar', timeout=60000)
+    page.wait_for_timeout(1500)
+
+
+def act_forms(folder: Path, ws: Path, call, *, stopped=lambda: False):
+    """The product's own 3D forms (AXX and its Acts) as transparent PNG, still or as one full turn."""
+    from playwright.sync_api import Error, sync_playwright
+    size, frames = int(number(call, 'size', 1024, 256, 1440)), int(number(call, 'frames', 1, 1, 120))
+    root, made = product_root(ws), {}
+    try:
+        with DemoBackend() as demo, sync_playwright() as pw:
+            browser, page = _browser(pw, 1280, 720)
+            try:
+                _open_axx(page, root, demo)
+                looks = page.evaluate("""async () => { const s = {...Axx.DEFAULT_SETTINGS, ...(Axx.app?.store?.data?.settings || {})};
+                    const r = await Axx.nativeInvoke('backend_request', {method: 'GET', path: '/axx-api/agents/v1/profiles', body: null});
+                    const out = {AXX: {form_id: s.form, palette_id: s.palette, material_preset: 'obsidian'}};
+                    for (const p of r.profiles || r.agents || []) if (String(p.agent_id).startsWith('syndicate-') && p.appearance) out[p.agent_id.slice(10).toUpperCase()] = p.appearance;
+                    return out; }""")
+                wanted = [str(a).upper() for a in call.get('acts') or list(looks)]
+                if any(a not in looks for a in wanted) or len(wanted) * frames > 480:
+                    raise ValueError('Actores disponibles: ' + ', '.join(looks) + '. Máximo 480 imágenes por llamada.')
+                for act in wanted:
+                    for index in range(frames):
+                        if stopped():
+                            raise RuntimeError('Cancelado.')
+                        data = page.evaluate('([l, s, i, n]) => Axx.actAvatar.turn(l, s, i, n)', [looks[act], size, index, frames])
+                        target = folder / (f'{act.lower()}.png' if frames == 1 else f'{act.lower()}/{index:03d}.png')
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(base64.b64decode(data.split(',', 1)[1]))
+                    made[act] = frames
+            finally:
+                page.unroute_all(behavior='ignoreErrors')
+                browser.close()
+    except Error as exc:
+        raise RuntimeError('Formas: ' + str(exc)[:500]) from None
+    pattern = '{act}.png' if frames == 1 else '{act}/000.png …'
+    return {'folder': folder.name, 'made': made, 'size': size, 'files': pattern}
+
+
 def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False):
     """Record the real interface being used, one exact frame at a time, with demonstration data."""
     from playwright.sync_api import Error, sync_playwright
@@ -306,11 +351,7 @@ def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False):
             browser, page = _browser(pw, width, height)
             try:
                 page.on('pageerror', lambda e: problems.append(str(e)[:300]))
-                _serve(page, [('/', root)], demo.answer)
-                page.add_init_script(BRIDGE)
-                page.goto(ORIGIN + '/Axx.html', wait_until='load', timeout=90000)
-                page.wait_for_function('window.Axx && Axx.FEATURES', timeout=60000)
-                page.wait_for_timeout(1500)
+                _open_axx(page, root, demo)
                 page.clock.install()
                 page.clock.pause_at(page.evaluate('Date.now()') + 1000)
                 session = page.context.new_cdp_session(page)
@@ -350,6 +391,7 @@ def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False):
                             raise ValueError(f'Paso desconocido: {action}')
                         done.append({'at': at, 'step': step})
             finally:
+                page.unroute_all(behavior='ignoreErrors')
                 browser.close()
     except Error as exc:
         raise RuntimeError(f'Captura (tras {len(done)} pasos): ' + str(exc)[:500]) from None
