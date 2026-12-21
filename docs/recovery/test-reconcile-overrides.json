@@ -64,6 +64,21 @@
    "status": "real_failure",
    "evidence": "fixed in this branch: race in backend/sentinel.py capture finalizer erased a mid-capture event consumed by the scheduler thread; 14 of 30 runs failed before, 40 of 40 passed after.",
    "applies_to": "posix"
+  },
+  "backend/tests/test_native_gateway.py": {
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0. backend/mcp_host/native_bridge.py:75 imports mcp.server.fastmcp, which 2.x no longer ships, so the native MCP bridge cannot start here.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_native_mcp.py": {
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0. backend/mcp_host/native_bridge.py:75 imports mcp.server.fastmcp, which 2.x no longer ships, so the native MCP bridge cannot start here.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_dictation_models.py": {
+   "status": "missing_dependency",
+   "evidence": "SpeechError: the local transcription model or its engine is not installed here (Whisper runtime, requirements-speech.txt, plus a model file).",
+   "applies_to": "posix"
   }
  }
 }

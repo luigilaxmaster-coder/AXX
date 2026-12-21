@@ -52,6 +52,7 @@ Nivel `PASS_FIXTURE`: navegador real con IPC simulado, o backend sin Windows. No
 - Arrastre y persistencia de paneles: aprobado, ahora con los scripts y estilos reales.
 - Python fuera de CI: 326 archivos. Aprueban 241 (227 en la primera pasada y 14 al instalar dependencias); 71 no aprueban en este entorno y 14 no contienen casos de pytest. Muchos requieren Windows, DPAPI, CAD o tkinter; la causa no se ha determinado archivo por archivo. Dos agotaron el tiempo y no se compararon.
 - Comparación con la base: los fallos coinciden, salvo `test_child_crash_is_not_clean_exit`. En Linux, `platform.processor()` usa el `subprocess` que esa prueba simula; la ruta de Windows no lo usa. Resultado completo en `restore-sweep-20261221.json`.
+- Conciliación (sección 9 de la Fase II): los 475 archivos de prueba tienen un estado y su evidencia; 0 sin clasificar, 0 fallos reales pendientes, una carrera real corregida en `backend/sentinel.py`. Detalle en `TEST-RECONCILIATION-20261221.md`; pasada de Windows con `scripts/restore/run-test-reconcile-windows.ps1`.
 
 Obsoleta: `scripts/test-computer-use.cjs` busca el selector de ventana que Auto Window sustituyó en `17795957`. Sin sustituir.
 
