@@ -1612,7 +1612,9 @@ class EvolutionHTTP:
     def _resolve_act(self, act_id: str) -> dict[str, Any]:
         profile = self.rt.registry.get_profile(act_id)
         transport = 'connect' if profile['intelligence'].get('provider_profile_ref') == CONNECT_PROVIDER_REF else 'router'
-        return self.rt.acts.resolve(act_id, transport=transport)
+        return self.rt.acts.resolve(act_id, transport=transport,
+            config=getattr(self.handler.adapter, 'config', {}) or {},
+            intelligence_profile=self.rt.intelligence_profile)
 
     def _infer_act(self, act: dict[str, Any], envelope: dict[str, Any], conversation_id: str | None, cancel_event=None):
         """Use the Act's existing transport. Codex proposal calls are action-free and model-verified by its provider."""
@@ -1649,7 +1651,9 @@ class EvolutionHTTP:
         if captured is not None:
             self.rt.event_hub.validate_context(conversation_id, captured)
         # A profile revision changed during inference cannot authorize a subsequent patch or review.
-        self.rt.acts.resolve(act['act_id'], transport=act['transport'], expected_revision=act['revision'])
+        self.rt.acts.resolve(act['act_id'], transport=act['transport'], expected_revision=act['revision'],
+            config=getattr(self.handler.adapter, 'config', {}) or {},
+            intelligence_profile=self.rt.intelligence_profile)
         if cancel_event is not None and cancel_event.is_set():
             raise ActInferenceError('CANCELLED', 'El trabajo fue cancelado; no se aplicará la respuesta tardía.')
         return result, receipt

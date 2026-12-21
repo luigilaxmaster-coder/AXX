@@ -42,6 +42,20 @@ class FunctionalHttpRoutingTests(unittest.TestCase):
         self.assertTrue(self.calls)
         self.assertEqual(set(self.calls), {'cloud'})
 
+    def test_team_helpers_resolve_and_revalidate_with_real_cloud_configuration(self):
+        from types import SimpleNamespace
+        from backend.agents.http_api import EvolutionHTTP
+        api = EvolutionHTTP.__new__(EvolutionHTTP)
+        api.rt = self.server.rt
+        api.handler = SimpleNamespace(adapter=self.server.adapter)
+        act = api._resolve_act('syndicate-atlas')
+        self.assertEqual(act['provider_name'], 'cloud')
+        result, receipt = api._infer_act(act, {'messages': [{'role': 'user', 'content': 'Owned team task'}],
+            'generation': {'max_tokens': 100}, 'task': 'chat', 'request_id': 'team-helper-cloud-contract'}, None)
+        self.assertTrue(result['ok'], result)
+        self.assertTrue(receipt['model_verified'], receipt)
+        self.assertEqual(self.calls, ['cloud'])
+
     def test_image_without_explicit_task_is_routed_as_vision_and_preserved(self):
         request = {'provider': 'bridge', 'selection_mode': 'automatic_free', 'allow_fallback': False, 'request_id': 'image-http-contract',
                    'messages': [{'role': 'user', 'content': [
