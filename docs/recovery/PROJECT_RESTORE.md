@@ -1,0 +1,77 @@
+# PROJECT RESTORE: estado, causas y aceptación
+
+Actualizado el 21 de diciembre de 2026. Rama `claude/awesome-noether-yjnto2`, basada en `codex/axx-skyline-final@df3eaf0b` con `codex/axx-functional-recovery@67ef4bd1` (PR #11) integrada.
+
+Este documento reúne el registro de causas, el mapa de integración, la aceptación y la preparación de entrega. El detalle por función sigue en [PROJECT_INFINITY](../hyperdrive/PROJECT_INFINITY.md) y en [la recuperación funcional](FUNCTIONAL-RECOVERY-20261221.md).
+
+## Conclusión
+
+Las correcciones existen en el código y **la aplicación instalada no las contiene**. El siguiente paso que cambia lo que ve el propietario es compilar e instalar una candidata, no añadir funciones.
+
+## Identidad (G0)
+
+| Elemento | Valor | Fuente |
+| --- | --- | --- |
+| Commit de referencia `95c27153` | Superado; SKYLINE está en `df3eaf0b` | Git |
+| Instalación | 0.37.1. El encargo indica `7462e926`; el checkpoint de SKYLINE indica `95c27153` | Sin resolver: requiere leer el recibo en el equipo |
+| `main` y `release.json` | 0.30.0, última versión publicada | Git y GitHub |
+| Codex CLI | 0.160.0 entrega 6 modelos; 0.178.0 entrega 9 | Medido por SKYLINE en el equipo del propietario |
+
+## Causas raíz
+
+| Id | Síntoma | Causa | Estado |
+| --- | --- | --- | --- |
+| RC-01 | AX Connect con modelos antiguos o ausentes | El catálogo depende de la versión del cliente y Axx exigía 0.160.0 | Corregido en fuente |
+| RC-02 | Dos reparaciones incompatibles de AX Connect | SKYLINE y PR #11 trabajaron en paralelo, con dos matrices de versiones y dos catálogos | Unificado aquí |
+| RC-03 | Sesión «autenticada» sin modelos ni explicación | El backend informaba `catalog_state` y `catalog_error`; la interfaz no los leía | Corregido aquí |
+| RC-04 | Una respuesta vacía quedaba como catálogo no disponible sin motivo | No se trataba como fallo | Corregido aquí: `MODEL_CATALOG_EMPTY` |
+| RC-05 | Los modelos nuevos no aparecían hasta reiniciar | Un catálogo válido no se renovaba | Corregido aquí: 5 minutos |
+| RC-06 | Connect inutilizable tras elegir una versión que otra compilación no admite | La selección guardada se trataba como error fatal | Corregido aquí: se ignora y se elige una verificada |
+| RC-07 | El backend no arranca si falta `win32com` | `find_spec('win32com.client')` lanza excepción cuando falta el paquete padre | Corregido aquí. El instalador incluye el paquete, así que no explica el fallo del propietario |
+| RC-08 | SKYLINE sin validación de escritorio en CI | Dos versiones exactas de Pillow incompatibles detenían la instalación | Corregido por PR #11, integrado aquí |
+| RC-09 | Regresiones de interfaz invisibles | Decenas de pruebas de interfaz nunca se ejecutaban en CI | Las que pasan se añaden al CI de Windows |
+
+## Pruebas ejecutadas en Linux
+
+Nivel `PASS_FIXTURE`: navegador real con IPC simulado, o backend sin Windows. No acreditan la aplicación instalada.
+
+- AX Connect en la página completa: aprobada, incluida la comprobación nueva de catálogo vacío, sin actualizar y al día.
+- Contrato completo del escritorio (`test-desktop-frontend.cjs`): aprobado tras actualizar una expectativa que `b39ae805` cambió deliberadamente.
+- Arrastre y persistencia de paneles: aprobado, ahora con los scripts y estilos reales.
+- Python fuera de CI: 326 archivos. Aprueban 241 (227 en la primera pasada y 14 al instalar dependencias); 71 no aprueban en este entorno y 14 no contienen casos de pytest. Muchos requieren Windows, DPAPI, CAD o tkinter; la causa no se ha determinado archivo por archivo. Dos agotaron el tiempo y no se compararon.
+- Comparación con la base: los fallos coinciden, salvo `test_child_crash_is_not_clean_exit`. En Linux, `platform.processor()` usa el `subprocess` que esa prueba simula; la ruta de Windows no lo usa. Resultado completo en `restore-sweep-20261221.json`.
+
+Obsoleta: `scripts/test-computer-use.cjs` busca el selector de ventana que Auto Window sustituyó en `17795957`. Sin sustituir.
+
+Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vista `orbit`. Puede deberse a las fuentes de Linux; confirmar en Windows.
+
+## Gates
+
+| Gate | Estado | Falta |
+| --- | --- | --- |
+| G0 | PARTIAL | Leer el recibo de la instalación |
+| G1 | PARTIAL | Repetir AX Connect real sobre la fuente unificada y sobre la candidata instalada |
+| G2 | PARTIAL | Renovar la clave de `axxx3`; decidir Gemini Native |
+| G3 | PARTIAL | Micrófono, ASR y voz reales; Magic Pen con ratón real |
+| G4 | PARTIAL | Acts y Autopilot con modelo real sobre la candidata |
+| G5 | PARTIAL | 48 accesos abren con IPC simulado; faltan sus efectos |
+| G6 | NOT_TESTED | Los siete flujos integrados en el equipo |
+| G7 | NOT_STARTED | Condicionado por el encargo a una base estable |
+| G8 | NOT_TESTED | Medición de FPS, RAM, CPU y GPU en el equipo |
+| G9 | BLOCKED | Compilación en Windows |
+| G10 | BLOCKED | Autorización del propietario y respuesta de Microsoft |
+
+## Procedimiento en Windows
+
+1. Desde un checkout limpio de esta rama: `python scripts/release.py check`.
+2. `npm install -g @openai/codex@0.178.0` si no está instalada.
+3. `python scripts/verify-axx-connect-isolation.py --help` y sigue su preparación con `gpt-6.3-astra`. Consume cuota.
+4. `python scripts/diagnose-functional-runtime.py` contra la instalación actual, para conservar el estado previo.
+5. `python scripts/validate_companion.py --output build/companion-validation.json`.
+6. Compila, instala y verifica según [RELEASING](../RELEASING.md), con versión nueva y autorización expresa.
+7. Repite el paso 4 y recorre los siete flujos. Anota cada resultado como `PASS_REAL`, `FAIL` o `BLOCKED`.
+
+## Bloqueos
+
+- Microsoft: el envío está preparado en [ENVIO-MICROSOFT](../security/ENVIO-MICROSOFT.md). Las muestras y la sesión están en el equipo del propietario.
+- Publicación de esta rama: GitHub respondió 403 al subirla desde la nube.

@@ -1180,8 +1180,9 @@ class ProviderTests(unittest.TestCase):
         process = ControlledProcess(ControlledPipe())
         self.provider._read = lambda owned: None
         self.provider._drain_stderr = lambda owned: None
+        executable = Path(self.temp.name)/'codex.exe'; executable.touch()
         try:
-            with patch('backend.connect.provider.discover_codex', return_value=Path(self.temp.name)/'codex.exe'), \
+            with patch('backend.connect.provider.discover_codex', return_value=executable), \
                     patch('backend.connect.provider.subprocess.run', return_value=SimpleNamespace(
                         returncode=0, stdout='codex-cli 0.160.0\n')), \
                     patch('backend.connect.provider.subprocess.Popen', return_value=process) as popen:
