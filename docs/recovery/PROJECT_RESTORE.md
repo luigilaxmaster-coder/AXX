@@ -74,4 +74,3 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 ## Bloqueos
 
 - Microsoft: el envío está preparado en [ENVIO-MICROSOFT](../security/ENVIO-MICROSOFT.md). Las muestras y la sesión están en el equipo del propietario.
-- Publicación de esta rama: GitHub respondió 403 al subirla desde la nube.
