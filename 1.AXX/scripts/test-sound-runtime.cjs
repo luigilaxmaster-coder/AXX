@@ -89,6 +89,21 @@ const { chromium } = runtime('playwright');
       assert.equal(result.whileMuted, false);
       console.log('Measured Web Audio peak:', result.peak);
     });
+    await check('Resonance palette preset persists and plays stereo cues; Notch taps respect the master mute', async () => {
+      await page.evaluate(() => Axx.flow.select('sound'));
+      await page.locator('#sound-enable-settings').click();
+      await page.selectOption('#sound-palette', 'soft');
+      const result = await page.evaluate(async () => {
+        const audio = Axx.companion.audio;
+        const played = await audio.preview('dive-in', 'state');
+        const channels = audio.buffer('dive-in').numberOfChannels;
+        audio.muteAll(true);
+        const muted = Axx.resonance.cue('click', { surface: 'notch' });
+        audio.muteAll(false);
+        return { pref: Axx.companion.data.prefs.soundPalette, palette: audio.palette, played, channels, muted, previews: document.querySelectorAll('#sound-previews [data-sound="live-start"]').length };
+      });
+      assert.deepEqual(result, { pref: 'soft', palette: 'soft', played: true, channels: 2, muted: false, previews: 1 });
+    });
     await check('Every synthesized cue produces non-clipped PCM with clean start/end and bounded DC', async () => {
       const stats = await page.evaluate(() => Object.keys(Axx.SIGNALS).map(name => {
         const pcm = Axx.synthesizeSignal(name, 48000);
