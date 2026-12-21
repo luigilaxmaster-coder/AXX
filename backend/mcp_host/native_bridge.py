@@ -47,11 +47,42 @@ class NativeMcpBridge:
             self.token = self.gateway['native_token']
         self.state = 'error' if self.configuration_error else 'configured'
         self.last_operation_id = None
+        self.warmup_thread = None
+        self.warmup_cancel = threading.Event()
+        self.warmup_done = threading.Event()
+        self.warmup_done.set()
+        self.startup_error = None
 
     def status(self):
         return {'mode': 'gateway' if self.gateway or self.configuration_error else 'direct',
                 'state': self.state, 'last_operation_id': self.last_operation_id,
-                'endpoint': self.gateway['gateway_url'] if self.gateway else None}
+                'endpoint': self.gateway['gateway_url'] if self.gateway else None,
+                'startup_pending': not self.warmup_done.is_set(), 'startup_error': self.startup_error}
+
+    def warmup(self):
+        """Resume only the configured gateway; admit no primitive or input."""
+        with self.lock:
+            if self.closed or self.configuration_error or not self.gateway or self.warmup_thread is not None:
+                return False
+            self.warmup_done.clear()
+            self.state = 'connecting'
+            def prepare():
+                try:
+                    ensure_gateway(self.gateway, self.state_dir, self.warmup_cancel)
+                    with self.lock:
+                        if not self.closed:
+                            self.state = 'configured'
+                            self.startup_error = None
+                except Exception as exc:
+                    with self.lock:
+                        if not self.closed:
+                            self.state = 'error'
+                            self.startup_error = str(exc) if isinstance(exc, GatewayUnavailable) else type(exc).__name__
+                finally:
+                    self.warmup_done.set()
+            self.warmup_thread = threading.Thread(target=prepare, name='axx-native-gateway-warmup', daemon=True)
+            self.warmup_thread.start()
+            return True
 
     def _start(self, cancelled):
         if self.configuration_error:
@@ -151,6 +182,11 @@ class NativeMcpBridge:
         if tool_name not in NATIVE_TOOLS: raise ValueError('Primitiva no permitida por la fachada nativa')
         item = None
         try:
+            # Do not race a cold container start or hold the bridge lock while
+            # waiting. A cancelled operation never acquires an admission ticket.
+            while not self.warmup_done.wait(.1):
+                if cancelled.is_set() or self.closed:
+                    return ToolResult(False, error='Cancelado antes de MCP', evidence={'cancelled': True, 'effect_uncertain': False})
             with self.lock:
                 if self.active and not self.active['finished'].is_set():
                     return ToolResult(False, error='La operación nativa anterior aún no terminó', evidence={'effect_uncertain': False})
@@ -203,6 +239,8 @@ class NativeMcpBridge:
 
     def close(self):
         self.closed = True
+        self.warmup_cancel.set()
+        if self.warmup_thread: self.warmup_thread.join(timeout=3)
         with self.lock:
             if self.active: self.active['cancelled'].set()
         if self.transport: self.transport.close()

@@ -121,3 +121,13 @@ Observaciones de empaquetado (no son indicios de comportamiento malicioso): el b
 2. Adjuntar `Axx.exe` (18 MB) y, si el portal lo admite, el instalador. Antes de adjuntar registros, quitar rutas locales, identificadores y direcciones.
 3. Registrar la respuesta oficial y la fecha en este documento.
 4. La instalación, la activación del perfil P6 y la aceptación instalada quedan condicionadas a esa respuesta.
+
+### Autorización posterior del propietario — 21 de diciembre de 2026
+
+Para la recuperación funcional actual, el propietario autorizó expresamente:
+«Autorizar las pruebas nativas y la instalación sin esperar el dictamen».
+Se mantienen Defender activo, verificación de hashes, análisis de los artefactos
+finales y conservación de datos, preferencias, conexiones y credenciales. Esta
+decisión permite continuar la entrega Windows y su aceptación nativa; no es
+un veredicto de Microsoft, no resuelve el estado `UNRESOLVED` y no autoriza
+exclusiones del antivirus, evasión, limpieza de datos ni cambios de permisos.

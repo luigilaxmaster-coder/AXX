@@ -14,6 +14,38 @@ spec.loader.exec_module(local)
 
 
 class LocalGatewayTests(unittest.TestCase):
+    def test_resume_allows_cold_healthcheck_after_former_35_second_cutoff(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            local.prepare(root)
+            local.remember_runtime(root, None, True)
+            before = {p.name: p.read_bytes() for p in root.iterdir()}
+            elapsed = [0.0]
+            stop = Mock()
+            stop.is_set.return_value = False
+            stop.wait.side_effect = lambda _seconds: elapsed.__setitem__(0, elapsed[0] + 5)
+            process = Mock(returncode=0)
+            process.communicate.return_value = (b'', None)
+            response = MagicMock()
+            response.__enter__.return_value.status = 200
+            opener = Mock()
+            def health(*_args, **_kwargs):
+                if elapsed[0] < 45:
+                    raise OSError('Cold container is not ready yet')
+                return response
+            opener.open.side_effect = health
+            with patch.object(local.time, 'monotonic', side_effect=lambda: elapsed[0]), \
+                    patch.object(local.shutil, 'which', return_value='docker.exe'), \
+                    patch.object(local, 'wsl_keeper'), \
+                    patch('backend.inference.process_manager.spawn_managed_process', return_value=(process, None)) as spawn, \
+                    patch('backend.inference.process_manager.terminate_process_tree'), \
+                    patch.object(local.urllib.request, 'build_opener', return_value=opener):
+                local.resume(root, stop)
+            self.assertEqual(elapsed[0], 45)
+            self.assertEqual(spawn.call_count, 1)
+            self.assertEqual(spawn.call_args.args[0][-1], 'start')
+            self.assertEqual(before, {p.name: p.read_bytes() for p in root.iterdir()})
+
     def test_resume_only_starts_existing_stack_and_preserves_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);local.prepare(root);local.remember_runtime(root,'Ubuntu-24.04',True)

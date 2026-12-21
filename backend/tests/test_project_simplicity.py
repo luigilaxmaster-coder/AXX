@@ -84,7 +84,7 @@ class IntelligenceProfileTests(unittest.TestCase):
             {'name': 'axx 11', 'kind': 'ollama_cloud', 'model': 'deepseek-v4.1-flash', 'enabled': True,
              'free_confirmed': False, 'billing_allowed': True, 'auth_optional': True,
              'capabilities': ['text', 'vision', 'tools'], 'tasks': ['chat', 'vision']},
-            {'name': 'axx-backup', 'kind': 'custom', 'model': 'backup-model', 'enabled': True,
+            {'name': 'axx-backup', 'kind': 'openai', 'base_url': 'https://backup.example/v1', 'model': 'backup-model', 'enabled': True,
              'free_confirmed': True, 'billing_allowed': False, 'auth_optional': True,
              'capabilities': ['text'], 'tasks': ['chat']},
         ]}

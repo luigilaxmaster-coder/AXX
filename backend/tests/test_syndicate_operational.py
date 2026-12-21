@@ -17,6 +17,9 @@ class OperationalSyndicateTests(unittest.TestCase):
                 {'name': 'ollama-small', 'kind': 'ollama', 'model': 'llama3.2:1b', 'enabled': True},
                 {'name': 'ollama-qwen', 'kind': 'ollama', 'model': 'qwen2.5:latest', 'enabled': True},
                 {'name': 'ollama-qwen-inst', 'kind': 'ollama', 'model': 'qwen2.5:7b-instruct', 'enabled': True},
+                {'name': 'ollama-cloud', 'kind': 'ollama_cloud', 'model': 'cloud-general', 'enabled': True},
+                {'name': 'cloud-backup', 'kind': 'openai', 'model': 'cloud-backup', 'enabled': True,
+                 'base_url': 'https://backup.example/v1'},
             ]
         }
 
@@ -58,9 +61,9 @@ class OperationalSyndicateTests(unittest.TestCase):
             self.assertEqual(res['acts_configured'], len(PACKS))
             self.assertEqual(res['teams_configured'], len(TEAMS))
 
-            # Model selection avoids llama3.2:1b when qwen2.5 weights are available.
+            # The twelve specialists use cloud even when local weights exist.
             for act_summary in res['acts']:
-                self.assertEqual(act_summary['model'], 'qwen2.5:7b-instruct')
+                self.assertEqual(act_summary['model'], 'cloud-general')
                 p = reg.get_profile(act_summary['agent_id'])
                 self.assertTrue(p['enabled'])
                 self.assertEqual(p['intelligence']['fallback'], 'authorized_profiles')

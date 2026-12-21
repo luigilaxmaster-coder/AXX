@@ -10,6 +10,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = {'contract', 'renderer_build', 'backend_tests', 'browser_tests'}
 SHARED_MEMORY_INPUTS = ('backend/host_environment.py', 'backend/tests/test_host_environment.py',
+    'backend/inference/ollama_capabilities.py', 'backend/tests/test_ollama_model_metadata.py',
+    'backend/tests/test_visual_model_selection.py', 'backend/tests/test_acts_cloud_only.py',
+    'backend/mcp_host/native_bridge.py', 'backend/tests/test_native_gateway_warmup.py',
+    'scripts/anythingmcp-local.py', 'backend/tests/test_anythingmcp_local.py',
+    '1.AXX/scripts/prompt-contracts.js', '1.AXX/scripts/native-voice.js', '1.AXX/scripts/test-functional-routing.cjs',
+    'backend/tests/test_functional_http_routing.py', 'backend/agents/video_editing.py',
+    'backend/tests/test_video_editing.py', 'backend/actions/creative_studio_tool.py',
+    'backend/agents/creative_studio.py', 'backend/agents/profiles.py', 'backend/agents/syndicate.py',
+    'backend/inference/intelligence_profile.py',
     'backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
     'backend/agents/reflex.py', 'backend/inference/vault.py', 'backend/inference/budget.py',
     'backend/actions/window_events.py', 'backend/tests/test_window_events.py',

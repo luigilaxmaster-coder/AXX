@@ -173,7 +173,10 @@ def resume(folder, cancelled=None):
         raise ValueError('La configuración de la pasarela cambió; revísala antes de reiniciarla.')
     engine = docker_command(distribution)
     if not engine: raise ValueError('Docker o WSL no están disponibles para iniciar la pasarela.')
-    deadline = time.monotonic()+35
+    # The pinned app's healthcheck allows a 20 s warmup plus twenty 5 s
+    # attempts. A cold database/container start can legitimately exceed 35 s.
+    # Cancellation still interrupts both process and readiness waits.
+    deadline = time.monotonic()+180
     def run(command):
         if cancelled.is_set(): raise ValueError('Inicio de pasarela cancelado.')
         process,job = spawn_managed_process(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)

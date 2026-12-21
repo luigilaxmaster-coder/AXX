@@ -558,77 +558,17 @@
     if (chatPanel) draftVisibility.observe(chatPanel, { attributes: true, attributeFilter: ['hidden', 'data-view'] });
     window.addEventListener('pagehide', () => draftVisibility.disconnect());
 
-    if (!window.__contractCalls && !window.__calls) {
-        const supportedLangs = new Set(['es', 'en', 'fr', 'pt', 'de', 'it']);
-        const localTranslator = {
-            async availability(pair) {
-                const src = String(pair?.sourceLanguage || '').split('-')[0].toLowerCase();
-                const tgt = String(pair?.targetLanguage || '').split('-')[0].toLowerCase();
-                return (supportedLangs.has(src) && supportedLangs.has(tgt)) ? 'available' : 'unavailable';
-            },
-            async create(options) {
-                const src = String(options?.sourceLanguage || 'es').split('-')[0].toLowerCase();
-                const tgt = String(options?.targetLanguage || 'en').split('-')[0].toLowerCase();
-                options?.monitor?.({ addEventListener() {} });
-                let destroyed = false;
-                return {
-                    async translate(text, translateOpts) {
-                        if (destroyed) throw new DOMException('Traductor cerrado', 'AbortError');
-                        const signal = translateOpts?.signal;
-                        if (signal?.aborted) throw new DOMException('Traducción cancelada', 'AbortError');
-                        const request_id = 'tr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-                        const onAbort = () => {
-                            void Axx.backendRequest('POST', '/axx-api/chat/cancel', { request_id }).catch(() => {});
-                        };
-                        signal?.addEventListener?.('abort', onAbort, { once: true });
-                        try {
-                            const res = await Axx.backendRequest('POST', '/axx-api/translate', {
-                                text: String(text || ''),
-                                source_lang: src,
-                                selection_mode: Axx.companion.data.prefs.selection_mode || 'manual',
-                                target_lang: tgt,
-                                request_id
-                            });
-                            if (destroyed || signal?.aborted) throw new DOMException('Traducción cancelada', 'AbortError');
-                            if (!res?.ok || typeof res.translated_text !== 'string') {
-                                throw new Error(res?.error?.message || 'No se pudo completar la traducción local.');
-                            }
-                            return res.translated_text;
-                        } finally {
-                            signal?.removeEventListener?.('abort', onAbort);
-                        }
-                    },
-                    destroy() { destroyed = true; }
-                };
-            }
-        };
-        try {
-            Object.defineProperty(window, 'Translator', { configurable: true, writable: true, value: localTranslator });
-        } catch {
-            window.Translator = localTranslator;
+    // Never replace the browser Translator API with remote inference. Expose
+    // the actual available engine before the user submits any text.
+    if (!window.Translator) {
+        for (const [id, provider] of [['translation-engine', 'model'], ['v18-engine', 'provider']]) {
+            const select = document.getElementById(id);
+            const option = select?.querySelector('option[value="browser"]');
+            if (option) { option.disabled = true; option.textContent = 'Traductor del navegador (no disponible en este motor)'; }
+            if (select?.value === 'browser') select.value = provider;
         }
-    }
-
-    if (!window.__contractCalls && !window.__calls) {
-        if (Axx.VoiceTranslation18?.prototype?.prepare) {
-            const origPrepare = Axx.VoiceTranslation18.prototype.prepare;
-            Axx.VoiceTranslation18.prototype.prepare = async function (engine, from, to) {
-                if (engine === 'provider' && !this.companion?.brain?.connected && this.companion?.connect) {
-                    try { await this.companion.connect(); } catch {}
-                }
-                return origPrepare.call(this, engine, from, to);
-            };
-        }
-        if (Axx.Symbiosis?.prototype?.translate) {
-            const origSymTranslate = Axx.Symbiosis.prototype.translate;
-            Axx.Symbiosis.prototype.translate = async function () {
-                const engine = document.getElementById('translation-engine')?.value;
-                if (engine !== 'browser' && !this.companion?.brain?.connected && this.companion?.connect) {
-                    try { await this.companion.connect(); } catch {}
-                }
-                return origSymTranslate.call(this);
-            };
-        }
+        const note = document.getElementById('translation-state');
+        if (note) note.textContent = 'Motor seleccionado: tu proveedor de IA. El texto solo se envía al pulsar Traducir.';
     }
 
     class WakeController {

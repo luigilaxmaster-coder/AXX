@@ -1132,6 +1132,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
 
                 envelope = {'provider_name': body.get('provider_name', ''), 'model': body.get('model', ''), 'task': body.get('axx_task', 'chat'), 'messages': body.get('messages', []),
                     'generation': {key: body[key] for key in ('temperature', 'max_tokens', 'tools') if key in body}}
+                if envelope['task'] == 'chat' and any(
+                        isinstance(message, dict) and isinstance(message.get('content'), list) and any(
+                            isinstance(part, dict) and part.get('type') == 'image_url'
+                            for part in message['content']) for message in envelope['messages']):
+                    envelope['task'] = 'vision'
                 for key in ('request_id', 'conversation_id', 'deadline_ms', 'sensitivity', 'selection_mode'):
                     if key in body:
                         envelope[key] = body[key]
@@ -1160,22 +1165,39 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     config = self.adapter.config if self.adapter is not None else {}
                     wants_tools = body.get('axx_tools') is True
                     if act['selection_mode'] == 'manual':
+                        wants_vision = any(isinstance(m.get('content'), list) and any(
+                            isinstance(part, dict) and part.get('type') == 'image_url' for part in m['content'])
+                            for m in envelope.get('messages', []) if isinstance(m, dict))
                         def _provider_usable(name, model):
                             entry = next((p for p in config.get('providers', []) if isinstance(p, dict)
                                           and p.get('name') == name), None)
                             if not entry or entry.get('enabled') is not True or entry.get('candidate_only') is True:
                                 return False
+                            if act.get('cloud_only'):
+                                from backend.inference.intelligence_profile import cloud_provider
+                                if not cloud_provider(entry):
+                                    return False
                             if entry.get('kind') != 'ollama_cloud':
                                 declared = {str(entry.get('model') or '')} | {str(m) for m in (entry.get('fallback_models') or [])}
                                 if str(model or '') not in declared:
                                     return False
                             if wants_tools and 'tools' not in (entry.get('capabilities') or []):
                                 return False
+                            if wants_vision and 'vision' not in (entry.get('capabilities') or []):
+                                return False
+                            if entry.get('kind') == 'ollama_cloud' and (wants_tools or wants_vision):
+                                from backend.inference.ollama_capabilities import declared_capabilities
+                                declared = declared_capabilities(entry, model)
+                                if declared is not None and (wants_tools and 'tools' not in declared or wants_vision and 'vision' not in declared):
+                                    return False
                             return True
-                        raw_candidates = [{'provider_name': act['provider_name'], 'model': act['model']}, *act.get('fallback_candidates', [])]
-                        if active_profile is not None and config:
+                        allow_act_fallback = act.get('fallback') == 'authorized_profiles'
+                        raw_candidates = [{'provider_name': act['provider_name'], 'model': act['model']},
+                                          *(act.get('fallback_candidates', []) if allow_act_fallback else [])]
+                        if active_profile is not None and config and allow_act_fallback:
                             fresh = active_profile.candidates(
                                 config, task=envelope.get('task', 'chat'), needs_tools=wants_tools,
+                                needs_vision=wants_vision, cloud_only=bool(act.get('cloud_only')),
                                 sensitive=body.get('sensitivity') == 'approved_sensitive',
                                 provider_name=act['provider_name'], model=act['model'])
                             for item in fresh:
@@ -1507,11 +1529,17 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         config_for_route = (self.adapter.config
                                             if self.adapter is not None and isinstance(getattr(self.adapter, 'config', None), dict)
                                             else {})
+                        # The desktop's legacy "automatic_free" preference is
+                        # resolved by the owner's unified profile, including
+                        # its saved free-only/authorized budget. The low-level
+                        # router's automatic_free policy remains strictly free.
+                        owner_automatic = (act is None and body.get('provider') == 'bridge'
+                                           and envelope.get('selection_mode') == 'automatic_free')
                         if act is not None and act.get('selection_mode') == 'manual' and provider_candidates:
                             route_candidates = list(provider_candidates)
-                        elif envelope.get('selection_mode', 'manual') == 'manual':
-                            primary = {'provider_name': envelope.get('provider_name') or '',
-                                       'model': envelope.get('model') or ''}
+                        elif envelope.get('selection_mode', 'manual') == 'manual' or owner_automatic:
+                            primary = {'provider_name': '' if owner_automatic else envelope.get('provider_name') or '',
+                                       'model': '' if owner_automatic else envelope.get('model') or ''}
                             matches_primary = any(
                                 isinstance(p, dict) and p.get('name') == primary['provider_name']
                                 and p.get('enabled') is True
@@ -1519,13 +1547,13 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                      or str(p.get('model')) in ({primary['model']} | {str(m) for m in (p.get('fallback_models') or [])}))
                                 for p in config_for_route.get('providers', []))
                             if (runtime is None and not matches_primary
-                                    and body.get('allow_fallback', True) is not False and self.adapter is not None):
+                                    and (owner_automatic or body.get('allow_fallback', True) is not False) and self.adapter is not None):
                                 try:
                                     runtime = EvolutionHTTP(self).rt
                                     active_profile = getattr(runtime, 'intelligence_profile', None)
                                 except Exception:
                                     runtime, active_profile = None, None
-                            if (active_profile is not None and body.get('allow_fallback', True) is not False):
+                            if (active_profile is not None and (owner_automatic or body.get('allow_fallback', True) is not False)):
                                 needs_tools_now = bool(envelope.get('generation', {}).get('tools'))
                                 needs_vision_now = any(
                                     isinstance(m.get('content'), list) and any(
@@ -1537,7 +1565,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     needs_tools=needs_tools_now, needs_vision=needs_vision_now,
                                     sensitive=body.get('sensitivity') == 'approved_sensitive',
                                     provider_name=primary['provider_name'], model=primary['model'])
-                                route_candidates = computed[:4]
+                                route_candidates = computed[:1 if body.get('allow_fallback') is False else 4]
                             if not route_candidates and (primary['provider_name'] or primary['model']):
                                 route_candidates = [primary]
                         if route_candidates:
@@ -1549,13 +1577,19 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 attempt_env = dict(envelope)
                                 attempt_env['provider_name'] = candidate['provider_name']
                                 attempt_env['model'] = candidate['model']
+                                attempt_env['selection_mode'] = 'manual'
                                 res = self.adapter.route(attempt_env, **route_kwargs, **budget_kw)
                                 last_result = res
                                 if res.get('ok'):
                                     result = res
                                     used_env = attempt_env
-                                    if index > 0 or (candidate['provider_name'], candidate['model']) != (
-                                            envelope.get('provider_name'), envelope.get('model')):
+                                    if owner_automatic:
+                                        route = result.setdefault('route', {})
+                                        if isinstance(route, dict):
+                                            route['selection_policy'] = 'owner_unified_profile'
+                                            route['requested_selection_mode'] = 'automatic_free'
+                                    if index > 0 or (not owner_automatic and (candidate['provider_name'], candidate['model']) != (
+                                            envelope.get('provider_name'), envelope.get('model'))):
                                         route = result.setdefault('route', {})
                                         if isinstance(route, dict):
                                             route.setdefault('fallback_used', True)
@@ -2384,6 +2418,16 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     ],
                     'generation': {'temperature': 0.1, 'max_tokens': 1024}
                 }
+                runtime = getattr(self.server, 'evolution_runtime', None)
+                intelligence = getattr(runtime, 'intelligence_profile', None)
+                if intelligence is not None:
+                    choices = intelligence.candidates(self.adapter.config, task='translation')
+                    if not choices:
+                        self._send_json(502, {'ok': False, 'error': {'code': 'NO_TRANSLATION_ROUTE',
+                            'message': 'No hay un proveedor de texto autorizado para traducir. Revisa Inteligencia y asistencia.'}})
+                        return
+                    selected = choices[0]
+                    envelope.update(selection_mode='manual', provider_name=selected['provider_name'], model=selected['model'])
                 result = self.adapter.route(envelope)
                 if not result.get('ok'):
                     code = result.get('error', {}).get('code')
@@ -2401,7 +2445,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     'source_lang': src,
                     'target_lang': tgt,
                     'engine': route_meta.get('provider', 'local-ai'),
-                    'model': route_meta.get('model', ''),
+                    'model': route_meta.get('configured_model') or route_meta.get('model') or envelope.get('model', ''),
                     'request_id': req_id
                 })
             elif path in ('/axx-api/screen/start','/axx-api/screen/control','/axx-api/screen/open'):
@@ -2892,6 +2936,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         from backend.mcp_host.native_bridge import NativeMcpBridge
         executor.native_bridge = NativeMcpBridge(state_dir)
         services.append(executor.native_bridge)
+        executor.native_bridge.warmup()
         learning = ActionLearning(commands, adapter)
         commands.learning = learning
         anticipation = AnticipationService(commands)

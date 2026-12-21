@@ -16,6 +16,12 @@
             p95: values.length ? values[Math.ceil(values.length * .95) - 1] : null};
     };
     Axx.promptContracts = {
+        taskFor(p, messages) {
+            if (translationOf(messages) || p.prompt_mode === 'translation') return 'translation';
+            if (messages.some(item => Array.isArray(item.content) && item.content.some(part => part?.type === 'image_url'))
+                || p.prompt_mode === 'perception') return 'vision';
+            return 'chat';
+        },
         async prepare(p, messages, signal) {
             if (!Axx.isNative()) return messages;
             if (signal?.aborted) throw new DOMException('Solicitud cancelada', 'AbortError');

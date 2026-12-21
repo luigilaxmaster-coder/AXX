@@ -90,6 +90,16 @@ def automatic_free(provider):
     return provider.get('cost_evidence') == 'free_tier' or direct_local(provider)
 
 
+def supports_task(provider, task):
+    tasks = provider.get('tasks')
+    if not tasks or '*' in tasks or task in tasks:
+        return True
+    # Translation is ordinary text chat on a direct LLM connection. Anonymous
+    # gateways keep their task-specific verified profiles and strict limits.
+    return (task == 'translation' and 'chat' in tasks
+            and provider.get('kind') != 'freellmapi' and provider.get('route_kind') != 'proxy')
+
+
 def effective_output_tokens(request: dict, provider: dict, *, automatic: bool) -> int | None:
     """Resolve an output target without expanding any configured ceiling."""
     task = str(request.get('axx_task', 'chat')).casefold()
@@ -1366,8 +1376,7 @@ class Router:
                     continue
             if not required.issubset(provider['capabilities']):
                 continue
-            tasks = provider.get('tasks')
-            if tasks and '*' not in tasks and task not in tasks:
+            if not supports_task(provider, task):
                 continue
             if request.get('axx_sensitive') and not provider.get('allow_sensitive', False):
                 continue
@@ -1475,7 +1484,19 @@ class Router:
                 and request.get('model')
                 and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
             ):
-                p = {**p, 'model': str(request['model'])}
+                from .ollama_capabilities import canonical_model
+                variant = canonical_model(p, str(request['model']), deadline=deadline_time)
+                capabilities = list(p.get('capabilities') or [])
+                if needs_vision or needs_tools:
+                    from .ollama_capabilities import declared_capabilities
+                    declared = declared_capabilities(p, variant, deadline=deadline_time)
+                else:
+                    declared = None
+                different_model = variant.removeprefix('models/') != str(p['model']).removeprefix('models/')
+                for feature in ('vision', 'tools'):
+                    if (declared is not None and feature not in declared) or (declared is None and different_model):
+                        capabilities = [cap for cap in capabilities if cap != feature]
+                p = {**p, 'model': variant, 'capabilities': capabilities}
             if source_profile_ids is not None and (profile_id(p) not in source_profile_ids
                     or source_context_reason(p) != 'eligible'):
                 continue
@@ -1532,8 +1553,7 @@ class Router:
 
             # Task & sensitivity checks
             if not is_probe:
-                tasks = p.get('tasks')
-                if tasks and '*' not in tasks and req_task not in tasks:
+                if not supports_task(p, req_task):
                     continue
             if req_sensitive and not p.get('allow_sensitive', False):
                 continue

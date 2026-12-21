@@ -20,6 +20,7 @@ PARAMETERS = {
                        'frame_duration_frames', 'width', 'height', 'allow_paid',
                        'provider_authorized', 'budget_approved', 'budget_usd',
                        'preferred_provider', 'dry_run'},
+    'video_edit': {'clips', 'narration_path', 'music_path', 'music_gain', 'fps', 'width', 'height', 'output_stem', 'allow_paid'},
 }
 
 ADAPTERS = {
@@ -42,7 +43,7 @@ ADAPTERS = {
 
 class CreativeStudioActionTool:
     name = 'creative_studio_action'
-    version = '1.0.0'
+    version = '1.1.0'
     description = 'Run an approved Creative Studio modality and independently verify registered artifacts.'
 
     def verify_preconditions(self, inputs):
@@ -75,7 +76,7 @@ class CreativeStudioActionTool:
         if not any(resolved.is_relative_to(root.resolve()) for root in roots):
             raise PermissionError('Creative input is outside approved workspace roots')
         if resolved.stat().st_size > max_bytes:
-            raise ValueError('Creative input exceeds 40 MiB')
+            raise ValueError(f'Creative input exceeds {max_bytes // (1024 * 1024)} MiB')
         return str(resolved)
 
     @staticmethod
@@ -112,6 +113,17 @@ class CreativeStudioActionTool:
             for key in ('source_path',):
                 if params.get(key):
                     params[key] = self._selected_file(params[key], roots)
+            if action == 'video_edit':
+                clips = params.get('clips')
+                if not isinstance(clips, list) or not 1 <= len(clips) <= 32:
+                    raise ValueError('Video editing requires 1..32 existing clips')
+                params['clips'] = [{**clip, 'path': self._selected_file(clip['path'], roots, max_bytes=512 * 1024 * 1024)}
+                                   for clip in clips if isinstance(clip, dict) and 'path' in clip]
+                if len(params['clips']) != len(clips):
+                    raise ValueError('Each video clip requires an exact source file')
+                for key in ('narration_path', 'music_path'):
+                    if params.get(key) is not None:
+                        params[key] = self._selected_file(params[key], roots, max_bytes=512 * 1024 * 1024)
             for key in ('keyframes',):
                 if params.get(key):
                     if not isinstance(params[key], list) or len(params[key]) > 48:
@@ -139,7 +151,7 @@ class CreativeStudioActionTool:
         params.pop('dry_run', None)
         params.pop('budget_usd', None)
         params['run_id'] = str(operation_id)
-        if action in ('texture_map', 'image_edit', 'storyboard_render', 'video_generate'):
+        if action in ('texture_map', 'image_edit', 'storyboard_render', 'video_generate', 'video_edit'):
             params['output_stem'] = stem
         try:
             if action == 'texture_map':
@@ -153,6 +165,8 @@ class CreativeStudioActionTool:
                 return ToolResult(False, error='NO_FREE_IMAGE_GENERATION_PROVIDER',
                                   evidence={'effect_uncertain': False, 'dispatch_status': 'not_attempted',
                                             'paid_provider_allowed': False})
+            elif action == 'video_edit':
+                output = service.video_edit(**params, cancelled=cancelled)
             else:
                 output = service.video_generate(**params)
             artifacts = self._artifacts(output)

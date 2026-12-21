@@ -8,11 +8,13 @@ paid billing and never touches the AX Connect reserve.
 from __future__ import annotations
 
 import json
+import ipaddress
 import os
 import re
 import sqlite3
 import threading
 import time
+import urllib.parse
 from typing import Any, Iterable
 
 from backend.agents.syndicate_catalog import (
@@ -128,11 +130,15 @@ def _provider_models(provider: dict, preference: str) -> list[str]:
         if isinstance(values, list):
             declared.extend(v for v in values if isinstance(v, str) and v.strip())
     if provider.get('kind') == 'ollama_cloud':
-        # A single Ollama Cloud key authorizes its cloud catalogue; these IDs
-        # are the catalogue's documented/curated names already used by AXX.
-        for cloud_model in (*CLOUD_KNOWN_SUFFIXES, *CLOUD_PREFERRED_MODELS):
-            if cloud_model not in declared:
-                declared.append(cloud_model)
+        from .ollama_capabilities import available_models, canonical_model
+        catalog = available_models(provider)
+        if catalog is not None:
+            # Availability is upstream evidence; historical preference tables
+            # rank that evidence but never manufacture available model ids.
+            declared = [name for name, caps in catalog.items() if 'completion' in caps]
+            configured = canonical_model(provider, configured)
+            if configured not in declared:
+                configured = ''
     ranked = []
     universe = [configured, *declared]
     for wanted in order:
@@ -155,12 +161,34 @@ def provider_can_serve(provider: dict, *, task: str = 'chat', needs_tools: bool 
         return False
     if needs_vision and 'vision' not in caps:
         return False
-    tasks = provider.get('tasks')
-    if tasks and '*' not in tasks and task not in tasks:
+    from .router import supports_task
+    if not supports_task(provider, task):
         return False
     if sensitive and provider.get('allow_sensitive') is not True:
         return False
     return True
+
+
+def cloud_provider(provider: dict) -> bool:
+    """Known cloud transports only; a local daemon or anonymous proxy is not one."""
+    kind = provider.get('kind')
+    if kind not in {'ollama_cloud', 'openai', 'anthropic', 'gemini', 'openrouter', 'groq', 'deepseek', 'mistral'}:
+        return False
+    raw = provider.get('base_url')
+    if not raw:
+        return kind == 'ollama_cloud'  # semantic config fixtures; real router requires the URL
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+        host = parsed.hostname or ''
+        if parsed.scheme != 'https' or parsed.username or parsed.password or host.casefold() == 'localhost' or host.endswith('.local'):
+            return False
+        try:
+            address = ipaddress.ip_address(host)
+            return address.is_global
+        except ValueError:
+            return bool(host and '.' in host)
+    except (ValueError, TypeError):
+        return False
 
 
 class UnifiedIntelligenceProfile:
@@ -332,7 +360,7 @@ class UnifiedIntelligenceProfile:
     def candidates(self, config: dict | None, *, task: str = 'chat', needs_tools: bool = False,
                    needs_vision: bool = False, sensitive: bool = False, provider_name: str | None = None,
                    model: str | None = None, exclude: Iterable[tuple[str, str]] = (),
-                   preference: str | None = None) -> list[dict[str, str]]:
+                   preference: str | None = None, cloud_only: bool = False) -> list[dict[str, str]]:
         profile = self._load()
         config = config or {}
         mode = effective_preference(preference or profile.get('preference'), task)
@@ -341,9 +369,12 @@ class UnifiedIntelligenceProfile:
         primary, _issue, primary_model = self._resolve_primary(config, scratch) if ordered else (None, 'NO_AUTHORIZED_PROVIDER', '')
         excluded = {(str(p), str(m)) for p, m in (exclude or ())}
         candidates: list[dict[str, str]] = []
+        metadata_deadline = time.monotonic() + 2
 
         def add(provider: dict, candidate_model: str) -> None:
             if not provider or not candidate_model:
+                return
+            if cloud_only and not cloud_provider(provider):
                 return
             key = (provider['name'], candidate_model)
             if key in excluded or provider.get('kind') == 'freellmapi' and provider.get('name') != (provider_name or ''):
@@ -353,6 +384,17 @@ class UnifiedIntelligenceProfile:
             if not provider_can_serve(provider, task=task, needs_tools=needs_tools,
                                       needs_vision=needs_vision, sensitive=sensitive):
                 return
+            # A cloud key can authorize a catalogue, but the saved connection's
+            # vision declaration describes its configured model, not every id
+            # in that catalogue. Unknown variants never inherit image access.
+            if needs_vision and provider.get('kind') == 'ollama_cloud':
+                from .ollama_capabilities import declared_capabilities
+                declared = declared_capabilities(provider, candidate_model, deadline=metadata_deadline)
+                if declared is not None:
+                    if 'vision' not in declared:
+                        return
+                elif _norm_model(candidate_model) != _norm_model(provider.get('model', '')):
+                    return
             if any(item['provider_name'] == key[0] and item['model'] == key[1] for item in candidates):
                 return
             candidates.append({'provider_name': key[0], 'model': key[1], 'kind': provider.get('kind') or ''})
@@ -398,6 +440,9 @@ class UnifiedIntelligenceProfile:
         if profile.get('preference') == 'manual' and not profile.get('primary_provider'):
             return None
         config = config or {}
+        if intel.get('cloud_only') is True or str(act.get('agent_id', '')) in {
+                'syndicate-' + name.lower() for name in PACKS}:
+            config = {**config, 'providers': [p for p in config.get('providers', []) if cloud_provider(p)]}
         ordered = self._ordered_providers(config, profile)
         if not ordered:
             return None

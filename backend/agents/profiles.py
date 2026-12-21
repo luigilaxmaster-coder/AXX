@@ -458,6 +458,10 @@ def validate_agent_profile(profile: Any) -> dict[str, Any]:
         if type(intel['inherit_global']) is not bool:
             raise AgentProfileValidationError('intelligence.inherit_global must be a boolean')
         clean_intel['inherit_global'] = intel['inherit_global']
+    if 'cloud_only' in intel:
+        if type(intel['cloud_only']) is not bool:
+            raise AgentProfileValidationError('intelligence.cloud_only must be a boolean')
+        clean_intel['cloud_only'] = intel['cloud_only']
 
     # Voice validation (connected to AXX's real voice engine & preserving microphone preferences)
     voice = profile.get('voice') or {}

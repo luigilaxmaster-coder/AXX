@@ -25,7 +25,9 @@ class SyndicateTests(unittest.TestCase):
         self.assertEqual(len(r.list_profiles()),12)
         for p in r.list_profiles():
             self.assertFalse(r.list_permissions(p['agent_id']))
-            self.assertEqual(p['intelligence']['model_id'],'llama3.2:1b')
+            self.assertEqual(p['intelligence']['model_id'],'')
+            self.assertTrue(p['intelligence']['cloud_only'])
+            self.assertTrue(p['enabled'])  # deterministic recipes still need no model
         for team in r.list_teams():
             self.assertEqual({m['agent_id'] for m in team['members']},
                              {'syndicate-'+n.lower() for n in TEAMS[team['title']]})
@@ -90,17 +92,19 @@ class SyndicateTests(unittest.TestCase):
 
     def test_refresh_bindings_preserves_customized_and_personal(self):
         from backend.agents.syndicate import refresh_bindings
-        stale = {'providers': [dict(name='ollama-local', kind='ollama', model='missing:model', enabled=True)]}
+        stale = {'providers': [dict(name='cloud', kind='ollama_cloud', model='missing:model', enabled=True)]}
         provision(self.registry, stale)
         self.registry.create_profile(dict(profile('ATLAS', stale), agent_id='personal', name='Personal', collaboration={'mention': 'personal'}))
         # Customize FORGE (revision becomes 2)
         forge = self.registry.get_profile('syndicate-forge')
         self.registry.update_profile('syndicate-forge', {'instructions': 'Custom Forge instructions'}, expected_revision=forge['revision'])
         # Refresh with new config
-        outcome = refresh_bindings(self.registry, self.config)
+        updated_config = {'providers': [*self.config['providers'],
+            dict(name='cloud', kind='ollama_cloud', model='cloud-model', enabled=True)]}
+        outcome = refresh_bindings(self.registry, updated_config)
         self.assertIn('syndicate-atlas', outcome['updated'])
         self.assertIn('syndicate-forge', outcome['skipped'])
-        self.assertEqual(self.registry.get_profile('syndicate-atlas')['intelligence']['model_id'], 'llama3.2:1b')
+        self.assertEqual(self.registry.get_profile('syndicate-atlas')['intelligence']['model_id'], 'cloud-model')
         self.assertEqual(self.registry.get_profile('syndicate-forge')['intelligence']['model_id'], 'missing:model')
         self.assertEqual(self.registry.get_profile('personal')['intelligence']['model_id'], 'missing:model')
 

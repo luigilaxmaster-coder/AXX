@@ -131,6 +131,11 @@ jobs:
           python 1.AXX/scripts/test-sentinel-ui.py -q
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/test-simplicity-ui.py
+      - name: Functional model routing, cloud-only Acts and cold native gateway
+        run: |
+          python -m unittest backend.tests.test_visual_model_selection backend.tests.test_ollama_model_metadata backend.tests.test_acts_cloud_only backend.tests.test_functional_http_routing backend.tests.test_native_gateway_warmup backend.tests.test_anythingmcp_local backend.tests.test_video_editing -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node 1.AXX/scripts/test-functional-routing.cjs
       - name: Composer tools through the real page and backend (scripted provider, phase 6)
         run: node 1.AXX/scripts/test-composer-tools.cjs
       - name: Telegram and desktop command regressions

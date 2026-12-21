@@ -1,0 +1,70 @@
+// Actual BrainClient and translation handler; isolated transport, no desktop input.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
+const html=fs.readFileSync('1.AXX/Axx.html','utf8');
+const brain=html.slice(html.indexOf('    class BrainClient {'),html.indexOf('    Axx.BrainClient = BrainClient;'));
+const translation=html.slice(html.indexOf('        async translate() {'),html.indexOf('        cancelTranslation(',html.indexOf('        async translate() {')));
+const context={AbortController,DOMException,URL,setTimeout,clearTimeout,crypto:webcrypto,performance};
+const calls=[];
+const Axx={isNative:()=>true,backendRequest:async(method,path,body)=>{
+  calls.push({method,path,body});
+  if(path==='/axx-api/prompts/compose')return {text:'Canonical policy',version:'fixture',mode:body.mode,characters:16,sha256:'0'.repeat(64)};
+  if(path==='/axx-api/chat')return {choices:[{message:{content:'answer'},finish_reason:'stop'}],axx_router:{configured_model:'effective-cloud-model'}};
+  throw Error('Unexpected request '+path);
+}};
+vm.runInNewContext(fs.readFileSync('1.AXX/scripts/prompt-contracts.js','utf8'),{...context,window:{Axx}});
+vm.runInNewContext(brain+'\nAxx.BrainClient=BrainClient;', {...context,Axx});
+const elements=Object.fromEntries(['source','from','to','engine','output','state','start'].map(id=>['translation-'+id,{value:'',textContent:'',disabled:false}]));
+const handler=vm.runInNewContext('({'+translation+'})',{...context,Axx,sx:id=>elements[id]});
+const fresh=({provider='bridge',native=true,engine='ai',text='Hello'}={})=>{
+  Axx.isNative=()=>native;
+  for(const element of Object.values(elements))Object.assign(element,{value:'',textContent:'',disabled:false});
+  elements['translation-source'].value=text;
+  elements['translation-from'].value='en';elements['translation-to'].value='es';elements['translation-engine'].value=engine;
+  const prefs=Object.freeze({provider,model:'saved-model',selection_mode:provider==='bridge'?'automatic_free':'manual'});
+  return {translateGeneration:0,cancelTranslation(){this.translateGeneration++;},notice(){throw Error('Unexpected notice');},
+    translatorClass:()=>null,companion:{data:{prefs},brain:{connected:false,async chat(p,m,s,delta){
+      assert.equal(p.prompt_mode,'translation');assert.notEqual(p,prefs);delta('Hola');
+      return {text:'Hola',reason:'stop',route:{configured_model:'effective-cloud-model'}};
+    }}}};
+};
+(async()=>{
+  const client=new Axx.BrainClient();
+  const prefs={provider:'bridge',selection_mode:'automatic_free',model:'saved-model'};
+  const image=[{role:'user',content:[{type:'text',text:'Describe the image'},{type:'image_url',image_url:{url:'data:image/png;base64,OWNED_FIXTURE'}}]}];
+  await client.chat(prefs,image,new AbortController().signal,()=>{});
+  const visual=calls.findLast(c=>c.path==='/axx-api/chat').body;
+  assert.equal(visual.axx_task,'vision');assert.equal(visual.messages.at(-1).content[1].type,'image_url');
+  await client.chat(prefs,[{role:'system',content:"Translate the user's text from en to es. Return only translation."},{role:'user',content:'Hello'}],new AbortController().signal,()=>{});
+  assert.equal(calls.findLast(c=>c.path==='/axx-api/chat').body.axx_task,'translation');
+  assert.equal(Axx.promptContracts.taskFor({},[{role:'user',content:[{type:'text',text:'hello'}]}]),'chat');
+  assert.equal(Axx.promptContracts.taskFor({},[{role:'user',content:"Translate the user's text from en to es."}]),'chat');
+  let tool=fresh();await handler.translate.call(tool);
+  assert.equal(elements['translation-output'].value,'Hola');
+  assert.match(elements['translation-state'].textContent,/effective-cloud-model/);
+  assert.equal(tool.companion.data.prefs.model,'saved-model');
+  tool=fresh({provider:'chatgpt'});let sent=0;tool.companion.brain.chat=async()=>{sent++;};
+  await handler.translate.call(tool);assert.equal(sent,0);assert.match(elements['translation-state'].textContent,/Conecta primero/);
+  tool=fresh({engine:'browser'});tool.companion.brain.chat=async()=>{sent++;};
+  await handler.translate.call(tool);assert.equal(sent,0);assert.match(elements['translation-state'].textContent,/no expone Translator/);
+  tool=fresh();tool.companion.brain.chat=async()=>({text:'',reason:'stop'});
+  await handler.translate.call(tool);assert.match(elements['translation-state'].textContent,/no devolvió una traducción válida/);
+  tool=fresh();let finish;tool.companion.brain.chat=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=handler.translate.call(tool);tool.translateGeneration++;finish({text:'late response',reason:'stop'});await pending;
+  assert.equal(elements['translation-output'].value,'');
+  const voiceClass=html.slice(html.indexOf('    class VoiceTranslation18 {'),html.indexOf('    Axx.VoiceTranslation18 = VoiceTranslation18;'));
+  vm.runInNewContext(voiceClass+'\nAxx.VoiceTranslation18=VoiceTranslation18;', {...context,Axx,window:{Axx}});
+  tool=fresh();const voice=new Axx.VoiceTranslation18(tool.companion);
+  await voice.prepare('provider','en','es');assert.equal(voice.ready,true);assert.equal(voice.prefs.prompt_mode,'translation');
+  const nativeSource=fs.readFileSync('1.AXX/scripts/native-voice.js','utf8');
+  const choice=nativeSource.slice(nativeSource.indexOf('    // Never replace the browser Translator API'),nativeSource.indexOf('    class WakeController {'));
+  assert(choice.includes('if (!window.Translator)'));
+  const options={};const selects=Object.fromEntries(['translation-engine','v18-engine'].map(id=>[id,{value:'browser',querySelector(){return options[id]??=( {disabled:false,textContent:''});}}]));
+  const note={textContent:''};const document={getElementById:id=>selects[id]||note};
+  const genuine={availability:async()=> 'available'};const win={Translator:genuine};
+  vm.runInNewContext(choice,{window:win,document});assert.equal(win.Translator,genuine);assert.equal(selects['translation-engine'].value,'browser');
+  delete win.Translator;vm.runInNewContext(choice,{window:win,document});
+  assert.equal(win.Translator,undefined);assert.equal(selects['translation-engine'].value,'model');assert.equal(selects['v18-engine'].value,'provider');
+  assert.equal(options['translation-engine'].disabled,true);
+  console.log('PASS: image/task routing, native translation, provider preservation, empty response and stale cancellation');
+})().catch(error=>{console.error(error);process.exitCode=1;});

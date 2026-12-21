@@ -200,7 +200,16 @@ class ActInferenceService:
             raise ActInferenceError('ACT_STALE_REVISION', 'El Act cambió; vuelve a cargar su perfil.')
         intel = profile['intelligence']
         ref, model = intel.get('provider_profile_ref'), (intel.get('model_id') or '').strip()
-        if intel['route'] == 'policy':
+        from backend.inference.intelligence_profile import cloud_provider
+        from backend.agents.syndicate_catalog import PACKS
+        cloud_only = intel.get('cloud_only') is True or act_id in {'syndicate-' + name.lower() for name in PACKS}
+        if intel['route'] == 'policy' and cloud_only:
+            candidates = intelligence_profile.candidates(config, cloud_only=True) if intelligence_profile and config else []
+            if not candidates:
+                raise ActInferenceError('ACT_CLOUD_REQUIRED', 'Este Act requiere una conexión cloud autorizada y compatible; no se usará un modelo local.')
+            ref, model = candidates[0]['provider_name'], candidates[0]['model']
+            kind, selection = 'router', 'manual'
+        elif intel['route'] == 'policy':
             # Policy routing is the router's automatic free selection: never paid, never the Codex runtime.
             kind, ref, model, selection = 'router', '', '', 'automatic_free'
         else:
@@ -220,13 +229,17 @@ class ActInferenceService:
             if not ref or not model:
                 raise ActInferenceError('ACT_MODEL_UNSET', 'Asigna proveedor y modelo al Act antes de usarlo.')
             kind, selection = ('connect' if ref == CONNECT_PROVIDER_REF else 'router'), 'manual'
+        if cloud_only and kind == 'router':
+            connection = next((p for p in (config or {}).get('providers', []) if p.get('name') == ref), {})
+            if not cloud_provider(connection):
+                raise ActInferenceError('ACT_CLOUD_REQUIRED', 'Este Act requiere una conexión cloud autorizada y compatible; no se usará un modelo local.')
         fallback_candidates: list[dict[str, str]] = []
         fallback_mode = intel.get('fallback', 'none')
         if (kind == 'router' and config is not None and intelligence_profile is not None
                 and selection == 'manual'
                 and (fallback_mode == 'authorized_profiles' or intel.get('inherit_global') is True)):
             try:
-                candidates = intelligence_profile.candidates(config, provider_name=ref, model=model)
+                candidates = intelligence_profile.candidates(config, provider_name=ref, model=model, cloud_only=cloud_only)
             except Exception:
                 candidates = []
             fallback_candidates = [item for item in candidates
@@ -256,6 +269,7 @@ class ActInferenceService:
             'selection_mode': selection,
             'fallback': fallback_mode,
             'fallback_candidates': fallback_candidates,
+            'cloud_only': cloud_only,
             'inherit_global': bool(intel.get('inherit_global', True)),
             'tools_allowed': any(g['tool_id'] == CHAT_TOOL_ID and g['approval_mode'] != 'deny' for g in grants),
             'max_output': intel.get('max_tokens_per_turn'),
