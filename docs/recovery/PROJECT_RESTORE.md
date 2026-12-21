@@ -69,7 +69,7 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 | G6 | NOT_TESTED | Los siete flujos integrados en el equipo |
 | G7 | NOT_STARTED | Condicionado por el encargo a una base estable |
 | G8 | NOT_TESTED | Medición de FPS, RAM, CPU y GPU en el equipo |
-| G9 | BLOCKED | Compilación en Windows |
+| G9 | BLOCKED | Compilación e instalación de la 0.37.2 en el PC del propietario |
 | G10 | BLOCKED | Autorización del propietario y respuesta de Microsoft |
 
 ## Procedimiento en Windows
@@ -80,7 +80,7 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 4. `python scripts/diagnose-functional-runtime.py` contra la instalación actual, para conservar el estado previo.
    Además, `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\restore\run-g1-windows.ps1 -Python <python.exe>` (solo lectura; sin turno ni cuota) y devuelve `build\restore\g1\g1-summary.json` saneado en `evidence\restore\g1\windows\`.
 5. `python scripts/validate_companion.py --output build/companion-validation.json`.
-6. Compila, instala y verifica según [RELEASING](../RELEASING.md), con versión nueva y autorización expresa.
+6. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\actualizar-mi-pc.ps1`: compila la 0.37.2, guarda respaldo, instala y verifica. El propietario autorizó el 21-12-2026 la instalación solo en su PC, sin esperar el veredicto de Microsoft; no autorizó publicarla. `-Restaurar` recupera el programa anterior. Probado con PowerShell 7 en Linux y herramientas simuladas; falta su primera ejecución real en Windows.
 7. Repite el paso 4 y recorre los siete flujos. Anota cada resultado como `PASS_REAL`, `FAIL` o `BLOCKED`.
 
 ## Bloqueos
