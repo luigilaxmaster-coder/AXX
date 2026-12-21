@@ -252,11 +252,26 @@ class DemoBackend:
         while time.monotonic() < end and self.process.poll() is None:
             try:
                 self.base = f"http://127.0.0.1:{json.loads(ready.read_text())['port']}"
+                self._turn_on_acts()
                 return self
             except (OSError, ValueError, KeyError):
                 time.sleep(.1)
         self.__exit__()
         raise RuntimeError('La copia de demostración de AXX no arrancó.')
+
+    def _call(self, path, body=None):
+        request = urllib.request.Request(self.base + path, method='GET' if body is None else 'POST',
+            data=None if body is None else json.dumps(body).encode(),
+            headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read())
+
+    def _turn_on_acts(self):
+        """Acts start switched off; a recording of Acts and Spaces needs the owner's switch, here only in the throwaway copy."""
+        for flag in self._call('/axx-api/agents/v1/flags')['flags']:
+            if flag['flag_id'] in ('agent_profiles_v1', 'team_chat_v1') and not flag['enabled']:
+                self._call('/axx-api/agents/v1/flags/set', {'flag_id': flag['flag_id'], 'enabled': True,
+                           'expected_revision': flag['revision'], 'reason': 'demo_copy'})
 
     def __exit__(self, *_):
         if self.process.poll() is None:

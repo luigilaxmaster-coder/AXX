@@ -397,7 +397,8 @@ class UnifiedIntelligenceProfile:
             return None
         if profile.get('preference') == 'manual' and not profile.get('primary_provider'):
             return None
-        config = config or {}
+        from backend.inference.router import without_local_models
+        config = without_local_models(config)  # Acts only think with cloud models
         ordered = self._ordered_providers(config, profile)
         if not ordered:
             return None

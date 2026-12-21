@@ -220,13 +220,14 @@ class ActInferenceService:
                 # Stored refs may be sanitized (e.g. axx-11 for "axx 11");
                 # resolve to the real configured connection before routing.
                 named = resolve_provider_name(configured, ref) or ref
-                if named != resolve_provider_name(config, ref) and any(
-                        isinstance(p, dict) and p.get('name') == named for p in configured.get('providers', [])):
+                names = lambda source: [p.get('name') for p in source.get('providers', []) if isinstance(p, dict)]
+                if named not in names(config):
                     cloud = intelligence_profile.candidates(config) if intelligence_profile is not None else []
                     if not cloud:
-                        raise ActInferenceError('ACT_CLOUD_MODEL_REQUIRED', 'Este Act tiene un modelo local y los Acts solo '
-                                                'usan modelos en la nube. Conecta Ollama Cloud o elige otra conexión.')
-                    named, model = cloud[0]['provider_name'], cloud[0]['model']
+                        raise ActInferenceError('ACT_CLOUD_MODEL_REQUIRED', 'Los Acts solo trabajan con modelos en la nube. '
+                                                'Conecta Ollama Cloud en Conectar IA para que este Act pueda trabajar.')
+                    if named in names(configured):  # it was bound to a local model
+                        named, model = cloud[0]['provider_name'], cloud[0]['model']
                 ref = named
             if not ref or not model:
                 raise ActInferenceError('ACT_MODEL_UNSET', 'Asigna proveedor y modelo al Act antes de usarlo.')

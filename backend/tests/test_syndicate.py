@@ -30,6 +30,23 @@ class SyndicateTests(unittest.TestCase):
             self.assertEqual({m['agent_id'] for m in team['members']},
                              {'syndicate-'+n.lower() for n in TEAMS[team['title']]})
 
+    def test_a_new_install_without_any_connection_already_has_its_twelve_acts(self):
+        from backend.agents.syndicate import provision_once
+        from backend.inference.intelligence_profile import UnifiedIntelligenceProfile
+        choice = UnifiedIntelligenceProfile(self.db)
+        self.addCleanup(choice.close)
+        runtime = SimpleNamespace(base_dir=self.db.parent, registry=self.registry, intelligence_profile=choice,
+                                  inference_adapter=SimpleNamespace(config={'providers': [
+                                      dict(name='ollama-local', kind='ollama', model='qwen2.5:3b', enabled=True,
+                                           base_url='http://127.0.0.1:11434/v1', capabilities=['text', 'tools'])]}))
+        provision_once(runtime)
+        profiles = self.registry.list_profiles()
+        self.assertEqual(len(profiles), 12)
+        self.assertNotIn('ollama-local', {p['intelligence']['provider_profile_ref'] for p in profiles})
+        runtime.inference_adapter.config = self.config
+        provision_once(runtime)  # the owner connects the cloud later: every Act follows it
+        self.assertEqual({p['intelligence']['model_id'] for p in self.registry.list_profiles()}, {'llama3.2:1b'})
+
     def test_personal_name_is_not_reassigned(self):
         self.registry.create_profile(dict(profile('ATLAS',self.config),agent_id='personal'))
         result = provision(self.registry,self.config)
