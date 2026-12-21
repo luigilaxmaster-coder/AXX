@@ -15,6 +15,8 @@ def _norm(text):
 
 class SpaceMembersTool:
     name = 'space_members_add'
+    version = '1.0.0'
+    description = 'Añade un Act a un Space existente.'
     parameter_names = {'act', 'space'}
 
     def verify_preconditions(self, inputs):

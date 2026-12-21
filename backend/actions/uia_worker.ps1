@@ -14,6 +14,12 @@ try {
     if ([AxxUiNative]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) -eq [IntPtr]::Zero) { throw 'No se pudo establecer geometría física en el worker UIA.' }
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
+    if (-not ('UIAutomationClientsideProviders.UIAutomationClientSideProviders' -as [type])) {
+        # Without these, classic Win32 and WinForms controls look like nameless panes that nobody can write to or press.
+        $providers = Add-Type -AssemblyName UIAutomationClientsideProviders -PassThru | Select-Object -First 1
+        $null = [System.Windows.Automation.AutomationElement]::RootElement  # the client must be initialised before it accepts providers
+        [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($providers.Assembly.GetName())
+    }
     if ($null -ne $ResidentRequest) {
         # Resident processes may only execute the exact same read-only code paths as one-shot workers.
         if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture','inspect')) {
