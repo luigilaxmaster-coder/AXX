@@ -11,3 +11,6 @@ ENTREGABLES en final/:
 8. licencias.md: cada recurso usado y su origen (todo propio: formas y capturas de AXX, música sintetizada, tipografía del sistema).
 
 Todos los vídeos: 30 fps, H.264 yuv420p, AAC estéreo 48 kHz a unos -14 LUFS. Cada pieza se mide y se mira con look antes de darla por buena; SENTINEL revisa cada archivo y rechaza lo que tenga texto cortado, zonas vacías, saltos, negros accidentales o afirmaciones no comprobadas.
+
+
+DIRECCIÓN DE MOVIMIENTO: el propietario pide usar las guías de entrada/cinetic/. Empieza por entrada/cinetic/ORIGEN.md, que dice qué guía lee cada Act, y aplica sus criterios (cambio visible en los dos primeros segundos, una sola línea de lectura, un objeto que conduce cada transición, revisión del pasaje más débil). Este encargo y entrada/estado.md mandan sobre las guías.

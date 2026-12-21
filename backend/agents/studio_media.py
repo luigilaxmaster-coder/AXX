@@ -301,6 +301,7 @@ BRIDGE = """window.__TAURI__ = { event: { listen: async () => () => {} }, core: 
 
 
 def _open_axx(page, root, demo):
+    page.on('dialog', lambda d: d.accept())  # a throwaway copy: first-use questions must not close the section being recorded
     page.add_init_script(BRIDGE)
     _serve(page, [('/', root)], demo.answer)
     page.goto(ORIGIN + '/Axx.html', wait_until='load', timeout=90000)

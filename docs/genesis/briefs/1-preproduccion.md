@@ -16,3 +16,6 @@ ENTREGABLES (en la raíz del espacio):
 7. musica_plan.md (PULSE): concepto sonoro, tonalidad, instrumentos sintetizados y golpes sincronizados con ritmo.json.
 8. plan_produccion.json (ATLAS): tareas de rodaje, animación, música y montaje para la misión 2, con el archivo que produce cada una.
 9. SENTINEL revisa coherencia entre guion, ritmo, storyboard y estado.md; rechaza si algún rótulo promete algo no comprobado, si los tiempos no cuadran o si la propuesta es genérica.
+
+
+DIRECCIÓN DE MOVIMIENTO: el propietario pide usar las guías de entrada/cinetic/. Empieza por entrada/cinetic/ORIGEN.md, que dice qué guía lee cada Act, y aplica sus criterios (cambio visible en los dos primeros segundos, una sola línea de lectura, un objeto que conduce cada transición, revisión del pasaje más débil). Este encargo y entrada/estado.md mandan sobre las guías.

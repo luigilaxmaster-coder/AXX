@@ -19,3 +19,6 @@ CÓMO TRABAJAR:
 - FLOW monta los planos en orden, añade la música y normaliza. Conserva cada versión: versiones/trailer_v1.mp4, trailer_v2.mp4… y copia la aprobada a final/trailer.mp4.
 - Hay al menos tres ciclos de revisión del vídeo completo. En cada ciclo SENTINEL mide el archivo, mira fotogramas cada pocos segundos (extráelos con ffmpeg a revision/v<n>/), puntúa la rúbrica de 100 puntos en revision/v<n>.json y lista defectos concretos con segundo exacto y cómo corregirlos. En las dos primeras versiones siempre hay algo que mejorar: SENTINEL debe rechazarlas con sus defectos más importantes. Solo aprueba con 90 o más y sin defectos graves.
 - Máximo cinco montajes completos.
+
+
+DIRECCIÓN DE MOVIMIENTO: el propietario pide usar las guías de entrada/cinetic/. Empieza por entrada/cinetic/ORIGEN.md, que dice qué guía lee cada Act, y aplica sus criterios (cambio visible en los dos primeros segundos, una sola línea de lectura, un objeto que conduce cada transición, revisión del pasaje más débil). Este encargo y entrada/estado.md mandan sobre las guías.
