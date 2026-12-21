@@ -130,8 +130,15 @@ def test_calls_with_nested_arguments_and_fenced_files_are_understood():
     assert act_tools.parse_call('{"tool": "x"}\n<<<BODY\nprint(1)\nBODY')['body'] == 'print(1)'
     assert act_tools.parse_call('{"tool": "x"}\n\nBODY\na\nBODY = 2\nBODY>>>')['body'] == 'a\nBODY = 2'
     assert act_tools.parse_call('Reintento: {"tool": "x"} <<<BODY\nprueba\nBODY>>>')['body'] == 'prueba'
+    assert act_tools.parse_call('{"tool": "x"}\n<<<BODY\nif a >> b:\n  c\nBODY>>')['body'] == 'if a >> b:\n  c'
+    assert act_tools.parse_call(']<]minimax[>[tool: run_python\npath: d.py\nargs: ["a"]') == {'path': 'd.py', 'args': ['a'], 'tool': 'run_python'}
     assert 'body' not in act_tools.parse_call('{"tool": "x"}\n<<<BODY\ncortado a medi')
     assert call['body'] == 'uno\n```js\nx\n```\ndos'
+
+
+def test_run_python_can_carry_its_own_code(tmp_path):
+    box = act_tools.ActToolbox(None, mission_id='m', trace_id='t', act='FORGE', ws=tmp_path, budget_state={})
+    assert box.run_python({'path': 'a.py', 'body': 'print(7)'})['stdout'].strip() == '7'
 
 
 def test_sandbox_keeps_accents_in_files_and_output(tmp_path):

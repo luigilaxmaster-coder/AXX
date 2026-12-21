@@ -162,7 +162,7 @@ class Encoder:
                 pass  # never hide the original failure behind a leftover temporary file
 
 
-def _browser(pw, width, height):
+def _browser(pw, width, height, scale=1):
     from backend.workspaces.browser_sessions import configure_playwright_browsers
     configure_playwright_browsers()
     options = dict(headless=True, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars'])
@@ -170,7 +170,7 @@ def _browser(pw, width, height):
         browser = pw.chromium.launch(**options)
     except Exception:
         browser = pw.chromium.launch(channel='msedge', **options)
-    return browser, browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1, locale='es-ES')
+    return browser, browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=scale, locale='es-ES')
 
 
 def _serve(page, folders, api=None):
@@ -234,6 +234,9 @@ def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: Fals
 class DemoBackend:
     """A real AXX backend with a new, empty data folder: no owner chats, keys, memory or files."""
 
+    def __init__(self, chat=None):
+        self.chat = chat
+
     def __enter__(self):
         import sys
         self.folder = tempfile.TemporaryDirectory(prefix='axx-demo-', ignore_cleanup_errors=True)
@@ -268,6 +271,10 @@ class DemoBackend:
             time.sleep(.25)
 
     def answer(self, route, url):
+        if self.chat and url.path == '/axx-api/chat' and route.request.method == 'POST':
+            body = route.request.post_data_json or {}
+            reply = self.chat(body.get('messages') or [])  # a real model answers; the capture skips its waiting time
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'request_id': body.get('request_id'), **reply}))
         request = urllib.request.Request(self.base + url.path + ('?' + url.query if url.query else ''), method=route.request.method,
             data=route.request.post_data_buffer, headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
         try:
@@ -337,18 +344,18 @@ def act_forms(folder: Path, ws: Path, call, *, stopped=lambda: False):
     return {'folder': folder.name, 'made': made, 'size': size, 'files': pattern}
 
 
-def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False):
+def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
     """Record the real interface being used, one exact frame at a time, with demonstration data."""
     from playwright.sync_api import Error, sync_playwright
     width, height = int(number(call, 'width', 1920, 360, 2560)), int(number(call, 'height', 1080, 360, 2560))
-    fps, steps = number(call, 'fps', 30, 10, 60), call.get('steps')
+    fps, steps, scale = number(call, 'fps', 30, 10, 60), call.get('steps'), number(call, 'scale', 1, 1, 4)
     if not isinstance(steps, list) or not 1 <= len(steps) <= 60 or not all(isinstance(s, dict) and len(s) == 1 for s in steps):
         raise ValueError('steps debe ser una lista de pasos con una sola acción cada uno.')
     done, problems, dt = [], [], 1000 / fps
     root = product_root(ws)
     try:
-        with DemoBackend() as demo, sync_playwright() as pw:
-            browser, page = _browser(pw, width, height)
+        with DemoBackend(chat) as demo, sync_playwright() as pw:
+            browser, page = _browser(pw, round(width / scale), round(height / scale), scale)
             try:
                 page.on('pageerror', lambda e: problems.append(str(e)[:300]))
                 _open_axx(page, root, demo)

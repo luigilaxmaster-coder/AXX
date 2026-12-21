@@ -23,8 +23,9 @@ from .syndicate_catalog import PACKS
 
 MAX_STEPS = 40
 TEXT_TYPES = ('.md', '.txt', '.json', '.csv', '.srt', '.vtt', '.html', '.css', '.js', '.svg', '.py')
-BODY = re.compile(r'(?:<<<|^)BODY[ \t]*\r?\n(.*?)(?:\r?\n)?(?:BODY>>>|(?<=\n)BODY|(?<=\n)>>>)[ \t]*$', re.S | re.M)
+BODY = re.compile(r'(?:<<<|^)BODY[ \t]*\r?\n(.*?)(?:\r?\n)?(?:BODY>{2,3}|(?<=\n)BODY>?|(?<=\n)>>>)[ \t]*$', re.S | re.M)
 FENCE = re.compile(r'\s*```[\w-]*\r?\n(.*)\r?\n```\s*$', re.S)
+NATIVE = re.compile(r'\btool:\s*(\w+)[ \t]*\r?\n?((?:[ \t]*\w+:.*\r?\n?)*)')
 WORK = {
     'ATLAS': 'planificación técnica, coordinación y resolución de problemas', 'SCOUT': 'investigación con fuentes reales',
     'ARCHIVE': 'conocimiento, catálogo de fuentes y evidencias', 'LEDGER': 'métricas, presupuesto y rendimiento',
@@ -35,10 +36,12 @@ WORK = {
 }
 TOOLS = (
     'list_files {} · read_file {"path","offset"} · write_file {"path","append"} (contenido en BODY) · '
-    'web_search {"query"} · web_read {"url"} · run_python {"path","args"} (solo biblioteca estándar, sin red ni procesos, dentro del espacio; abre los textos con encoding="utf-8") · '
+    'web_search {"query"} · web_read {"url"} · run_python {"path","args"} (si añades BODY, primero guarda ese código; solo biblioteca estándar, sin red ni procesos, dentro del espacio; abre los textos con encoding="utf-8") · '
     'render_html {"path","out","width","height","fps","seconds"} (la página define window.seek(segundos); sin red; '
     'puede usar los recursos reales de AXX en /axx/) · '
-    'capture_axx {"out","width","height","fps","steps"} (graba AXX real con datos de demostración; steps es una lista de '
+    'capture_axx {"out","width","height","fps","scale","steps"} (graba AXX real con datos de demostración; las ventanas de AXX miden unos 450x650 '
+    'puntos: para llenar el cuadro con nitidez usa width 1350, height 1950, scale 3; Spaces se graba a 1920x1080 con scale 1.25; '
+    'el Chat responde con un modelo real; steps es una lista de '
     '{"open":"nombre del apartado"} | {"click":"texto visible"} | {"type":"texto"} | {"key":"Enter"} | {"wait":segundos}) · '
     'act_forms {"out":"carpeta","acts":["AXX","MUSE"...],"size","frames"} (las formas 3D reales de AXX y sus Acts en PNG transparente; '
     'frames>1 da una vuelta completa en carpeta/act/000.png) · '
@@ -51,9 +54,19 @@ class ToolError(ValueError):
     pass
 
 
+def _value(text: str):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
 def parse_call(text: str) -> dict[str, Any]:
     """First JSON object of the reply, plus the raw BODY block so long files never need JSON escaping."""
     head = BODY.sub('', text)
+    if '{' not in head and (native := NATIVE.search(head)):  # MiniMax's own notation
+        fields = dict(line.split(':', 1) for line in native[2].splitlines() if ':' in line)
+        head = json.dumps({**{k.strip(): _value(v.strip()) for k, v in fields.items()}, 'tool': native[1]})
     start = head.find('{')
     if start < 0:
         raise ToolError('Responde con un objeto JSON, por ejemplo {"tool": "read_file", "path": "guion.md"}.')
@@ -154,6 +167,8 @@ class ActToolbox:
         return r['result']
 
     def run_python(self, call):
+        if isinstance(call.get('body'), str):  # write and run in one step
+            self.write_file(call)
         path = inside(self.ws, call.get('path'))
         args = call.get('args') or []
         if path.suffix != '.py' or not isinstance(args, list) or len(args) > 20:
@@ -166,7 +181,15 @@ class ActToolbox:
                                         self.ws, call, stopped=self.stopped)
 
     def capture_axx(self, call):
-        return studio_media.capture_axx(inside(self.ws, call.get('out'), write=True), self.ws, call, stopped=self.stopped)
+        return studio_media.capture_axx(inside(self.ws, call.get('out'), write=True), self.ws, call, stopped=self.stopped, chat=self._chat)
+
+    def _chat(self, messages):
+        """The recorded Chat is answered by this Act's own cloud model, exactly like the installed app would."""
+        r = self._infer(self.act, [m for m in messages if isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant')], 1200)
+        if not r.get('ok'):
+            raise ToolError('El modelo no respondió al Chat: ' + str(r.get('error')))
+        return {'choices': [{'message': {'role': 'assistant', 'content': r['content']}, 'finish_reason': 'stop'}],
+                'axx_router': {'provider': 'Ollama Cloud', 'model': r.get('model'), 'fallback_used': False, 'attempts': 1}}
 
     def act_forms(self, call):
         return studio_media.act_forms(inside(self.ws, call.get('out') or 'formas', write=True), self.ws, call, stopped=self.stopped)

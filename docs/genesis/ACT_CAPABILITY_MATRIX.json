@@ -1,0 +1,187 @@
+{
+ "fecha": "2026-12-21",
+ "nivel_de_evidencia": "SOURCE con modelos reales de Ollama Cloud a través del AXX instalado; aún no con la aplicación nueva instalada",
+ "causa_raiz_encontrada": "Antes de este cambio las misiones de Acts solo devolvían textos cortos o un caso fijo: ningún Act podía navegar, programar, renderizar, grabar ni componer.",
+ "acts": [
+  {
+   "act": "ATLAS",
+   "estado": "VERIFIED",
+   "tarea": "Escribe plan.json: lista de 6 tareas para producir un tráiler de 60 s de AXX, con id, act, objetivo y depends_on. Valídalo con un script Python (sin dependencias inexistentes ni ciclos).",
+   "modelo": "deepseek-v4.1-flash",
+   "segundos": 22,
+   "llamadas_modelo": 6,
+   "herramientas": 4,
+   "archivos_sha256": {
+    "plan.json": "a3d2738202860dc4f07c24348414ad25c03d53ba5271b70b8cd12f3b641ac85a",
+    "validate_plan.py": "d50aa7b97ebd1db3c5a504c7e10b31447ef03204bc06de68e0a7838278dffdc1"
+   },
+   "resultado": "Entregado plan.json con 6 tareas para producir el tráiler de 60 s de AXX, cada una con id, act, objetivo y depends_on: t1 (atlas, definición de estructura y calendario), t2 (scribe, documentación del material real de /axx/), t3 (vega, storyboard e identidad visual con tiempos hasta 60 s), t4 (vega, "
+  },
+  {
+   "act": "SCOUT",
+   "estado": "VERIFIED",
+   "tarea": "Lee producto.md (material real del proyecto) y escribe hechos.json con 8 afirmaciones demostrables sobre AXX; cada una con la frase exacta que la respalda. Comprueba con Python que cada frase existe literalmente en producto.md.",
+   "modelo": "deepseek-v4.1-flash",
+   "segundos": 52,
+   "llamadas_modelo": 16,
+   "herramientas": 15,
+   "archivos_sha256": {
+    "hechos.json": "5dec48bbab5e1db33a6b6e4620f27590750dee82e4dc345b0f6d41d622771f0b",
+    "verify_hechos.py": "3c5d87284d0b5fbaa0128ea1cc4eddbe5d90c2d9702991613784db87d08199f5",
+    "finalize.py": "72ebcf8e190e3d4c43441dc6217f0d40b5697309cf880070ca4d2d90794cf7b9",
+    "contexto.py": "534663a8382c0b21bc6f2fb4729ee7950bae787aeed6e15d76a390d510846dc2",
+    "contexto2.py": "c754b55265ccdfda8be13ba50e3c1941eaf4ec33fc2973302457bd63d31cc3c8"
+   },
+   "resultado": "Leí producto.md (32.409 bytes, material real del proyecto) y extraje 8 afirmaciones demostrables sobre AXX, cada una anclada a una frase literal del documento. Escribí hechos.json con estructura id/afirmacion/frase_exacta/verificado/ocurrencias y comprobé con Python (str in str sobre el texto leído "
+  },
+  {
+   "act": "ARCHIVE",
+   "estado": "VERIFIED",
+   "tarea": "Cataloga los archivos del espacio en indice.json: ruta, tamaño y sha256 calculado con un script Python.",
+   "modelo": "mimo-v2.6-flash",
+   "segundos": 55,
+   "llamadas_modelo": 14,
+   "herramientas": 13,
+   "archivos_sha256": {
+    "indice.json": "e5476eade187c8acbbdc3cc88ec082c686403286c070b9a3b984d510d7d39c3e",
+    "catalog_files.py": "dc74c3f2a880f225c7dbbf77b3dd873b7f717b4a629592732fbafe37572853a9",
+    "check_index.py": "5f7c3e3c6722da4cc8c726bf81ae2c5d20ca0adf0791f1b20e93319bce06176d"
+   },
+   "resultado": "Catálogo completo del espacio en indice.json: 14 archivos con ruta, tamaño y sha256, generados con el script catalog_files.py (recorrido os.walk + hashlib.sha256). Verificación independiente con check_index.py: 0 problemas (todos los tamaños y hashes coinciden con los archivos actuales y no falta ni"
+  },
+  {
+   "act": "LEDGER",
+   "estado": "VERIFIED",
+   "tarea": "Escribe rubrica.json con esta rúbrica: gancho 15, visual 15, ritmo 10, narrativa 10, retención 10, originalidad 10, funciones 10, música 10, marca 5, técnica 5. Comprueba con Python que suma 100.",
+   "modelo": "deepseek-v4.1-flash",
+   "segundos": 13,
+   "llamadas_modelo": 5,
+   "herramientas": 4,
+   "archivos_sha256": {
+    "rubrica.json": "0d8d03e67c641c30c5a33fe3099be16b128dc3249b50ab3fafd460a141a1e089",
+    "verifica_rubrica.py": "1b0332622e80485d6a3744a6b109f6b5aec3af59de87f1ff4271b5b2612dfefc"
+   },
+   "resultado": "Rúbrica del tráiler de AXX escrita en rubrica.json con los 10 criterios y pesos solicitados (gancho 15, visual 15, ritmo 10, narrativa 10, retención 10, originalidad 10, funciones 10, música 10, marca 5, técnica 5). Verificada con Python (verifica_rubrica.py): 10 criterios, suma de pesos = 100, coin"
+  },
+  {
+   "act": "MUSE",
+   "estado": "VERIFIED",
+   "tarea": "Escribe ganchos.md con 5 aperturas de menos de 12 palabras para el tráiler de AXX, un asistente de escritorio para Windows con un equipo de 12 especialistas. Español e inglés. Sin clichés ni promesas falsas.",
+   "modelo": "mimo-v2.6-flash",
+   "segundos": 22,
+   "llamadas_modelo": 3,
+   "herramientas": 2,
+   "archivos_sha256": {
+    "ganchos.md": "315b34a6bc499d13e648e266b73628b367da5190022c9af4fb088389aa5be98a"
+   },
+   "resultado": "ganchos.md creado con 5 aperturas para el tráiler de AXX, cada una por debajo de 12 palabras en español e inglés, con recuento indicado, sin clichés ni promesas no verificadas (solo cifras del encargo: 12 especialistas, español/inglés, asistente de escritorio para Windows). Incluye notas de uso sobr"
+  },
+  {
+   "act": "PRISM",
+   "estado": "VERIFIED",
+   "tarea": "Diseña titulo.html: tarjeta 1280x720 con la palabra AXX y una entrada elegante de 2 s controlada por window.seek(t). Renderízala a titulo.mp4 y mírala con look; corrige si no se lee.",
+   "modelo": "glm-5.3-flash",
+   "segundos": 78,
+   "llamadas_modelo": 15,
+   "herramientas": 3,
+   "archivos_sha256": {
+    "titulo.html": "8dddb9c89499a5373d186a0883089d458cc9b035e1f94d119dc98354505af427",
+    "titulo.mp4": "c89141058602992d319b9b811e77c185fb5c5d1d2930e0f07ec4d3d25e48f758"
+   },
+   "resultado": "Tarjeta de título 1280×720 con la palabra AXX (marfil, tracking amplio), filete dorado y subtítulo, sobre fondo negro con viñeteado cálido. Entrada de 2 s controlada por window.seek(t): palabra con desenfoque→nítido y escala 1.07→1 en 0–1.1 s, filete dorado que crece 0.15–1.2 s, subtítulo 0.75–1.65 "
+  },
+  {
+   "act": "FORGE",
+   "estado": "VERIFIED",
+   "tarea": "Crea forge.html con una animación 1280x720 de 3 s en canvas (12 partículas que se unen en un círculo) controlada por window.seek(t); renderízala a forge.mp4 a 24 fps y mídela.",
+   "modelo": "kimi-k2.7-code",
+   "segundos": 19,
+   "llamadas_modelo": 4,
+   "herramientas": 3,
+   "archivos_sha256": {
+    "forge.html": "470bec8e55504b86e6cd524452e240d5461997c2595b7e28c503b5af6c7a5215",
+    "forge.mp4": "04a4b618136cf41f999d8251b58bc04cf756bc588531e530ca85ef0dd97fa526"
+   },
+   "resultado": "Se creó forge.html con una animación canvas de 1280x720 y 3 s: 12 partículas parten de posiciones aleatorias y se unen mediante líneas formando un círculo en el centro. Se exportó a forge.mp4 a 24 fps (72 fotogramas, duración exacta 3.000 s, H.264 1280x720). La medición detecta contenido no negro en"
+  },
+  {
+   "act": "OPERATOR",
+   "estado": "VERIFIED",
+   "tarea": "Graba AXX real: spaces.mp4 a 1280x720 y 12 fps, abre el apartado spaces y espera 3 s. Comprueba con look qué se ve de verdad y escribe captura.json con lo observado.",
+   "modelo": "minimax-m3.1-flash",
+   "segundos": 146,
+   "llamadas_modelo": 35,
+   "herramientas": 22,
+   "archivos_sha256": {
+    "spaces.mp4": "255eb82ed745a7bd8717f9a80cd1e3371d642e06b3598085e3964efe31043b0e",
+    "captura.json": "f6fd0c68817d9b00f9be544a47a601ee247da92dadde1bcdb28ac75fa6fbd583"
+   },
+   "resultado": "Grabación real de AXX realizada con capture_axx: se abre el apartado 'spaces' y se esperan 3 s, generando spaces.mp4 a 1280x720 y 12 fps (43 frames, 3.58 s, h264, sin cortes ni fotogramas negros). Verificación visual con look sobre fotogramas extraídos con ffmpeg (fps=1): la pantalla muestra la cabe"
+  },
+  {
+   "act": "FLOW",
+   "estado": "VERIFIED",
+   "tarea": "Con ffmpeg genera dos clips de color de 1 s (lavfi color), únelos en unido.mp4 (H.264, yuv420p) y comprueba con measure que dura 2 s.",
+   "modelo": "minimax-m3.1-flash",
+   "segundos": 22,
+   "llamadas_modelo": 8,
+   "herramientas": 7,
+   "archivos_sha256": {
+    "clip1.mp4": "3d11060b975a8396ee45446c562662a7f09597c46bdcafe86e7f94f9087ae27b",
+    "clip2.mp4": "3fcb187f360d8df8fcc6e628bdac05e3c7ea803ec9eb72b0edba87e4c4f5795b",
+    "unido.mp4": "c4a3158529b4346220a12e745808ef8db3baf2552e7d2b00047b5a83725b93c3"
+   },
+   "resultado": "Generé dos clips de color de 1 s con lavfi (clip1.mp4 en 0x0A2540 y clip2.mp4 en 0xE4572E, 640x360 @25fps), los concatené con el filtro concat en unido.mp4 codificado en H.264 con -pix_fmt yuv420p. La comprobación con measure confirma: formato mp4, duración exacta 2.000000 s, un único stream de víde"
+  },
+  {
+   "act": "CHRONOS",
+   "estado": "VERIFIED",
+   "tarea": "Escribe ritmo.json: plan de cortes para un tráiler de 60 s a 120 BPM con inicio, fin y motivo de cada plano, con los cortes en el compás. Comprueba con Python que no hay huecos ni solapes y que termina en 60.",
+   "modelo": "mimo-v2.6-flash",
+   "segundos": 141,
+   "llamadas_modelo": 18,
+   "herramientas": 15,
+   "archivos_sha256": {
+    "ritmo.json": "1fd07fc17efddc32b901a2672ec899c2819ea284c369e4c648474824fa0bad6e",
+    "check_ritmo.py": "4c3c61275fd3837b5440f1b3740269fcf70b5c07db5723dca4e4a339426d3ea9"
+   },
+   "resultado": "ritmo.json escrito y verificado: plan de 18 planos para un tráiler de 60 s a 120 BPM (compás de 2.0 s, 30 compases). Cada plano incluye inicio, fin, contenido y motivo; todos los cortes caen en frontera de compás (múltiplo de 2.0 s). check_ritmo.py comprueba con Python que no hay huecos ni solapes, "
+  },
+  {
+   "act": "PULSE",
+   "estado": "VERIFIED",
+   "tarea": "Compón música original de 8 s con Python (módulos wave, math, struct o numpy): bajo, acorde y percusión en estéreo 48 kHz a musica.wav. Mide el volumen y normaliza a unos -14 LUFS en musica_norm.wav con ffmpeg.",
+   "modelo": "minimax-m3.1-flash",
+   "segundos": 132,
+   "llamadas_modelo": 24,
+   "herramientas": 22,
+   "archivos_sha256": {
+    "gen_musica_pulse.py": "ba1c71c1a928baee770710387ba51a58445cb49589ae79cb7c274c352a10eb16",
+    "musica.wav": "1f17326744dc2e8fe4d11a9cc0db9517a3b01a3b8480277256108eea3c91acbc",
+    "musica_norm.wav": "37c35e5748941827e20969de9925151800edfb2e2dbcd9fff9e1a6aacfefee26"
+   },
+   "resultado": "PULSE: música original de 8 s sintetizada con Python (wave/math/array, sin muestras ajenas) en musica.wav: 48 kHz, estéreo, 16 bit, 384000 muestras (8.000 s), con tres capas — bajo (sierra filtrada con rolloff armónico, 16 pulsos), acorde (pad de sierra con detune y ataque lento, reparto L/R) y perc"
+  },
+  {
+   "act": "SENTINEL",
+   "estado": "VERIFIED",
+   "tarea": "Audita ganchos.md: comprueba que hay 5 aperturas, menos de 12 palabras cada una, en dos idiomas y sin afirmaciones indemostrables. Emite tu veredicto con pruebas.",
+   "modelo": "minimax-m3.1-flash",
+   "segundos": 104,
+   "llamadas_modelo": 24,
+   "herramientas": 21,
+   "archivos_sha256": {
+    "ganchos.md": "315b34a6bc499d13e648e266b73628b367da5190022c9af4fb088389aa5be98a",
+    "sentinel_audit.py": "8c40965cd1485c8e62b2d4f7b21588577988d4f3af6dc64cc44e44b654d31073",
+    "sentinel_audit2.py": "8dc5a72315337db964cea13b6b7b8da8db49582a57525c70304e477231b72753",
+    "sentinel_audit3.py": "1f177e9690e94d5be217f1dc9d395255f4e7f07b145196880b1165841f557174",
+    "sentinel_audit4.py": "53e1ab69d2c6e6f4ea0c032ffac76061267f91759e07c2bc19d131f2bb2ca67c"
+   },
+   "resultado": "Auditoría de ganchos.md (archivo existente en el espacio, 5 secciones numeradas). Comprobaciones ejecutadas con scripts Python propios (sentinel_audit.py a sentinel_audit4.py) y lectura directa del fichero.\n\nPRUEBAS POSITIVAS (verificadas, no supuestas):\n1) Número de aperturas: el patrón /^## (\\d+)\\"
+  }
+ ],
+ "limites": [
+  "Búsqueda y lectura web (SCOUT): NOT_TESTED; necesita la versión nueva instalada para usar la clave guardada en la app.",
+  "Los archivos están en build/genesis/pruebas-acts (fuera de Git)."
+ ]
+}
