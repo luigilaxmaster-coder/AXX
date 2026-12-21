@@ -57,6 +57,9 @@ a = Analysis(
            ('resources/command-library.json', 'resources'),
            ('resources/procedure-library.zip', 'resources'),
            ('master_icon.png', '.'),
+           # Acts record the real interface; the desktop copy is sealed inside Axx.exe.
+           ('1.AXX/Axx.html', '1.AXX'), ('1.AXX/scripts', '1.AXX/scripts'),
+           ('1.AXX/styles', '1.AXX/styles'), ('1.AXX/assets', '1.AXX/assets'),
            ('vendor/cli_anything_blender/LICENSE', 'licenses/cli-anything'),
            ('vendor/cli_anything_blender/UPSTREAM.json', 'licenses/cli-anything')]
            + collect_data_files('faster_whisper', excludes=['assets/*.onnx']) + collect_data_files('mcp') + collect_data_files('jsonschema_specifications')

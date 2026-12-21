@@ -1,0 +1,87 @@
+[
+ {
+  "mision": "mission-o2-ac5faf056699",
+  "tareas": [
+   {
+    "act": "ATLAS",
+    "tarea": "T01",
+    "resultado": "completada"
+   },
+   {
+    "act": "ARCHIVE",
+    "tarea": "T04",
+    "resultado": "completada"
+   },
+   {
+    "act": "OPERATOR",
+    "tarea": "T02",
+    "resultado": "fallida"
+   },
+   {
+    "act": "PRISM",
+    "tarea": "T03",
+    "resultado": "completada"
+   }
+  ]
+ },
+ {
+  "mision": "mission-o2-8b4072bf9be5",
+  "tareas": [
+   {
+    "act": "ATLAS",
+    "tarea": "T01",
+    "resultado": "completada"
+   },
+   {
+    "act": "ARCHIVE",
+    "tarea": "T05",
+    "resultado": "fallida"
+   }
+  ]
+ },
+ {
+  "mision": "mission-o2-55a2f0242bf2",
+  "tareas": [
+   {
+    "act": "ARCHIVE",
+    "tarea": "T04",
+    "resultado": "completada"
+   },
+   {
+    "act": "ATLAS",
+    "tarea": "T01",
+    "resultado": "completada"
+   },
+   {
+    "act": "PRISM",
+    "tarea": "T05",
+    "resultado": "completada"
+   },
+   {
+    "act": "OPERATOR",
+    "tarea": "T02",
+    "resultado": "completada"
+   },
+   {
+    "act": "PRISM",
+    "tarea": "T06",
+    "resultado": "completada"
+   },
+   {
+    "act": "OPERATOR",
+    "tarea": "T03",
+    "resultado": "fallida"
+   },
+   {
+    "act": "MUSE",
+    "tarea": "r1-03",
+    "resultado": "completada"
+   },
+   {
+    "act": "OPERATOR",
+    "tarea": "r1-01",
+    "resultado": "fallida"
+   }
+  ]
+ }
+]
