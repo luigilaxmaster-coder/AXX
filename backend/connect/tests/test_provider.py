@@ -717,7 +717,8 @@ class ProviderTests(unittest.TestCase):
         self.assertTrue(connected['local_connection_enabled'])
         self.assertTrue(connected['authenticated'])
         self.assertEqual(connected['account']['type'],'chatgpt')
-        self.assertEqual([method for method,_ in self.provider.rpc_calls],['account/read'])
+        # Reconnecting re-reads the account and refreshes the model catalog for it.
+        self.assertEqual([method for method,_ in self.provider.rpc_calls],['account/read','model/list'])
         self.provider.close();self.provider=ControlledProvider(None,self.path,self.temp.name)
         self.assertTrue(self.provider.local_enabled)
 
@@ -1404,3 +1405,66 @@ finally:
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CatalogAndVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.provider = ControlledProvider(None, Path(self.temp.name) / 'state.db', self.temp.name)
+        self.pages = {None: {'data': [{'id': 'a', 'model': 'gpt-new', 'isDefault': True}], 'nextCursor': 'p2'},
+                      'p2': {'data': [{'id': 'b', 'model': 'gpt-old'}], 'nextCursor': None}}
+        self.fail = None
+        original = self.provider._request
+        def request(method, params=None, timeout=20):
+            if method == 'model/list':
+                self.provider.rpc_calls.append((method, params))
+                if self.fail:
+                    raise ProviderError(self.fail, 'catalog failed')
+                return self.pages[(params or {}).get('cursor')]
+            return original(method, params, timeout)
+        self.provider._request = request
+
+    def tearDown(self):
+        self.provider.close(); self.temp.cleanup()
+
+    def test_catalog_reads_every_page_and_reports_default(self):
+        status = self.provider.status()
+        self.assertEqual(status['models'], ['gpt-new', 'gpt-old'])
+        self.assertEqual((status['catalog_state'], status['default_model'], status['catalog_error']), ('fresh', 'gpt-new', None))
+        self.assertFalse(status['catalog_is_entitlement_check'])
+
+    def test_failed_refresh_keeps_last_list_as_stale_for_same_account_only(self):
+        self.provider.status()
+        self.fail = 'RUNTIME_ERROR'
+        self.provider._refresh_catalog()
+        status = self.provider.status()
+        self.assertEqual((status['catalog_state'], status['models']), ('stale', ['gpt-new', 'gpt-old']))
+        self.assertEqual(status['catalog_error']['code'], 'RUNTIME_ERROR')
+        # Another account never sees the previous account's list.
+        self.provider._notification({'method': 'account/updated', 'params': {}})
+        status = self.provider.status()
+        self.assertEqual((status['catalog_state'], status['models']), ('unavailable', []))
+
+    def test_empty_catalog_is_not_requeried_on_every_status(self):
+        self.fail = 'RUNTIME_ERROR'
+        self.provider.status(); self.provider.status(); self.provider.status()
+        self.assertEqual(sum(1 for m, _ in self.provider.rpc_calls if m == 'model/list'), 1)
+
+    def test_select_codex_prefers_newest_verified_and_never_alpha(self):
+        from backend.connect import provider as module
+        with tempfile.TemporaryDirectory() as d:
+            pinned, newer, alpha = (Path(d) / name / 'codex.exe' for name in ('pin', 'npm', 'alpha'))
+            for path in (pinned, newer, alpha):
+                path.parent.mkdir(parents=True); path.touch()
+            versions = {pinned.resolve(): '0.160.0', newer.resolve(): '0.178.0', alpha.resolve(): '0.179.0-alpha.5.1'}
+            with patch.object(module, '_codex_version', side_effect=lambda p, t=10: versions[Path(p).resolve()]), \
+                 patch.object(module, 'discover_codex', return_value=pinned), \
+                 patch.object(module.Path, 'glob', return_value=[alpha, newer]), \
+                 patch.dict(module.os.environ, {'AXX_CODEX_PATH': str(pinned)}):
+                self.assertEqual(module.select_codex(), (newer.resolve(), '0.178.0'))
+                versions[newer.resolve()] = '0.170.0'  # unverified stable: never admitted
+                self.assertEqual(module.select_codex(), (pinned.resolve(), '0.160.0'))
+                versions[pinned.resolve()] = '0.150.0'
+                with self.assertRaises(ProviderError) as cm:
+                    module.select_codex()
+                self.assertEqual(cm.exception.code, 'VERSION_MISMATCH')

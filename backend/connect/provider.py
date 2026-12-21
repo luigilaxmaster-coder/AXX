@@ -26,7 +26,11 @@ from backend.prompts import compose
 from backend.memory import task_memory
 
 
-CODEX_VERSION = '0.160.0'
+CODEX_VERSION = '0.160.0'  # oldest verified runtime; kept for callers that report the baseline
+# Official stable runtimes verified against this transport (initialize, config/read, account/read,
+# model/list, thread/turn lifecycle, approvals) with real calls. Newest first. Alpha builds are never
+# admitted. The model catalog is served by version, so an old runtime only ever sees old models.
+VERIFIED_CODEX_VERSIONS = ('0.178.0', '0.160.0')
 TERMINAL = {'completed', 'failed', 'cancelled', 'unknown', 'limit_reached'}
 MAX_EVENTS = 4096
 MAX_RESPONSE = 512 * 1024
@@ -181,7 +185,42 @@ def discover_codex():
     for path in candidates:
         if path.is_file() and path.suffix.lower() == '.exe':
             return path.resolve()
-    raise ProviderError('RUNTIME_MISSING', 'Instala @openai/codex@0.160.0 o configura AXX_CODEX_PATH con su ejecutable.')
+    raise ProviderError('RUNTIME_MISSING', 'Instala @openai/codex@' + VERIFIED_CODEX_VERSIONS[0] + ' o configura AXX_CODEX_PATH con su ejecutable.')
+
+
+def _codex_version(path, timeout=10):
+    try:
+        out = subprocess.run([str(path), '--version'], capture_output=True, text=True, timeout=timeout,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = out.stdout.strip()
+    return text[len('codex-cli '):] if not out.returncode and text.startswith('codex-cli ') else None
+
+
+def select_codex(timeout=10):
+    """Return (executable, version) for the newest verified official runtime available.
+
+    AXX_CODEX_PATH stays a candidate and a broken explicit path is still an error, but an older
+    explicit pin no longer hides a newer verified runtime that is installed on the machine.
+    """
+    candidates = [discover_codex()]
+    if os.environ.get('AXX_CODEX_PATH'):
+        roots = [Path.home() / 'AppData/Roaming']
+        if os.environ.get('APPDATA') and Path(os.environ['APPDATA']).is_absolute():
+            roots.insert(0, Path(os.environ['APPDATA']))
+        for root in dict.fromkeys(roots):
+            candidates.extend(sorted((root / 'npm/node_modules/@openai/codex/node_modules').glob('@openai/codex-win32-*/vendor/*/bin/codex.exe')))
+    found = {}
+    for path in dict.fromkeys(Path(c).resolve() for c in candidates if Path(c).is_file()):
+        version = _codex_version(path, timeout)
+        if version in VERIFIED_CODEX_VERSIONS and version not in found:
+            found[version] = path
+    for version in VERIFIED_CODEX_VERSIONS:
+        if version in found:
+            return found[version], version
+    raise ProviderError('VERSION_MISMATCH', 'Axx Connect admite codex-cli ' + ', '.join(VERIFIED_CODEX_VERSIONS)
+                        + '. Instala @openai/codex@' + VERIFIED_CODEX_VERSIONS[0] + '.')
 
 
 def _runtime_environment():
@@ -235,6 +274,13 @@ class CodexProvider:
         self.disabled_mcp = {}
         self.disabled_plugins = {}
         self.model_catalog = []
+        self.runtime_version = None
+        # 'fresh' | 'stale' (last valid list kept after a failed refresh) | 'unavailable'
+        self.catalog_state = 'unavailable'
+        self.catalog_error = None
+        self.catalog_epoch = None
+        self.catalog_checked_at = None
+        self.catalog_checked_epoch = None
         self.auth_failed = False
         self.engine_state = None
         self.local_enabled = True
@@ -410,12 +456,8 @@ class CodexProvider:
                 raise ProviderError('DISCONNECTED', 'Axx Connect está desconectado localmente. Usa Reconectar para activarlo.')
             if self.process is not None and self.process.poll() is None:
                 return
-            executable = discover_codex()
+            executable, runtime_version = select_codex(timeout=self._remaining(10))
             creationflags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-            version = subprocess.run([str(executable), '--version'], capture_output=True, text=True,
-                                     timeout=self._remaining(10), creationflags=creationflags)
-            if version.returncode or version.stdout.strip() != 'codex-cli ' + CODEX_VERSION:
-                raise ProviderError('VERSION_MISMATCH', 'Axx Connect requiere codex-cli ' + CODEX_VERSION)
             # Overrides are process-local. No user config or authentication files are edited.
             args = [str(executable), 'app-server', '--listen', 'stdio://',
                     '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"',
@@ -427,6 +469,7 @@ class CodexProvider:
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
                 errors='replace', bufsize=1, creationflags=creationflags)
             self.process = process
+            self.runtime_version = runtime_version
             self.writer = _PipeWriter(process, self._transport_failed)
             self.verified_model = self.verified_at = None
             threading.Thread(target=self._read, args=(process,), daemon=True,
@@ -454,18 +497,52 @@ class CodexProvider:
                         'Axx Connect requiere el proveedor oficial sin URL ni credencial API personalizada.')
                 self.disabled_mcp = {name: {'enabled': False} for name in effective.get('mcp_servers', {})}
                 self.disabled_plugins = {name: {'enabled': False} for name in effective.get('plugins', {})}
-                try:
-                    catalog = self._rpc('model/list', {'limit': 100, 'includeHidden': False})
-                    self.model_catalog = [{'id': row.get('id'), 'model': row.get('model'),
-                        'display_name': row.get('displayName'), 'description': row.get('description'),
-                        'input_modalities': row.get('inputModalities'),
-                        'reasoning_efforts': row.get('supportedReasoningEfforts')} for row in catalog.get('data', [])]
-                except ProviderError:
-                    self.model_catalog = []
+                self._refresh_catalog()
                 self.runtime_error = None
             except Exception:
                 self._stop_process(process)
                 raise
+
+    def _refresh_catalog(self):
+        """Read every model/list page. A failure keeps the last valid list for this account, marked stale."""
+        epoch = self.account_epoch
+        self.catalog_checked_at, self.catalog_checked_epoch = time.monotonic(), epoch
+        rows, cursor = [], None
+        try:
+            for _page in range(20):
+                params = {'limit': 100, 'includeHidden': False}
+                if cursor:
+                    params['cursor'] = cursor
+                page = self._rpc('model/list', params)
+                rows.extend({'id': row.get('id'), 'model': row.get('model'),
+                    'display_name': row.get('displayName'), 'description': row.get('description'),
+                    'input_modalities': row.get('inputModalities'), 'is_default': bool(row.get('isDefault')),
+                    'reasoning_efforts': row.get('supportedReasoningEfforts')} for row in page.get('data', []))
+                cursor = page.get('nextCursor')
+                if not cursor:
+                    break
+        except ProviderError as exc:
+            with self.lock:
+                self.catalog_error = {'code': exc.code, 'message': _safe_error(exc)}
+                same_account = self.catalog_epoch == epoch
+                if not (same_account and self.model_catalog):
+                    self.model_catalog = []
+                self.catalog_state = 'stale' if self.model_catalog else 'unavailable'
+            return
+        with self.lock:
+            if self.account_epoch != epoch:
+                return  # the account changed mid-read; the next status call reads it again
+            self.model_catalog = [row for row in rows if row.get('model')]
+            self.catalog_epoch, self.catalog_error = epoch, None
+            self.catalog_state = 'fresh' if self.model_catalog else 'unavailable'
+
+    def _catalog_view(self):
+        default = next((row['model'] for row in self.model_catalog if row.get('is_default')), None)
+        return {'models': [row['model'] for row in self.model_catalog if row.get('model')],
+                'model_catalog': self.model_catalog, 'catalog_state': self.catalog_state,
+                'catalog_error': self.catalog_error, 'catalog_is_entitlement_check': False,
+                'default_model': default or 'gpt-6.1-sol',
+                'selected_model_in_catalog': any(row.get('model') == self.selected_model for row in self.model_catalog)}
 
     @staticmethod
     def _drain_stderr(process):
@@ -909,14 +986,16 @@ class CodexProvider:
         try:
             self._spawn()
             snapshot = self._account_snapshot()
+            # A different account (or a failed first read) never reuses the previous account's list.
+            if self.catalog_checked_epoch != self.account_epoch or (self.catalog_state != 'fresh' and (
+                    self.catalog_checked_at is None or time.monotonic() - self.catalog_checked_at > 60)):
+                self._refresh_catalog()
             with self.lock:
                 if not self.local_enabled:
                     return self._locally_disconnected()
-            return snapshot | {'runtime': {'available': True, 'version': CODEX_VERSION,
-                    'experimental': True, 'transport': 'stdio'},
-                    'selected_model': self.selected_model, 'default_model': 'gpt-6.1-sol',
-                    'models': [row['model'] for row in self.model_catalog if row.get('model')],
-                    'model_catalog': self.model_catalog, 'catalog_is_entitlement_check': False,
+            return snapshot | {'runtime': {'available': True, 'version': self.runtime_version or CODEX_VERSION,
+                    'verified_versions': list(VERIFIED_CODEX_VERSIONS), 'experimental': True, 'transport': 'stdio'},
+                    'selected_model': self.selected_model, **self._catalog_view(),
                     'allow_paid': False, 'executor_connected': self.dispatcher is not None,
                     'local_connection_enabled': True, 'managed_credentials_revoked_by_axx': False,
                     'extra_credit_fallback': False,
@@ -926,8 +1005,8 @@ class CodexProvider:
                 if not self.local_enabled:
                     return self._locally_disconnected()
             return {'state': 'disconnected', 'authenticated': False, 'inference_verified': False,
-                    'allow_paid': False, 'runtime': {'available': False, 'version': CODEX_VERSION,
-                    'experimental': True}, 'executor_connected': self.dispatcher is not None,
+                    'allow_paid': False, 'runtime': {'available': False, 'version': self.runtime_version,
+                    'verified_versions': list(VERIFIED_CODEX_VERSIONS), 'experimental': True}, 'executor_connected': self.dispatcher is not None,
                     'selected_model': self.selected_model, 'default_model': 'gpt-6.1-sol',
                     'models': [], 'model_catalog': [], 'catalog_is_entitlement_check': False,
                     'error': {'code': getattr(exc, 'code', 'RUNTIME_ERROR'), 'message': _safe_error(exc)}}
