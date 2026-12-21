@@ -88,16 +88,23 @@ class UnifiedExecutionTests(unittest.TestCase):
         self.assertEqual(recovered['evidence'], result['evidence'])
 
     def test_unknown_mutation_cannot_be_recreated_with_new_id(self):
-        tool = get_tool('desktop_open_app')
-        inputs = {'app': 'calculator'}
-        pending = self.commands.prepare('axx.desktop.open_app', inputs)
+        tool = get_tool('desktop_open_url')
+        inputs = {'url': 'https://example.com/'}
+        pending = self.commands.prepare('axx.desktop.open_url', inputs)
         with patch.object(tool, 'execute_with_control', side_effect=OSError('lost result')):
-            result = self.commands.execute(pending['operation_id'])
+            result = self.commands.execute(pending['operation_id'], approved=True)
         self.assertEqual(result['state'], 'unknown')
         with self.assertRaisesRegex(ValueError, 'efecto desconocido'):
-            self.commands.prepare('axx.desktop.open_app', inputs)
+            self.commands.prepare('axx.desktop.open_url', inputs)
         inspection = self.commands.prepare('axx.architecture.status', {}, command_mode='ask')
         self.assertEqual(self.commands.execute(inspection['operation_id'], approved=True)['state'], 'succeeded')
+
+    def test_unverified_launch_does_not_lock_the_application_out(self):
+        pending = self.commands.prepare('axx.desktop.open_app', {'app': 'calculator'})
+        with patch.object(get_tool('desktop_open_app'), 'execute_with_control', side_effect=OSError('lost result')):
+            self.assertEqual(self.commands.execute(pending['operation_id'])['state'], 'unknown')
+        again = self.commands.prepare('axx.desktop.open_app', {'app': 'calculator'})
+        self.assertNotEqual(again['operation_id'], pending['operation_id'])
 
     def test_reconciliation_updates_effect_state_in_both_receipts(self):
         inputs = {'window_id':'0x123', 'pid':42, 'control_id':'a'*64, 'value':'confirmed'}

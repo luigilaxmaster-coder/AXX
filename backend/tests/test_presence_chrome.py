@@ -1,6 +1,7 @@
 """G1. Real command/receipt code with isolated Windows and no model calls."""
 from pathlib import Path
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -98,6 +99,19 @@ class ChromeAcceptanceTests(unittest.TestCase):
         self.assertTrue(result['evidence']['window_observed'])
         self.assertTrue(result['evidence']['reconciliation_required'])
         self.assertFalse(result['evidence']['ready_for_action'])
+
+    def test_owner_mouse_during_launch_is_checked_by_looking_not_reported_as_failure(self):
+        class Lease:
+            cancelled = threading.Event()
+            taken = False
+            def is_set(self): return self.taken
+            def wait(self, _): self.taken = True; return True   # the owner moves the mouse
+        shown = {**self.browser, 'foreground': True}
+        self.listing.side_effect = [[], []] + [[shown]] * 4
+        lease = Lease()
+        result = desktop.open_target('installed_app', {'app_id': 'Chrome'}, cancelled=lease, control=lease)
+        self.assertTrue(result['success'], result)
+        self.focus.assert_not_called()
 
     def test_lost_observation_after_dispatch_is_unknown_and_not_replayed(self):
         self.listing.side_effect = [[], OSError('No window readback')]

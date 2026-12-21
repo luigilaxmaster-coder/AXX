@@ -322,6 +322,9 @@ class SpacesService:
 
     def listing(self):
         with self.lock:
+            # A mission that already ended must not keep its card on «Trabajando» until someone opens the detail.
+            for row in self.db.execute("SELECT DISTINCT space_id FROM space_runs_v1 WHERE mission_id IS NOT NULL AND status IN ('RUNNING','UNCERTAIN')").fetchall():
+                self._refresh_runs(row['space_id'])
             rows = [json.loads(r['data']) for r in self.db.execute('SELECT data FROM spaces_v1 ORDER BY creation_key')]
             return {'spaces': [{**space, 'occupancy': self.occupancy(space['space_id'])} for space in rows],
                     'capabilities': self.capabilities(), 'remote_hosts':self.desktop_bindings.remote_hosts() if self.desktop_bindings else []}

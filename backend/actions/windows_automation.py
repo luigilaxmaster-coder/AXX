@@ -503,7 +503,7 @@ def _force_foreground_window(user, kernel, window_id):
     return int(user.GetForegroundWindow() or 0) == window_id
 
 
-def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None):
+def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None, passive=False):
     """Observe launch/focus state without inferring app readiness from dispatch."""
     if type(timeout) not in (int, float) or not 0.0 <= timeout <= 10.0:
         raise ValueError('Timeout de observación inválido')
@@ -529,7 +529,7 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
                 birth = process_started(target['pid'])
                 if process_name(target['pid']).casefold() != expected_process.casefold():
                     raise ValueError('El proceso de la ventana cambió antes de confirmar el foco.')
-                if not target['foreground']:
+                if not target['foreground'] and not passive:
                     try:
                         focus_window(target['window_id'], target['pid'], control, expected_process_started=birth)
                     except ValueError:
@@ -550,7 +550,7 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
         active = [row for row in selected if row['foreground']]
         latest = active[0] if active else fresh[0] if fresh else selected[0] if selected else None
         if latest:
-            if not latest['foreground']:
+            if not latest['foreground'] and not passive:
                 try:
                     focus_window(latest['window_id'], latest['pid'], control)
                 except ValueError:

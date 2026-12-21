@@ -686,10 +686,18 @@ def open_target(kind, inputs, cancelled=None, control=None):
             expected_process = Path(target).name.lower()
         elif kind == 'installed_app' and plain(label) in ('chrome', 'google chrome'):
             expected_process = 'chrome.exe'
+        look = {'timeout': 10.0 if kind == 'installed_app' else 4.0, 'before': before,
+                'aliases': app_aliases, 'expected_process': expected_process}
         try:
-            observed = observe_foreground(label, timeout=10.0 if kind == 'installed_app' else 4.0,
-                                          before=before, aliases=app_aliases, cancelled=cancelled,
-                                          control=control, expected_process=expected_process)
+            try:
+                observed = observe_foreground(label, cancelled=cancelled, control=control, **look)
+            except ValueError:
+                # The owner touching the mouse takes the input lease back, which is right, but it does
+                # not undo the launch: keep looking without ever moving the focus.
+                request = getattr(control, 'cancelled', None)
+                if request is None or request.is_set() or not control.is_set():
+                    raise
+                observed = observe_foreground(label, cancelled=request, passive=True, **look)
         except (OSError, ValueError):
             # Dispatch already happened. A cancelled or lost observation cannot
             # establish that the launch was cancelled before taking effect.

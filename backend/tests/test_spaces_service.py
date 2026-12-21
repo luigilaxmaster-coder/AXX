@@ -208,7 +208,7 @@ def test_restart_releases_space_whose_mission_died_with_the_process(tmp_path):
     assert engine.get_mission('m-dead')['status'] == 'interrupted'
     service.bind_missions(engine)
     with service.lock:
-        service._refresh_runs(sid)
+        assert service.listing()['spaces'][0]['active_missions'] == []  # the list itself notices, no detail call
     rows = dict(service.db.execute('SELECT request_key, status FROM space_runs_v1 WHERE space_id=?', (sid,)).fetchall())
     assert rows == {'k1': 'INTERRUPTED', 'k2': 'INTERRUPTED'}
     assert service._get(sid)['active_missions'] == []
