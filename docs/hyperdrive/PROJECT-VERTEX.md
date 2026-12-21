@@ -112,8 +112,11 @@ Perfil de reposo sobre el tiempo ocupado: `interactiveRegions` (`Axx.html:18712`
 | Crear y recuperar un Space tras reiniciar | PASS (UNIT) | `persistent_spaces_and_handoff`, `create_idempotency` |
 | Asignar una misión real a un Act | PASS (FIXTURE) | `test_act_delegation` (pipeline real, modelo falso), `test_space_mission_context` |
 | Dos misiones independientes | PASS (UNIT) | `parallel_spaces_and_cooperative_controls`, productores paralelos en el grafo |
-| Conversar mientras un Act trabaja | PARTIAL (FIXTURE) | «Conversar con <ACT>» desde el Space (harness). LIVE no bloqueante depende del lote LIVE de Codex |
+| Conversar mientras un Act trabaja | PARTIAL (FIXTURE) | En Enfoque, «Preguntar» es una conversación con el Act responsable sin herramientas y con el Space como datos; «Corregir misión» es aparte (`test-spaces-studio-ui.py`, G3.3). Sin respuesta real de modelo verificada; LIVE no bloqueante sigue pendiente |
 | Preview del entorno real | PARTIAL | `test_space_resource_preview`, `viewer_*` con fuentes simuladas; sin captura nativa |
+| Cursores de los Acts sobre el entorno | PASS (UNIT + FIXTURE) | Clic de escritorio del Space vinculado a `space:<id>`, Act, generación y `frame_sha256`; marca sobre la vista en % del invitado, sin fugas a la capa del host, retirada de cursores obsoletos (G3.1). Sin sesión WSL real |
+| Mission Flow con dependencias reales | PASS (UNIT + FIXTURE) | TaskGraph persistido al generarse; nodos, dueños, `depends_on` y estados desde `act.*`; pasos paralelos (G3.5) |
+| Refresco adaptativo de En vivo | PASS (FIXTURE) | 2 s con trabajo en curso, 4–6 s en reposo, hasta 15 s con backend lento; vista del Space seleccionado cada 3 s; nada mientras la ventana está oculta (G3.4) |
 | Transferir archivos entre Spaces | PASS (UNIT) | `persistent_handoff_progress_and_idempotency`, transferencias por bloques |
 | Detectar conflictos entre agentes | PASS (UNIT) | `pc02_monotonic_fencing_tokens…`, `revision_and_changed_source_rejected`, `human_takeover_blocks_agent_desktop_actions_at_dispatch` |
 | Tomar control y devolverlo | PASS (UNIT) | `human_takeover_exclusive_token_and_generation`, `test_live_manual_control` |

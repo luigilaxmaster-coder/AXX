@@ -238,6 +238,10 @@ def main() -> int:
                     page.wait_for_selector('#axx-spaces-studio .ss-cursors li[data-cursor]')
                     cursors = page.locator('#axx-spaces-studio .ss-cursors li[data-cursor]').evaluate_all('els => els.map(e => e.dataset.cursor + "|" + e.textContent)')
                     assert len(cursors) == 1 and cursors[0].startswith('forge-run1|') and 'FORGE · click · escritorio (412, 300)' in cursors[0], cursors
+                    # Refresh adapts: Live with work in progress is fastest, quiet views slower, a slow backend stretches it.
+                    delays = page.evaluate('''() => { const S = Axx.spacesStudio.state, d = Axx.spacesStudio.refreshDelay, view = S.view, ms = S.loadMs;
+                      const out = [d()]; S.view = 'overview'; out.push(d()); S.view = view; S.loadMs = 4000; out.push(d()); S.loadMs = 9000; out.push(d()); S.loadMs = ms; return out; }''')
+                    assert delays == [2000, 6000, 12000, 15000], delays
                     accessibility.append(check_accessibility(page))
                     page.screenshot(path=str(args.out / f'live-{theme}-{width}.png'))
                     page.keyboard.press('ArrowRight')

@@ -69,6 +69,11 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
     - `test-spaces-studio-ui.py`: PASS, con las filas del plan y la alternancia Pausar/Reanudar.
     - phase7: PASS.
   - Captura: `build/skyline/spaces-ui/flow-dark-1366.png` (BROWSER_FIXTURE).
+- G3.4 · Refresco adaptativo de Spaces:
+  - Antes, la recarga era fija cada 5 s y la vista del entorno solo se refrescaba cada 30 s.
+  - Ahora `refreshDelay()` usa 2 s en En vivo con misión activa o cursores, 4 s en En vivo sin trabajo y 6 s en otras vistas. Con un backend lento estira el intervalo a 3× el tiempo de carga, hasta 15 s. Con la ventana oculta no hay recarga.
+  - La vista del Space seleccionado en En vivo se renueva cada 3 s; el resto de miniaturas, cada 30 s.
+  - Prueba: `test-spaces-studio-ui.py` PASS con los retardos `[2000, 6000, 12000, 15000]`.
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).

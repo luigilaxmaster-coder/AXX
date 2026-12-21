@@ -16,7 +16,7 @@
   const VIEWS = [['overview', 'Resumen'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
   const S = {open: false, view: 'overview', spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
     thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: '',
-    lifecycle: 0, loadRevision: 0, detailRevision: 0, cursors: [], cursorSeq: 0, note: '', talk: new Map()};
+    lifecycle: 0, loadRevision: 0, detailRevision: 0, cursors: [], cursorSeq: 0, note: '', talk: new Map(), loadMs: 0};
   let root = null, lastFocus = null, previewing = false;
 
   const el = (tag, props = {}, ...kids) => {
@@ -94,7 +94,9 @@
     const kind = frameKind(space);
     if (!S.open || previewing || A.designLabPreview || !kind) return null;
     const cached = S.thumbs.get(space.space_id);
-    if (!cached || Date.now() - cached.at > 30000) {
+    // The selected Space's frame in Live stays current; other tiles refresh rarely.
+    const ttl = S.view === 'live' && space.space_id === S.selected ? 3000 : 30000;
+    if (!cached || Date.now() - cached.at > ttl) {
       if (document.hidden) return cached?.src || null;
       const epoch = S.lifecycle;
       S.thumbs.set(space.space_id, {...cached, at: Date.now()});
@@ -380,9 +382,19 @@
     const epoch = S.lifecycle;
     S.timer = setTimeout(async () => {
       if (!isCurrent(epoch)) return;
-      if (!document.hidden && !S.busy) { try { await load(); if (isCurrent(epoch)) render(); } catch (e) { if (isCurrent(epoch)) { S.error = 'No se pudieron actualizar los Spaces: ' + (e.message || e); render(); } } }
+      if (!document.hidden && !S.busy) {
+        const started = performance.now();
+        try { await load(); if (isCurrent(epoch)) render(); } catch (e) { if (isCurrent(epoch)) { S.error = 'No se pudieron actualizar los Spaces: ' + (e.message || e); render(); } }
+        S.loadMs = performance.now() - started;
+      }
       if (isCurrent(epoch)) tick();
-    }, 5000);
+    }, refreshDelay());
+  }
+  // Live with work in progress refreshes fastest; quiet views slower; a slow backend stretches the interval (max 15 s).
+  function refreshDelay() {
+    const s = current(), busy = !!(s?.occupancy?.active_runs || S.cursors.length);
+    const base = S.view === 'live' ? (busy ? 2000 : 4000) : 6000;
+    return Math.min(15000, Math.max(base, (S.loadMs || 0) * 3));
   }
   function ensureRoot() {
     if (!root) {
@@ -433,7 +445,7 @@
       else root.replaceChildren();
     };
   }
-  A.spacesStudio = {open, close, preview, get state() { return S; }, render};
+  A.spacesStudio = {open, close, preview, get state() { return S; }, render, refreshDelay};
   // Index this existing studio through the shared catalogue, not another router.
   if (Array.isArray(A.FEATURES) && !A.FEATURES.some(feature => feature.id === 'spaces')) {
     A.FEATURES.push({id: 'spaces', family: 'actions', title: 'Spaces', view: 'spaces',
