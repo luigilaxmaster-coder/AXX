@@ -254,6 +254,7 @@ class EvolutionHttpRuntime:
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
             self.action_executor.runtime_services['spaces_desktop_manager'] = self.space_desktops
+            self.action_executor.runtime_services['spaces_service'] = self.spaces
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)
         self.cursors = VirtualCursorTelemetryService()
         self.router = BackgroundInteractionRouter(

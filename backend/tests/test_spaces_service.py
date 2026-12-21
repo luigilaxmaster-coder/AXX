@@ -237,3 +237,31 @@ def test_mission_graph_is_the_real_taskgraph_with_event_states():
         {'event_type': 'act.started', 'details': {'task_id': 'spec'}}, {'event_type': 'act.completed', 'details': {'task_id': 'spec'}},
         {'event_type': 'act.started', 'details': {'task_id': 'build'}}]})
     assert [n['state'] for n in running] == ['waiting', 'running', 'done', 'waiting']
+
+
+def test_assign_specialist_by_text_or_voice_goes_through_typed_command(tmp_path):
+    """G4: «asigna a SCOUT al space de FORGE» resolves to a typed command and changes membership with readback."""
+    from backend.actions.executor import ActionExecutor
+    from backend.commands import CommandService
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    executor = ActionExecutor(tmp_path / 'ops.db', tmp_path / 'artifacts')
+    executor.runtime_services['spaces_service'] = service
+    commands = CommandService(executor)
+    forge = next(s for s in service.listing()['spaces'] if s['owner_act_id'] == 'FORGE')
+    for source in ('text', 'voice'):
+        resolved = commands.resolve('Asigna a SCOUT al Space de ' + forge['display_name'], source)
+        assert resolved['match'] == 'exact' and resolved['command_id'] == 'axx.spaces.members.add', resolved
+        assert resolved['inputs'] == {'act': 'SCOUT', 'space': forge['display_name'].lower()}, resolved
+    assert commands.resolve('asigna a NADIE al space de FORGE').get('command_id') != 'axx.spaces.members.add'
+    prepared = commands.prepare('axx.spaces.members.add', resolved['inputs'], 'voice')
+    result = commands.execute(prepared['operation_id'])
+    assert result['state'] == 'succeeded' and result['postconditions_passed'] is True, result
+    assert 'SCOUT' in service.detail(forge['space_id'])['space']['member_act_ids']
+    # Repeating it is idempotent; an unknown Space never guesses.
+    again = commands.execute(commands.prepare('axx.spaces.members.add', resolved['inputs'], 'text')['operation_id'])
+    assert again['state'] == 'succeeded' and again['output']['already_member'] is True, again
+    missing = commands.execute(commands.prepare('axx.spaces.members.add', {'act': 'SCOUT', 'space': 'no existe'}, 'text')['operation_id'])
+    assert missing['state'] != 'succeeded' and 'No encuentro' in str(missing.get('error')), missing
+    service.close(); leases.close()

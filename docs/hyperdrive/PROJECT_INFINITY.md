@@ -74,6 +74,17 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
   - Ahora `refreshDelay()` usa 2 s en En vivo con misión activa o cursores, 4 s en En vivo sin trabajo y 6 s en otras vistas. Con un backend lento estira el intervalo a 3× el tiempo de carga, hasta 15 s. Con la ventana oculta no hay recarga.
   - La vista del Space seleccionado en En vivo se renueva cada 3 s; el resto de miniaturas, cada 30 s.
   - Prueba: `test-spaces-studio-ui.py` PASS con los retardos `[2000, 6000, 12000, 15000]`.
+- G4 · Asignar especialistas por texto o voz:
+  - «Asigna a SCOUT al Space de …», escrito o dictado, se resuelve en `CommandService.resolve` como el comando tipado `axx.spaces.members.add` ({act, space}).
+  - Lo ejecuta `ActionExecutor` con `SpaceMembersTool`, que reutiliza `SpacesService.members`: el mismo fence de revisión, la misma validación de ACTS y la regla del responsable que arrastrar un Act.
+  - Busca el Space por id o por un nombre único y nunca elige entre varios. Repetir la orden es idempotente. La verificación lee los miembros del Space después de asignar.
+  - No concede herramientas ni permisos; solo decide a quién se enruta el trabajo del Space.
+  - Defecto aparte: `test_command_library::pre_dispatch_rejection` fallaba de forma intermitente también en el baseline. `operations()` ordenaba solo por `created_at` y dos operaciones del mismo instante salían en orden arbitrario. Se añadió `rowid DESC` como desempate: 12 de 12 PASS.
+  - Pruebas:
+    - `test_spaces_service.py`: +1 prueba de extremo a extremo. Comprueba que texto y voz resuelven igual, la ejecución verificada, la idempotencia, que un Space desconocido se rechaza y que un Act desconocido no se resuelve a este comando.
+    - Suites de comandos, Spaces y espacios de trabajo: 121 PASS / 84 subtests.
+    - Registros y contratos: 37 PASS.
+  - Sin probar en NATIVE: el dictado real desde LIVE.
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).

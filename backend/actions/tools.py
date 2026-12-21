@@ -723,6 +723,8 @@ from .spaces_browser_tool import SpacesBrowserTool
 TOOL_REGISTRY[SpacesBrowserTool.name] = SpacesBrowserTool()
 from .spaces_desktop_tool import SpacesDesktopTool
 TOOL_REGISTRY[SpacesDesktopTool.name] = SpacesDesktopTool()
+from .spaces_members_tool import SpaceMembersTool
+TOOL_REGISTRY[SpaceMembersTool.name] = SpaceMembersTool()
 
 
 def list_tools() -> list[dict]:

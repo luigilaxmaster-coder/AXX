@@ -25,6 +25,7 @@ from .actions.desktop import APPS, ENGINES, resolve_desktop, validate_inputs as 
 from .actions.command_language import LocalFollowUpState, command_text, command_sequence, voice_suggestion
 from .actions.fast_path import resolve_fast_path
 from .actions.executor import ActionExecutionError
+from .agents.syndicate_catalog import PACKS as SPACE_ACTS
 from .actions.execution_contract import delivery_policy, resolve_mode
 from .actions.computer_tools import ADAPTERS as COMPUTER_ADAPTERS
 from .actions.application_tools import ADAPTERS as APPLICATION_ADAPTERS, resolve_application_command
@@ -79,6 +80,12 @@ ADAPTERS = {
             'selector': {'type': 'string', 'required': False, 'maxLength': 122},
             'value': {'type': 'string', 'required': False, 'maxLength': 8192},
             'expect': {'type': 'object', 'required': False}}},
+    'axx.spaces.members.add': {
+        'title': 'Asignar un especialista a un Space', 'tool': 'space_members_add', 'risk': 'local_state', 'requires_approval': False,
+        'description': 'Añade un Act al equipo de un Space por su nombre. Solo decide a quién se enruta el trabajo del Space; no concede herramientas ni permisos.',
+        'aliases': [],
+        'parameters': {'act': {'type': 'string', 'required': True, 'maxLength': 40},
+                       'space': {'type': 'string', 'required': True, 'maxLength': 160}}},
     'axx.correspondence.analyze': {
         'title': 'Revisar correos locales y preparar respuesta', 'tool': 'correspondence_analyze',
         'risk': 'local_file_read', 'requires_approval': True, 'aliases': [],
@@ -691,6 +698,11 @@ class CommandService:
                 key = candidates[0]
                 return {'match': 'exact', 'command_id': key, 'inputs': {}, 'parameters': self.commands[key]['parameters']}
             return {'match': 'ambiguous' if candidates else 'none', 'candidates': candidates}
+        member = re.fullmatch(r'(?:asigna|anade|agrega|suma|mete|pon) (?:a |al act )?([a-z]+) (?:al|en el|a el) space (?:de |del )?(.{1,160})', phrase)
+        if member and member[1].upper() in SPACE_ACTS:
+            return understood({'match': 'exact', 'command_id': 'axx.spaces.members.add',
+                               'inputs': {'act': member[1].upper(), 'space': member[2].strip()},
+                               'parameters': self.commands['axx.spaces.members.add']['parameters']})
         matches = [command_id for command_id, adapter in self.adapters.items()
                    if phrase in [normalized(s) for s in adapter['aliases']] or phrase == normalized(command_id)]
         if len(matches) == 1:
@@ -1038,7 +1050,7 @@ class CommandService:
 
     def operations(self):
         with self.lock:
-            return [compensation.project_relationship(self.db, self._recovery_view(json.loads(row[0]))) for row in self.db.execute('SELECT result_json FROM command_runs ORDER BY created_at DESC LIMIT 50')]
+            return [compensation.project_relationship(self.db, self._recovery_view(json.loads(row[0]))) for row in self.db.execute('SELECT result_json FROM command_runs ORDER BY created_at DESC, rowid DESC LIMIT 50')]
 
     def compensation_preview(self, source_operation_id):
         if not isinstance(source_operation_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', source_operation_id):
