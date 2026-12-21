@@ -1,0 +1,32 @@
+/* AXX Dive HUD: a compact tonal panel over the desktop; semantic theme tokens only. */
+@layer axx.base {
+  .axx-dive-hud {
+    position: fixed; z-index: 2147483000; top: 14px; left: 50%; transform: translateX(-50%);
+    width: min(560px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 14px;
+    border-radius: 20px; background: var(--surface-raised, var(--surface, #10161ff2));
+    color: var(--ink, var(--text, #e5eaf3)); box-shadow: 0 10px 30px #0006;
+    font: 13px/1.35 var(--interface-font, Inter, 'Segoe UI', system-ui, sans-serif);
+    animation: axx-dive-in 220ms cubic-bezier(.2, .9, .25, 1.05);
+  }
+  .axx-dive-hud[hidden] { display: none; }
+  .axx-dive-hud .dive-head { display: flex; align-items: center; gap: 8px; }
+  .axx-dive-hud .dive-head strong { font-size: 14px; }
+  .axx-dive-hud .dive-state { color: var(--secondary, var(--muted, #95a2b5)); flex: 1; }
+  .axx-dive-hud .dive-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--secondary, #95a2b5); }
+  .axx-dive-hud .dive-dot[data-state="listening"], .axx-dive-hud .dive-dot[data-state="speaking"] { background: var(--accent, #b9d1ee); }
+  .axx-dive-hud .dive-dot[data-state="acting"], .axx-dive-hud .dive-dot[data-state="verifying"] { background: var(--warning, #e8c46a); }
+  .axx-dive-hud .dive-dot[data-state="needs_attention"], .axx-dive-hud .dive-dot[data-state="offline"] { background: var(--danger, #ef8b8b); }
+  .axx-dive-hud .dive-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 12px; margin: 10px 0 8px; }
+  .axx-dive-hud .dive-fact { display: flex; flex-direction: column; min-width: 0; padding: 6px 8px; border-radius: 12px;
+    background: var(--surface-subtle, #ffffff0d); }
+  .axx-dive-hud .dive-fact-label { font-size: 11px; color: var(--secondary, var(--muted, #95a2b5)); }
+  .axx-dive-hud .dive-fact-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .axx-dive-hud .dive-error { margin: 4px 0 8px; color: var(--danger, #ef8b8b); }
+  .axx-dive-hud .dive-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .axx-dive-hud button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 14px; cursor: pointer;
+    background: var(--surface-subtle, #ffffff12); color: inherit; font: inherit; }
+  .axx-dive-hud button:hover, .axx-dive-hud button:focus-visible { background: var(--accent, #b9d1ee); color: var(--bg, #080b11); outline: none; }
+  .axx-dive-hud .dive-exit { min-height: 32px; }
+  @keyframes axx-dive-in { from { opacity: 0; transform: translate(-50%, -8px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .axx-dive-hud { animation: none; } }
+}
