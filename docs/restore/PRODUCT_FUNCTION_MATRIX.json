@@ -1,0 +1,131 @@
+{
+  "schema": "axx.restore.product_function_matrix/v1",
+  "updated": "2026-12-21",
+  "source_commit_base": "df3eaf0",
+  "states": [
+    "PASS_REAL",
+    "PASS_FIXTURE",
+    "PARTIAL",
+    "FAIL",
+    "BLOCKED",
+    "NOT_TESTED"
+  ],
+  "note": "Inventario G5 en curso. Solo figuran funciones con evidencia; lo no listado está NOT_TESTED.",
+  "functions": [
+    {
+      "id": "axconnect.runtime_discovery",
+      "area": "AX Connect",
+      "purpose": "Encontrar un codex.exe oficial verificado",
+      "user_input": "Abrir Ajustes > Inteligencia > ChatGPT",
+      "component": "1.AXX/scripts/axx-connect.js #axx-connect",
+      "handler": "GET /axx-api/connect/status?engine=1",
+      "service": "backend/connect/provider.py select_codex/discover_codex",
+      "dependencies": [
+        "@openai/codex 0.160.0 o 0.178.0"
+      ],
+      "provider": "AX Connect (Codex app-server)",
+      "expected": "Runtime verificado arrancado o diagnóstico con el siguiente paso",
+      "actual_before": "'Motor: disconnected' sin motivo",
+      "defect": "RC-001, RC-002",
+      "fix": "Diagnóstico accionable en status() y en la tarjeta",
+      "tests": [
+        "CatalogDiagnosticTests",
+        "scripts/restore/test-axx-connect-diagnostics.cjs",
+        "evidence/restore/g1/transport-linux-*.json"
+      ],
+      "status": "PARTIAL",
+      "status_detail": {
+        "linux_transport": "PASS_REAL",
+        "ui": "PASS_FIXTURE",
+        "windows_host": "BLOCKED"
+      }
+    },
+    {
+      "id": "axconnect.protocol_contract",
+      "area": "AX Connect",
+      "purpose": "Métodos, parámetros y eventos compatibles con el runtime",
+      "service": "backend/connect/provider.py, codex_project.py",
+      "expected": "Todos declarados por el esquema del binario",
+      "actual_before": "No verificado por versión",
+      "defect": null,
+      "fix": "scripts/restore/check-codex-app-server-contract.py",
+      "tests": [
+        "evidence/restore/g1/contract-linux-0.160.0.json",
+        "contract-linux-0.178.0.json",
+        "contract-linux-0.179.0.json"
+      ],
+      "status": "PASS_REAL",
+      "status_detail": {
+        "level": "CONTRACT: esquema del binario real; sin login ni inferencia"
+      }
+    },
+    {
+      "id": "axconnect.model_catalog",
+      "area": "AX Connect",
+      "purpose": "Listar los modelos que ofrece el runtime/cuenta",
+      "handler": "model/list paginado",
+      "service": "CodexProvider._refresh_catalog",
+      "expected": "Catálogo completo; vacío o caducado nunca se presenta como conexión correcta",
+      "actual_before": "default_model inventado; catálogo vacío sin explicación",
+      "defect": "RC-001, RC-003",
+      "fix": "catalog_state + diagnostic; default_model del runtime o null",
+      "tests": [
+        "CatalogAndVersionTests",
+        "CatalogDiagnosticTests",
+        "transport-linux-0.160.0 (8)",
+        "transport-linux-0.178.0 (12)"
+      ],
+      "status": "PARTIAL",
+      "status_detail": {
+        "unauthenticated_catalog": "PASS_REAL (Linux)",
+        "authenticated_catalog": "BLOCKED (requiere login en el host)"
+      }
+    },
+    {
+      "id": "axconnect.authentication",
+      "area": "AX Connect",
+      "purpose": "Sesión ChatGPT gestionada por Codex",
+      "handler": "account/read, account/login/start",
+      "expected": "Estado autenticado real",
+      "status": "BLOCKED",
+      "status_detail": {
+        "reason": "Requiere la cuenta del propietario en su PC"
+      }
+    },
+    {
+      "id": "axconnect.inference_turn",
+      "area": "AX Connect",
+      "purpose": "Turno real con el modelo elegido",
+      "handler": "thread/start + turn/start",
+      "expected": "Respuesta en streaming, cancelable",
+      "status": "BLOCKED",
+      "status_detail": {
+        "reason": "Requiere login y cuota del plan; prueba del propietario con 'Probar respuesta'"
+      }
+    },
+    {
+      "id": "axconnect.quota_reserve",
+      "area": "AX Connect",
+      "purpose": "Reserva personal del 30 % en Acts",
+      "service": "session_transport.escalation_capacity, CodexProvider._included_usage",
+      "expected": "Sin lectura completa y reciente o por debajo de la reserva, no se admite",
+      "tests": [
+        "backend/connect/tests/test_act_quota.py",
+        "test_act_inference_has_its_own_response_contract_and_no_tools"
+      ],
+      "status": "PASS_FIXTURE"
+    },
+    {
+      "id": "axconnect.project_worker_admission",
+      "area": "AX Connect",
+      "purpose": "Herramientas de proyecto solo con runtime verificado",
+      "service": "backend/connect/codex_project.py",
+      "defect": "RC-004",
+      "fix": "select_codex()",
+      "tests": [
+        "ProjectRuntimeAdmissionTests"
+      ],
+      "status": "PASS_FIXTURE"
+    }
+  ]
+}
