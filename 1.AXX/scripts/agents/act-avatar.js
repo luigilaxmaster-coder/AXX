@@ -127,6 +127,7 @@
     let img = faces.get(key);
     if (!img) {
       img = Object.assign(document.createElement('img'), {className, alt: '', width: size, height: size, draggable: false});
+      img.style.visibility = 'hidden'; img.onload = () => { img.style.visibility = ''; };  // no empty frame while the form renders
       faces.set(key, img); if (faces.size > 300) faces.delete(faces.keys().next().value);
     }
     if (img.dataset.look !== wanted) {

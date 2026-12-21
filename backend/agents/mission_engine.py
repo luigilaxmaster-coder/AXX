@@ -127,6 +127,24 @@ def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: st
     return ordered
 
 
+TOOL_MISSION_CALLS = 600   # owner-started Space missions with tools: many short turns per Act
+TOOL_MISSION_BUDGET = 12.0  # planning estimate, not a charge; the provider's own plan limits still apply
+TOOL_MISSION_ROUNDS = 5
+
+
+def tool_plan_prompt(space_context, instruction, files):
+    from .act_tools import TOOLS, WORK
+    members = list(dict.fromkeys(space_context['member_act_ids'] + ['ATLAS', 'SENTINEL']))
+    system = (
+        'Eres ATLAS y planificas el trabajo real de un equipo de Acts. Responde SOLO JSON: {"team_name": str, "selected_acts": [str], '
+        '"rationale": str, "nodes": [{"task_id": str, "act": str, "goal": str, "depends_on": [str], "deliverable": "ruta/archivo"}]}.\n'
+        'Acts disponibles: ' + '; '.join(f'{a} ({WORK[a]})' for a in members) + '.\nCada Act dispone de: ' + TOOLS + '\n'
+        'Reglas: sin ciclos; tareas pequeñas con un archivo verificable; paraleliza lo independiente; un Act puede tener varias tareas; '
+        'goal explica qué hacer, con qué entradas y cómo se comprueba; máximo 16 tareas; la última es una revisión de SENTINEL.')
+    return system, (f'Encargo:\n{instruction[:8000]}\n\nArchivos ya presentes: {", ".join(files[:60]) or "ninguno"}\n'
+                    f'Incluye al Act responsable: {space_context["owner_act_id"]}.')
+
+
 def _default_app_tests() -> str:
     return (
         "import json, tempfile, unittest\n"
@@ -360,6 +378,7 @@ class AutonomousMissionEngine:
         temperature: float = 0.0,
         budget_state: dict[str, float],
         provider_name_override: str | None = None,
+        deadline_ms: int = 60000,
     ) -> dict[str, Any]:
         provider_name = provider_name_override or self._select_healthy_cloud_provider()
         if provider_name_override:
@@ -378,7 +397,8 @@ class AutonomousMissionEngine:
         for idx, model_id in enumerate(models):
             # Conservative planning estimate using the configured unit estimates.
             # Provider usage remains authoritative when it is available.
-            input_bound = len(json.dumps(messages, ensure_ascii=False).encode('utf-8'))
+            # Image bytes are billed as image tokens, not as text; they must not consume the text estimate.
+            input_bound = len(re.sub(r'data:image/[a-z]+;base64,[A-Za-z0-9+/=]+', '', json.dumps(messages, ensure_ascii=False)).encode('utf-8'))
             est_reserve = (input_bound * _PRICING_PER_1K['input'] + max_tokens * _PRICING_PER_1K['output']) / 1000.0
             with self._budget_lock:
                 if budget_state['spent_usd'] + budget_state['reserved_usd'] + est_reserve > budget_state['limit_usd']:
@@ -401,7 +421,7 @@ class AutonomousMissionEngine:
                         'model': model_id,
                         'messages': messages,
                         'generation': {'max_tokens': int(max_tokens), 'temperature': float(temperature)},
-                        'deadline_ms': 60000,
+                        'deadline_ms': deadline_ms,
                     }, trace_id=trace_id)
             finally:
                 lat_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -568,6 +588,7 @@ class AutonomousMissionEngine:
         budget_state: dict[str, float],
         provider_preference: str | None = None,
         enforce_reserve: bool = True,
+        deadline_ms: int = 60000,
     ) -> dict[str, Any]:
         """Unified provider-aware router with scoped deduplication cache, AX Connect routing, and Ollama Cloud default."""
         # Check if the Act profile itself is explicitly bound to axx-connect
@@ -616,7 +637,7 @@ class AutonomousMissionEngine:
             mission_id=mission_id, trace_id=trace_id, act_id=act_id,
             primary_model=primary_model, fallback_model=fallback_model,
             messages=messages, task=task, max_tokens=max_tokens,
-            temperature=temperature, budget_state=budget_state,
+            temperature=temperature, budget_state=budget_state, deadline_ms=deadline_ms,
         )
         if res.get('ok') and task == 'chat' and temperature <= 0.1:
             ckey = self._prompt_cache.make_key(mission_id, f'{act_id}:{primary_model}', messages)
@@ -678,11 +699,12 @@ class AutonomousMissionEngine:
         space_context: dict[str, Any] | None = None,
         max_model_calls: int = 18,
     ) -> dict[str, Any]:
-        if type(max_model_calls) is not int or not 1 <= max_model_calls <= 18:
+        with_tools = isinstance(space_context, dict) and space_context.get('tools') is True
+        if type(max_model_calls) is not int or not 1 <= max_model_calls <= (TOOL_MISSION_CALLS if with_tools else 18):
             raise ValueError('Invalid mission model call limit')
         if space_context is not None:
             if (not isinstance(space_context, dict)
-                    or set(space_context) - {'desktop_goal'} != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
+                    or set(space_context) - {'desktop_goal', 'tools'} != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
                     or not isinstance(space_context['space_id'], str)
                     or not re.fullmatch(r'[0-9a-f]{32}', space_context['space_id'])
                     or not isinstance(space_context['owner_act_id'], str) or space_context['owner_act_id'] not in PACKS
@@ -692,7 +714,8 @@ class AutonomousMissionEngine:
                     or len(set(space_context['member_act_ids'])) != len(space_context['member_act_ids'])
                     or space_context['owner_act_id'] not in space_context['member_act_ids']
                     or space_context['memory_scope'] != 'space:' + space_context['space_id']
-                    or space_context['provider'] not in ('ollama_cloud', 'axx-connect')):
+                    or space_context['provider'] not in ('ollama_cloud', 'axx-connect')
+                    or space_context.get('tools', True) is not True):
                 raise ValueError('Invalid Space mission context')
             if 'desktop_goal' in space_context:
                 from backend.workspaces.desktop_mission import validate_goal
@@ -934,6 +957,7 @@ class AutonomousMissionEngine:
             cached_plan = self._plan_cache.get(plan_key)
             plan_obj = None
             p_res: dict[str, Any] = {'ok': False, 'model': None}
+            with_tools = bool(space_context and space_context.get('tools'))
             if space_context and len(space_context['member_act_ids']) == 1 and space_context['owner_act_id'] != 'ATLAS':
                 owner = space_context['owner_act_id']
                 plan_obj = {'team_name': owner, 'selected_acts': [owner], 'rationale': 'Act asignado al Space',
@@ -960,11 +984,13 @@ class AutonomousMissionEngine:
                                   'Incluye al Act responsable: ' + space_context['owner_act_id']] if space_context else
                                  ['Sin ciclos', 'Solo Acts estrictamente necesarios']), workspace_files=ws_files,
                 )
+                if with_tools:
+                    atlas_sys, atlas_usr = tool_plan_prompt(space_context, instruction, ws_files)
                 p_res = self._route_inference(
                     mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
                     primary_model=PACKS['ATLAS']['primary'], fallback_model=PACKS['ATLAS']['secondary'],
                     messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': atlas_usr}],
-                    max_tokens=4096, temperature=0.1, budget_state=budget_state,
+                    max_tokens=8192 if with_tools else 4096, temperature=0.1, budget_state=budget_state,
                     provider_preference=provider_preference, enforce_reserve=enforce_reserve,
                 )
                 if p_res.get('ok'):
@@ -1013,6 +1039,7 @@ class AutonomousMissionEngine:
             pending = {str(n['task_id']): n for n in nodes if n.get('task_id')}
             mctrl = self._mission_controls.get(mission_id) or {'cancel': threading.Event(), 'pause': threading.Event(), 'intent_revision': 1, 'corrections': []}
             cancelled = False
+            rounds, superseded = 0, set()
 
             with ThreadPoolExecutor(max_workers=3) as pool:
                 while pending:
@@ -1026,17 +1053,19 @@ class AutonomousMissionEngine:
                     for btid in blocked:
                         pending.pop(btid, None)
                         failed_ids.add(btid)
-                    if not ready:
-                        break
+                    if not ready:  # an unresolvable dependency is a failure, never silently dropped work
+                        failed_ids.update(pending)
+                        pending.clear()
                     for n in ready:
                         pending.pop(str(n['task_id']), None)
 
-                    self.ambient.update(
-                        mission_id=mission_id, act_id=str(ready[0]['act']), state='executing',
-                        current_action=' + '.join(f"{r['act']}: {str(r.get('goal', ''))[:32]}" for r in ready[:3]),
-                        provider=provider_preference or 'ollama_cloud',
-                        active_acts=[{'act_id': str(r['act']), 'state': 'working'} for r in ready],
-                    )
+                    if ready:
+                        self.ambient.update(
+                            mission_id=mission_id, act_id=str(ready[0]['act']), state='executing',
+                            current_action=' + '.join(f"{r['act']}: {str(r.get('goal', ''))[:32]}" for r in ready[:3]),
+                            provider=provider_preference or 'ollama_cloud',
+                            active_acts=[{'act_id': str(r['act']), 'state': 'working'} for r in ready],
+                        )
                     corr_suffix = ('\nCorrección del usuario: ' + ' | '.join(mctrl['corrections'])) if mctrl['corrections'] else ''
                     futures = {
                         pool.submit(
@@ -1060,6 +1089,24 @@ class AutonomousMissionEngine:
                         else:
                             failed_ids.add(tid)
 
+                    # A rejected review or a failed task goes back to ATLAS for repair work instead of ending the mission.
+                    if with_tools and not pending and rounds < TOOL_MISSION_ROUNDS and not mctrl['cancel'].is_set():
+                        review = next((node_results[t] for t in reversed(node_results) if node_results[t].get('verdict')), {})
+                        open_failures = failed_ids - superseded
+                        if open_failures or review.get('verdict') != 'approved':
+                            rounds += 1
+                            fixes = self._plan_repairs(mission_id, trace_id, instruction + corr_suffix, space_context, nodes,
+                                                       node_results, open_failures, review, budget_state, rounds)
+                            if fixes:
+                                superseded |= failed_ids
+                                nodes.extend(fixes)
+                                pending = {n['task_id']: n for n in fixes}
+                                self._store_plan(mission_id, team, task_graph)
+                                (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
+
+            failed_ids -= superseded
+            if with_tools and next((node_results[t] for t in reversed(node_results) if node_results[t].get('verdict')), {}).get('verdict') == 'rejected':
+                failed_ids.add('review-rejected')
             # Calculate real concurrent overlap across independent nodes.
             starts_ends = [(v['start_mono'], v['end_mono']) for v in node_results.values() if 'start_mono' in v and 'end_mono' in v]
             overlap_ms = 0.0
@@ -1112,7 +1159,12 @@ class AutonomousMissionEngine:
         self._log_event(mission_id=mission_id, trace_id=trace_id, act_id=act, event_type='act.started', provenance='runtime', verification_status='NOT_VERIFIED', details={'task_id': tid, 'goal': goal, 'start_mono': st_mono})
 
         out: dict[str, Any]
-        if act == 'FORGE':
+        if (self._space_policies.get(mission_id) or {}).get('tools'):
+            from .act_tools import run_act
+            out = run_act(self, act=act, mission_id=mission_id, trace_id=trace_id, task_id=tid, brief=instruction, ws=ws,
+                          goal=goal + ('\nEntregable: ' + str(node['deliverable']) if node.get('deliverable') else ''),
+                          handoffs=upstream_handoffs, budget_state=budget_state)
+        elif act == 'FORGE':
             out = self._run_forge_node(mission_id, trace_id, goal, ws, artifacts_dir, upstream_handoffs, budget_state, provider_preference=provider_preference, auto_learn=auto_learn)
         elif act == 'PRISM':
             out = execute_prism_universal(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, handoffs=upstream_handoffs, budget_state=budget_state)
@@ -1144,6 +1196,40 @@ class AutonomousMissionEngine:
             details={'task_id': tid, 'start_mono': st_mono, 'end_mono': en_mono, 'artifact': out.get('artifact')},
         )
         return out
+
+    def _plan_repairs(self, mission_id, trace_id, instruction, space_context, nodes, node_results, failures, review, budget_state, round_no):
+        """Ask ATLAS for new tasks only; finished work keeps its identity and evidence."""
+        report = [{'task_id': n['task_id'], 'act': n['act'], 'ok': bool(node_results.get(n['task_id'], {}).get('ok')),
+                   'error': str(node_results.get(n['task_id'], {}).get('error') or '')[:300],
+                   'result': str((node_results.get(n['task_id'], {}).get('handoff') or {}).get('result') or '')[:400]} for n in nodes]
+        system, _ = tool_plan_prompt(space_context, instruction, [])
+        r = self._route_inference(
+            mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', primary_model=PACKS['ATLAS']['primary'],
+            fallback_model=PACKS['ATLAS']['secondary'], max_tokens=6144, temperature=0.2, budget_state=budget_state, deadline_ms=180000,
+            messages=[{'role': 'system', 'content': system}, {'role': 'user', 'content':
+                f'Encargo:\n{instruction[:6000]}\n\nEstado:\n{json.dumps(report, ensure_ascii=False)}\n\nFallidas: {sorted(failures)}\n'
+                f'Revisión: {json.dumps(review.get("defects") or "sin revisión aprobada", ensure_ascii=False)}\n'
+                f'Ronda {round_no}. Devuelve SOLO las tareas nuevas necesarias para corregirlo, con otro enfoque si algo falló, '
+                f'y termina con una revisión de SENTINEL. Los task_id empiezan por r{round_no}-. depends_on puede citar tareas terminadas.'}])
+        try:
+            if not r.get('ok'):
+                raise ValueError(str(r.get('error')))
+            fixes = _normalize_task_graph_nodes([
+                {**n, 'task_id': str(n.get('task_id')) if str(n.get('task_id')).startswith(f'r{round_no}-') else f'r{round_no}-{n.get("task_id")}',
+                 '_deps': n.get('depends_on')} for n in _extract_json_object(r['content']).get('nodes', []) if isinstance(n, dict)], instruction)
+            allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
+            if not fixes or len(fixes) > 16 or any(n['act'] not in allowed for n in fixes) or {n['task_id'] for n in fixes} & {n['task_id'] for n in nodes}:
+                raise ValueError('invalid repair graph')
+        except ValueError as exc:
+            self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.repair_failed',
+                            provenance='failed', verification_status='CONTRADICTED', details={'round': round_no, 'error': str(exc)[:200]})
+            return []
+        done = {t for t, v in node_results.items() if v.get('ok')}
+        for n in fixes:  # the normalizer only knows this round; keep valid links to earlier finished work
+            n['depends_on'] = list(dict.fromkeys(n['depends_on'] + [d for d in n.pop('_deps') or [] if d in done]))
+        self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.extended', model_id=r.get('model'),
+                        provenance='autonomous_cloud', verification_status='CONFIRMED', details={'round': round_no, 'nodes': fixes, 'defects': review.get('defects')})
+        return fixes
 
     def _run_forge_node(self, mission_id, trace_id, goal, ws, artifacts_dir, handoffs, budget_state, *, provider_preference=None, auto_learn=True) -> dict[str, Any]:
         low = goal.casefold()

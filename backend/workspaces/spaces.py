@@ -515,10 +515,11 @@ class SpacesService:
                 self._event(sid, 'mission.finished', {'mission_id': row['mission_id'], 'status': status})
 
     def run(self, sid, body):
-        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal'}
+        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal', 'tools'}
                 or body.get('provider', 'ollama_cloud') not in ('ollama_cloud', 'axx-connect')
                 or type(body.get('include_browser_context', False)) is not bool
                 or type(body.get('include_desktop_context', False)) is not bool
+                or type(body.get('tools', False)) is not bool
                 or type(body['revision']) is not int
                 or not isinstance(body['instruction'], str) or not 1 <= len(body['instruction'].strip()) <= 8000):
             raise ValueError('Invalid space mission request')
@@ -528,7 +529,10 @@ class SpacesService:
         provider = body.get('provider', 'ollama_cloud')
         include_browser = body.get('include_browser_context', False)
         include_desktop = body.get('include_desktop_context', False)
+        with_tools = body.get('tools', False)
         desktop_goal = body.get('desktop_goal')
+        if with_tools and desktop_goal is not None:
+            raise ValueError('Elige herramientas de trabajo o control de escritorio')
         if desktop_goal is not None:
             from .desktop_mission import validate_goal
             validate_goal(desktop_goal)
@@ -543,6 +547,8 @@ class SpacesService:
             identity.append('desktop_context')
         if desktop_goal is not None:
             identity.append({'desktop_goal':desktop_goal})
+        if with_tools:
+            identity.append('tools')
         key = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
         with self.lock:
             self._refresh_runs(sid)
@@ -604,13 +610,17 @@ class SpacesService:
                     with self.db:
                         self._event(sid, 'desktop.context_shared', {'file':source.name,'sha256':hashlib.sha256(content).hexdigest()})
                     instruction += '\nEstado de escritorio autorizado: sources/' + source.name
+                limits = {'budget_usd': self.mission_budget_usd, 'max_model_calls': self.mission_max_calls}
+                if with_tools:
+                    from backend.agents.mission_engine import TOOL_MISSION_BUDGET, TOOL_MISSION_CALLS
+                    limits = {'budget_usd': TOOL_MISSION_BUDGET, 'max_model_calls': TOOL_MISSION_CALLS}
                 dispatch_started = True
                 result = self.missions.start_mission(
                     instruction=instruction, conversation_id=space['memory_scope'],
-                    workspace_root=str(root), budget_usd=self.mission_budget_usd, max_model_calls=self.mission_max_calls,
+                    workspace_root=str(root), **limits,
                     async_run=True, enforce_reserve=True, auto_learn=False,
                     space_context={k: space[k] for k in ('space_id', 'owner_act_id', 'member_act_ids', 'memory_scope')}
-                    | {'provider': provider} | ({'desktop_goal':desktop_goal} if desktop_goal is not None else {}))
+                    | {'provider': provider} | ({'desktop_goal':desktop_goal} if desktop_goal is not None else {}) | ({'tools': True} if with_tools else {}))
                 mid = result.get('mission_id')
                 if not isinstance(mid, str) or not mid:
                     raise ValueError('Mission engine did not return an identity')

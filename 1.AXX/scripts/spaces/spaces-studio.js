@@ -22,7 +22,7 @@
   const EVENT = {'space.created': 'Space creado', 'space.lifecycle': 'Cambió de estado', 'space.members': 'Cambió el equipo'};
   const VIEWS = [['overview', 'Resumen'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
   const S = {open: false, view: 'overview', spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
-    thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: '',
+    thumbs: new Map(), frame: null, timer: 0, instruction: '', tools: false, loadedAt: 0, error: '',
     lifecycle: 0, loadRevision: 0, detailRevision: 0, cursors: [], cursorSeq: 0, note: '', talk: new Map(), loadMs: 0};
   let root = null, lastFocus = null, previewing = false;
 
@@ -327,11 +327,12 @@
     input.value = S.instruction; input.addEventListener('input', () => { S.instruction = input.value; });
     const start = btn('Iniciar misión', () => void perform(async () => {
       if (!S.instruction.trim()) throw Error('Escribe el objetivo de la misión.');
-      const r = await api('POST', base + '/' + s.space_id + '/run', {instruction: S.instruction.trim(), revision: s.revision, provider: 'ollama_cloud', include_browser_context: false});
+      const r = await api('POST', base + '/' + s.space_id + '/run', {instruction: S.instruction.trim(), revision: s.revision, provider: 'ollama_cloud', include_browser_context: false, ...(S.tools ? {tools: true} : {})});
       if (!r.mission?.mission_id) throw Error('No se confirmó la misión.');
-      S.instruction = ''; await load();
+      S.instruction = ''; S.tools = false; await load();
     }, 'Misión iniciada.'), 'ss-primary');
     start.disabled = s.lifecycle_state !== 'READY';
+    const tools = el('input', {type: 'checkbox'}); tools.checked = S.tools; tools.addEventListener('change', () => { S.tools = tools.checked; });
     input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start.click(); } });
     const setState = (state, done) => () => void perform(async () => {
       await api('POST', base + '/' + s.space_id + '/lifecycle', {state, revision: s.revision}); S.armed = ''; await load();
@@ -377,6 +378,7 @@
             lifecycle, btn('Abrir entorno', () => void perform(() => openEnvironment(s))))),
         el('div', {class: 'ss-row ss-manage', 'aria-label': 'Gestionar el Space'}, sleep, duplicate, archive),
         el('h3', {class: 'ss-h', text: 'Nueva misión'}), input, el('div', {class: 'ss-row'}, start, el('span', {class: 'ss-sub', text: s.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones.'})),
+        el('label', {class: 'ss-row ss-sub'}, tools, 'Usar herramientas: archivos, web, código y vídeo, solo en la carpeta de este Space'),
         talk(s),
         el('h3', {class: 'ss-h', text: 'Especialistas'}), members,
         el('h3', {class: 'ss-h', text: 'Recursos'}), drop, resources),

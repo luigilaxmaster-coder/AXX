@@ -14,8 +14,10 @@ import sys
 import threading
 import time
 import uuid
+import urllib.error
 import urllib.parse
-from .router import Router, RouterError, RequestError, UpstreamError, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason
+import urllib.request
+from .router import Router, RouterError, RequestError, UpstreamError, NoRedirect, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason
 from .process_manager import spawn_managed_process, terminate_process_tree
 
 MAX_WORKER_INPUT = 3 * 1024 * 1024
@@ -190,6 +192,28 @@ class ActiveRequest:
     def is_cancelled(self):
         return self.cancelled or (self.cancel_event is not None and self.cancel_event.is_set())
 
+def cloud_web(config, request):
+    """Ollama Cloud's own web search/read, called where the credential already lives."""
+    provider = next((p for p in config.get('providers', []) if p.get('name') == request.get('provider_name')
+                     and p.get('enabled') is True and p.get('kind') == 'ollama_cloud'), None)
+    key = os.environ.get((provider or {}).get('api_key_env') or '', '').strip()
+    if not key:
+        raise RequestError('Ollama Cloud no está conectado')
+    kind, value = request['axx_web']['kind'], request['axx_web']['value']
+    payload = {'query': value, 'max_results': 10} if kind == 'search' else {'url': value}
+    call = urllib.request.Request('https://ollama.com/api/web_' + kind, data=json.dumps(payload).encode(), method='POST',
+                                  headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(call, timeout=40) as response:
+            data = parse_strict_json(response.read(4 * 1024 * 1024))
+    except urllib.error.HTTPError as exc:
+        raise UpstreamError(exc.code, message=f'La búsqueda web respondió HTTP {exc.code}') from None
+    if kind == 'search':
+        return {'results': [{k: str(row.get(k) or '')[:1200] for k in ('title', 'url', 'content')} for row in data.get('results', [])[:10]]}
+    return {'title': str(data.get('title') or '')[:300], 'content': str(data.get('content') or '')[:20000],
+            'links': [str(link)[:400] for link in (data.get('links') or [])[:60]]}
+
+
 def worker_main(state_path: str) -> int:
     """Legacy terminal JSON, or opt-in source admission on the same pipes."""
     router, dispatched, http_receipts = None, False, []
@@ -239,7 +263,10 @@ def worker_main(state_path: str) -> int:
             raise RequestError('Source policy requires the dedicated admission channel')
         request, deadline = data['request'], time.monotonic() + seconds
         dispatched = True
-        result = router.chat(request, deadline_time=deadline, http_receipts=http_receipts, **source_options)
+        if 'axx_web' in request:
+            result = cloud_web(config, request)
+        else:
+            result = router.chat(request, deadline_time=deadline, http_receipts=http_receipts, **source_options)
         response, code = {'ok': True, 'result': result}, 0
     except Exception as exc:
         error_code = getattr(exc, 'code', 'PROCESS_FAILURE')
@@ -628,6 +655,27 @@ class InferenceAdapter:
             cleanup_deadline = time.monotonic() + 1
             for pipe_thread in [writer, *readers]:
                 pipe_thread.join(timeout=max(0, cleanup_deadline - time.monotonic()))
+
+    def web(self, provider_name: str, kind: str, value: str) -> dict:
+        """Search or read the public web through the owner's Ollama Cloud connection."""
+        if kind not in ('search', 'fetch') or not isinstance(value, str) or not 1 <= len(value.strip()) <= 2000:
+            raise RequestError('Invalid web request')
+        if kind == 'fetch':
+            u = urllib.parse.urlsplit(value)
+            if u.scheme != 'https' or not u.hostname or u.username or u.password:
+                raise RequestError('Only public HTTPS pages are supported')
+        active = ActiveRequest(uuid.uuid4().hex, time.monotonic() + 60)
+        with self.lock:
+            if self.router is None or len(self.active_requests) >= 2:
+                return self._error(active.request_id, 'BUSY', 'Inference capacity is busy', True, upstream_attempted=False)
+            self.active_requests[active.request_id] = active
+        try:
+            return self._worker_result(active, {'axx_web': {'kind': kind, 'value': value.strip()}, 'provider_name': provider_name})
+        except RouterError as exc:
+            return self._error(active.request_id, getattr(exc, 'code', 'PROCESS_FAILURE'), str(exc), True)
+        finally:
+            with self.lock:
+                self.active_requests.pop(active.request_id, None)
 
     def route_candidate(self, envelope: dict, provider_name: str, *, provider_override=None) -> dict:
         """Internal evaluation boundary: exact configured route, unchanged free policy and capacity."""

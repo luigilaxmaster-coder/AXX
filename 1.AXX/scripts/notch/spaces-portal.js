@@ -24,7 +24,7 @@
   let desktopViewer = null, desktopViewerToken = '', desktopViewerLastFrame = 0, desktopViewerCheck = 0;
   let desktopFiles = [];
   let resourcePath = '', lastResourcePath = '', resourceView = null;
-  let shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
+  let useTools = false, shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
   let delegateDesktop = false, goalKind = 'window_title', goalValue = '';
   let activeTransfer = null;
   let galleryMode = 'grid', gallerySearch = '', galleryType = '', galleryState = '';
@@ -179,7 +179,7 @@
   }
   function selectSpace(id) {
     if (!spaces?.some(s => s.space_id === id)) throw Error('El Space ya no está disponible.');
-    selected = id; detail = null; askedActivity = false; previewSpace = previewImage = ''; shareBrowser = false;
+    selected = id; detail = null; askedActivity = false; previewSpace = previewImage = ''; useTools = shareBrowser = false;
     resourcePath = ''; resourceView = null; shareDesktop = false;
     desktopSpace = desktopImage = desktopFrame = ''; desktopFiles = [];
     delegateDesktop = false; goalValue = '';
@@ -490,10 +490,10 @@
           const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
           const result = await api('POST', base + '/' + selected + '/run', {
             instruction: goal, revision, provider: selectedProvider, include_browser_context: includeBrowser,
-            ...(includeDesktop ? {include_desktop_context:true} : {}), ...(desktopGoal ? {desktop_goal:desktopGoal} : {})
+            ...(useTools && !desktopGoal ? {tools:true} : {}), ...(includeDesktop ? {include_desktop_context:true} : {}), ...(desktopGoal ? {desktop_goal:desktopGoal} : {})
           });
           if (!result.mission?.mission_id) throw Error('No se confirmó la misión.');
-          message = 'Misión · ' + result.mission.mission_id; instruction = ''; shareBrowser = shareDesktop = delegateDesktop = false; goalValue = '';
+          message = 'Misión · ' + result.mission.mission_id; instruction = ''; useTools = shareBrowser = shareDesktop = delegateDesktop = false; goalValue = '';
           await load();
           if (desktopGoal) detail = await api('GET', base + '/' + selected);
         });
@@ -514,7 +514,10 @@
       }
       start.disabled = busy || current?.lifecycle_state !== 'READY'; start.classList.add('axx-space-primary');
       start.title = current?.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones';
-      compose.append(start); out.append(compose);
+      const toolBox = el('label', '', 'axx-space-use-tools'), toolCheck = el('input'); toolCheck.type = 'checkbox'; toolCheck.checked = useTools;
+      toolCheck.addEventListener('change', () => { useTools = toolCheck.checked; });
+      toolBox.append(toolCheck, el('span', 'Usar herramientas: archivos, web, código y vídeo, solo en la carpeta de este Space'));
+      compose.append(start); out.append(compose, toolBox);
       if (current?.lifecycle_state && current.lifecycle_state !== 'READY') out.append(el('p', 'Este Space está ' + (STATE_LABELS[current.lifecycle_state] || current.lifecycle_state).toLowerCase() + '. Reanúdalo para iniciar misiones.', 'notch-muted axx-space-hint'));
       out = tools;
       if (current && ['DESKTOP','REMOTE','BROWSER'].includes(current.space_type))

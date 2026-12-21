@@ -1,0 +1,111 @@
+"""Acts work with real tools inside their Space, and a rejected review becomes repair work."""
+import json
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from backend.agents import act_tools, studio_media
+from backend.agents.http_api import EvolutionHttpRuntime
+
+
+class Cloud:
+    """Scripted model: answers per Act, records every request."""
+
+    def __init__(self, script):
+        self.config = {'providers': [{'name': 'cloud', 'enabled': True, 'kind': 'ollama_cloud', 'model': 'm'}]}
+        self.lock, self.script, self.seen = threading.RLock(), script, []
+
+    def route(self, envelope, **_):
+        act = envelope['conversation_id'].split(':')[1]
+        with self.lock:
+            self.seen.append((act, envelope['messages']))
+            reply = self.script[act].pop(0)
+        return {'ok': True, 'message': {'content': reply if isinstance(reply, str) else json.dumps(reply)},
+                'usage': {'prompt_tokens': 10, 'completion_tokens': 10}}
+
+
+def plan(*nodes):
+    return {'team_name': 'T', 'selected_acts': [], 'rationale': 'r', 'nodes': [
+        {'task_id': t, 'act': a, 'goal': g, 'depends_on': d} for t, a, g, d in nodes]}
+
+
+def write(path, text):
+    return json.dumps({'tool': 'write_file', 'path': path}) + f'\n<<<BODY\n{text}\nBODY>>>'
+
+
+def engine(tmp_path, script, monkeypatch):
+    e = EvolutionHttpRuntime(db_path=tmp_path / 'state.db', storage_dir=tmp_path / 'evo', inference_adapter=Cloud(script)).missions
+    monkeypatch.setattr(e, '_select_healthy_cloud_provider', lambda: 'cloud')
+    return e
+
+
+CONTEXT = {'space_id': 'a' * 32, 'owner_act_id': 'MUSE', 'member_act_ids': ['MUSE', 'SENTINEL'],
+           'memory_scope': 'space:' + 'a' * 32, 'provider': 'ollama_cloud', 'tools': True}
+
+
+def test_rejected_review_is_repaired_by_the_acts(tmp_path, monkeypatch):
+    e = engine(tmp_path, {
+        'ATLAS': [plan(('guion', 'MUSE', 'escribe', []), ('rev', 'SENTINEL', 'revisa', ['guion'])),
+                  plan(('guion2', 'MUSE', 'corrige', ['guion']), ('rev2', 'SENTINEL', 'revisa', ['guion2']))],
+        'MUSE': [write('guion.md', 'version "uno"\n{x}'), {'tool': 'finish', 'summary': 'listo', 'files': ['guion.md']},
+                 write('guion.md', 'version dos'), {'tool': 'finish', 'summary': 'mejor', 'files': ['guion.md']}],
+        'SENTINEL': [{'tool': 'finish', 'summary': 'flojo', 'files': [], 'verdict': 'rejected', 'defects': ['sin gancho']},
+                     {'tool': 'finish', 'summary': 'bien', 'files': ['guion.md'], 'verdict': 'approved'}]}, monkeypatch)
+    ws = tmp_path / 'ws'
+    r = e.start_mission(instruction='haz un guion', workspace_root=ws, space_context=CONTEXT, max_model_calls=100, budget_usd=5)
+    assert r['status'] == 'completed'
+    assert (ws / 'guion.md').read_text(encoding='utf-8').strip() == 'version dos'
+    kinds = [x['event_type'] for x in e.get_events(r['mission_id'])]
+    assert kinds.count('act.tool') == 2 and 'task_graph.extended' in kinds
+    repair = next(m for a, m in e.adapter.seen if a == 'ATLAS' and 'sin gancho' in m[-1]['content'])
+    assert 'guion' in repair[-1]['content']
+
+
+def test_finish_needs_real_files_and_errors_return_to_the_act(tmp_path, monkeypatch):
+    e = engine(tmp_path, {'MUSE': [{'tool': 'finish', 'summary': 'x', 'files': ['nada.md']}, 'texto suelto',
+                                   {'tool': 'read_file', 'path': '../state.db'}, write('a.md', 'hola'),
+                                   {'tool': 'finish', 'summary': 'x', 'files': ['a.md']}]}, monkeypatch)
+    (tmp_path / 'ws').mkdir()
+    out = act_tools.run_act(e, act='MUSE', mission_id='m', trace_id='t', task_id='1', goal='g', brief='b', ws=tmp_path / 'ws',
+                            handoffs=[], budget_state={'limit_usd': 5, 'spent_usd': 0, 'reserved_usd': 0, 'max_calls': 9, 'calls': 0})
+    assert out['ok'] and list(out['artifact']['files']) == ['a.md']
+    told = [m['content'] for m in e.adapter.seen[-1][1] if m['role'] == 'user'][1:]
+    assert ['No existe el archivo' in told[0], 'JSON' in told[1], 'sale del espacio' in told[2]] == [True] * 3
+
+
+@pytest.mark.parametrize('name', ['../x.md', 'C:/x.md', '.oculto/x.md', '', '/etc/x', 'a/../../x'])
+def test_paths_stay_in_the_space(tmp_path, name):
+    with pytest.raises(act_tools.ToolError):
+        act_tools.inside(tmp_path, name, write=True)
+
+
+@pytest.mark.parametrize('args', [['-i', 'C:/x.mp4', 'o.mp4'], ['-i', '../x', 'o.mp4'], ['-f', 'gdigrab', '-i', 'desktop', 'o.mp4'],
+                                  ['-i', 'https://a/b', 'o.mp4'], ['-vf', 'movie=/x', 'o.mp4'], ['-i', 'concat.txt', '-safe', '0', 'o.mp4'], 'x'])
+def test_ffmpeg_cannot_leave_the_space_reach_the_network_or_record_the_screen(tmp_path, args):
+    with pytest.raises(ValueError):
+        studio_media.ffmpeg(args, tmp_path)
+
+
+def test_web_search_runs_in_the_worker_and_never_returns_the_key(monkeypatch):
+    from backend.inference import adapter
+    sent = {}
+    class Opener:
+        def open(self, request, timeout):
+            sent.update(url=request.full_url, auth=request.headers['Authorization'], body=json.loads(request.data))
+            return self
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def read(self, _): return b'{"results":[{"title":"t","url":"https://a.b/c","content":"c"}]}'
+    monkeypatch.setattr(adapter.urllib.request, 'build_opener', lambda *_: Opener())
+    monkeypatch.setenv('K_TEST', 'secreto')
+    config = {'providers': [{'name': 'cloud', 'enabled': True, 'kind': 'ollama_cloud', 'api_key_env': 'K_TEST'}]}
+    out = adapter.cloud_web(config, {'provider_name': 'cloud', 'axx_web': {'kind': 'search', 'value': 'x'}})
+    assert out == {'results': [{'title': 't', 'url': 'https://a.b/c', 'content': 'c'}]}
+    assert sent['url'] == 'https://ollama.com/api/web_search' and sent['auth'] == 'Bearer secreto' and 'secreto' not in json.dumps(out)
+    with pytest.raises(adapter.RequestError):
+        adapter.cloud_web({'providers': []}, {'provider_name': 'cloud', 'axx_web': {'kind': 'search', 'value': 'x'}})
+    fake = SimpleNamespace()
+    for value in ('http://a.b', 'https://u:p@a.b', 'file:///c:/x'):
+        with pytest.raises(adapter.RequestError):
+            adapter.InferenceAdapter.web(fake, 'cloud', 'fetch', value)
