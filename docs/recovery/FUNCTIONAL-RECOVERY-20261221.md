@@ -12,6 +12,7 @@ Instalación 0.37.1 desde `7462e926`; su recibo confirma arranque, no aceptació
 2. El catálogo se cargaba una sola vez. Ahora se renueva con paginación acotada y control de concurrencia. Un fallo conserva la última lista completa e informa el error, sin cambiar el modelo elegido ni acreditar acceso a inferencia.
 3. Magic Pen omitía el esquema estricto para modelos Connect con aptitud 2D. Las solicitudes reales fallaban con `A strict output schema is required.` Se reproduce generación y edición mediante el servicio y se proporciona el esquema correspondiente, sin alterar sus resultados de aptitud ni presentar 2D como 3D.
 4. LIVE tenía Native seleccionado y deshabilitado, pero lo clasificaba como advertencia opcional. Ahora es un problema del motor seleccionado y no anuncia preparación completa. No habilita Gemini, compras, permisos ni cambios de proveedor automáticamente.
+5. Los seguimientos de voz de LIVE forzaban la recomendación Hybrid/Ollama aunque el usuario hubiera seleccionado ChatGPT manualmente en ese chat. Ahora conservan el transporte personal de Connect, sus comprobaciones de cuenta/cuota y su modelo de voz. La política automática y el proveedor principal se conservan. Si Native comunica fallback Hybrid, el cliente muestra el modo que realmente continúa sin reescribir el perfil guardado.
 
 ## Evidencia
 
@@ -20,6 +21,7 @@ Instalación 0.37.1 desde `7462e926`; su recibo confirma arranque, no aceptació
 - LIVE, Magic Pen básico, HTTP y convertidor: 62 pruebas aprobadas.
 - Chat, comandos, grabación, memoria, Code Studio y aplicaciones: 111 pruebas unittest aprobadas. Spaces: diez pruebas pytest aprobadas.
 - Chat: nueve comprobaciones de interacción en navegador, sin errores de página.
+- LIVE/Connect: cuatro regresiones de navegador con IPC y audio inertes comprueban la prioridad manual, la conservación de Hybrid y del modelo guardado, el bloqueo automático y el estado real del fallback.
 - Catálogo: 48 de 48 accesos abiertos en procesos/navegadores nuevos con IPC inerte. Descripción, destino y alcance por función: `build/functional/features/`. Prueba navegación, no efectos de herramientas.
 - Proveedor real y entradas sintéticas: Magic Pen completó un diagrama 2D y una escena 3D de un cubo, con documento persistido y hash. No acredita objetos no vistos, calidad profesional, render nativo ni aprobación humana.
 - Instalación 0.37.1: doce consultas de estado respondieron. Piper produjo un WAV sintético y Whisper lo transcribió; sin micrófono, reproducción física ni descarga de modelos.
