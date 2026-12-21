@@ -280,6 +280,11 @@ class VoiceAsrCorpusTests(unittest.TestCase):
             self.assertEqual(res_tr['translated_text'], 'Hello world, send the report.')
             self.assertEqual(res_tr['engine'], 'ollama')
 
+            # The owner's Chat selection reaches the adapter; before, the first configured connection was used even when down.
+            post_translate({'text': 'Hola', 'provider_name': 'axx1.1', 'model': 'deepseek'})
+            self.assertEqual({k: adapter.route.call_args[0][0].get(k) for k in ('provider_name', 'model')}, {'provider_name': 'axx1.1', 'model': 'deepseek'})
+            self.assertEqual(post_translate({'text': 'Hola', 'provider_name': 7})[0], 400)
+
             st_bad, _ = post_translate({'text': 'hola', 'source_lang': 'xx', 'target_lang': 'en'})
             self.assertEqual(st_bad, 400)
 

@@ -2356,8 +2356,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 else:
                     self._send_json(200, self.transcription.transcribe(body))
             elif path == '/axx-api/translate':
-                if set(body) - {'text', 'source_lang', 'target_lang', 'request_id', 'selection_mode'}:
+                if set(body) - {'text', 'source_lang', 'target_lang', 'request_id', 'selection_mode', 'provider_name', 'model'}:
                     raise ValueError('Unsupported translate fields')
+                route = {k: body[k] for k in ('provider_name', 'model') if body.get(k)}
+                if any(not isinstance(v, str) or len(v) > 200 for v in route.values()):
+                    raise ValueError('Invalid translate route')
                 text = body.get('text')
                 src_raw = str(body.get('source_lang') or 'es').strip()
                 tgt_raw = str(body.get('target_lang') or 'en').strip()
@@ -2373,7 +2376,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self._send_json(200, {'ok': True, 'translated_text': text.strip(), 'source_lang': src, 'target_lang': tgt, 'engine': 'identity', 'request_id': req_id})
                     return
                 envelope = {
-                    'task': 'translation', 'selection_mode': body.get('selection_mode', 'manual'),
+                    'task': 'translation', 'selection_mode': body.get('selection_mode', 'manual'), **route,
                     'request_id': req_id,
                     'messages': [
                         {

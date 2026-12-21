@@ -347,6 +347,18 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
     assert.equal(await page.evaluate(()=>Axx.voice13.meter.active),false);
     assert.equal(await page.evaluate(()=>Axx.companion.data.messages.length),0,'Dictation must not send text');
     assert.equal(await page.evaluate(()=>requests.includes('/axx-api/actions/cancel')),false);
+    // The panel's own buttons: Hablar used to only open the dock, and Detener ignored it.
+    await page.evaluate(()=>{window.releaseTranscript=null;Axx.voice13.leave();Axx.voice13.newSession();Axx.voice13.leave();Axx.voice13.consent=false;
+      const pad=document.getElementById('dictation-pad');pad.value='';Axx.companion.openFeature('dictation');Axx.voice13.chooseTarget(pad);});
+    await page.evaluate(()=>document.getElementById('dictation-start').click());
+    assert.equal(await page.evaluate(()=>Axx.voice13.permit),true,'Hablar asks for the microphone at once');
+    await page.evaluate(()=>document.getElementById('v13-allow').click());
+    await page.waitForFunction(()=>Axx.voice13.status==='listening');
+    await page.evaluate(()=>document.getElementById('dictation-stop').click());
+    await page.waitForFunction(()=>typeof releaseTranscript==='function');
+    await page.evaluate(()=>releaseTranscript());
+    await page.waitForFunction(()=>document.getElementById('dictation-pad').value.includes('Hola desde el dictado'));
+    await page.evaluate(()=>{window.releaseTranscript=null;Axx.voice13.leave();});
     const states=await page.evaluate(async()=>{
       const values=[],owner={state:'idle',onState(){values.push(this.state);}};
       Axx.nativeVoice.attach(owner);const session=Axx.nativeVoice.sessions.at(-1);

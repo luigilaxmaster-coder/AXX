@@ -587,6 +587,8 @@
                                 source_lang: src,
                                 selection_mode: Axx.companion.data.prefs.selection_mode || 'manual',
                                 target_lang: tgt,
+                                ...(Axx.companion.data.prefs.provider === 'bridge' && Axx.companion.data.prefs.apiConnection
+                                    ? { provider_name: Axx.companion.data.prefs.apiConnection, model: Axx.companion.data.prefs.model } : {}),
                                 request_id
                             });
                             if (destroyed || signal?.aborted) throw new DOMException('Traducción cancelada', 'AbortError');

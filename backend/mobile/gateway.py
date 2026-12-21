@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import itertools
 import base64
 import http.client
 import json
@@ -1475,7 +1476,8 @@ class MobileGateway:
             LOG.warning('Persistent mobile access not ready at startup; retrying in background')
 
         def _retry():
-            for delay in (3, 6, 12, 20, 30, 30):
+            # Tailscale or Wi-Fi may come up long after sign-in: keep trying instead of leaving the phone offline until a restart.
+            for delay in itertools.chain((3, 6, 12, 20, 30, 30), itertools.repeat(60)):
                 if self._resume_stop.wait(delay):
                     return
                 with self._lock:
@@ -1486,7 +1488,6 @@ class MobileGateway:
                     return
                 except (OSError, RuntimeError):
                     LOG.debug('Persistent mobile access retry deferred')
-            LOG.exception('Persistent mobile access could not start after retries')
 
         threading.Thread(target=_retry, daemon=True, name='axx-mobile-resume').start()
 
