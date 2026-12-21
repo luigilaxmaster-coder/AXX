@@ -85,6 +85,13 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
     - Suites de comandos, Spaces y espacios de trabajo: 121 PASS / 84 subtests.
     - Registros y contratos: 37 PASS.
   - Sin probar en NATIVE: el dictado real desde LIVE.
+- G6 · Menos texto en Imágenes, Sonido, Dictado/Conversar por voz, Lector, Transcripción, Capacidades, Espacio de trabajo e Inteligencia:
+  - Los paneles se eligieron midiendo las palabras de cada vista.
+  - Cada descripción queda en una línea y conserva sus garantías: la imagen no sale del equipo; el dictado solo con autorización, nunca en contraseñas, y el reconocimiento del navegador puede enviar audio a su proveedor; la transcripción no identifica hablantes y nada va al modelo sin Preparar consulta y Enviar; el lector no lee otras pestañas.
+  - Texto visible medido (caracteres): Dictado 423→274, Lector 381→203, Transcripción 395→221, Sonido 803→707, Imágenes 92→71, Capacidades 1185→1099.
+  - Inteligencia repetía «Inteligencia y asistencia» como título de la ventana y otra vez en la primera tarjeta; se quitó el duplicado y el hub conserva su `aria-label`.
+  - Capturas: `build/skyline/g6-before|g6-after/*.png` (BROWSER_FIXTURE, host nativo simulado).
+  - Pruebas: phase7, lanzadores del catálogo, `test-sound-runtime`, `test-dictation-runtime` y `test-simplicity-ui` PASS. Esta última esperaba el título duplicado; ahora espera el hub por su etiqueta. `test-file-transcription.cjs` queda BLOCKED (falta el paquete npm `playwright`).
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).

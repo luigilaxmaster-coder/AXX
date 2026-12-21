@@ -98,8 +98,7 @@
     hub.innerHTML = `
       <section class="sp-glass sp-hero">
         <div>
-          <h3 class="sp-title">Inteligencia y asistencia</h3>
-          <p class="sp-sub">Una conexión para Chat, Live, Acts y Magic Pen. AXX elige el modelo adecuado en cada tarea.</p>
+          <p class="sp-sub">Una conexión para Chat, Live, Acts y Magic Pen. AXX elige el modelo en cada tarea.</p>
         </div>
         <div id="sp-status-grid" class="sp-status-grid" aria-live="polite">
           <div class="sp-status"><small>Inteligencia</small><strong class="sp-skeleton">&nbsp;</strong></div>

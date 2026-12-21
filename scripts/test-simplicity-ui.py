@@ -104,7 +104,8 @@ with sync_playwright() as p:
     page.add_style_tag(path=str(ROOT / '1.AXX/scripts/simplicity.css'))
     page.add_script_tag(path=str(ROOT / '1.AXX/scripts/simplicity.js'))
     page.locator('#simplicity-hub').wait_for()
-    page.get_by_text('Inteligencia y asistencia').first.wait_for()
+    # The hub is labelled for assistive tech; the visible title is the window's, not repeated inside it.
+    page.locator('#simplicity-hub[aria-label="Inteligencia y asistencia"]').wait_for()
     # Legacy technical panels are collapsed inside Avanzado and hidden natively.
     assert page.locator('#sp-advanced #subpanel-api').count() == 1
     assert page.locator('#sp-advanced #provider-name').count() == 1
