@@ -99,6 +99,13 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
   - La primera versión de la prueba esperaba RUNNING después del reinicio. El código conserva UNCERTAIN a propósito (`bind_missions`), así que se corrigió la expectativa, no el producto.
   - Resultado: 2 PASS, estable en 3 repeticiones. Suites vecinas (Spaces, contexto de misión, delegación): 24 PASS.
   - Sin probar en NATIVE: la caída real del proceso instalado y la conversación con un modelo durante la misión.
+- G5 · Autorización P0–P6 e iniciativa I0–I4, exhaustivas (`backend/tests/test_authorization_exhaustive.py`, 205 PASS):
+  - Cada nivel P0–P6 se cruza con cada clase de efecto: la decisión coincide con la matriz declarada.
+  - Ningún nivel superior concede menos que uno inferior, y ningún efecto irreversible se ejecuta sin preguntar.
+  - Las anulaciones (hard deny, pausa, revocación, expiración) ganan en cada celda, y sin objetivo estructurado ningún efecto se permite, ni en P6.
+  - Cada nivel P0–P6 se cruza con cada iniciativa I0–I4: la iniciativa solo restringe. Nunca cambia el nivel de la sesión ni permite actuar en P0–P2.
+  - Las mutaciones de prueba se detectan: abrir una compra en P3 o quitar la barrera de P0–P2 en el gobernador hace fallar las pruebas.
+  - Sin defectos de producto encontrados. R30/R31 siguen PARTIAL hasta verificarlos en la app instalada.
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).
