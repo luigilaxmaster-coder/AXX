@@ -492,7 +492,9 @@ def run_browser(test):
             else:
                 super().do_GET()
     handler=functools.partial(SourceBoundHandler,directory=str(ROOT/'1.AXX'))
-    with socketserver.ThreadingTCPServer(('127.0.0.1',0),handler) as server:
+    # The renderer requests ~100 scripts at once; the default listen backlog (5) makes Windows refuse some.
+    server_class = type('Server', (socketserver.ThreadingTCPServer,), {'request_queue_size': 128})
+    with server_class(('127.0.0.1',0),handler) as server:
         server.daemon_threads=True
         threading.Thread(target=server.serve_forever,daemon=True).start()
         with sync_playwright() as p:
