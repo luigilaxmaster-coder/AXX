@@ -13,7 +13,8 @@ Distribución: solo para la PC del propietario. No publicar nada.
 | Preset "Identidad sonora" en Sonido (Design Studio), guardado en `companion.prefs.soundPalette` | `1.AXX/Axx.html` | Implementado; falta revisión visual y escucha |
 | Notch usa el motor central (antes ignoraba consentimiento, silencio y captura) | `1.AXX/scripts/notch/notch-ui.js` | Implementado; falta prueba nativa |
 | Eventos reales conectados | LIVE (`axx-live-started/stopped`), transferencia verificada, Space confirmado, presencia de Acts, Magic Pen (abrir, salir, respuesta), reconexión de red, ocultar avatar | Implementado; falta prueba nativa |
-| Contrato para Dive y otros módulos | `window.dispatchEvent(new CustomEvent('axx-sound-cue', {detail: {event: 'dive-in'}}))` | Disponible; Dive aún no lo emite (lo decide el hilo dueño de Dive) |
+| Dive | Señales `dive-in`/`dive-out` al cambiar la clase `axx-dive-active` que ya pone `live/dive.js`; la señal de LIVE no se repite al entrar por Dive | Implementado; falta prueba nativa |
+| Contrato para otros módulos | `window.dispatchEvent(new CustomEvent('axx-sound-cue', {detail: {event: 'space-enter'}}))` | Disponible |
 
 Eventos y señales: `activate→call`, `deactivate→sleep`, `notch-open/close`, `pen-open/close/result`,
 `live-start/end`, `dive-in/out`, `space-enter`, `act-start/done`, `task-start→processing`,
@@ -27,6 +28,7 @@ git fetch origin claude/project-thread-8f3j37
 git switch claude/project-thread-8f3j37
 git status --short                     # debe estar limpio
 node 1.AXX/scripts/test-resonance.cjs  # 12 comprobaciones, exit 0
+node scripts/restore/test-dive.cjs
 node 1.AXX/scripts/test-static-assets.cjs
 $env:AXX_TEST_CHROMIUM = "<ruta a chrome.exe o msedge.exe>"
 node 1.AXX/scripts/test-sound-runtime.cjs   # Web Audio real; incluye la comprobación nueva de paleta
@@ -46,7 +48,7 @@ PROJECT RESTORE (`docs/recovery/PROJECT_RESTORE.md`). Esta rama no añade pasos 
    Repetir con `crystal`, `soft` y `tactile`.
 2. En AXX: Sonido → Activar sonidos → cambiar "Identidad sonora" y pulsar las muestras.
 3. Recorrido real: invocar y ocultar el avatar; abrir y cerrar el Notch; abrir Magic Pen, preguntar
-   y salir; iniciar y detener LIVE; abrir un Space; lanzar un Act hasta que termine; recibir un archivo
+   y salir; iniciar y detener LIVE; entrar y salir de Dive (Escape); abrir un Space; lanzar un Act hasta que termine; recibir un archivo
    del teléfono; desconectar y reconectar la red.
 4. Comprobar que nada suena con el perfil Silencioso, con "Silenciar toda la salida", mientras
    se dicta o con LIVE escuchando, y que la voz de AXX baja los efectos.
