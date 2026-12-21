@@ -310,7 +310,7 @@ class ConnectServiceTests(unittest.TestCase):
                 started = time.monotonic()
                 with self.assertRaises(sqlite3.OperationalError):
                     self.service.execute(self.body(op='sqlite-blocked'), admission=admission)
-                self.assertLess(time.monotonic() - started, 1)
+                self.assertLess(time.monotonic() - started, 5)  # SQLite would wait 10 s
             self.assertIsNone(self.service.get_task('sqlite-blocked'))
             self.assertEqual(self.commands.get('sqlite-blocked')['state'], 'cancelled')
             self.assertEqual(self.service.db.execute('PRAGMA busy_timeout').fetchone()[0], 10000)

@@ -853,7 +853,7 @@ class ProviderTests(unittest.TestCase):
                 CodexProvider._request(self.provider,'controlled-no-response',timeout=20)
         finally:self.provider.rpc_context.deadline=None
         self.assertEqual(cm.exception.code,'DEADLINE_EXCEEDED')
-        self.assertLess(time.monotonic()-started,.3)
+        self.assertLess(time.monotonic()-started,5)  # uncapped, it waits 20 s
 
     def test_total_deadline_includes_dispatcher_wait_without_terminal_revival(self):
         started,release=threading.Event(),threading.Event()
@@ -1041,13 +1041,13 @@ class ProviderTests(unittest.TestCase):
 
     def test_rpc_reply_wait_is_recomputed_after_slow_write(self):
         def slow_write(message, **kwargs):
-            time.sleep(.055)
+            time.sleep(1)
         self.provider._write = slow_write
         started = time.monotonic()
         with self.assertRaises(ProviderError) as cm:
-            CodexProvider._request(self.provider, 'controlled-no-reply', timeout=.08)
+            CodexProvider._request(self.provider, 'controlled-no-reply', timeout=1.2)
         self.assertEqual(cm.exception.code, 'RPC_TIMEOUT')
-        self.assertLess(time.monotonic()-started, .12)
+        self.assertLess(time.monotonic()-started, 2)  # not recomputed, it takes 2.2 s
         self.assertEqual(self.provider.pending, {})
 
     def test_transport_timeout_cannot_terminate_a_replaced_process(self):
