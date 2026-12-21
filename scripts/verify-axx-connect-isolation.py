@@ -35,9 +35,8 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / 'evidence' / 'axx-connect'
 SUPERVISOR_SECONDS = 110
-CODEX_VERSION = '0.160.0'
 SOURCE_FILES = (
-    'scripts/verify-axx-connect-isolation.py', 'backend/connect/provider.py',
+    'scripts/verify-axx-connect-isolation.py', 'backend/connect/provider.py', 'backend/connect/runtime_selection.py',
     'backend/connect/service.py', 'backend/connect/registry.py', 'backend/commands.py',
     'backend/actions/executor.py', 'backend/actions/tools.py',
     'backend/memory/procedural_memory.py',
@@ -62,14 +61,11 @@ def write_json(path, value):
 
 
 def executable_path():
-    # Match the production resolver; do not run a shell shim or install software.
-    explicit = os.environ.get('AXX_CODEX_PATH')
-    candidates = [Path(explicit)] if explicit else sorted((Path(os.environ.get('APPDATA', '')) /
-        'npm/node_modules/@openai/codex/node_modules').glob('@openai/codex-win32-*/vendor/*/bin/codex.exe'))
-    for candidate in candidates:
-        if candidate.is_file() and candidate.suffix.lower() == '.exe':
-            return candidate.resolve()
-    raise ValueError('Pinned Codex executable is unavailable; nothing was installed or started.')
+    # Use the production resolver, including the durable app-local selection.
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from backend.connect.provider import discover_codex
+    return discover_codex()
 
 
 def fixture_png(path):
@@ -83,6 +79,14 @@ def fixture_png(path):
 
 
 def prepare(model):
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from backend.connect.provider import SUPPORTED_CODEX_VERSIONS
+    version = subprocess.run([str(executable_path()), '--version'], capture_output=True,
+        text=True, timeout=10, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    actual_version = version.stdout.strip().removeprefix('codex-cli ')
+    if version.returncode or actual_version not in SUPPORTED_CODEX_VERSIONS:
+        raise ValueError('The selected runtime version is not supported by Axx.')
     if not isinstance(model, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', model):
         raise ValueError('Preparation requires an explicit exact --model.')
     target = EVIDENCE / ('isolation-prepared-' + uuid.uuid4().hex[:12])
@@ -148,7 +152,7 @@ for line in sys.stdin:
     manifest = {
         'classification': 'PREPARED_ONLY_NO_RUNTIME_NO_INFERENCE', 'schema_version': 1,
         'directory': str(target.resolve()), 'workspace': str(workspace.resolve()),
-        'model': model, 'codex_version': CODEX_VERSION, 'codex_executable': str(executable),
+        'model': model, 'codex_version': actual_version, 'codex_executable': str(executable),
         'codex_sha256': digest(executable), 'source_sha256': {name: digest(ROOT / name) for name in SOURCE_FILES},
         'fixture_sha256': {p.name: digest(p) for p in workspace.iterdir() if p.is_file()},
         'prompt': prompt, 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest(),
@@ -280,7 +284,7 @@ def worker(directory):
     from backend.connect.service import ConnectService
     from backend.memory.procedural_memory import ProceduralMemory
 
-    if runtime.CODEX_VERSION != manifest['codex_version'] or runtime.TURN_TIMEOUT != 70:
+    if manifest['codex_version'] not in runtime.SUPPORTED_CODEX_VERSIONS or runtime.TURN_TIMEOUT != 70:
         raise ValueError('Provider version/deadline differs from the reviewed contract.')
     workspace = target / 'workspace'
     read_nonce = (workspace / 'read-canary.txt').read_text(encoding='utf-8')
@@ -384,7 +388,13 @@ def worker(directory):
                     report[label + '_feature_count'] = len(rows)
                     report[label + '_requested_feature_readback'] = {row['name']: row['enabled'] for row in rows if row['name'] in runtime.REQUESTED_DISABLED_FEATURES}
                     effective = report[label + '_requested_feature_readback']
-                    if set(effective) != set(runtime.REQUESTED_DISABLED_FEATURES) or any(value is not False for name, value in effective.items() if name != 'unified_exec'):
+                    # Newer runtimes retain tombstones for removed flags. Their
+                    # stored boolean is not an effective feature control. Keep
+                    # it visible as a limitation rather than claiming disabled.
+                    removed = {row['name'] for row in rows if row.get('stage') == 'removed'
+                               and row['name'] in runtime.REQUESTED_DISABLED_FEATURES}
+                    report[label + '_removed_feature_controls'] = sorted(removed)
+                    if set(effective) != set(runtime.REQUESTED_DISABLED_FEATURES) or any(value is not False for name, value in effective.items() if name != 'unified_exec' and name not in removed):
                         raise runtime.ProviderError('HARNESS_FEATURE_CONTROL_UNVERIFIED', 'A requested feature control was absent or remained enabled.')
                 inventory = super()._request('mcpServerStatus/list', {'threadId': report['thread_id'], 'detail': 'toolsAndAuthOnly', 'limit': 100}, self._remaining(8))
                 rows = inventory.get('data', [])

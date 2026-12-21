@@ -233,6 +233,25 @@ class OneTouchSetupTests(unittest.TestCase):
 
 
 class OneTouchReadinessTests(unittest.TestCase):
+    def test_disabled_native_is_an_issue_when_selected_and_optional_when_hybrid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, *_ = make_native_service(tmp)
+            try:
+                svc.set_engine_mode(None, 'native')
+                readiness = svc.live_readiness()
+                component = next(c for c in readiness['components'] if c['id'] == 'gemini_live')
+                self.assertEqual(component['status'], 'NEEDS_ACTION')
+                self.assertTrue(any(c['id'] == 'gemini_live' for c in readiness['issues']))
+                self.assertEqual(readiness['overall'], 'DEGRADED')
+                self.assertFalse(svc.load_profile()['native_live']['enabled'])
+                svc.set_engine_mode(None, 'hybrid')
+                readiness = svc.live_readiness()
+                component = next(c for c in readiness['components'] if c['id'] == 'gemini_live')
+                self.assertEqual(component['status'], 'DISABLED')
+                self.assertFalse(any(c['id'] == 'gemini_live' for c in readiness['issues']))
+            finally:
+                svc.close()
+
     def test_readiness_reports_real_provider_asr_voice_permissions_hardware_and_issues(self):
         with tempfile.TemporaryDirectory() as tmp:
             asr = FakeASR(final='')
