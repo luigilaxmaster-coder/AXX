@@ -110,6 +110,7 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 1. `-Mode Check`: trae la rama, fija el commit, prepara un worktree limpio aparte (`Desktop\axx-restore-build`, nunca los checkouts existentes) y ejecuta los requisitos y la comprobación de Defender. No compila.
 2. `-Mode Install -ExpectedCommit <sha del PR>`: hace un diagnóstico de solo lectura de la app instalada, luego compila, respalda, instala y verifica con `actualizar-mi-pc.ps1`, y repite el diagnóstico. Si la instalación falla, restaura automáticamente el programa anterior.
 3. `-WithInference`: añade la verificación real de proveedores, que consume cuota. Por defecto está desactivado.
+   `-WithSuites`: ejecuta en Windows, sin llamadas a modelos, las suites de Acts, Spaces, LIVE, AX Connect e inferencia y los contratos de Node (`scripts/restore/run-windows-suites.py`). Guarda solo los conteos y los identificadores de las pruebas que fallan.
 4. `-PublishEvidence`: sube solo los resúmenes JSON saneados a la rama `opencode/restore-evidence-<sha>`. Los registros, instaladores, datos y respaldos no salen del PC.
 5. `-Mode Rollback [-RestoreData]`: restaura el programa anterior. Con `-RestoreData` también restaura las carpetas de datos respaldadas, pero antes guarda el estado actual en `Axx-respaldo\antes-de-restaurar-*` para que la restauración también se pueda deshacer.
 
@@ -118,3 +119,8 @@ El commit que se fija es siempre el que figura en el PR. Si la rama ya avanzó, 
 ## Bloqueos
 
 - Microsoft: el envío está preparado en [ENVIO-MICROSOFT](../security/ENVIO-MICROSOFT.md). Las muestras y la sesión están en el equipo del propietario.
+
+## G4: Acts y Spaces (21 de diciembre)
+
+En el entorno de Linux, 158 pruebas de Acts y Spaces pasan, 50 fallan y 4 archivos no cargan porque falta Playwright. 35 de los fallos son el mismo rechazo: «La capacidad de creación de artefactos no está disponible». Ese rechazo viene de `artifact_compensation.native_available()`, que exige `kernel32` de Windows; otros tres fallos son el mismo bloqueo en planes aprendidos que escriben un archivo. Por eso no se pueden juzgar aquí: quedan NOT_TESTED hasta que `opencode-private-update.ps1 -WithSuites` los ejecute en el PC.
+

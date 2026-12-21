@@ -6,6 +6,7 @@ param(
     [string]$Worktree = (Join-Path $HOME 'Desktop\axx-restore-build'),
     [switch]$RestoreData,
     [switch]$WithInference,
+    [switch]$WithSuites,
     [switch]$PublishEvidence
 )
 # PROJECT RESTORE - private update handoff for OpenCode/Codex on the owner's PC.
@@ -14,6 +15,8 @@ param(
 # program rollback when installation fails, optional data rollback, and an evidence bundle.
 # It never publishes a release, never uploads an installer, never elevates and never changes
 # Defender, SENTINEL or Guardian. Real inference (quota) runs only with -WithInference.
+# -WithSuites runs the Acts/Spaces/LIVE/Connect/inference suites and Node contracts on Windows
+# (no model calls) and records counts and failing test ids only.
 #
 #   Check     fetch + pin + clean worktree + requirements and Defender preflight (no build)
 #   Install   Check, baseline diagnostics, build/backup/install/verify, post diagnostics
@@ -102,6 +105,11 @@ if ($LASTEXITCODE -ne 0) {
     Step 'Post-install diagnostics (read-only)'
     & $buildPython scripts\diagnose-functional-runtime.py --output (Join-Path $evidence 'post-runtime.json') 2>&1 | Out-Null
     & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\restore\run-g1-windows.ps1 -Python $buildPython -OutDir "build\restore\private-update-$stamp\post-g1" | Out-Null
+    if ($WithSuites) {
+        Step 'Recovery suites on Windows (no model calls)'
+        & $buildPython scripts\restore\run-windows-suites.py --output (Join-Path $evidence 'suites.json') 2>&1 | Out-Null
+        $summary.suites = $(if (Test-Path (Join-Path $evidence 'suites.json')) { (Get-Content (Join-Path $evidence 'suites.json') -Raw | ConvertFrom-Json).verdict } else { 'not_available' })
+    }
     if ($WithInference) {
         # Uses provider quota: Ollama Cloud first; AX Connect stays behind its 30 % reserve.
         & $buildPython scripts\verify-recovery-providers.py --config (Join-Path $env:LOCALAPPDATA 'Axx\providers.json') --output (Join-Path $evidence 'providers.json') 2>&1 | Out-Null
