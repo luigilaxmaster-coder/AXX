@@ -191,8 +191,10 @@ def _serve(page, folders, api=None):
     page.route('**/*', handle)
 
 
-def _shot(session):
-    return base64.b64decode(session.send('Page.captureScreenshot', {'format': 'jpeg', 'quality': 94, 'optimizeForSpeed': True})['data'])
+def _shot(session, width=0, height=0, scale=1):
+    # Without an explicit clip this command ignores the page's device scale and returns a low resolution frame.
+    clip = {'clip': {'x': 0, 'y': 0, 'width': width, 'height': height, 'scale': scale}} if scale != 1 else {}
+    return base64.b64decode(session.send('Page.captureScreenshot', {'format': 'jpeg', 'quality': 94, 'optimizeForSpeed': True, **clip})['data'])
 
 
 def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: False):
@@ -318,6 +320,7 @@ BRIDGE = """window.__TAURI__ = { event: { listen: async () => () => {} }, core: 
 def _open_axx(page, root, demo):
     page.on('dialog', lambda d: d.accept())  # a throwaway copy: first-use questions must not close the section being recorded
     page.add_init_script(BRIDGE)
+    page.add_init_script("try { localStorage.setItem('axx.voice.read.explicit', 'false'); } catch {}")  # the reading panel would cover the answer
     _serve(page, [('/', root)], demo.answer)
     page.goto(ORIGIN + '/Axx.html', wait_until='load', timeout=90000)
     page.wait_for_function('window.Axx && Axx.FEATURES && Axx.actAvatar', timeout=60000)
@@ -387,7 +390,7 @@ def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
                                 raise RuntimeError('La captura supera 90 segundos.')
                             page.clock.run_for(max(1, round(dt)))
                             page.evaluate(ADVANCE, dt)
-                            video.add(_shot(session))
+                            video.add(_shot(session, round(width / scale), round(height / scale), scale))
                     for step in steps:
                         (action, value), at = next(iter(step.items())), round(video.frames / fps, 2)
                         if action == 'wait':
