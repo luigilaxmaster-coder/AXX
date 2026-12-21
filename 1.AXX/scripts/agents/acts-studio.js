@@ -1281,7 +1281,8 @@
       }
       case 'appearance': return appearancePanel();
       case 'intelligence': {
-        const router = state.providers.map(p => [p.name, p.name + ' · ' + p.model]);
+        // Acts only think with cloud models; the backend enforces the same rule.
+        const router = state.providers.filter(p => p.kind !== 'ollama' && !/:11434(\/|$)/.test(p.base_url || '')).map(p => [p.name, p.name + ' · ' + p.model]);
         const isConnect = d.intelligence.provider_profile_ref === CONNECT;
         const models = el('datalist', {id: 'axx-acts-connect-models'}, ...[...(document.getElementById('ai-model')?.options || [])].map(o => new Option(o.value)));
         return [field('Selección', control('intelligence.route', 'select', {pairs: [['manual', 'Manual: este proveedor y modelo'], ['policy', 'Automática gratuita del router']]})),
@@ -1289,7 +1290,7 @@
           field('Modelo', control('intelligence.model_id', 'text', {attrs: {readOnly: !isConnect, list: 'axx-acts-connect-models', maxLength: 180}})), models,
           el('p', {className: 'axx-acts-hint', textContent: isConnect
             ? 'Escribe o elige el modelo de ChatGPT que usará este Act; el modelo global de AXX no cambia.'
-            : d.intelligence.provider_profile_ref ? 'El modelo lo fija este perfil en Conectar IA. Si no está instalado (por ejemplo en Ollama), cambia el perfil allí o elige ChatGPT.' : 'Elige un proveedor para ver su modelo.'}),
+            : d.intelligence.provider_profile_ref ? 'El modelo lo fija este perfil en Conectar IA. Los Acts usan solo modelos en la nube.' : 'Elige un proveedor para ver su modelo.'}),
           field('Alternativa si falla', control('intelligence.fallback', 'select', {pairs: [['none', 'Ninguna: no cambiar de proveedor'], ['ask', 'Preguntar']]})),
           field('Límite de salida (tokens por turno)', control('intelligence.max_tokens_per_turn', 'number', {number: true, attrs: {min: 128, max: 1000000}})),
           el('p', {textContent: 'Las credenciales siguen en Conectar IA; el Act solo referencia la conexión. Nunca se cambia a una ruta de pago.'})];

@@ -200,6 +200,9 @@ class ActInferenceService:
             raise ActInferenceError('ACT_STALE_REVISION', 'El Act cambió; vuelve a cargar su perfil.')
         intel = profile['intelligence']
         ref, model = intel.get('provider_profile_ref'), (intel.get('model_id') or '').strip()
+        # The owner's rule: an Act never thinks with a model that runs on this computer.
+        from backend.inference.router import without_local_models
+        configured, config = config, without_local_models(config) if config is not None else None
         if intel['route'] == 'policy':
             # Policy routing is the router's automatic free selection: never paid, never the Codex runtime.
             kind, ref, model, selection = 'router', '', '', 'automatic_free'
@@ -216,7 +219,15 @@ class ActInferenceService:
             elif config is not None and ref and ref != CONNECT_PROVIDER_REF:
                 # Stored refs may be sanitized (e.g. axx-11 for "axx 11");
                 # resolve to the real configured connection before routing.
-                ref = resolve_provider_name(config, ref) or ref
+                named = resolve_provider_name(configured, ref) or ref
+                if named != resolve_provider_name(config, ref) and any(
+                        isinstance(p, dict) and p.get('name') == named for p in configured.get('providers', [])):
+                    cloud = intelligence_profile.candidates(config) if intelligence_profile is not None else []
+                    if not cloud:
+                        raise ActInferenceError('ACT_CLOUD_MODEL_REQUIRED', 'Este Act tiene un modelo local y los Acts solo '
+                                                'usan modelos en la nube. Conecta Ollama Cloud o elige otra conexión.')
+                    named, model = cloud[0]['provider_name'], cloud[0]['model']
+                ref = named
             if not ref or not model:
                 raise ActInferenceError('ACT_MODEL_UNSET', 'Asigna proveedor y modelo al Act antes de usarlo.')
             kind, selection = ('connect' if ref == CONNECT_PROVIDER_REF else 'router'), 'manual'
@@ -271,6 +282,7 @@ class ActInferenceService:
         envelope['provider_name'] = act['provider_name']
         envelope['model'] = act['model']
         envelope['selection_mode'] = act['selection_mode']
+        envelope['cloud_only'] = True
         if act['max_output']:
             envelope['generation']['max_tokens'] = min(envelope['generation'].get('max_tokens', act['max_output']),
                                                        act['max_output'])

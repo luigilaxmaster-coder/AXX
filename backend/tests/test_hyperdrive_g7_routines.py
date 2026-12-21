@@ -20,7 +20,7 @@ class RoutineComposerE2ETests(unittest.TestCase):
         self.addCleanup(self.runtime.close)
         self.runtime.flags.set_flag('agent_profiles_v1', True, reason='g7 routines')
         self.runtime.flags.set_flag('team_chat_v1', True, reason='g7 routines')
-        provision(self.runtime.registry, {'providers': [dict(name='ollama-local', kind='ollama', model='llama3.2:1b', enabled=True)]})
+        provision(self.runtime.registry, {'providers': [dict(name='ollama-cloud', kind='ollama_cloud', model='llama3.2:1b', enabled=True)]})
         self.chat_id = self.chats.mutate('create', {'title': 'Rutinas G7'})['id']
 
     def test_event_triggers_validation_and_dry_run_simulation(self):

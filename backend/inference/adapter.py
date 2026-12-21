@@ -804,6 +804,8 @@ class InferenceAdapter:
                        'axx_sensitive': envelope.get('sensitivity') == 'approved_sensitive'}
             if envelope.get('probe'):
                 request['probe'] = True
+            if envelope.get('cloud_only'):
+                request['axx_cloud_only'] = True
             if 'upstream_attempt_budget' in envelope:
                 request['axx_attempt_budget'] = envelope['upstream_attempt_budget']
             if envelope.get('model') and request['selection_mode'] != 'automatic_free':

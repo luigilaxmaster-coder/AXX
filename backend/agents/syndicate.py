@@ -11,7 +11,6 @@ from .profiles import CANONICAL_AXX_FORMS, AgentProfileValidationError, ID_RE
 from .syndicate_catalog import (
     AVOID_UNIVERSAL_MODELS,
     CLOUD_PREFERRED_MODELS,
-    LOCAL_PREFERRED_MODELS,
     OPERATIONAL_SPECS,
     PACKS,
     ROUTINES,
@@ -65,16 +64,14 @@ def _models(config, *, cloud_catalog: list[str] | tuple[str, ...] | None = None)
                 if m and m not in seen:
                     seen.add(m)
                     yield ref, m, 'ollama_cloud'
-        elif (kind == 'ollama' or ref == 'ollama-local') and p.get('model'):
-            yield ref, p['model'], 'ollama'
 
 
 def _select_model_for_specialist(name, candidates):
     """Select the best available authorized model, prioritizing verified cloud specialist models."""
     if not candidates:
-        return ('ollama-local', PACKS[name]['primary'])
+        return ('ollama-cloud', PACKS[name]['primary'])
     pack = PACKS[name]
-    ranking = [pack['primary'], pack['secondary'], *CLOUD_PREFERRED_MODELS, *LOCAL_PREFERRED_MODELS]
+    ranking = [pack['primary'], pack['secondary'], *CLOUD_PREFERRED_MODELS]
 
     def rank(triple):
         _ref, model, kind = triple

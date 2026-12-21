@@ -78,6 +78,20 @@ def direct_local(provider: dict) -> bool:
         return False
 
 
+def runs_local_model(provider: dict) -> bool:
+    """The model itself runs on this computer; a loopback relay to a cloud model does not count."""
+    if (provider.get('kind') in ('freellmapi', 'ollama_cloud')
+            or str(provider.get('model', '')).strip().lower().endswith((':cloud', '-cloud'))):
+        return False
+    return provider.get('kind') == 'ollama' or _is_ollama_local_provider(provider) or direct_local(provider)
+
+
+def without_local_models(config: dict | None) -> dict:
+    config = config or {}
+    return {**config, 'providers': [p for p in config.get('providers', [])
+                                    if isinstance(p, dict) and not runs_local_model(p)]}
+
+
 def automatic_free(provider):
     if provider.get('candidate_only') is True:
         return False
@@ -1122,7 +1136,7 @@ class Router:
         """Validates chat request with null checks per field (H02, D)."""
         if not isinstance(request, dict):
             raise RequestError("Request must be a JSON object")
-        allowed = {'messages', 'axx_task', 'axx_sensitive', 'temperature', 'max_tokens', 'tools', 'stream', 'model', 'provider_name', 'selection_mode', 'axx_attempt_budget', 'effort', 'output_schema', 'probe'}
+        allowed = {'messages', 'axx_task', 'axx_sensitive', 'temperature', 'max_tokens', 'tools', 'stream', 'model', 'provider_name', 'selection_mode', 'axx_attempt_budget', 'effort', 'output_schema', 'probe', 'axx_cloud_only'}
         if 'axx_attempt_budget' in request and (type(request['axx_attempt_budget']) is not int or not 1 <= request['axx_attempt_budget'] <= 10):
             raise RequestError('axx_attempt_budget must be an integer between 1 and 10')
         if request.get('selection_mode', 'manual') not in ('manual', 'automatic_free'):
@@ -1478,6 +1492,8 @@ class Router:
                 p = {**p, 'model': str(request['model'])}
             if source_profile_ids is not None and (profile_id(p) not in source_profile_ids
                     or source_context_reason(p) != 'eligible'):
+                continue
+            if request.get('axx_cloud_only') and runs_local_model(p):
                 continue
             # Check remaining global deadline budget
             time_left = deadline_time - time.monotonic()

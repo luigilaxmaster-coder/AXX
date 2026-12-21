@@ -15,7 +15,7 @@ class SyndicateTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.db = Path(tmp.name)/'state.db'
         self.registry = AgentRegistry(self.db)
-        self.config = {'providers':[dict(name='ollama-local',kind='ollama',model='llama3.2:1b',enabled=True)]}
+        self.config = {'providers':[dict(name='ollama-cloud',kind='ollama_cloud',model='llama3.2:1b',enabled=True)]}
 
     def test_idempotent_registry_and_ten_rosters(self):
         result = provision(self.registry,self.config)
@@ -90,7 +90,7 @@ class SyndicateTests(unittest.TestCase):
 
     def test_refresh_bindings_preserves_customized_and_personal(self):
         from backend.agents.syndicate import refresh_bindings
-        stale = {'providers': [dict(name='ollama-local', kind='ollama', model='missing:model', enabled=True)]}
+        stale = {'providers': [dict(name='ollama-cloud', kind='ollama_cloud', model='missing:model', enabled=True)]}
         provision(self.registry, stale)
         self.registry.create_profile(dict(profile('ATLAS', stale), agent_id='personal', name='Personal', collaboration={'mention': 'personal'}))
         # Customize FORGE (revision becomes 2)

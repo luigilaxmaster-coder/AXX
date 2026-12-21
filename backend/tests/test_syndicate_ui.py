@@ -13,7 +13,7 @@ class SyndicateUiTests(unittest.TestCase):
     def test_composer(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         with sync_playwright() as pw:
-            server = _Server(Path(tmp), [provider('ollama-local','http://127.0.0.1:11434/v1','llama3.2:1b')])
+            server = _Server(Path(tmp), [{**provider('ollama-cloud','https://ollama.com/v1','mimo-v2.6-flash'),'kind':'ollama_cloud','route_kind':'proxy'}])
             self.addCleanup(server.close)
             server.rt.flags.set_flag('agent_profiles_v1',True,reason='browser acceptance')
             web = serve(functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(ROOT/'1.AXX')))

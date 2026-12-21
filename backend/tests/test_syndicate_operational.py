@@ -16,7 +16,7 @@ class OperationalSyndicateTests(unittest.TestCase):
             'providers': [
                 {'name': 'ollama-small', 'kind': 'ollama', 'model': 'llama3.2:1b', 'enabled': True},
                 {'name': 'ollama-qwen', 'kind': 'ollama', 'model': 'qwen2.5:latest', 'enabled': True},
-                {'name': 'ollama-qwen-inst', 'kind': 'ollama', 'model': 'qwen2.5:7b-instruct', 'enabled': True},
+                {'name': 'ollama-cloud', 'kind': 'ollama_cloud', 'model': 'mimo-v2.6-flash', 'enabled': True},
             ]
         }
 
@@ -58,9 +58,9 @@ class OperationalSyndicateTests(unittest.TestCase):
             self.assertEqual(res['acts_configured'], len(PACKS))
             self.assertEqual(res['teams_configured'], len(TEAMS))
 
-            # Model selection avoids llama3.2:1b when qwen2.5 weights are available.
+            # Acts never bind to a model that runs on this computer, even when some are configured.
             for act_summary in res['acts']:
-                self.assertEqual(act_summary['model'], 'qwen2.5:7b-instruct')
+                self.assertEqual(act_summary['model'], 'mimo-v2.6-flash')
                 p = reg.get_profile(act_summary['agent_id'])
                 self.assertTrue(p['enabled'])
                 self.assertEqual(p['intelligence']['fallback'], 'authorized_profiles')

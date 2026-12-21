@@ -81,6 +81,35 @@ class ActProfileTests(unittest.TestCase):
             with self.assertRaises(AgentProfileValidationError):
                 reg.update_profile('act-old', bad, expected_revision=2)
 
+    def test_an_act_never_thinks_with_a_model_that_runs_on_this_computer(self):
+        from backend.inference.intelligence_profile import UnifiedIntelligenceProfile
+        from backend.inference.router import Router, RouterError, runs_local_model
+        local = {**provider('ollama-local', 'http://127.0.0.1:11434/v1', 'qwen2.5:3b'), 'cost_evidence': 'direct_local', 'auth_optional': True}
+        cloud = {**provider('nube', 'https://ollama.com/v1', 'mimo-v2.6-flash'), 'kind': 'ollama_cloud', 'auth_optional': True}
+        self.assertTrue(runs_local_model(local))
+        self.assertFalse(runs_local_model(cloud))
+        self.assertFalse(runs_local_model({**local, 'model': 'gemma4:31b-cloud'}))
+        self.assertFalse(runs_local_model({**local, 'name': 'relay', 'kind': 'freellmapi'}))
+        with tempfile.TemporaryDirectory() as tmp:
+            reg = AgentRegistry()
+            acts, choice = ActInferenceService(reg), UnifiedIntelligenceProfile(Path(tmp) / 'intel.db')
+            reg.create_profile(act_spec('act-l', 'L', 'Core', 'ollama-local', 'qwen2.5:3b'))
+            act = acts.resolve('act-l', transport='router', config={'providers': [local, cloud]}, intelligence_profile=choice)
+            self.assertEqual(act['provider_name'], 'nube')
+            self.assertNotIn('ollama-local', [c['provider_name'] for c in act['fallback_candidates']])
+            with self.assertRaises(ActInferenceError) as error:
+                acts.resolve('act-l', transport='router', config={'providers': [local]}, intelligence_profile=choice)
+            self.assertEqual(error.exception.code, 'ACT_CLOUD_MODEL_REQUIRED')
+            choice.close()
+            sent = []
+            router = Router({'allow_paid': False, 'max_attempts': 1, 'providers': [local]}, Path(tmp) / 'router.db',
+                            transport=lambda *a, **k: sent.append(a))
+            for mode in ({'selection_mode': 'automatic_free'}, {'provider_name': 'ollama-local', 'model': 'qwen2.5:3b'}):
+                with self.assertRaises(RouterError):
+                    router.chat({'messages': [{'role': 'user', 'content': 'hola'}], 'axx_cloud_only': True, **mode})
+            self.assertEqual(sent, [])
+            router.close()
+
     def test_resolution_rejects_disabled_stale_unset_and_wrong_transport(self):
         reg = AgentRegistry()
         acts = ActInferenceService(reg)

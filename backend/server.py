@@ -1174,8 +1174,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             return True
                         raw_candidates = [{'provider_name': act['provider_name'], 'model': act['model']}, *act.get('fallback_candidates', [])]
                         if active_profile is not None and config:
+                            from backend.inference.router import without_local_models
                             fresh = active_profile.candidates(
-                                config, task=envelope.get('task', 'chat'), needs_tools=wants_tools,
+                                without_local_models(config), task=envelope.get('task', 'chat'), needs_tools=wants_tools,
                                 sensitive=body.get('sensitivity') == 'approved_sensitive',
                                 provider_name=act['provider_name'], model=act['model'])
                             for item in fresh:

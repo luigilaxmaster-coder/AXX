@@ -1613,7 +1613,9 @@ class EvolutionHTTP:
     def _resolve_act(self, act_id: str) -> dict[str, Any]:
         profile = self.rt.registry.get_profile(act_id)
         transport = 'connect' if profile['intelligence'].get('provider_profile_ref') == CONNECT_PROVIDER_REF else 'router'
-        return self.rt.acts.resolve(act_id, transport=transport)
+        adapter = getattr(self.handler, 'adapter', None)
+        return self.rt.acts.resolve(act_id, transport=transport, config=getattr(adapter, 'config', None),
+                                    intelligence_profile=getattr(self.rt, 'intelligence_profile', None))
 
     def _infer_act(self, act: dict[str, Any], envelope: dict[str, Any], conversation_id: str | None, cancel_event=None):
         """Use the Act's existing transport. Codex proposal calls are action-free and model-verified by its provider."""
