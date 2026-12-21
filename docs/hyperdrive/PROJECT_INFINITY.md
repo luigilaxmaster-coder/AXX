@@ -106,6 +106,15 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
   - Cada nivel P0–P6 se cruza con cada iniciativa I0–I4: la iniciativa solo restringe. Nunca cambia el nivel de la sesión ni permite actuar en P0–P2.
   - Las mutaciones de prueba se detectan: abrir una compra en P3 o quitar la barrera de P0–P2 en el gobernador hace fallar las pruebas.
   - Sin defectos de producto encontrados. R30/R31 siguen PARTIAL hasta verificarlos en la app instalada.
+- Punto 7 · Contraste, responsive, DPI, CPU/RAM y liberación (BROWSER_FIXTURE y UNIT, candidato frente a baseline e7b29f4d):
+  - `presence_036_responsive_audit.py` (4 clases de ventana: 1024×768 al 100 %, 1366×768 al 125 %, 1920×1080 al 150 % y 1536×816 al 200 %; temas y vistas críticas). Candidato y baseline dan PASS idéntico: 296 filas, 0 fallos de contraste WCAG, 0 controles sin nombre accesible, 0 desbordes. Informes en `build/skyline/RESPONSIVE_AUDIT.head.json` y `.base-e7b29f4d.json`.
+  - Coste de Spaces Studio medido con CDP, 30 s a 1366×768, dos ejecuciones por versión (`build/skyline/perf-spaces-head-vs-base.txt`):
+    - CPU de tareas: cerrado 7,7 s frente a 7,6 s; Resumen 4,0–4,2 s frente a 4,0–4,1 s; En vivo 3,9–4,0 s frente a 4,0–4,2 s. Dentro del ruido entre ejecuciones.
+    - Heap final: 9–15 MB en ambas versiones, sin crecimiento sostenido.
+    - En vivo, el candidato añade unas 36 peticiones en 30 s (≈1,2/s): es el refresco adaptativo deliberado (detalle, cursores y miniatura).
+  - Liberación de procesos ASR y MOSS: `test_asr_idle_release`, `test_presence_independent_asr` y `test_presence_independent_moss`, 17 PASS.
+  - Observación sin cambio: con Spaces cerrado hay unas 17 llamadas por segundo a `backendRequest`, igual en el baseline. Proceden de sondeos deliberados documentados en el código: la cola de UI de AX Connect y los eventos del avatar remoto cada 300 ms, más los estados móviles. Reducirlos afectaría la latencia de AX Connect y del teléfono, así que no se tocan sin medirlo en NATIVE.
+  - La CPU absoluta procede de Chromium headless con WebGL por software, no de la GPU del equipo. CPU, RAM y latencia NATIVE quedan pendientes de una instalación autorizada.
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).
