@@ -72,6 +72,14 @@
 #axx-spaces-studio .ss-lane { display: grid; gap: 8px; padding: 4px 12px 12px; border-radius: 16px; background: var(--surface-subtle, #1f2125); }
 #axx-spaces-studio .ss-card { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--surface-raised, #23252a); }
 #axx-spaces-studio .ss-card strong { font-size: 13px; overflow-wrap: anywhere; }
+#axx-spaces-studio .ss-plan { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+#axx-spaces-studio .ss-wave { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#axx-spaces-studio .ss-wave > .ss-sub { flex-basis: 100%; font-size: 11px; }
+#axx-spaces-studio .ss-node { display: grid; gap: 1px; padding: 6px 8px; border-radius: 8px; border-left: 3px solid var(--muted, #a5a9b2); background: var(--surface-subtle, #1f2125); font-size: 12px; min-width: 0; }
+#axx-spaces-studio .ss-node small { color: var(--muted, #a5a9b2); overflow-wrap: anywhere; }
+#axx-spaces-studio .ss-node[data-state="running"] { border-left-color: var(--accent, #4c8dff); }
+#axx-spaces-studio .ss-node[data-state="done"] { border-left-color: #3fb27f; }
+#axx-spaces-studio .ss-node[data-state="failed"], #axx-spaces-studio .ss-node[data-state="blocked"] { border-left-color: #e5534b; }
 
 /* Focus */
 #axx-spaces-studio .ss-focus-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }

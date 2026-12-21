@@ -1001,6 +1001,7 @@ class AutonomousMissionEngine:
             task_graph = {'nodes': nodes, 'generated_by': 'space_assignment' if p_res.get('direct') else 'ATLAS',
                           'provenance': 'assigned_act' if p_res.get('direct') else 'autonomous_cloud'}
             (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
+            self._store_plan(mission_id, team, task_graph)
             self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider=provider_preference or 'ollama_cloud', provenance='assigned_act' if p_res.get('direct') else 'autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts'], 'plan_cached': bool(p_res.get('cached')), 'space_id': (space_context or {}).get('space_id')})
 
             # 5. Execute Dynamically Generated TaskGraph via Concurrent Waves (honoring pause/cancel/corrections)
@@ -1584,6 +1585,18 @@ class AutonomousMissionEngine:
         )
         self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
         return res
+
+    def _store_plan(self, mission_id, team, task_graph) -> None:
+        """Persist the generated team and TaskGraph while the mission runs, so viewers show real dependencies."""
+        with self.lock:
+            conn = self._connect()
+            try:
+                conn.execute('UPDATE autonomous_missions SET team_json=?, task_graph_json=? WHERE mission_id=? AND finished_at IS NULL',
+                             (json.dumps(team, ensure_ascii=False), json.dumps(task_graph, ensure_ascii=False), mission_id))
+                conn.commit()
+            finally:
+                if str(self.db_path) != ':memory:':
+                    conn.close()
 
     def _finish_mission(self, mission_id, trace_id, status, team, task_graph, artifacts, result_extra) -> dict[str, Any]:
         fin = float(self.clock())

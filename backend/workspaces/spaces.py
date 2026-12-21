@@ -357,10 +357,37 @@ class SpacesService:
                     team = mission.get('team')
                     run['team_ids'] = [str(row.get('act_id') or row.get('agent_id') or '')[:80]
                                        for row in (team if isinstance(team, list) else []) if isinstance(row, dict)][:16]
+                    if not run['team_ids'] and isinstance(team, dict) and isinstance(team.get('selected_acts'), list):
+                        run['team_ids'] = [str(a)[:80] for a in team['selected_acts']][:16]
+                    run['graph'] = self._mission_graph(mission)
             transfers = [self._public_transfer(r) for r in self.db.execute(
                 'SELECT * FROM space_transfers_v1 WHERE space_id=? ORDER BY created_at DESC LIMIT 50', (sid,))]
             return {'space': self._get(sid), 'events': events, 'resources': resources,
                     'missions': runs, 'transfers': transfers}
+
+    @staticmethod
+    def _mission_graph(mission):
+        """Real TaskGraph nodes, edges and per-node state from act.* events; no node or edge is invented."""
+        graph = mission.get('task_graph') if isinstance(mission.get('task_graph'), dict) else {}
+        nodes = [n for n in graph.get('nodes') or [] if isinstance(n, dict) and n.get('task_id')][:24]
+        if not nodes:
+            return []
+        state = {}
+        for event in mission.get('events') or []:
+            tid = (event.get('details') or {}).get('task_id') if isinstance(event.get('details'), dict) else None
+            kind = event.get('event_type')
+            if tid and kind in ('act.started', 'act.completed', 'act.failed'):
+                state[str(tid)] = {'act.started': 'running', 'act.completed': 'done', 'act.failed': 'failed'}[kind]
+        ids = {str(n['task_id']) for n in nodes}
+        deps = {str(n['task_id']): [str(d) for d in n.get('depends_on') or [] if str(d) in ids] for n in nodes}
+        changed = True
+        while changed:  # a node not started behind a failed or blocked dependency is blocked, like the scheduler
+            changed = False
+            for tid, ds in deps.items():
+                if tid not in state and any(state.get(d) in ('failed', 'blocked') for d in ds):
+                    state[tid] = 'blocked'; changed = True
+        return [{'task_id': str(n['task_id'])[:80], 'act': str(n.get('act') or '')[:40], 'goal': str(n.get('goal') or '')[:200],
+                 'depends_on': deps[str(n['task_id'])], 'state': state.get(str(n['task_id']), 'waiting')} for n in nodes]
 
     def members(self, sid, body):
         """Assign specialists to a Space (drag an Act onto it). Same validation as creation; revision-fenced.

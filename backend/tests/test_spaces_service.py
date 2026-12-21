@@ -214,3 +214,26 @@ def test_restart_releases_space_whose_mission_died_with_the_process(tmp_path):
     assert service._get(sid)['active_missions'] == []
     # Nothing is re-dispatched, and the space can be suspended again.
     assert service.lifecycle(sid, {'state': 'SUSPENDED', 'revision': service._get(sid)['revision']})['lifecycle_state'] == 'SUSPENDED'
+
+
+def test_mission_graph_is_the_real_taskgraph_with_event_states():
+    """G3.5: Mission Flow shows real nodes, edges and states; blocked follows failures like the scheduler."""
+    mission = {'task_graph': {'nodes': [
+        {'task_id': 'review', 'act': 'SENTINEL', 'goal': 'Revisa', 'depends_on': ['build']},  # listed before its dependency
+        {'task_id': 'build', 'act': 'FORGE', 'goal': 'Construye', 'depends_on': ['spec']},
+        {'task_id': 'spec', 'act': 'ATLAS', 'goal': 'Define', 'depends_on': []},
+        {'task_id': 'docs', 'act': 'MUSE', 'goal': 'Documenta', 'depends_on': ['spec', 'ghost']},
+    ]}, 'events': [
+        {'event_type': 'act.started', 'details': {'task_id': 'spec'}},
+        {'event_type': 'act.failed', 'details': {'task_id': 'spec'}},
+        {'event_type': 'task_graph.generated', 'details': {}},
+    ]}
+    graph = {n['task_id']: n for n in SpacesService._mission_graph(mission)}
+    assert graph['spec']['state'] == 'failed'
+    assert graph['build']['state'] == 'blocked' and graph['review']['state'] == 'blocked'
+    assert graph['docs']['depends_on'] == ['spec']  # an edge to an unknown node is never drawn
+    assert SpacesService._mission_graph({'task_graph': {}, 'events': []}) == []
+    running = SpacesService._mission_graph({'task_graph': mission['task_graph'], 'events': [
+        {'event_type': 'act.started', 'details': {'task_id': 'spec'}}, {'event_type': 'act.completed', 'details': {'task_id': 'spec'}},
+        {'event_type': 'act.started', 'details': {'task_id': 'build'}}]})
+    assert [n['state'] for n in running] == ['waiting', 'running', 'done', 'waiting']

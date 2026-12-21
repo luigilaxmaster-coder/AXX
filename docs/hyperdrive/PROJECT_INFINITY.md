@@ -57,6 +57,18 @@ Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYL
   - «Corregir misión» es una acción explícita aparte y solo aparece con una misión en curso. «Iniciar misión» sigue siendo la única orden de ejecución.
   - Prueba `test-spaces-studio-ui.py`, BROWSER_FIXTURE, PASS en todos los temas y anchos. Comprueba que la pregunta lleva `act_id` y el contexto real, no lleva herramientas y no produce ningún `run-correct`; que la respuesta aparece en el hilo; y que la corrección llega al endpoint fenced. Captura `build/skyline/spaces-ui/focus-conversation-1366.png`.
   - Sin verificar en NATIVE: una respuesta real del modelo del Act con ese contexto.
+- G3.5 · Mission Flow con el TaskGraph real:
+  - Antes, el TaskGraph solo se guardaba al terminar la misión. Mientras trabajaba, la tarjeta mostraba el estado y la lista del equipo, pero no las dependencias.
+  - `MissionEngine._store_plan` persiste el equipo y el TaskGraph en cuanto se generan, solo si la misión sigue abierta.
+  - `SpacesService._mission_graph` devuelve en el detalle del Space los nodos reales: dueño, objetivo y `depends_on`, sin aristas hacia nodos inexistentes. El estado de cada nodo sale de los eventos `act.started|completed|failed`. Un nodo detrás de un fallo queda bloqueado, igual que en el planificador. `team_ids` cae en `selected_acts` cuando el equipo no es una lista.
+  - La tarjeta en curso dibuja el plan por pasos, con los nodos paralelos en la misma fila, su dueño, su estado y «tras X» o «espera a X». Una misión sin grafo no dibuja nada.
+  - Defecto corregido al mirar la captura: una misión en curso ofrecía «Reanudar», que no hacía nada. El backend mantiene RUNNING con `control_request='pause'`, así que el botón alterna Pausar/Reanudar según esa solicitud y el estado muestra «Pausa solicitada».
+  - Pruebas:
+    - `test_spaces_service.py`: +1 prueba (orden arbitrario, propagación del bloqueo, arista desconocida, estados en curso). Con `test_space_mission_context.py`, 16 PASS.
+    - Suites de misión y delegación: 32 PASS.
+    - `test-spaces-studio-ui.py`: PASS, con las filas del plan y la alternancia Pausar/Reanudar.
+    - phase7: PASS.
+  - Captura: `build/skyline/spaces-ui/flow-dark-1366.png` (BROWSER_FIXTURE).
 - Observación nativa de la 0.37.1 instalada: al pulsar «Mostrar AXX Notch» aparecen sus controles reales (expandir, superficie ampliada, desacoplar a avatar 3D). La captura en segundo plano de la ventana transparente sale negra, así que la apariencia sigue NOT_VERIFIED hasta la revisión del propietario.
 - Instalación 0.37.1 (2026-12-20), autorizada por el propietario («actualiza mi axx»):
   - Build desde `7462e926` con el árbol limpio y entorno Python nuevo instalado del lock con hashes (117 paquetes; verificación PASS).

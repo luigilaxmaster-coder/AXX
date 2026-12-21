@@ -226,6 +226,28 @@
       el('span', {text: f.agent_id + ' · ' + f.action_state + ' · ' + (f.surface_type === 'desktop' ? 'escritorio' : f.surface_type === 'browser' ? 'navegador' : f.surface_type) + ' (' + Math.round(f.x) + ', ' + Math.round(f.y) + ')'}))) :
       el('li', {class: 'ss-sub', text: 'Ninguna acción con cursor en este Space todavía.'}));
   }
+  const NODE = {waiting: 'En espera', running: 'Trabajando', done: 'Hecho', failed: 'Falló', blocked: 'Bloqueado'};
+  // The mission's real TaskGraph: one row per wave (nodes in a row run in parallel), each with its owner,
+  // state and the dependencies it waits on or came after. Nothing is drawn that the backend did not report.
+  function plan(graph) {
+    if (!Array.isArray(graph) || !graph.length) return null;
+    const byId = new Map(graph.map(n => [n.task_id, n])), depth = new Map();
+    const level = (id, seen = new Set()) => {
+      if (depth.has(id)) return depth.get(id);
+      if (seen.has(id)) return 0;
+      seen.add(id);
+      const d = Math.max(-1, ...(byId.get(id)?.depends_on || []).filter(x => byId.has(x)).map(x => level(x, seen))) + 1;
+      depth.set(id, d); return d;
+    };
+    const waves = [];
+    for (const n of graph) (waves[level(n.task_id)] ||= []).push(n);
+    const who = id => byId.get(id)?.act || id;
+    return el('ol', {class: 'ss-plan', 'aria-label': 'Plan del equipo'}, waves.filter(Boolean).map((wave, i) => el('li', {class: 'ss-wave'},
+      el('span', {class: 'ss-sub', text: 'Paso ' + (i + 1) + (wave.length > 1 ? ' · en paralelo' : '')}),
+      wave.map(n => el('div', {class: 'ss-node', title: n.goal, dataset: {state: n.state, task: n.task_id}},
+        el('b', {text: n.act}), el('span', {text: NODE[n.state] || n.state}),
+        n.depends_on.length ? el('small', {text: n.depends_on.map(d => (byId.get(d)?.state === 'done' ? 'tras ' : 'espera a ') + who(d)).join(' · ')}) : null)))));
+  }
   function flow() {
     const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED', 'INTERRUPTED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status}));
     const board = el('div', {class: 'ss-board'}, FLOW.map(([lane, title]) => {
@@ -233,8 +255,10 @@
       return el('section', {class: 'ss-lane', 'aria-label': title}, el('h3', {class: 'ss-h', text: title + ' · ' + cards.length}),
         cards.map(m => el('article', {class: 'ss-card', dataset: {status: m.status}},
           el('strong', {text: String(m.instruction || 'Misión').split('\n')[0].slice(0, 120)}),
-          el('span', {class: 'ss-sub', text: (MISSION[m.status] || m.status) + (m.team_ids?.length ? ' · ' + m.team_ids.join(', ') : '') + (m.artifacts?.length ? ' · ' + plural(m.artifacts.length, 'entregable', 'entregables') : '')}),
-          m.status === 'RUNNING' ? el('div', {class: 'ss-row'}, ['pause', 'resume', 'cancel'].map(action => btn({pause: 'Pausar', resume: 'Reanudar', cancel: 'Cancelar'}[action],
+          el('span', {class: 'ss-sub', text: (m.status === 'RUNNING' && m.control_request === 'pause' ? 'Pausa solicitada' : MISSION[m.status] || m.status) + (m.team_ids?.length ? ' · ' + m.team_ids.join(', ') : '') + (m.artifacts?.length ? ' · ' + plural(m.artifacts.length, 'entregable', 'entregables') : '')}),
+          plan(m.graph),
+          // Only the control that applies: the backend keeps a paused mission RUNNING with control_request 'pause'.
+          m.status === 'RUNNING' ? el('div', {class: 'ss-row'}, [m.control_request === 'pause' ? 'resume' : 'pause', 'cancel'].map(action => btn({pause: 'Pausar', resume: 'Reanudar', cancel: 'Cancelar'}[action],
             () => void perform(async () => { await api('POST', base + '/' + S.selected + '/run-control', {mission_id: m.mission_id, action}); S.detail = await api('GET', base + '/' + S.selected); })))) : null)));
     }));
     return el('section', {class: 'ss-view ss-flow'}, missions.length ? board : el('p', {class: 'ss-empty', text: current() ? 'Este Space aún no tiene misiones. Asígnale una en Focus.' : 'Elige un Space en Overview.'}));
