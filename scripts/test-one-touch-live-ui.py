@@ -374,6 +374,15 @@ def check(page, base):
     page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
     assert page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length") == starts_before
     assert page.evaluate("() => Axx.freefallLive.capturing") is False
+    # A dead microphone reopens from the Micrófono key by resuming the same session, not by a restart.
+    assert page.evaluate("() => Axx.freefallLive._state.stream") is None  # a resumed socket does not reopen capture by itself
+    starts_before = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length")
+    page.click('#ffl-mic-toggle')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/stop' && r.body?.reason === 'mic_reopen')")
+    page.wait_for_function(f"() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length > {starts_before}")
+    reopen = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').pop().body")
+    assert reopen.get('resume_session_id') == 'live-ot-1', reopen
+    page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
     page.evaluate("() => Axx.freefallLive.stop()")
     page.wait_for_function("() => !Axx.freefallLive.active")
     assert page.evaluate("() => document.body.dataset.axxLiveState") == 'idle'

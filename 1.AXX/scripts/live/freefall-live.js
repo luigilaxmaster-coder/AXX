@@ -1905,7 +1905,7 @@
         S.stream = mic.stream;
         S.source = S.source || null;
         mic.track.addEventListener('ended', () => {
-          if (S.active) setDetail('El micrófono se desconectó. Pulsa Terminar y vuelve a iniciar.');
+          if (S.active) setDetail('El micrófono se desconectó. Pulsa Micrófono para volver a abrirlo.');
         });
         await S.ctx?.resume?.().catch(() => {});
         sendControl('audio.start', { sample_rate: S.sampleRate, frame_ms: 20, worklet: S.workletMode });

@@ -86,8 +86,8 @@ def main():
             after = page.evaluate('() => ({starts:__ot.requests.filter(r=>r.path.endsWith("/session/start")).length, controls:__ot.controls.length, frames:__ot.frames.length})')
             assert before == after, (before, after)
             assert page.evaluate('() => !Axx.freefallLive.capturing && Axx.freefallLive._state.stream === null')
-            page.wait_for_function("() => document.querySelector('#ffl-mic-toggle').disabled")
-            assert page.inner_text('#ffl-mic-toggle') == 'Micrófono desconectado'
+            page.wait_for_function("() => document.querySelector('#ffl-mic-toggle').textContent === 'Abrir micrófono'")
+            assert page.get_attribute('#ffl-mic-toggle', 'aria-pressed') == 'false'
             assert page.evaluate('() => Axx.freefallLive.state') != 'listening'
             page.evaluate('() => __stale({data:JSON.stringify({type:"assistant_reply",text:"viejo",tts_generation:900})})')
             assert page.evaluate('() => !Axx.freefallLive.metrics.events.some(e=>e.data?.text === "viejo")')

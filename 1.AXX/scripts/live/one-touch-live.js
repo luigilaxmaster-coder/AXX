@@ -139,10 +139,12 @@
       const connected = Boolean(st?.active && track && track.readyState !== 'ended');
       const muted = Boolean(st?.micMuted);
       mic.setAttribute('aria-pressed', String(muted));
-      mic.disabled = !connected;
-      mic.textContent = !connected ? 'Micrófono desconectado' : muted ? 'Activar micrófono' : 'Micrófono';
+      // Without a live track the key reopens the microphone (same session) instead of faking a mute toggle.
+      const reopen = Boolean(st?.active && !connected);
+      mic.disabled = !connected && !reopen;
+      mic.textContent = reopen ? 'Abrir micrófono' : !connected ? 'Micrófono desconectado' : muted ? 'Activar micrófono' : 'Micrófono';
       setIcon(mic, !connected || muted ? 'axx:mic-off' : 'axx:voice');
-      mic.title = connected ? '' : 'Termina e inicia LIVE para abrir el micrófono de nuevo.';
+      mic.title = reopen ? 'Vuelve a abrir el micrófono sin perder la conversación.' : '';
     }
     const mute = $('ffl-mute-reply');
     if (mute) {
@@ -200,7 +202,12 @@
     const st = liveState();
     if (!st || !st.active) { detail('Inicia LIVE para usar el micrófono.'); return; }
     const track = st.stream?.getAudioTracks?.()[0];
-    if (!track || track.readyState === 'ended') { detail('No hay micrófono activo. Termina e inicia LIVE de nuevo.'); syncHud(); return; }
+    if (!track || track.readyState === 'ended') {
+      // Reopen through the existing resume path: same session and context, verified actions are not repeated.
+      detail('Volviendo a abrir el micrófono…');
+      void (async () => { try { await live()?.stop?.('mic_reopen'); await live()?.start?.({ resume: true }); } catch {} syncHud(); })();
+      return;
+    }
     st.micMuted = !st.micMuted;
     try { track.enabled = !st.micMuted; } catch {}
     syncHud();
