@@ -216,6 +216,8 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 - PASS_REAL en la app instalada: LIVE Hybrid «abre la calculadora» → `axx.desktop.open_app` succeeded, postcondición verificada y Calculadora abierta; Chat «Abre la calculadora de Windows.» → abierta (5.6 s); «Traductor de Axx» traduce con la conexión solo-chat (9.2 s).
 - Gemini Native: la clave ya está en Vault (conexión axx55); bloqueo real `NATIVE_DISABLED` en el perfil. Se activa en LIVE → Configuración inicial (decisión y presupuesto del propietario).
 - Sondas: otra aplicación también escucha en 9333; las sondas pasaron al puerto 9341.
+- Catálogo, 48 accesos abiertos uno a uno en la app instalada: 43 muestran su vista real con contenido y sin llamadas fallidas ni errores de consola. Los otros 5 no son vistas por diseño: «Enfocar ahora» arrancó un temporizador real de 25 min (cancelado tras la prueba), «Tour» inicia el recorrido guiado, «Estudio 3D» cambia al modo estudio (restaurado a presencia), Magic Pen es la capa de escritorio (PASS_REAL arriba) y Música vive en el dock/Notch: detecta la sesión de audio real y el Notch ofrece «Pausar» (PASS_REAL).
+- NOT_TESTED en esta instalación: dictado con micrófono real, Companion físico, Design Studio y Code Studio de extremo a extremo, widgets.
 
 ## Próxima acción exacta
 
