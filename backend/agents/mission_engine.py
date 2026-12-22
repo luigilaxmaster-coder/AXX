@@ -404,7 +404,7 @@ class AutonomousMissionEngine:
         if fallback_model and fallback_model != primary_model:
             models.append(fallback_model)
 
-        last_err = ''
+        last_err, truncated = '', 0
         for idx, model_id in enumerate(models):
             # Conservative planning estimate using the configured unit estimates.
             # Provider usage remains authoritative when it is available.
@@ -487,10 +487,17 @@ class AutonomousMissionEngine:
                 }
             error = res.get('error') or {}
             last_err = str(error.get('code') or error.get('message') or 'empty_content') if isinstance(error, dict) else str(error)
+            reason = (error.get('finish_reason') if isinstance(error, dict) else None) or res.get('finish_reason')
+            if reason == 'length' or 'finish_reason=length' in str(error.get('message') if isinstance(error, dict) else ''):
+                truncated += 1
             if last_err == 'NO_PROVIDER_AVAILABLE' and self._daily_limit(provider_name):
                 last_err = 'DAILY_LIMIT'
             if last_err in ('BUSY', 'CANCELLED', 'DEADLINE_EXCEEDED', 'DAILY_LIMIT'):
                 break
+        if truncated == idx + 1:
+            # Every model used its whole output budget without an answer: the same request would only
+            # repeat the same paid truncation, so it is reported instead of being waited out and retried.
+            last_err = 'OUTPUT_TRUNCATED'
         return {'ok': False, 'error': last_err, 'fallback_used': idx > 0}
 
     def _route_ax_connect(
