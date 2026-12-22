@@ -240,7 +240,7 @@
         }
         showSummaryBubble(response){
             this.summaryText=conciseSummary(response);if(!this.summaryText){this.clearSummaryBubble(true);this.status('La respuesta llegó vacía. Puedes volver a preguntar.');return;}
-            this.clearSummaryBubble(false);this.answerAvailable=true;this.summaryBubbleMode=true;this.widget.classList.add('mp-bubble-mode');$('mp-summary-bubble').hidden=false;$('mp-summary-label').textContent='Lo esencial';$('mp-summary-text').textContent=this.summaryText;$('mp-summary-spinner').hidden=true;$('mp-summary-voice-status').hidden=true;$('mp-summary-listen').hidden=false;$('mp-summary-expand').hidden=false;$('mp-summary-visual').hidden=false;$('mp-show-answer').hidden=true;this.showWidget();
+            this.clearSummaryBubble(false);A.resonance?.cue('pen-result');this.answerAvailable=true;this.summaryBubbleMode=true;this.widget.classList.add('mp-bubble-mode');$('mp-summary-bubble').hidden=false;$('mp-summary-label').textContent='Lo esencial';$('mp-summary-text').textContent=this.summaryText;$('mp-summary-spinner').hidden=true;$('mp-summary-voice-status').hidden=true;$('mp-summary-listen').hidden=false;$('mp-summary-expand').hidden=false;$('mp-summary-visual').hidden=false;$('mp-show-answer').hidden=true;this.showWidget();
             this.bubbleTimer=setTimeout(()=>this.dismissSummaryBubble(),12000);
             const prefs=A.companion.data.prefs;if(prefs.voiceRead===true&&!prefs.mutedAll&&!this.speechBusy())this.readSummary(true);
         }
@@ -447,6 +447,7 @@
         }
         open(){
             if(this.active)return;
+            A.resonance?.cue('pen-open');
             $('mp-status').textContent='Preparando el escritorio…';
             A.flow.cancelReview();A.companion.closeSurface();A.flow.fold();A.companion.enableFollow(false,false);
             this.clearSummaryBubble(true);this.active=true;this.pendingSelection=null;this.root.hidden=false;this.session(true);this.state='opening';this.doc=null;this.image=null;this.viewport=null;this.historyMode=false;this.livePaused=false;this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);this.renderAnswers();this.updateControls();
@@ -479,7 +480,7 @@
             this.sessionChain=this.sessionChain.catch(()=>{}).then(()=>A.app.bridge.action('open_panel')).then(focus).catch(e=>{this.focusLeased=false;this.status(String(e.message||e));});
         }
         suspend(){this.saveViewNow();this.closeTools();this.clearSummaryBubble(true);this.cancelAnalysis();this.disposeScene();this.disposeRecipePreview();if(this.player)this.player.queryId=null;this.guide=null;this.doc=null;this.image=null;this.ctx?.clearRect(0,0,this.canvas.width,this.canvas.height);A.graphics?.evictStaleCache?.(0);this.session(false);this.active=false;this.root.hidden=true;this.state='closed';this.cancelGesture();this.setInput(false);this.voiceOwner.stop?.();++this.generation;this.working=false;this.updateControls();}
-        close(){this.state='closing';this.suspend();this.syncInput();}
+        close(){if(this.active&&this.state!=='closing')A.resonance?.cue('pen-close');this.state='closing';this.suspend();this.syncInput();}
         invalidateGeometry(){
             // Native move/scale events also invalidate physical coordinates even
             // when the WebView's CSS dimensions have not changed.

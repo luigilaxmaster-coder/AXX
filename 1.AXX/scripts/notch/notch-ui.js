@@ -1151,6 +1151,16 @@
     function playTactileChime(kind = 'click', force = false) {
       try {
         if (!force && appearancePrefs.soundEffectsEnabled === false) return;
+        // Una sola autoridad sonora: el AudioManager central aplica consentimiento,
+        // silencio, captura y voz. El perfil acústico del Notch elige la paleta.
+        const resonance = window.Axx?.resonance, audio = window.Axx?.companion?.audio;
+        if (resonance && audio) {
+          const signal = kind === 'dock' ? 'notch-open' : kind === 'undock' ? 'notch-close' : 'click';
+          const palette = resonance.notchPalette(appearancePrefs.soundProfile || 'crystal') || undefined;
+          if (force) void audio.preview(signal, 'ui', palette).catch(() => {});
+          else resonance.cue(signal, { surface: 'notch', palette });
+          return;
+        }
         const ctx = getAudioCtx();
         if (!ctx) return;
         const profile = appearancePrefs.soundProfile || 'crystal';
