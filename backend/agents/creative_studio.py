@@ -47,12 +47,14 @@ CREATIVE_MODALITIES = frozenset({
     'texture_map',
     'storyboard_render',
     'video_generate',
+    'video_edit',
 })
 
 LOCAL_ZERO_COST_MODALITIES = frozenset({
     'image_edit',
     'texture_map',
     'storyboard_render',
+    'video_edit',
 })
 
 CLOUD_PROVIDERS_CATALOG: dict[str, dict[str, Any]] = {
@@ -116,7 +118,7 @@ DEFAULT_LOCAL_PROVIDERS: list[dict[str, Any]] = [
     {
         'name': 'local_video_encoder',
         'kind': 'local_video_encoder',
-        'modalities': ['video_generate'],
+        'modalities': ['video_generate', 'video_edit'],
         'paid': False,
         'estimated_cost_usd': 0.0,
         'backend': 'local_video_encoder',
@@ -1117,6 +1119,11 @@ class CreativeStudioService:
             act_id=act_id,
         )
         return {'status': 'completed', 'modality': 'image_generate', 'route': route, 'artifact': artifact}
+
+    def video_edit(self, **parameters) -> dict[str, Any]:
+        """Edit approved existing footage locally and register verified output."""
+        from .video_editing import edit_video
+        return edit_video(self, **parameters)
 
     def video_generate(
         self,
