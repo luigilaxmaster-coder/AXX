@@ -61,6 +61,9 @@ class CapabilityProviderTests(unittest.TestCase):
         self.assertEqual(self.dispatched,[])
 
     def test_act_inference_has_its_own_response_contract_and_no_tools(self):
+        rpc=self.provider._request  # Acts are admitted only when the plan usage is known (see test_act_quota)
+        self.provider._request=lambda method,params=None,timeout=20: ({**rpc(method,params,timeout),'rateLimits':{'primary':{'usedPercent':20}}}
+            if method=='account/rateLimits/read' else rpc(method,params,timeout))
         previous=self.provider.selected_model
         # Act admission requires a measured balance above the personal reserve;
         # the generic ControlledProvider deliberately supplies no numeric quota.
