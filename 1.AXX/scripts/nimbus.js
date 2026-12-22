@@ -7,7 +7,7 @@
   const SCENES={sun:'Soleado',cloud:'Nublado',rain:'Lluvia',storm:'Tormenta',fog:'Niebla',wind:'Viento',night:'Noche',snow:'Nieve',sunset:'Atardecer',dawn:'Amanecer',vortex:'Vórtice',drizzle:'Llovizna',sunshower:'Sol y lluvia',goldstorm:'Tormenta dorada',midrain:'Lluvia nocturna',aurora:'Aurora',ocean:'Océano',dust:'Polvo',stars:'Estrellas',custom:'Mi mezcla'};
   const LAYERS={cloud:'Nubes',rain:'Lluvia',wind:'Viento',fog:'Niebla',light:'Luz',particle:'Hojas'};
   const STATES={disabled:'Apagada',idle:'En reposo',pending:'Esperando el momento',preparing:'Preparando…',playing:'En pantalla',fading:'Retirándose…',suspended:'En pausa',recovering:'Recuperando la imagen…',faulted:'Detenida por un fallo'};
-  const CODES=c=>c==null?'sin dato':c===0?'despejado':c===1?'casi despejado':c===2?'parcialmente nublado':c===3?'cubierto':c<=48?'niebla':c<=57?'llovizna':c<=67?'lluvia':c<=77?'nieve':c<=82?'chubascos':c<=86?'nevadas':c>=95?'tormenta':'sin dato';
+  const CODES=c=>c==null?'sin dato':c===0?'despejado':c===1?'casi despejado':c===2?'algo nublado':c===3?'cubierto':c<=48?'niebla':c<=57?'llovizna':c<=67?'lluvia':c<=77?'nieve':c<=82?'chubascos':c<=86?'nevadas':c>=95?'tormenta':'sin dato';
   const check=(key,title,note)=>`<label class="nb-check"><span>${title}<small>${note}</small></span><input type="checkbox" role="switch" data-set="${key}"></label>`;
   const select=(key,title,options)=>`<label>${title}<select data-set="${key}">${Object.entries(options).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
   const number=(key,title,min,max)=>`<label>${title}<input type="number" inputmode="numeric" min="${min}" max="${max}" data-set="${key}"></label>`;
@@ -109,7 +109,7 @@
     $('nb-weather').textContent=describe();
     const hours=(status.weather?.hourly||[]).slice(0,12),list=$('nb-hours');list.hidden=!hours.length||status.weather_stale;
     if(!list.hidden)list.replaceChildren(...hours.map(h=>{const li=el('li',new Date(h.at_utc*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',timeZone:status.weather.timezone}));li.append(el('b',h.temperature_c==null?'—':round(h.temperature_c)+'°'),el('span',CODES(h.weather_code)+(h.precipitation_probability?' '+round(h.precipitation_probability)+' %':'')));return li;}));
-    $('nb-credit').textContent=(status.attribution||'')+(status.weather?' La hora es un pronóstico, no una observación. Atmósfera no emite alertas oficiales.':'');
+    $('nb-credit').textContent=(status.attribution||'')+(status.weather?' Las próximas horas son un pronóstico. Atmósfera no emite alertas oficiales.':'');
     const s=status.stats;if(s)$('nb-stats').textContent=`${s.adapter} · calidad ${s.tier} · intervalo entre fotogramas ${s.p50_ms.toFixed(1)} / ${s.p95_ms.toFixed(1)} / ${s.p99_ms.toFixed(1)} ms (mediana, p95, p99) · GPU ${s.gpu_ms.toFixed(1)} ms · CPU ${s.cpu_ms.toFixed(1)} ms · ${s.memory_mib} MB de texturas · refracción ${s.refraction?'real':'simulada'}`;
   }
 
