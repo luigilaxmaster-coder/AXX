@@ -252,6 +252,25 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 
 Sonda `/axx-api/providers/probe` (22-12): `axx1.1`/deepseek-v4.1-flash, `axx1.1`/gemma4:31b y «AXX Ultra Geometry»/gemma4:31b responden igual: HTTP 429 «reached your monthly usage limit». Es el límite mensual de la cuenta de Ollama Cloud, no de una conexión ni de AXX: cambiar a otra conexión Ollama no lo resuelve. Vías del propietario: esperar el reinicio mensual de Ollama, ampliar su plan (compra, decisión suya), esperar el reinicio semanal de AX Connect (26-12) o autorizar Gemini (`axx55`, clave en Vault) con su presupuesto. AXX no cambia de proveedor ni compra solo.
 
+## RESTORE · versión unida 0.38.2 instalada (2026-12-22)
+
+Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Nimbus y la edición de vídeo de Codex. Fuente `6832c50f`, subida a `claude/axx-vertex` y `codex/axx-skyline-final`; compilada desde `50e8bdca` (después solo cambian dos pruebas).
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Suite de backend | 3.979 pasan, 14 fallan | 5 por pruebas desfasadas (corregidas), 4 por carga (pasan solas), 5 ya fallaban en `3b725948`: 3 de `test_windows_automation`, 2 de `test_ui_core_closures_real` |
+| Instalación 0.38.2 | INSTALLED | Hashes 4/4; Defender 4/4 sin amenazas, protección activa, 0 detecciones en 24 h; Companion PASS; `providers.json` idéntico |
+| Órdenes sobre Windows justo después de abrir AXX | PASS_REAL instalado | WSL parado 80 s: 14,1 s, 3,8 s y 1,3 s; antes fallaban tres seguidas |
+| Chat | PASS_REAL instalado | Respuesta correcta en 11,1 s con mimo-v2.6-flash configurado |
+| LIVE por voz (micrófono simulado) | PASS_REAL instalado | Orden por R0 verificada y pregunta por R1 respondida y hablada. Al reabrir el micrófono dice «Hybrid: Native Live no está disponible» y conserva la sesión. Micrófono físico: NOT_TESTED |
+| Acts en Spaces con herramientas | PASS_REAL instalado | FORGE creó `notas.md` exacto en 15 s, 3 llamadas a mimo-v2.6-pro, 0,0008 USD estimados |
+| Acts en Spaces sin herramientas | FAIL_REAL en 0.38.2 → corregido en fuente (0.38.3) | FORGE generaba `materials_app.py` para cualquier encargo y reintentaba con Kimi (0,0135 USD). `test_forge_without_tools.py` |
+| Nombre del Act duplicado en el chat | FAIL_REAL en 0.38.2 → corregido en fuente (0.38.3) | El modelo repetía la etiqueta que ve en el historial |
+| Atmósfera | PASS_REAL instalado (abre) | Panel con sus escenas, sin errores. No se lanzó ninguna escena sobre el escritorio |
+| Avatar al desacoplar el Notch | PASS_REAL instalado | Tres ciclos acoplar/desacoplar por la API de la app: entero y nítido |
+| Magic Pen | PARTIAL | Abre sin errores; no se repitió un dibujo real en esta versión |
+| Varias ventanas con el mismo título | FAIL (desde octubre) | `observe_foreground` enfoca la primera en vez de dejarlo sin confirmar |
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
