@@ -110,9 +110,10 @@ float4 CloudPS(Full i) : SV_Target {
         float3 q = float3(cx + (p.x - cx) * (1 + .55 * z), p.y * (1 + .30 * z), z * 1.1);
         float d = cloudDensity(q, true);
         if (d <= .004) continue;
-        float tau = 0, st = .020; float3 lp = q;
+        // Steps are jittered and cross the top of the screen gradually: a hard test there draws level bands.
+        float tau = 0, st = .020; float3 lp = q + L * st * (jit - .5);
         int m = (int)ldir.w;
-        [loop] for (int j = 0; j < m; j++) { lp += L * st; tau += (lp.y < 0 ? .10 + .22 * w3.w : cloudDensity(lp, false)) * st; st *= 1.7; }
+        [loop] for (int j = 0; j < m; j++) { lp += L * st; tau += lerp(.10 + .22 * w3.w, cloudDensity(lp, false), smoothstep(-.9 * st, .9 * st, lp.y)) * st; st *= 1.7; }
         tau *= sigma * lerp(.75, 1.15, w3.w);
         float powder = 1 - .65 * exp(-d * 9);
         // Beer-Lambert plus a cheap wide lobe standing in for multiple scattering.
@@ -129,7 +130,9 @@ float4 CloudPS(Full i) : SV_Target {
         if (T < .02) break;
     }
     float al = (1 - T) * smoothstep(0, .25, w0.x * env.x * 1.5) * lerp(.80, .93, w3.w);
-    return float4(saturate(C) * (al / max(1 - T, 1e-4)), al);
+    // Over-bright light mostly keeps its hue: clipping channels one by one turns gold into olive.
+    C /= max(1 - T, 1e-4); C = max(C, 0); C = lerp(C / max(1, max(C.r, max(C.g, C.b))), saturate(C), .45);
+    return float4(C * al, al);
 }
 
 float fogDensity(float3 p, float dusty) {
@@ -413,7 +416,10 @@ float4 SnowPS(Sprite i) : SV_Target {
     }
     float2 n = float2(u.x * i.b.y - u.y * i.b.z, u.x * i.b.z + u.y * i.b.y);
     float3 c = lerp(float3(.985, .99, 1), float3(.56, .64, .78), saturate(.46 + .60 * n.y + .18 * n.x) * .85);
-    c *= lerp(.45, 1, saturate(dot(amb.rgb, .9))); a = saturate(a) * i.a.x; return fin(float4(c * a, a), i.pos.xy);
+    c *= lerp(.45, 1, saturate(dot(amb.rgb, .9))); a = saturate(a) * i.a.x;
+    // White on a white window is invisible: a thin cool shadow outlines the flake and vanishes on dark ones.
+    float halo = smoothstep(1.12, .50, r) * .24 * i.a.x * saturate(px / 3);
+    return fin(over(float4(c * a, a), float4(float3(.16, .24, .40) * halo, halo)), i.pos.xy);
 }
 
 Sprite LeafVS(uint vid : SV_VertexID, uint id : SV_InstanceID) {
