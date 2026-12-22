@@ -292,6 +292,16 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 | Teléfono (Samsung A21s) | PHYSICAL (instalación) | 0.2.37 (58) sobre la 0.2.36, datos conservados, «Sincronizado». Chat, voz y widgets en el teléfono: NOT_TESTED |
 | Consumo de Ollama | Revisado | Las 446 llamadas de «AXX Ultra Geometry» del 22-12 son sobre todo de la misión FORJA (23:41–00:27), anterior al cambio a modelos baratos. Últimas 24 llamadas: ninguna a Kimi |
 
+## RESTORE · 0.38.4 instalada (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Instalación 0.38.4 | INSTALLED | Fuente `ae53b3f2`; hashes 4/4; Defender 4/4 sin amenazas y activo, 0 detecciones en 24 h; Companion PASS; `INSTALLED_RUNTIME_STARTED`; `providers.json` idéntico |
+| Ventanas abiertas con el avatar en el Notch | PASS_REAL instalado | Notas y Alcance colocadas y con zona pulsable; al cerrarlas queda solo la del Notch. Zona comprobada en la app, sin clic físico de ratón |
+| «Conectar IA» y traductor con proveedor propio | PASS_REAL instalado | Conecta; «El tanque azul está vacío.» → «The blue tank is empty.» con `mimo-v2.6-flash` |
+| Acts Studio sin error falso | PASS_REAL instalado | 14 tarjetas, sin mensaje de error tras abrir AXX |
+| Ctrl+Alt+Espacio | BLOCKED_EXTERNAL | Otro programa tiene la tecla (Windows 1409); AXX lo avisa y usa Alt+Mayús+A |
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
