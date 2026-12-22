@@ -1546,6 +1546,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             last_result = None
                             used_env = envelope
                             attempts = []
+                            first_upstream = None  # a real provider failure outranks the cooldown it triggers
                             for index, candidate in enumerate(route_candidates):
                                 attempt_env = dict(envelope)
                                 attempt_env['provider_name'] = candidate['provider_name']
@@ -1567,12 +1568,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 code = (res.get('error') or {}).get('code')
                                 attempts.append({'provider': candidate['provider_name'],
                                                  'model': candidate['model'], 'code': code})
+                                if first_upstream is None and code != 'NO_PROVIDER_AVAILABLE':
+                                    first_upstream = res
                                 if code not in ('NO_PROVIDER_AVAILABLE', 'UPSTREAM_TEMPORARY',
                                                 'UPSTREAM_AUTH', 'DEADLINE_EXCEEDED'):
                                     result = res
                                     break
                             if result is None:
-                                result = last_result or {'ok': False, 'error': {'code': 'NO_PROVIDER_AVAILABLE',
+                                result = first_upstream or last_result or {'ok': False, 'error': {'code': 'NO_PROVIDER_AVAILABLE',
                                     'message': 'No hay una ruta autorizada disponible', 'diagnostics': []}}
                             if not result.get('ok') and attempts:
                                 result.setdefault('error', {})['fallback_attempts'] = attempts

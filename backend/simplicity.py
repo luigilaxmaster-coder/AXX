@@ -286,6 +286,10 @@ def natural_error_message(result: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             reason = f"{reason} (conexión: {first['provider']})."
         elif first.get('provider') and reason_code == 'ADMISSION_UNAVAILABLE':
             reason = f"No hay admisión disponible para «{first['provider']}»: cuota, cooldown o límite de intentos agotado."
+    if not reason and code == 'UPSTREAM_TEMPORARY' and error.get('upstream_http_status') == 429:
+        where = (error.get('stage_telemetry') or {}).get('provider') if isinstance(error.get('stage_telemetry'), dict) else None
+        reason = (f"El proveedor limitó las peticiones de «{where}» (HTTP 429): su cuota o ritmo está agotado por ahora. Inténtalo más tarde o elige otra conexión en Ajustes → Inteligencia."
+                  if where else 'El proveedor limitó las peticiones (HTTP 429): su cuota o ritmo está agotado por ahora.')
     if not reason:
         reason = ERROR_MESSAGES.get(code) or ERROR_GENERIC.get(code) or (
             original if original and not original.startswith(('Upstream HTTP', 'No eligible provider')) else
