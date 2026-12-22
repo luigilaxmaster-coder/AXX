@@ -1,6 +1,6 @@
 # PROJECT RESTORE: estado, causas y aceptación
 
-Actualizado el 21 de diciembre de 2026. Rama `claude/awesome-noether-yjnto2`, basada en `codex/axx-skyline-final@df3eaf0b` con `codex/axx-functional-recovery@67ef4bd1` (PR #11) integrada.
+Actualizado el 22 de diciembre de 2026. Rama `claude/awesome-noether-yjnto2`, basada en `codex/axx-skyline-final@df3eaf0b` con `codex/axx-functional-recovery@67ef4bd1` (PR #11) integrada.
 
 Este documento reúne el registro de causas, el mapa de integración, la aceptación y la preparación de entrega. El detalle por función sigue en [PROJECT_INFINITY](../hyperdrive/PROJECT_INFINITY.md) y en [la recuperación funcional](FUNCTIONAL-RECOVERY-20261221.md).
 
@@ -30,6 +30,11 @@ Las correcciones existen en el código y **la aplicación instalada no las conti
 | RC-07 | El backend no arranca si falta `win32com` | `find_spec('win32com.client')` lanza excepción cuando falta el paquete padre | Corregido aquí. El instalador incluye el paquete, así que no explica el fallo del propietario |
 | RC-08 | SKYLINE sin validación de escritorio en CI | Dos versiones exactas de Pillow incompatibles detenían la instalación | Corregido por PR #11, integrado aquí |
 | RC-09 | Regresiones de interfaz invisibles | Decenas de pruebas de interfaz nunca se ejecutaban en CI | Las que pasan se añaden al CI de Windows |
+| RC-10 | Otro proveedor respondía sin que Axx lo dijera | El backend informaba el cambio y su motivo; la interfaz no los leía | Corregido aquí: aviso con ambos proveedores y el motivo |
+| RC-11 | Tras renovar una clave de Ollama rechazada, los Acts seguían sin poder usarla | El motor bloqueaba la conexión por nombre hasta reiniciar | Corregido aquí: el bloqueo se vincula a la clave |
+| RC-12 | Si una clave caducaba durante el uso, los Acts fallaban aunque hubiera otra conexión de Ollama Cloud válida | La conexión elegida no se volvía a comprobar | Corregido aquí: pasa a la otra conexión dentro del mismo presupuesto |
+| RC-13 | Una misión fallida mostraba códigos como `ollama_cloud_unavailable` | El código interno llegaba sin traducir | Corregido aquí: causa y dónde resolverla |
+| RC-14 | Los Spaces no mostraban los archivos entregados por sus Acts | El motor entrega un diccionario y Spaces solo aceptaba una lista | Corregido aquí: solo archivos existentes dentro del Space |
 
 ## Pruebas ejecutadas en Linux
 
@@ -38,6 +43,9 @@ Nivel `PASS_FIXTURE`: navegador real con IPC simulado, o backend sin Windows. No
 - AX Connect en la página completa: aprobada, incluida la comprobación nueva de catálogo vacío, sin actualizar y al día.
 - Contrato completo del escritorio (`test-desktop-frontend.cjs`): aprobado tras actualizar una expectativa que `b39ae805` cambió deliberadamente.
 - Arrastre y persistencia de paneles: aprobado, ahora con los scripts y estilos reales.
+- Efecto de los controles: 48 accesos en la interfaz completa conectada al backend real con un perfil vacío, sin controles muertos ni errores de página. Resultado por función, exclusiones y límites en [PRODUCT_FUNCTION_MATRIX](PRODUCT_FUNCTION_MATRIX.json).
+- Recuperación ante fallos (flujo 7): 503, 429, 401, conexión cortada y respuesta vacía. En los cinco casos respondió la conexión de reserva con el contexto intacto.
+- Misión de un Act en un Space (parte del flujo 3): termina, escribe el informe y lo muestra. Proveedor simulado.
 - Python fuera de CI: 326 archivos. Aprueban 241 (227 en la primera pasada y 14 al instalar dependencias); 71 no aprueban en este entorno y 14 no contienen casos de pytest. Muchos requieren Windows, DPAPI, CAD o tkinter; la causa no se ha determinado archivo por archivo. Dos agotaron el tiempo y no se compararon.
 - Comparación con la base: los fallos coinciden, salvo `test_child_crash_is_not_clean_exit`. En Linux, `platform.processor()` usa el `subprocess` que esa prueba simula; la ruta de Windows no lo usa. Resultado completo en `restore-sweep-20261221.json`.
 
@@ -54,8 +62,8 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 | G2 | PARTIAL | Renovar la clave de `axxx3`; decidir Gemini Native |
 | G3 | PARTIAL | Micrófono, ASR y voz reales; Magic Pen con ratón real |
 | G4 | PARTIAL | Acts y Autopilot con modelo real sobre la candidata |
-| G5 | PARTIAL | 48 accesos abren con IPC simulado; faltan sus efectos |
-| G6 | NOT_TESTED | Los siete flujos integrados en el equipo |
+| G5 | PARTIAL | Controles comprobados en `PASS_FIXTURE`; faltan los efectos nativos en la aplicación instalada |
+| G6 | PARTIAL | Flujos 5, 6 y 7 en `PASS_FIXTURE`, 3 parcial; 1, 2 y 4 requieren Windows. Ninguno en el equipo |
 | G7 | NOT_STARTED | Condicionado por el encargo a una base estable |
 | G8 | NOT_TESTED | Medición de FPS, RAM, CPU y GPU en el equipo |
 | G9 | BLOCKED | Compilación e instalación de la 0.37.2 en el PC del propietario |

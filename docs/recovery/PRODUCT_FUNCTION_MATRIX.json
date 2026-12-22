@@ -1,0 +1,119 @@
+{
+ "date": "2026-12-22",
+ "level": "PASS_FIXTURE",
+ "scope": "Every visible, enabled control of the 48 accesses, clicked in Chromium against the real Python backend with an empty profile on Linux",
+ "not_covered": [
+  "Installed Windows application",
+  "Native window, capture, audio, input and OCR effects",
+  "Real AI providers, accounts and phones",
+  "Controls that only appear with user data"
+ ],
+ "meaning": {
+  "responds": "Changed its own surface, a saved setting, sound, or reached its own backend route",
+  "held": "The page made the request; it was not sent because it would download, sign in, or open an external service",
+  "read_in_code": "No visible effect in this run; the reason was checked in the source"
+ },
+ "totals": {
+  "responds": 792,
+  "read_in_code": 2,
+  "held": 9
+ },
+ "flows": [
+  {
+   "id": 1,
+   "name": "Magic Pen → Act → resultado",
+   "state": "NOT_TESTED",
+   "missing": "Windows"
+  },
+  {
+   "id": 2,
+   "name": "LIVE → Computer Use",
+   "state": "NOT_TESTED",
+   "missing": "Windows"
+  },
+  {
+   "id": 3,
+   "name": "Chat → Acts → Spaces → Notch",
+   "state": "PARTIAL",
+   "evidence": "Space, Act run, result and delivered files over the real backend with a stand-in provider; Notch portal with fixture data",
+   "missing": "Start from Chat and real provider"
+  },
+  {
+   "id": 4,
+   "name": "Dive → contexto → acción",
+   "state": "NOT_TESTED",
+   "missing": "Windows"
+  },
+  {
+   "id": 5,
+   "name": "Companion → escritorio → resultado",
+   "state": "PASS_FIXTURE",
+   "evidence": "backend.tests.test_mobile_mission_flow in Windows CI",
+   "missing": "Physical phone"
+  },
+  {
+   "id": 6,
+   "name": "Design Studio → aplicación global",
+   "state": "PASS_FIXTURE",
+   "evidence": "1.AXX/scripts/test-interface-theme.cjs",
+   "missing": "Installed application"
+  },
+  {
+   "id": 7,
+   "name": "Fallo de proveedor → recuperación",
+   "state": "PASS_FIXTURE",
+   "evidence": "HTTP 503, 429, 401, dropped connection and empty reply against the real backend; context kept, authorized provider answered",
+   "missing": "Real provider failure"
+  }
+ ],
+ "functions": [
+  {"id": "layout11", "title": "Ajustar espacio", "view": "layout11", "state": "PASS_FIXTURE", "controls": {"responds": 8}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "screen", "title": "Grabar pantalla", "view": "screen", "state": "PASS_FIXTURE", "controls": {"responds": 3}, "page_errors": 0, "calls_reached": ["capture_select"], "installed_app": "NOT_TESTED"},
+  {"id": "music", "title": "Música", "view": "music", "state": "PASS_FIXTURE", "controls": {"responds": 14}, "page_errors": 0, "calls_reached": ["GET /axx-api/connect/sessions", "GET /axx-api/connect/subscriptions", "GET /axx-api/connect/usage", "notch_focus", "notch_monitors"], "installed_app": "NOT_TESTED"},
+  {"id": "organic", "title": "Espacio orgánico", "view": "organic", "state": "PASS_FIXTURE", "controls": {"responds": 5}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "dictation", "title": "Dictar donde escribes", "view": "dictation", "state": "PASS_FIXTURE", "controls": {"responds": 4}, "page_errors": 0, "calls_reached": ["GET /axx-api/speech/voices"], "installed_app": "NOT_TESTED"},
+  {"id": "reader", "title": "Lector en voz alta", "view": "reader", "state": "PASS_FIXTURE", "controls": {"responds": 10}, "page_errors": 0, "calls_reached": ["GET /axx-api/capabilities/list", "GET /axx-api/commands", "GET /axx-api/speech/status"], "installed_app": "NOT_TESTED"},
+  {"id": "voices", "title": "Voces de Axx", "view": "voices", "state": "PASS_FIXTURE", "controls": {"responds": 4}, "page_errors": 0, "calls_reached": ["GET /axx-api/speech/voices"], "installed_app": "NOT_TESTED"},
+  {"id": "translation", "title": "Traducir texto", "view": "translation", "state": "PASS_FIXTURE", "controls": {"responds": 7}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "transcript", "title": "Conversación y subtítulos", "view": "transcript", "state": "PASS_FIXTURE", "controls": {"responds": 8}, "page_errors": 0, "calls_reached": ["GET /axx-api/speech/status"], "installed_app": "NOT_TESTED"},
+  {"id": "morphui", "title": "Presencia y materiales", "view": "morphui", "state": "PASS_FIXTURE", "controls": {"responds": 8}, "page_errors": 0, "calls_reached": ["set_timer"], "installed_app": "NOT_TESTED"},
+  {"id": "roadmap", "title": "Qué funciona y qué falta", "view": "roadmap", "state": "PASS_FIXTURE", "controls": {"responds": 4}, "page_errors": 0, "calls_reached": ["GET /axx-api/speech/status"], "installed_app": "NOT_TESTED"},
+  {"id": "computeruse", "title": "Computer Use · Asistencia universal", "view": "computeruse", "state": "PASS_FIXTURE", "controls": {"responds": 3}, "page_errors": 0, "calls_reached": ["GET /axx-api/providers"], "installed_app": "NOT_TESTED"},
+  {"id": "magicpen", "title": "Magic Pen", "view": "magicpen", "state": "PASS_FIXTURE", "controls": {"responds": 17}, "page_errors": 0, "calls_reached": ["GET /axx-api/model-ranking", "GET /axx-api/pen/recipes", "GET /axx-api/pen/skills", "GET /axx-api/speech/status", "magic_pen_capture", "magic_pen_session"], "installed_app": "NOT_TESTED"},
+  {"id": "converter", "title": "Convertidor y PDF", "view": "converter", "state": "PASS_FIXTURE", "controls": {"responds": 6}, "page_errors": 0, "calls_reached": ["POST /axx-api/converter/history"], "installed_app": "NOT_TESTED"},
+  {"id": "experience", "title": "Probar Axx", "view": "experience", "state": "PASS_FIXTURE", "controls": {"responds": 7}, "page_errors": 0, "calls_reached": ["set_timer"], "installed_app": "NOT_TESTED"},
+  {"id": "stopwatch", "title": "Cronómetro con vueltas", "view": "stopwatch", "state": "PASS_FIXTURE", "controls": {"responds": 3}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "textstudio", "title": "Taller de texto", "view": "textstudio", "state": "PASS_FIXTURE", "controls": {"responds": 11}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "images", "title": "Preparar imágenes", "view": "images", "state": "PASS_FIXTURE", "controls": {"responds": 2}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "reach", "title": "Alcance · objetos y apps", "view": "reach-info", "state": "PASS_FIXTURE", "controls": {"responds": 33}, "page_errors": 0, "calls_reached": ["POST /axx-api/desktop/discover", "POST /axx-api/desktop/icon", "POST /axx-api/desktop/revoke-all"], "installed_app": "NOT_TESTED"},
+  {"id": "chat", "title": "Conversación", "view": "chat", "state": "PASS_FIXTURE", "controls": {"responds": 18}, "page_errors": 0, "calls_reached": ["GET /axx-api/authorization/center", "GET /axx-api/chat/conversations", "GET /axx-api/live/engine", "GET /axx-api/live/profile", "GET /axx-api/live/setup", "GET /axx-api/mobile/files/status", "GET /axx-api/models", "GET /axx-api/ollama/center", "GET /axx-api/providers", "GET /axx-api/speech/status", "GET /axx-api/speech/voices", "POST /axx-api/live/session/start", "POST /axx-api/live/session/stop", "live_socket_url", "ollama_realtime_warmup"], "installed_app": "NOT_TESTED"},
+  {"id": "timer", "title": "Temporizador", "view": "timer", "state": "PASS_FIXTURE", "controls": {"responds": 14}, "page_errors": 0, "calls_reached": ["set_timer"], "installed_app": "NOT_TESTED"},
+  {"id": "notes", "title": "Notas", "view": "notes", "state": "PASS_FIXTURE", "controls": {"responds": 8}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "todos", "title": "Lista de tareas", "view": "todos", "state": "PASS_FIXTURE", "controls": {"responds": 3}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "calculator", "title": "Calculadora y unidades", "view": "calculator", "state": "PASS_FIXTURE", "controls": {"responds": 3}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "files", "title": "Biblioteca y archivos", "view": "files", "state": "PASS_FIXTURE", "controls": {"responds": 7}, "page_errors": 0, "calls_reached": ["GET /axx-api/speech/voices", "POST /axx-api/commands/prepare"], "installed_app": "NOT_TESTED"},
+  {"id": "focus", "title": "Sesión de concentración", "view": "timer", "state": "PASS_FIXTURE", "controls": {"responds": 14}, "page_errors": 0, "calls_reached": ["set_timer"], "installed_app": "NOT_TESTED"},
+  {"id": "focusNow", "title": "Enfocar 25 minutos ahora", "view": "timer", "state": "PASS_FIXTURE", "controls": {}, "page_errors": 0, "calls_reached": [], "notes": ["Acción directa: el temporizador de enfoque queda en marcha"], "installed_app": "NOT_TESTED"},
+  {"id": "appearance", "title": "Formas y superficie", "view": "appearance", "state": "PASS_FIXTURE", "controls": {"responds": 43}, "page_errors": 0, "calls_reached": ["GET /axx-api/chat/profile", "GET /axx-api/learning/plans", "GET /axx-api/ollama/center"], "installed_app": "NOT_TESTED"},
+  {"id": "studio", "title": "Estudio 3D", "view": "appearance", "state": "PASS_FIXTURE", "controls": {"responds": 43}, "page_errors": 0, "calls_reached": ["GET /axx-api/chat/conversations", "GET /axx-api/chat/profile", "GET /axx-api/learning/actions", "GET /axx-api/learning/context", "GET /axx-api/learning/plans"], "installed_app": "NOT_TESTED"},
+  {"id": "lab", "title": "Laboratorio visual", "view": "lab", "state": "PASS_FIXTURE", "controls": {"responds": 21}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "audio", "title": "Audio reactivo", "view": "audio", "state": "PASS_FIXTURE", "controls": {"responds": 2}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "tour", "title": "Las tres aperturas", "view": "lab", "state": "PASS_FIXTURE", "controls": {"responds": 10}, "page_errors": 0, "calls_reached": ["GET /axx-api/mobile/files/status", "POST /axx-api/pen/status", "magic_pen_session"], "installed_app": "NOT_TESTED"},
+  {"id": "sound", "title": "Sonido y silencio", "view": "sound", "state": "PASS_FIXTURE", "controls": {"responds": 31}, "page_errors": 0, "calls_reached": ["GET /axx-api/chat/profile"], "installed_app": "NOT_TESTED"},
+  {"id": "ai", "title": "Inteligencia y asistencia", "view": "ai", "state": "PASS_FIXTURE", "controls": {"responds": 15}, "page_errors": 0, "calls_reached": ["GET /axx-api/intelligence/ranking", "GET /axx-api/ollama/center", "GET /axx-api/providers", "POST /axx-api/intelligence/profile", "POST /axx-api/permission/authorize"], "installed_app": "NOT_TESTED"},
+  {"id": "agent", "title": "Personalizar agente", "view": "agent", "state": "PASS_FIXTURE", "controls": {"responds": 11}, "page_errors": 0, "calls_reached": ["GET /axx-api/agents/v1/flags", "GET /axx-api/agents/v1/governor/status", "GET /axx-api/agents/v1/routines", "GET /axx-api/agents/v1/teams", "GET /axx-api/chat/profile", "GET /axx-api/providers", "GET /axx-api/speech/voices", "POST /axx-api/chat/profile"], "installed_app": "NOT_TESTED"},
+  {"id": "commands", "title": "Comandos", "view": "commands", "state": "PASS_FIXTURE", "controls": {"responds": 18, "read_in_code": 1}, "page_errors": 0, "calls_reached": ["GET /axx-api/capabilities/list", "GET /axx-api/commands", "GET /axx-api/demonstration/inventory", "GET /axx-api/demonstration/status", "GET /axx-api/learning/actions", "GET /axx-api/learning/context", "GET /axx-api/learning/lessons", "GET /axx-api/learning/plans", "GET /axx-api/speech/voices", "POST /axx-api/commands/execute"], "notes": ["Cancelar tarea: Solo se activa con una tarea en curso"], "installed_app": "NOT_TESTED"},
+  {"id": "settings", "title": "Sistema y datos", "view": "settings", "state": "PASS_FIXTURE", "controls": {"responds": 51, "read_in_code": 1}, "page_errors": 0, "calls_reached": ["GET /axx-api/chat/conversations", "GET /axx-api/chat/profile", "GET /axx-api/mcp/connections", "GET /axx-api/ollama/center", "GET /axx-api/providers", "POST /axx-api/identity"], "notes": ["Recuperar posición: Llama a la ventana nativa; el efecto exige Windows"], "installed_app": "NOT_TESTED"},
+  {"id": "inbox", "title": "Actividad", "view": "inbox", "state": "PASS_FIXTURE", "controls": {"responds": 1}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "help", "title": "Controles y alcance", "view": "help", "state": "PASS_FIXTURE", "controls": {"responds": 3}, "page_errors": 0, "calls_reached": [], "installed_app": "NOT_TESTED"},
+  {"id": "learn", "title": "Aprende esto", "view": "commands", "state": "PASS_FIXTURE", "controls": {"responds": 20}, "page_errors": 0, "calls_reached": ["GET /axx-api/capabilities/list", "GET /axx-api/commands", "GET /axx-api/demonstration/inventory", "GET /axx-api/demonstration/status", "GET /axx-api/learning/actions", "GET /axx-api/learning/context", "GET /axx-api/learning/lessons", "GET /axx-api/learning/plans"], "installed_app": "NOT_TESTED"},
+  {"id": "acts", "title": "Acts · agentes personales", "view": "agent", "state": "PASS_FIXTURE", "controls": {"responds": 54}, "page_errors": 0, "calls_reached": ["GET /axx-api/agents/v1/flags", "GET /axx-api/agents/v1/governor/status", "GET /axx-api/agents/v1/routines", "GET /axx-api/agents/v1/teams", "GET /axx-api/chat/conversations", "GET /axx-api/providers", "GET /axx-api/speech/voices", "POST /axx-api/agents/v1/bindings/convert", "POST /axx-api/agents/v1/bindings/switch", "POST /axx-api/agents/v1/flags/set"], "installed_app": "NOT_TESTED"},
+  {"id": "codestudio", "title": "Code Studio", "view": "agent", "state": "PASS_FIXTURE", "controls": {"responds": 11}, "page_errors": 0, "calls_reached": ["GET /axx-api/agents/v1/flags", "GET /axx-api/agents/v1/governor/status", "GET /axx-api/agents/v1/routines", "GET /axx-api/agents/v1/teams", "GET /axx-api/chat/profile", "GET /axx-api/providers", "GET /axx-api/speech/voices", "POST /axx-api/chat/profile"], "installed_app": "NOT_TESTED"},
+  {"id": "mcp", "title": "Conexiones MCP", "view": "settings", "state": "PASS_FIXTURE", "controls": {"responds": 54}, "page_errors": 0, "calls_reached": ["GET /axx-api/chat/profile", "GET /axx-api/mcp/connections", "GET /axx-api/providers", "POST /axx-api/identity", "POST /axx-api/mcp/add"], "installed_app": "NOT_TESTED"},
+  {"id": "applications", "title": "Aplicaciones y comandos", "view": "settings", "state": "PASS_FIXTURE", "controls": {"responds": 60}, "page_errors": 0, "calls_reached": ["GET /axx-api/apps/catalog", "GET /axx-api/mcp/connections", "GET /axx-api/providers"], "installed_app": "NOT_TESTED"},
+  {"id": "telegram", "title": "Telegram", "view": "settings", "state": "PASS_FIXTURE", "controls": {"responds": 53, "held": 9}, "page_errors": 0, "calls_reached": ["GET /axx-api/mcp/connections", "GET /axx-api/providers"], "calls_held": ["GET /axx-api/telegram/status", "POST /axx-api/telegram/desktop/cancel", "POST /axx-api/telegram/desktop/configure_confirmations", "POST /axx-api/telegram/desktop/pause", "POST /axx-api/telegram/desktop/resume", "POST /axx-api/telegram/desktop/start_qr", "POST /axx-api/telegram/desktop/update_permissions", "POST /axx-api/telegram/pairing/create", "POST /axx-api/telegram/pairing/revoke_all"], "installed_app": "NOT_TESTED"},
+  {"id": "transfer", "title": "Archivos", "view": "transfer", "state": "PASS_FIXTURE", "controls": {"responds": 5}, "page_errors": 0, "calls_reached": ["GET /axx-api/mobile/files/status"], "installed_app": "NOT_TESTED"},
+  {"id": "personalize", "title": "Personalizar AXX", "view": "personalize", "state": "PASS_FIXTURE", "controls": {"responds": 32}, "page_errors": 0, "calls_reached": ["GET /axx-api/chat/profile"], "installed_app": "NOT_TESTED"},
+  {"id": "spaces", "title": "Spaces", "view": "spaces", "state": "PASS_FIXTURE", "controls": {"responds": 30}, "page_errors": 0, "calls_reached": ["GET /axx-api/workspaces/v1/spaces", "GET /axx-api/workspaces/v1/spaces/11ae1ed252f847cda4a5b32cdc1c5b4f", "POST /axx-api/workspaces/v1/spaces/11ae1ed252f847cda4a5b32cdc1c5b4f/members"], "installed_app": "NOT_TESTED"}
+ ]
+}
