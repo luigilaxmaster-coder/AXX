@@ -709,6 +709,7 @@
       if (name === 'close') { dialog.hidden = true; state.settingsOpen = false; }
       else if (name === 'save') void saveSettings();
       else if (name === 'repair') void runRepair();
+      else if (name === 'settle-budget') void settleBudget(action);
       else if (name === 'open-auth') { try { Axx.freefallLive?.openAuthorizationCenter?.(); } catch {} }
       else if (name === 'test-voice') testVoiceSettings();
       else if (name === 'open-setup') { dialog.hidden = true; state.settingsOpen = false; void openSetup(); }
@@ -962,7 +963,7 @@
         </div>
         <p class="ffl-hint">El worker ASR se precalienta al iniciar y se libera tras inactividad. Los workers propios bloqueados pueden reiniciarse desde Diagnóstico.</p>`;
     }
-    const components = (readiness.components || []).map(c => `<li data-status="${esc(c.status)}"><strong>${esc(c.label)}</strong><span>${esc(c.status)} · ${esc(c.detail || '')}</span>${c.remediation ? '<em>' + esc(c.remediation) + '</em>' : ''}</li>`).join('');
+    const components = (readiness.components || []).map(c => `<li data-status="${esc(c.status)}"><strong>${esc(c.label)}</strong><span>${esc(c.status)} · ${esc(c.detail || '')}</span>${c.remediation ? '<em>' + esc(c.remediation) + '</em>' : ''}${c.id === 'budget' && c.status === 'NEEDS_ACTION' ? '<button type="button" data-settings-action="settle-budget">Dar el gasto por hecho</button>' : ''}</li>`).join('');
     const actions = (state.lastRepair?.actions || []).map(a => `<li data-result="${esc(a.result)}"><strong>${esc(a.check)}</strong><span>${esc(a.result)} · ${esc(a.detail || '')}</span></li>`).join('');
     return `
       <h4>Diagnóstico y reparación</h4>
@@ -1070,6 +1071,18 @@
         statusText('No hay motor de voz de prueba disponible en este entorno.');
       }
     } catch (error) { statusText('No se pudo probar la voz: ' + String(error?.message || error).slice(0, 160)); }
+  }
+
+  async function settleBudget(button) {
+    button.disabled = true;
+    try {
+      const result = await request('POST', '/axx-api/live/budget/settle', {});
+      state.status = result?.available ? `Se contaron $${Number(result.charged_usd || 0).toFixed(2)} como gastados hoy. Gemini vuelve a estar disponible.` : 'Gemini sigue bloqueado: el registro de gasto no se pudo cerrar.';
+      await refreshReadiness(); await refreshEngine();
+    } catch (error) {
+      state.status = 'No se pudo cerrar el gasto pendiente: ' + String(error?.message || error).slice(0, 180);
+    }
+    renderSettings();
   }
 
   async function runRepair() {

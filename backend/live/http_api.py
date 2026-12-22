@@ -350,6 +350,11 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
             raise ValueError('live_session_id inválido.')
         handler._send_json(200, live.repair_live(conversation_id, live_session_id=live_session_id))
         return True
+    if path == '/axx-api/live/budget/settle':
+        if body:
+            raise ValueError('Esta acción no lleva datos.')
+        handler._send_json(200, live.settle_native_budget())
+        return True
     if path == '/axx-api/live/profile/restore':
         if set(body) - {'reason'}:
             raise ValueError('Restauración de perfil sin campos desconocidos.')

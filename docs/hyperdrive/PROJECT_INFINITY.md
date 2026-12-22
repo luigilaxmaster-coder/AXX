@@ -352,6 +352,8 @@ El estado anterior íntegro se conserva en [historial al recuperar SKYLINE](PROJ
 |---|---|---|
 | Grabar pantalla | PASS_REAL instalado (0.38.5) | 41 fotogramas, 3,0 s, 500×234, solo mi ventana de prueba; clip borrado |
 | Gemini Native en la app | FAIL_REAL → corregido en fuente | Admitido, pero `WEBSOCKETS_UNAVAILABLE`: el paquete no estaba en el lock ni en la compilación |
+| Gemini bloqueado tras un corte | FAIL_REAL → corregido en fuente | El intento fallido dejó 0,50 USD apartados; al reiniciar, `METER_UNAVAILABLE` sin forma de cerrarlo. Se mantiene el bloqueo ante la duda y se añade una acción del propietario que cuenta la reserva entera como gastada |
+| Tope diario de Gemini | INSTALLED (ajuste) | 20 USD al día por orden del propietario; 0,50 USD por sesión |
 | Gemini Native desde fuente | PROVIDER_REAL | Conectó en 1,1 s, transcribió «¿Cuál es la capital de Francia?» y habló la respuesta ~1 s después; 0,002656 USD estimados. Solo audio, voz grabada |
 | Control del PC por Chat | PASS_REAL instalado (0.38.5) | Ventana de prueba propia: tarjeta aprobada, botón pulsado, archivo escrito. Una pulsación por orden; con dos ventanas de igual título se niega y ahora lo explica |
 | Dictado: reconocimiento | PASS_REAL instalado (0.38.5, micrófono simulado) | «El cardín necesita agua todos los días.» (dijo «jardín»), ASR local, `external_calls: 0`; «Colocar» lo escribió en el chat sin enviarlo |

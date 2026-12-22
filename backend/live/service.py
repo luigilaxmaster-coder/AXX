@@ -644,6 +644,10 @@ class LiveService:
                 self.systemone = None
             return {'profile': updated, 'updated_at': now, 'backup_created': True, 'revision': hashlib.sha256(json.dumps(updated, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]}
 
+    def settle_native_budget(self) -> dict[str, Any]:
+        """Owner-only: book unresolved Native holds as spent so Native can be admitted again."""
+        return self.native_meter.charge_unresolved()
+
     def restore_profile(self) -> dict[str, Any]:
         with self._lock:
             current = self.load_profile()
@@ -1969,7 +1973,7 @@ class LiveService:
                         + (f"diario Native ${budget['native_live']['meter']['daily']['estimated_cost_usd']:.4f} (estimado)"
                            if budget['native_live']['meter']['available'] else 'medidor Native no disponible; Native bloqueado')),
              'remediation': None if budget['native_live']['meter']['available'] else
-                            'Revisa el almacenamiento y reconcilia el uso estimado antes de reactivar Native.'},
+                            'Una sesión de Gemini se cortó sin confirmar su gasto. Da ese gasto por hecho para volver a usar Gemini.'},
         ]
         issues = [{'id': c['id'], 'label': c['label'], 'status': c['status'], 'remediation': c['remediation']}
                   for c in components if c['status'] in ('NEEDS_ACTION', 'UNAVAILABLE', 'CLIENT_CHECK_REQUIRED', 'DEGRADED')

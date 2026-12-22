@@ -93,7 +93,8 @@ INIT_SCRIPT = r"""
     components: [
       { id: 'microphone', label: 'Micrófono', status: 'READY', detail: 'Micrófono de prueba', remediation: null },
       { id: 'ollama_cloud', label: 'Ollama Cloud', status: 'READY', detail: 'Conexión operativa', remediation: null },
-      { id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', detail: 'Créditos GDP: unverified', remediation: 'Verifica créditos GDP.' }
+      { id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', detail: 'Créditos GDP: unverified', remediation: 'Verifica créditos GDP.' },
+      { id: 'budget', label: 'Presupuesto', status: window.__ot.settled ? 'READY' : 'NEEDS_ACTION', detail: 'medidor Native', remediation: window.__ot.settled ? null : 'Gasto sin confirmar.' }
     ],
     issues: [{ id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', remediation: 'Verifica créditos GDP.' }],
     model_routes: { R1: { model: 'deepseek-v4.1-flash:1214' }, R2: { model: 'mimo-v2.6-pro' }, R3: { model: 'kimi-k2.7-code' } },
@@ -160,6 +161,7 @@ INIT_SCRIPT = r"""
           if (body?.step === 3) window.__ot.setupCompleted = true;
           return { ok: true, step: body?.step, accepted: Object.keys(body?.data || {}), warnings: [], setup_status: setup() };
         }
+        if (path === '/axx-api/live/budget/settle') { window.__ot.settled = true; return { ok: true, charged: 1, charged_usd: 0.5, available: true }; }
         if (path === '/axx-api/live/setup/gemini') return { ok: true, connection: 'gemini', storage: 'vault_dpapi', verified: false, billing_verified: false };
         if (path === '/axx-api/live/engine/mode') {
           return { profile: profile(), session_applied: { applied: true, native_started: body?.mode === 'native', native_stopped: false, history_preserved: true } };
@@ -359,6 +361,10 @@ def check(page, base):
     page.click('#ffl-settings-save')
     page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/profile' && r.body?.patch?.provider?.manual_model === 'big-model' && r.body.patch.provider.connection === 'api-b' && r.body.patch.provider.auto_model === false)")
     page.click('[data-settings-tab="diagnostics"]')
+    # An unconfirmed Gemini charge blocks Native; the owner closes it from here and the button goes away.
+    page.click('[data-settings-action="settle-budget"]')
+    page.wait_for_function("() => document.getElementById('ffl-settings-status').innerText.includes('$0.50')")
+    assert page.locator('[data-settings-action="settle-budget"]').count() == 0
     page.click('#ffl-repair-btn')
     page.wait_for_function("() => window.__ot.repairCalls >= 1")
     page.wait_for_function("() => document.getElementById('ffl-repair-results') && document.getElementById('ffl-repair-results').innerText.includes('asr_worker')")
