@@ -269,7 +269,7 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 | Atmósfera | PASS_REAL instalado (abre) | Panel con sus escenas, sin errores. No se lanzó ninguna escena sobre el escritorio |
 | Avatar al desacoplar el Notch | PASS_REAL instalado | Tres ciclos acoplar/desacoplar por la API de la app: entero y nítido |
 | Magic Pen | PARTIAL | Abre sin errores; no se repitió un dibujo real en esta versión |
-| Varias ventanas con el mismo título | FAIL (desde octubre) | `observe_foreground` enfoca la primera en vez de dejarlo sin confirmar |
+| Varias ventanas con el mismo título | Decisión de diseño | `51e63f14` (18-12) trae al frente la primera ventana para que «abre Chrome» funcione con varias abiertas. `test_ambiguous_background_windows_are_not_focused` describe la regla anterior y sigue fallando; no se ha cambiado |
 
 ## RESTORE · 0.38.3 instalada y teléfono 0.2.37 (2026-12-22)
 
@@ -301,6 +301,20 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 | «Conectar IA» y traductor con proveedor propio | PASS_REAL instalado | Conecta; «El tanque azul está vacío.» → «The blue tank is empty.» con `mimo-v2.6-flash` |
 | Acts Studio sin error falso | PASS_REAL instalado | 14 tarjetas, sin mensaje de error tras abrir AXX |
 | Ctrl+Alt+Espacio | BLOCKED_EXTERNAL | Otro programa tiene la tecla (Windows 1409); AXX lo avisa y usa Alt+Mayús+A |
+
+### Pruebas adicionales sobre la 0.38.4 instalada
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Radial | PASS_REAL instalado | Chat, Archivos, Conectar IA, Todas las herramientas y Herramientas abren su destino |
+| Design Lab | PASS_REAL instalado (apertura) | Abre con vista real y cierra sin cambiar preferencias. Aplicar un estilo: NOT_TESTED |
+| Grabar pantalla, Espacio orgánico | PARTIAL | Vista y controles sin errores; no se grabó ni se creó un cuaderno |
+| TaskGraph con dos Acts | PASS_REAL instalado | ATLAS planificó FORGE → SENTINEL (`depends_on`); archivo exacto y revisión «APROBADO»; 42 s, 0,0038 USD |
+| OMNIS, supervisor, estado ambiental | PASS_REAL instalado (lectura) | HTTP 200 con datos |
+| Computer Use: leer, escribir y pulsar | PASS nativo desde fuente | Ventana de prueba propia: `uia_value_readback`, botón pulsado y archivo escrito; un control inventado se rechaza. Por la app instalada exige aprobar la tarjeta: BLOCKED (propietario) |
+| Repuesto de FORGE | FAIL_REAL → corregido en fuente (0.38.5) | Una respuesta vacía de MiMo Pro llamaba a Kimi; ahora `deepseek-v4.1-flash` |
+| Modelo mostrado en Inteligencia | FAIL_REAL → corregido en fuente (0.38.5) | «Proveedor principal» mostraba deepseek mientras se usaba `mimo-v2.6-flash` |
+| Dos pruebas UIA que fallaban | Corregidas | Ejecutan el camino de reserva que describen (`AXX_UIA_RESIDENT_POOL=0`), sin cambiar lo que exigen |
 
 ## Próxima acción exacta
 

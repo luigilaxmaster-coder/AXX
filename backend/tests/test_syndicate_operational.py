@@ -101,8 +101,8 @@ class OperationalSyndicateTests(unittest.TestCase):
         from backend.agents.syndicate_catalog import CLOUD_USD_PER_MILLION, PACKS, cloud_cost_usd
         for act, pack in PACKS.items():
             self.assertLessEqual(CLOUD_USD_PER_MILLION[pack['primary']][1], 0.87, act)
-            if act != 'FORGE':  # Kimi is reserved for code that the first model could not solve
-                self.assertLessEqual(CLOUD_USD_PER_MILLION[pack['secondary']][1], 1.20, act)
+            # The fallback also runs on a merely empty reply, so it must be cheap too: Kimi is only for tasks the owner picks it for.
+            self.assertLessEqual(CLOUD_USD_PER_MILLION[pack['secondary']][1], 1.20, act)
         self.assertAlmostEqual(cloud_cost_usd('kimi-k2.7-code', 1_000_000, 1_000_000), 4.95)
         self.assertAlmostEqual(cloud_cost_usd('deepseek-v4.1-flash:1214', 0, 1_000_000), 1.20)
         self.assertAlmostEqual(cloud_cost_usd('modelo-nuevo', 0, 1_000_000), 10.0)

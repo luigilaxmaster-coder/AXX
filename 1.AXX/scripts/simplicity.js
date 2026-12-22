@@ -383,8 +383,11 @@
       const p = profileData();
       const conns = connections();
       const current = conns.find(c => c.name === state.primaryProvider) || readyConnections()[0] || null;
+      // The owner's chosen model can differ from the one the connection was saved with.
+      const eff = p.effective_primary || {};
+      const modelOf = c => (c.name === eff.provider_name && eff.model) || c.model || '';
       const options = ['<option value="">Selecciona una conexión</option>', ...conns.map(c =>
-        `<option value="${esc(c.name)}"${c.name === state.primaryProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(c.model || '')}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
+        `<option value="${esc(c.name)}"${c.name === state.primaryProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(modelOf(c))}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
       const ready = readyConnections();
       const allowedChecked = state.allowed.length ? new Set(state.allowed) : new Set(ready.map(c => c.name));
       const labels = [{ id: 'auto', label: 'Automático', desc: 'Elige el modelo según la tarea.' },
@@ -398,7 +401,7 @@
           <label class="sp-field"><span>Proveedor principal</span><select id="sp-primary-provider">${options}</select></label>
           <div class="sp-field"><span>Estado de la conexión</span>
             <div class="sp-actions">
-              <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista · ' + (current.model || '') : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
+              <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista · ' + modelOf(current) : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
               <button type="button" class="sp-btn" data-sp-action="auto-best">Elegir el mejor</button>
               <button type="button" class="sp-btn" data-sp-action="open-providers">Configurar / reconectar</button>
             </div>

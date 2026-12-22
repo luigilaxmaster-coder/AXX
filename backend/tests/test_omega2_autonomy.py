@@ -120,7 +120,7 @@ class Omega2AutonomyTests(unittest.TestCase):
             self.assertEqual(res['status'], 'completed', res['result'])
             self.assertIn('mimo-v2.6-pro', tr.models_seen)
             self.assertIn('mimo-v2.6-flash', tr.models_seen)
-            self.assertNotIn('kimi-k2.7-code', tr.models_seen)  # only when FORGE's first model fails
+            self.assertNotIn('kimi-k2.7-code', tr.models_seen)
             self.assertEqual(res['artifacts']['forge']['provenance'], 'autonomous_cloud')
             self.assertEqual(res['artifacts']['prism']['provenance'], 'autonomous_cloud')
 

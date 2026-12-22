@@ -26,7 +26,7 @@ with sync_playwright() as p:
         preference: 'balanced', preference_label: 'Equilibrado',
         primary_provider: 'Ollama Cloud', primary_model: 'deepseek-v4.1-flash:1214',
         allowed_providers: ['Ollama Cloud','Respaldo'], budget_mode: 'authorized', onboarding_completed: true,
-        effective_primary: {provider_name:'Ollama Cloud', model:'deepseek-v4.1-flash:1214', kind:'ollama_cloud'},
+        effective_primary: {provider_name:'Ollama Cloud', model:'mimo-v2.6-flash', kind:'ollama_cloud'},
         connected: true,
         connections: [
           {name:'Ollama Cloud', kind:'ollama_cloud', model:'deepseek-v4.1-flash:1214', enabled:true, ready:true, source_context_eligible:true, source_context_reason:'eligible', allow_sensitive:true, capabilities:['text','vision','tools'], tasks:['chat','vision']},
@@ -146,6 +146,9 @@ with sync_playwright() as p:
     page.get_by_text('scene_3d: verificado').wait_for()
     page.get_by_text('3D verificado en este equipo').wait_for()
     assert page.locator('.sp-ranked-entry .sp-badge[data-kind="measured"]').count() >= 1
+    label = page.locator('#sp-primary-provider option:checked').inner_text()
+    assert 'mimo-v2.6-flash' in label and 'deepseek' not in label, label
+    assert 'Lista · mimo-v2.6-flash' in page.locator('#sp-intelligence-body').inner_text()
     assert not errors, errors
     browser.close()
 print('PASS: PROJECT SIMPLICITY unified hub browser contract')

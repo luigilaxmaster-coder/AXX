@@ -12,7 +12,7 @@ PACKS = {'ATLAS': {'role': 'Chief Project Officer',
            'skills': 'ingeniería de software, arquitectura de sistemas, Python, Rust, Tauri, JavaScript, TypeScript, '
                      'Git, bases de datos, APIs, MCP, testing, debugging y CI/CD',
            'primary': 'mimo-v2.6-pro',
-           'secondary': 'kimi-k2.7-code',
+           'secondary': 'deepseek-v4.1-flash',
            'review': 'Astra para arquitectura, integración y errores críticos',
            'tools': 'Code Studio, terminal, Git, analizadores estáticos, compiladores, frameworks de pruebas y '
                     'workspaces aislados',

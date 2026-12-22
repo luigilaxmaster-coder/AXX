@@ -213,6 +213,7 @@ $answers=@(foreach ($c in $r.cases) { try { @{ok=$true;text=[AxxClipboardRead]::
         worker = Worker()
         with patch.object(automation.os, 'name', 'nt'), \
              patch.object(automation, 'observe_geometry', return_value={}), \
+             patch.dict(automation.os.environ, {'AXX_UIA_RESIDENT_POOL': '0'}), \
              patch.object(automation.subprocess, 'Popen', return_value=worker), \
              patch.object(automation.time, 'monotonic', side_effect=[0, 0, 0, 16]):
             with self.assertRaisesRegex(ValueError, 'verifica la ventana antes de reintentar'):
@@ -237,6 +238,7 @@ $answers=@(foreach ($c in $r.cases) { try { @{ok=$true;text=[AxxClipboardRead]::
         worker = Worker()
         with patch.object(automation.os, 'name', 'nt'), \
              patch.object(automation, 'observe_geometry', return_value={}), \
+             patch.dict(automation.os.environ, {'AXX_UIA_RESIDENT_POOL': '0'}), \
              patch.object(automation.subprocess, 'Popen', return_value=worker):
             with self.assertRaisesRegex(ValueError, 'cancelada'):
                 automation.inspect_controls(12, 45, cancelled=cancelled)
