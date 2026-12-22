@@ -614,11 +614,11 @@
     if (!window.__contractCalls && !window.__calls) {
         if (Axx.VoiceTranslation18?.prototype?.prepare) {
             const origPrepare = Axx.VoiceTranslation18.prototype.prepare;
-            Axx.VoiceTranslation18.prototype.prepare = async function (engine, from, to) {
+            Axx.VoiceTranslation18.prototype.prepare = async function (engine, from, to, ...rest) {
                 if (engine === 'provider' && !this.companion?.brain?.connected && this.companion?.connect) {
                     try { await this.companion.connect(); } catch {}
                 }
-                return origPrepare.call(this, engine, from, to);
+                return origPrepare.call(this, engine, from, to, ...rest);
             };
         }
         if (Axx.Symbiosis?.prototype?.translate) {

@@ -156,6 +156,16 @@ class CommandsHttpTests(unittest.TestCase):
             finally:
                 response.close()
 
+    def test_the_owners_chosen_model_is_announced(self):
+        from unittest.mock import patch
+        self.start_runtime()
+        from types import SimpleNamespace
+        cloud = SimpleNamespace(config={'providers': []}, get_status=lambda: {'providers': []})
+        chosen = {'effective_primary': {'provider_name': 'nube', 'model': 'mimo-v2.6-flash'}}
+        with patch.object(self.handler, 'adapter', cloud), patch.object(self.server.evolution_runtime.intelligence_profile, 'public', return_value=chosen):
+            self.assertIn('mimo-v2.6-flash', self.request('models')[1]['models'])
+            self.assertEqual(self.request('status')[1]['details']['owner_model'], {'provider': 'nube', 'model': 'mimo-v2.6-flash'})
+
     def test_telegram_daemon_uses_scoped_token_and_live_command_policy(self):
         import time
         from unittest.mock import patch

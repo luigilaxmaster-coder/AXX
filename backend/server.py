@@ -492,6 +492,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             if path == '/axx-api/status':
                 inference_status = self.adapter.get_status()
                 inference_status['realtime_local_models'] = local_realtime_models(self.adapter.config, inference_status)
+                inference_status['owner_model'] = self._owner_model()
                 self._send_json(200, {'ready': True, 'instance_id': self.server.instance_id,
                     'pid': os.getpid(), 'provider': 'Axx Hardened Inference Router',
                     'native': self.server.host_owned, 'desktop': {'available': os.name == 'nt' and self.server.host_owned,
@@ -516,7 +517,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self.chatgpt_auth.clear_auth()
                 self._send_json(200, {'ok': True, 'message': 'Desconectado'})
             elif path == '/axx-api/models':
-                models = list(dict.fromkeys(p['model'] for p in self.adapter.get_status().get('providers', [])))
+                models = [p['model'] for p in self.adapter.get_status().get('providers', [])]
+                models = list(dict.fromkeys(models + [m['model'] for m in [self._owner_model()] if m]))
                 if self.chatgpt_auth and self.chatgpt_auth.is_authenticated():
                     models = list(dict.fromkeys(self.chatgpt_auth.get_status().get('models', []) + models))
                 self._send_json(200, {'models': models, 'chatgpt_active': bool(self.chatgpt_auth and self.chatgpt_auth.is_authenticated())})
@@ -549,17 +551,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self.server.ollama_cloud = center
                 else:
                     center.bind(adapter=self.adapter, spend_budget=getattr(self.magic_pen, 'budget', None))
-                active_provider = active_model = None
-                try:
-                    runtime = self._simplicity_runtime()
-                    profile = getattr(runtime, 'intelligence_profile', None) if runtime is not None else None
-                    if profile is not None:
-                        effective = profile.public(self.adapter.config).get('effective_primary') or {}
-                        active_provider = effective.get('provider_name')
-                        active_model = effective.get('model')
-                except Exception:
-                    pass
-                self._send_json(200, center.snapshot(refresh=refresh, active_provider=active_provider, active_model=active_model))
+                owned = self._owner_model() or {}
+                self._send_json(200, center.snapshot(refresh=refresh, active_provider=owned.get('provider'), active_model=owned.get('model')))
             elif path == '/axx-api/intelligence/profile':
                 runtime = self._simplicity_runtime()
                 config = self.adapter.config if self.adapter is not None else {'providers': []}
@@ -881,6 +874,15 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
         except Exception:
             LOG.exception('GET endpoint failed')
             self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local state operation failed'}})
+
+    def _owner_model(self):
+        """The connection and model the owner chose in Inteligencia, which may differ from the connection's saved model."""
+        try:
+            profile = getattr(getattr(self.server, 'evolution_runtime', None), 'intelligence_profile', None)
+            effective = (profile.public(self.adapter.config).get('effective_primary') if profile is not None else None) or {}
+        except Exception:
+            return None
+        return {'provider': effective.get('provider_name'), 'model': effective['model']} if effective.get('model') else None
 
     def _unsupported(self, message):
         self._send_json(501, {'connected': False, 'available': False,

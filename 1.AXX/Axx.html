@@ -5299,6 +5299,10 @@ var Axx;
                         return this.models;
                     }
                     eligibleBridgeModels = new Set(providers.filter(provider => provider?.state === 'ready_locally' && typeof provider.model === 'string' && (!p.apiConnection || provider.name === p.apiConnection)).map(provider => provider.model));
+                    // The owner's choice in Inteligencia can differ from the model the connection was saved with.
+                    const owned = metadata.details?.owner_model;
+                    if (owned?.model && providers.some(provider => provider.name === owned.provider && provider.state === 'ready_locally') && (!p.apiConnection || owned.provider === p.apiConnection))
+                        eligibleBridgeModels.add(owned.model);
                     this.localRealtimeModels = new Set(Array.isArray(metadata.details?.realtime_local_models) ? metadata.details.realtime_local_models.filter(model => typeof model === 'string') : []);
                     const data = await Axx.backendRequest('GET', '/axx-api/models', null, ctrl.signal);
                     response = { ok: true, json: async () => data };
