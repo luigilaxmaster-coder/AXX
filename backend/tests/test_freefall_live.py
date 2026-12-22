@@ -1107,7 +1107,7 @@ class LiveServiceTests(unittest.TestCase):
                 self.assertEqual(statuses['mimo-v2.6-pro']['status'], 'NOT_CONFIGURED')
                 self.assertEqual(statuses['kimi-k3.1-pro']['status'], 'NOT_CONFIGURED')
                 self.assertEqual(matrix['routes']['R1']['model'], 'deepseek-v4.1-flash:1214')
-                self.assertEqual(matrix['routes']['R3']['model'], 'kimi-k2.7-code')
+                self.assertEqual(matrix['routes']['R3']['model'], 'gemma4:31b')
                 self.assertEqual(matrix['ax_connect_reserve_percent'], 30)
                 self.assertFalse(matrix['auto_purchase_credits'])
                 # Model capabilities are not assumed by name.

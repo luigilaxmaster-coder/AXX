@@ -97,6 +97,16 @@ class OperationalSyndicateTests(unittest.TestCase):
             reg2 = AgentRegistry(Path(tmp) / 'agents.db')
             self.assertEqual(len([p for p in reg2.list_profiles() if p['agent_id'].startswith('syndicate-')]), 12)
 
+    def test_no_act_leads_with_an_expensive_model_and_the_cap_uses_real_prices(self):
+        from backend.agents.syndicate_catalog import CLOUD_USD_PER_MILLION, PACKS, cloud_cost_usd
+        for act, pack in PACKS.items():
+            self.assertLessEqual(CLOUD_USD_PER_MILLION[pack['primary']][1], 0.87, act)
+            if act != 'FORGE':  # Kimi is reserved for code that the first model could not solve
+                self.assertLessEqual(CLOUD_USD_PER_MILLION[pack['secondary']][1], 1.20, act)
+        self.assertAlmostEqual(cloud_cost_usd('kimi-k2.7-code', 1_000_000, 1_000_000), 4.95)
+        self.assertAlmostEqual(cloud_cost_usd('deepseek-v4.1-flash:1214', 0, 1_000_000), 1.20)
+        self.assertAlmostEqual(cloud_cost_usd('modelo-nuevo', 0, 1_000_000), 10.0)
+
     def test_cloud_first_specialist_model_bindings_when_cloud_catalog_available(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / 'cloud_ws'
@@ -115,8 +125,8 @@ class OperationalSyndicateTests(unittest.TestCase):
             ]))
             res = authorize_operational_syndicate(reg, cfg, root, cloud_catalog=cloud_catalog)
             by_id = {a['agent_id']: a for a in res['acts']}
-            self.assertEqual(by_id[agent_id('ATLAS')]['model'], 'deepseek-v4.1-flash')
-            self.assertEqual(by_id[agent_id('FORGE')]['model'], 'kimi-k2.7-code')
+            self.assertEqual(by_id[agent_id('ATLAS')]['model'], 'mimo-v2.6-flash')
+            self.assertEqual(by_id[agent_id('FORGE')]['model'], 'mimo-v2.6-pro')
             self.assertEqual(by_id[agent_id('PRISM')]['model'], 'glm-5.3-flash')
             self.assertEqual(by_id[agent_id('SENTINEL')]['model'], 'minimax-m3.1-flash')
             self.assertEqual(by_id[agent_id('MUSE')]['model'], 'mimo-v2.6-flash')

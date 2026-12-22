@@ -16,7 +16,7 @@ from typing import Any
 DEFAULT_MODELS = {
     'R1': 'deepseek-v4.1-flash:1214',
     'R2': 'mimo-v2.6-pro',
-    'R3': 'kimi-k2.7-code',
+    'R3': 'gemma4:31b',
 }
 
 COMPLEX_RE = re.compile(

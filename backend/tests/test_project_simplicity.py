@@ -106,7 +106,7 @@ class IntelligenceProfileTests(unittest.TestCase):
             self.assertEqual(len(applied['updated']), 12)
             atlas = reg.get_profile('syndicate-atlas')
             self.assertEqual(atlas['intelligence']['provider_profile_ref'], 'axx-11')
-            self.assertTrue(str(atlas['intelligence']['model_id']).startswith('deepseek-v4.1-flash'))
+            self.assertTrue(str(atlas['intelligence']['model_id']).startswith('mimo-v2.6-flash'))
             # Explicit override keeps its own provider/model.
             forge = reg.get_profile('syndicate-forge')
             reg.update_profile('syndicate-forge', {'intelligence': {

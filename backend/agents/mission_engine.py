@@ -51,12 +51,7 @@ from .specialist_executors import (
     full_axx_process_tree_snapshot,
 )
 from .syndicate import agent_id as syndicate_agent_id, authorize_operational_syndicate, verified_summary
-from .syndicate_catalog import PACKS
-
-_PRICING_PER_1K = {
-    'input': 0.0005,
-    'output': 0.0016,
-}
+from .syndicate_catalog import PACKS, cloud_cost_usd
 
 
 def _strip_fences(raw: str, lang: str = '') -> str:
@@ -434,7 +429,7 @@ class AutonomousMissionEngine:
             # Provider usage remains authoritative when it is available.
             # Image bytes are billed as image tokens, not as text; they must not consume the text estimate.
             input_bound = len(re.sub(r'data:image/[a-z]+;base64,[A-Za-z0-9+/=]+', '', json.dumps(messages, ensure_ascii=False)).encode('utf-8'))
-            est_reserve = (input_bound * _PRICING_PER_1K['input'] + max_tokens * _PRICING_PER_1K['output']) / 1000.0
+            est_reserve = cloud_cost_usd(model_id, input_bound, max_tokens)
             with self._budget_lock:
                 if budget_state['spent_usd'] + budget_state['reserved_usd'] + est_reserve > budget_state['limit_usd']:
                     return {'ok': False, 'error': 'MISSION_BUDGET_EXCEEDED', 'fallback_used': idx > 0}
@@ -465,7 +460,7 @@ class AutonomousMissionEngine:
                 out_tok = usage.get('completion_tokens') if isinstance(usage.get('completion_tokens'), int) else usage.get('output_tokens')
                 est_usd = None
                 if isinstance(in_tok, int) and isinstance(out_tok, int):
-                    est_usd = round((in_tok / 1000.0) * _PRICING_PER_1K['input'] + (out_tok / 1000.0) * _PRICING_PER_1K['output'], 6)
+                    est_usd = round(cloud_cost_usd(model_id, in_tok, out_tok), 6)
                 failure = res.get('error') if isinstance(res.get('error'), dict) else {}
                 untouched = False in (res.get('upstream_attempted'), failure.get('upstream_attempted'))
                 with self._budget_lock:

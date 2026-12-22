@@ -49,8 +49,8 @@ class UnifiedPolicyTests(unittest.TestCase):
     def test_vision_route_uses_r3(self):
         decision = self.policy.decide_task('¿Qué hay en pantalla?', needs_vision=True)
         self.assertEqual(decision['route'], 'R3')
-        self.assertEqual(decision['model'], 'kimi-k2.7-code')
-        self.assertEqual(decision['models_called'], ['kimi-k2.7-code'])
+        self.assertEqual(decision['model'], 'gemma4:31b')
+        self.assertEqual(decision['models_called'], ['gemma4:31b'])
 
     def test_systemone_review_or_clarify_avoids_generative_call(self):
         for label in ('review', 'clarify', 'do_not_act'):

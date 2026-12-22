@@ -3,7 +3,7 @@
 PACKS = {'ATLAS': {'role': 'Chief Project Officer',
            'skills': 'dirección estratégica, planificación, gestión de proyectos, dependencias, recursos, riesgos, '
                      'objetivos y coordinación multidisciplinaria',
-           'primary': 'deepseek-v4.1-flash',
+           'primary': 'mimo-v2.6-flash',
            'secondary': 'mimo-v2.6-pro',
            'review': 'Astra para decisiones estratégicas complejas',
            'tools': 'TaskGraph, calendario, Project Rooms, equipos, Nexus y planificación',
@@ -11,8 +11,8 @@ PACKS = {'ATLAS': {'role': 'Chief Project Officer',
  'FORGE': {'role': 'Principal Software Engineer',
            'skills': 'ingeniería de software, arquitectura de sistemas, Python, Rust, Tauri, JavaScript, TypeScript, '
                      'Git, bases de datos, APIs, MCP, testing, debugging y CI/CD',
-           'primary': 'kimi-k2.7-code',
-           'secondary': 'glm-5.4',
+           'primary': 'mimo-v2.6-pro',
+           'secondary': 'kimi-k2.7-code',
            'review': 'Astra para arquitectura, integración y errores críticos',
            'tools': 'Code Studio, terminal, Git, analizadores estáticos, compiladores, frameworks de pruebas y '
                     'workspaces aislados',
@@ -29,16 +29,16 @@ PACKS = {'ATLAS': {'role': 'Chief Project Officer',
  'SCOUT': {'role': 'Research & Intelligence Analyst',
            'skills': 'investigación, tecnología, análisis científico, mercados, repositorios, documentación, fuentes '
                      'primarias y comparación de soluciones',
-           'primary': 'deepseek-v4.1-flash',
-           'secondary': 'kimi-k3.1-pro',
+           'primary': 'mimo-v2.6-flash',
+           'secondary': 'mimo-v2.6-pro',
            'review': 'Sol o Astra para síntesis compleja',
            'tools': 'búsqueda, navegador autorizado, MCP, recuperación documental y verificación de fuentes',
            'deliver': 'investigaciones fundamentadas, referencias, comparaciones y recomendaciones'},
  'LEDGER': {'role': 'Financial & Business Analyst',
             'skills': 'presupuestos, costes, contabilidad, análisis empresarial, adquisiciones, escenarios financieros '
                       'y viabilidad económica',
-            'primary': 'deepseek-v4.1-flash',
-            'secondary': 'deepseek-v4-pro:0813',
+            'primary': 'mimo-v2.6-flash',
+            'secondary': 'mimo-v2.6-pro',
             'review': 'Astra para análisis complejos',
             'tools': 'hojas de cálculo, Python, calculadoras, documentos e integraciones financieras autorizadas',
             'deliver': 'presupuestos verificables, modelos financieros, escenarios y análisis'},
@@ -54,7 +54,7 @@ PACKS = {'ATLAS': {'role': 'Chief Project Officer',
               'skills': 'seguridad, control de calidad, verificación independiente, pruebas, regresiones, riesgos y '
                         'fiabilidad',
               'primary': 'minimax-m3.1-flash',
-              'secondary': 'deepseek-v4-pro:0813',
+              'secondary': 'mimo-v2.6-pro',
               'review': 'Astra para problemas críticos',
               'tools': 'pruebas, Guardian, analizadores estáticos, observabilidad, journal y evidencias',
               'deliver': 'verificaciones reproducibles, defectos concretos y criterios de aceptación'},
@@ -77,14 +77,14 @@ PACKS = {'ATLAS': {'role': 'Chief Project Officer',
  'PULSE': {'role': 'Systems & Infrastructure Engineer',
            'skills': 'Windows, hardware, redes, servicios, procesos, rendimiento, mantenimiento y diagnóstico',
            'primary': 'minimax-m3.1-flash',
-           'secondary': 'kimi-k2.7-code',
+           'secondary': 'mimo-v2.6-pro',
            'review': 'Astra para diagnóstico complejo',
            'tools': 'métricas del sistema, PowerShell autorizado, diagnósticos, logs y observabilidad',
            'deliver': 'diagnósticos, optimizaciones y soluciones verificadas'},
  'MUSE': {'role': 'Creative & Growth Director',
           'skills': 'marketing, publicidad, contenido, videos, guiones, diseño, identidad visual y crecimiento',
           'primary': 'mimo-v2.6-flash',
-          'secondary': 'glm-5.4',
+          'secondary': 'mimo-v2.6-pro',
           'review': 'Sol o Astra para dirección creativa compleja',
           'tools': 'Magic Pen, edición de medios, aplicaciones creativas e investigación',
           'deliver': 'campañas, estrategias, guiones, presentaciones y materiales creativos'},
@@ -153,17 +153,31 @@ ROUTINES = ['Resumen ejecutivo diario',
  'Revaluación de solicitudes pendientes de escalamiento']
 
 AXX_PRIMARY_CLOUD_MODEL = 'mimo-v2.6-flash'
+# Cheapest first; the expensive tiers stay reachable but never lead (owner, 2026-12-22).
 CLOUD_PREFERRED_MODELS = (
     'mimo-v2.6-flash',
-    'deepseek-v4.1-flash',
-    'kimi-k2.7-code',
     'glm-5.3-flash',
     'minimax-m3.1-flash',
-    'glm-5.4',
     'mimo-v2.6-pro',
-    'kimi-k3.1-pro',
+    'deepseek-v4.1-flash',
+    'kimi-k2.7-code',
     'deepseek-v4-pro:0813',
+    'glm-5.4',
+    'kimi-k3.1-pro',
 )
+# USD per million tokens (input, output), peak rate: https://ollama.com/pricing on 2026-12-22.
+CLOUD_USD_PER_MILLION = {
+    'mimo-v2.6-flash': (0.14, 0.28), 'gemma4': (0.14, 0.40), 'glm-5.3-flash': (0.15, 0.50),
+    'minimax-m3.1-flash': (0.15, 0.60), 'mimo-v2.6-pro': (0.435, 0.87), 'deepseek-v4.1-flash': (0.30, 1.20),
+    'mistral-large-4': (0.70, 2.10), 'deepseek-v4-pro': (1.32, 3.96), 'kimi-k2.7-code': (0.95, 4.00),
+    'glm-5.4': (1.40, 4.40), 'kimi-k3.1-pro': (2.00, 10.00),
+}
+
+
+def cloud_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    """An unlisted model is charged as the dearest one, so a spending cap can never be bypassed by a new name."""
+    rate_in, rate_out = CLOUD_USD_PER_MILLION.get(str(model or '').split(':')[0], max(CLOUD_USD_PER_MILLION.values(), key=lambda r: r[1]))
+    return (input_tokens * rate_in + output_tokens * rate_out) / 1_000_000
 LOCAL_PREFERRED_MODELS = ('qwen2.5:7b-instruct', 'qwen2.5:latest')
 AVOID_UNIVERSAL_MODELS = frozenset({'llama3.2:1b'})
 
