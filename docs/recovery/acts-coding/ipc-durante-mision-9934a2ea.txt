@@ -1,0 +1,22 @@
+pages ['http://tauri.localhost/ambient-perimeter.html', 'http://tauri.localhost/Axx.html']
+23:01:43 planning ok 11
+23:01:51 executing ok 30
+23:01:59 executing ok 14
+23:02:07 executing ok 37
+23:02:15 executing ok 12
+23:02:23 executing ok 12
+23:02:31 executing ok 8
+23:02:39 executing ok 9
+23:02:47 executing ok 10
+23:02:55 executing ok 12
+23:03:03 executing ok 13
+23:03:11 executing ok 11
+23:03:19 executing ok 11
+23:03:27 executing ok 10
+23:03:35 executing ok 17
+23:03:43 executing ok 36
+23:03:51 executing ok 35
+23:04:00 executing ok 14
+23:04:08 executing ok 8
+23:04:16 executing ok 35
+IPC ok 20/20; con misión activa 20/20; máx 37 ms
