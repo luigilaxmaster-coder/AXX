@@ -230,6 +230,19 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 - Índice: [PROJECT EVOLVE](PROJECT-EVOLVE.md). HUD mínimo con «Más», selector de modelo LIVE con mínimo recomendado (Ollama Cloud, API o local), elección manual sin cambio de proveedor, interrupción que cancela la respuesta en camino. UNIT + FIXTURE; instalación pendiente.
 - Incidente Magic Pen (RESTORE): una prueba capturó la pantalla real en vez del fixture y se envió a Ollama Cloud; `pen_real.py` ahora aborta si la ventana del fixture no está delante. Se informó al propietario.
 
+## RESTORE · re-prueba en la app instalada 3be48b81 (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| AX Connect: sesión, catálogo, ejecutor | PASS_REAL instalado | ChatGPT Plus autenticado; `catalog_state: fresh` con 9 modelos reales del runtime (por defecto gpt-6.3-astra); ejecutor conectado; sin diagnóstico |
+| AX Connect: inferencia | BLOCKED (reserva) | Ventana semanal al 1 % (reinicio 26-12 20:55); la reserva del 30 % la protege. `ordinaryUsageAllowed=true` es el dato de OpenAI, no la decisión de AXX |
+| Chat y LIVE por Ollama Cloud `axx1.1` | BLOCKED_EXTERNAL | Ollama Cloud responde HTTP 429 a esa conexión (8 intentos hoy de 1000; sin enfriamiento propio vigente). «AXX Ultra Geometry», también Ollama Cloud, responde 200 |
+| Mensaje de error del 429 | FAIL_REAL instalado → corregido en fuente (`bac5cd8c`) | Se mostraba «cuota, cooldown o límite de intentos» del candidato siguiente en vez del 429 real. Ahora: «El proveedor limitó las peticiones de «axx1.1» (HTTP 429)…». Prueba de regresión falla sin el cambio y pasa con él; 99 pruebas de chat/router/Acts pasan. Sin instalar |
+| LIVE HUD, «Más», selector de modelo, Esc×2 | PASS_REAL instalado | [evidence-evolve](../recovery/evidence-evolve/README.md) |
+| Cursores de Acts sobre el escritorio | BLOCKED | Requiere una acción real aprobada por el propietario y un proveedor con cuota |
+
+Para recuperar Chat hoy sin gasto: elegir en Ajustes → Inteligencia otra conexión Ollama Cloud que responda (p. ej. «AXX Ultra Geometry»), o esperar a que Ollama levante el límite de `axx1.1`. AXX no cambia de proveedor solo.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
