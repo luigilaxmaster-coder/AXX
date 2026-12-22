@@ -1431,7 +1431,13 @@ class EvolutionHTTP:
             self.handler._send_json(200, {'archive': self.rt.genesis_evolution.get_map_elites_archive(exp_id)})
             return True
         if path == '/axx-api/agents/v1/ambient/state':
-            self.handler._send_json(200, self.rt.ambient.snapshot())
+            snap = self.rt.ambient.snapshot()
+            cursors = getattr(self.rt, 'cursors', None)
+            try:
+                snap['cursors'] = cursors.recent_host() if cursors is not None else []  # real frames only (I-10)
+            except Exception:
+                snap['cursors'] = []  # the overlay is optional; ambient state must keep answering
+            self.handler._send_json(200, snap)
             return True
         if path == '/axx-api/agents/v1/missions/live':
             self.handler._send_json(200, self.rt.ambient.snapshot())

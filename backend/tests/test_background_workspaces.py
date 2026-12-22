@@ -396,5 +396,36 @@ class SpaceCursorBindingTests(unittest.TestCase):
         self.assertEqual((f['x'], f['y'], f['surface_width'], f['surface_height'], f['surface_type']), (100, 200, 1024, 768, 'desktop'))
 
 
+class DesktopCursorOverlayTests(unittest.TestCase):
+    """EVOLVE: the desktop overlay shows where AXX/Acts act, only from real executor events."""
+
+    def test_executor_marks_dispatch_then_verified_and_skips_failures(self) -> None:
+        from backend.actions.executor import ActionExecutor
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            telemetry = VirtualCursorTelemetryService()
+            executor.runtime_services.update(cursor_telemetry=telemetry)
+            inputs = {'act_id': 'FORGE', 'action': 'click', 'x': 640, 'y': 360, 'owner_run_id': 'run-9'}
+            executor._record_cursor_telemetry('axx_computer_click', inputs, {}, 'op-9', pending=True)
+            self.assertEqual([(c['agent_id'], c['state'], c['action']) for c in telemetry.recent_host()],
+                             [('FORGE', 'working', 'click')])
+            executor._record_cursor_telemetry('axx_computer_click', inputs, {'state': 'succeeded', 'output': {}}, 'op-9')
+            self.assertEqual([(c['state'], c['x'], c['y']) for c in telemetry.recent_host()], [('verified', 640, 360)])
+            # A failed action never shows as done.
+            executor._record_cursor_telemetry('axx_computer_click', {**inputs, 'act_id': 'PRISM'}, {'state': 'failed'}, 'op-10')
+            self.assertEqual([c['agent_id'] for c in telemetry.recent_host()], ['FORGE'])
+
+    def test_recent_host_excludes_spaces_and_stale_frames(self) -> None:
+        telemetry = VirtualCursorTelemetryService()
+        for ev, ws in (('ev-host', 'local'), ('ev-space', 'space:' + 'b' * 32)):
+            telemetry.register_real_tool_event(event_id=ev, event_type='tool.dispatched', run_id='r',
+                                               agent_id='SCOUT' if ws == 'local' else 'NOVA', workspace_id=ws, fencing_token=0)
+            telemetry.emit_cursor_frame(cursor_id=ev, correlating_event_id=ev, surface_type='desktop', x=5, y=6, action_state='click')
+        self.assertEqual([c['agent_id'] for c in telemetry.recent_host()], ['SCOUT'])
+        telemetry.cursor_frames[-2]['ts_ms'] -= 60_000
+        self.assertEqual(telemetry.recent_host(), [])
+
+
 if __name__ == '__main__':
     unittest.main()

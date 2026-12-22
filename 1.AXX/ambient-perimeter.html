@@ -79,12 +79,34 @@
     @media (prefers-reduced-motion: reduce) {
       #perimeter, #segments, #anchor-halo { transition: none; }
     }
+    /* Real virtual cursors: one per Act, placed on the action's real target; never decorative. */
+    #cursors { position: fixed; inset: 0; pointer-events: none; }
+    .vc { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; gap: 4px;
+      transform: translate3d(var(--x, 0px), var(--y, 0px), 0); opacity: 0;
+      transition: transform 420ms cubic-bezier(.2, .8, .2, 1), opacity 220ms ease; will-change: transform; }
+    .vc[data-shown="true"] { opacity: 1; }
+    .vc svg { width: 22px; height: 22px; margin: -2px 0 0 -4px; /* arrow tip on the target */ filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); flex: none; }
+    .vc .ring { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%;
+      border: 2px solid var(--c); opacity: 0; }
+    .vc[data-state="working"] .ring { opacity: .9; }
+    .vc .pill { margin-top: 14px; padding: 3px 9px 3px 7px; border-radius: 999px; white-space: nowrap;
+      font: 600 12px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #fff;
+      background: rgba(18, 20, 24, .86); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent);
+      box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+    .vc .pill b { color: var(--c); font-weight: 700; margin-right: 5px; }
+    .vc[data-state="verified"] .pill::after { content: " ✓"; color: #7ee2a8; }
+    @media (prefers-reduced-motion: no-preference) {
+      .vc[data-state="working"] .ring { animation: vc-pulse 1.1s ease-out infinite; }
+    }
+    @keyframes vc-pulse { from { transform: scale(.6); opacity: .95; } to { transform: scale(1.6); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .vc { transition: opacity 120ms linear; } }
   </style>
 </head>
 <body>
   <div id="perimeter" aria-hidden="true"></div>
   <div id="anchor-halo" aria-hidden="true"></div>
   <div id="segments" aria-hidden="true"></div>
+  <div id="cursors" aria-hidden="true"></div>
   <script>
     const root = document.documentElement;
     const segments = document.getElementById('segments');
@@ -94,12 +116,59 @@
       OPERATOR: '#22d3ee', PULSE: '#fb923c', MUSE: '#e879f9', FLOW: '#4ade80', AXX: '#79b8ff'
     };
     let lastSig = '';
+    const cursorLayer = document.getElementById('cursors');
+    const cursorNodes = new Map();
+    const VERBS = { click: 'clic', left_click: 'clic', double_click: 'doble clic', right_click: 'clic derecho',
+      type: 'escribiendo', type_text: 'escribiendo', key: 'pulsando teclas', hotkey: 'pulsando teclas',
+      scroll: 'desplazando', drag: 'arrastrando', move: 'moviendo', mouse_move: 'moviendo', invoke: 'pulsando',
+      focus: 'enfocando', select: 'seleccionando' };
+    // Frames carry physical desktop pixels; this window covers one monitor, so map into its CSS space.
+    function place(node, f) {
+      const dpr = Math.max(1, Number(window.devicePixelRatio || 1));
+      const x = f.x / dpr - (window.screenX || 0), y = f.y / dpr - (window.screenY || 0);
+      const inside = x >= -4 && y >= -4 && x <= innerWidth + 4 && y <= innerHeight + 4;
+      node.style.setProperty('--x', Math.round(x) + 'px');
+      node.style.setProperty('--y', Math.round(y) + 'px');
+      return inside;
+    }
+    function applyCursors(list) {
+      const frames = Array.isArray(list) ? list.slice(0, 8) : [];
+      const live = new Set();
+      for (const f of frames) {
+        if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.y)) continue;
+        const id = String(f.agent_id || 'AXX').slice(0, 40);
+        live.add(id);
+        let node = cursorNodes.get(id);
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'vc';
+          const color = COLORS[id.toUpperCase()] || COLORS.AXX;
+          node.style.setProperty('--c', color);
+          node.innerHTML = '<span class="ring"></span><svg viewBox="0 0 24 24"><path d="M4 2.5l15 8.2-6.6 1.6 3.7 7.1-2.9 1.5-3.7-7.2L4 18.5z" fill="' + color + '" stroke="#0b0d10" stroke-width="1.2" stroke-linejoin="round"/></svg><span class="pill"><b></b><span class="verb"></span></span>';
+          cursorLayer.append(node);
+          cursorNodes.set(id, node);
+        }
+        node.querySelector('b').textContent = id.toUpperCase();
+        const action = String(f.action || '').toLowerCase();
+        node.querySelector('.verb').textContent = f.state === 'verified' ? 'hecho' : (VERBS[action] || 'trabajando');
+        node.dataset.state = f.state === 'verified' ? 'verified' : 'working';
+        node.dataset.shown = place(node, f) ? 'true' : 'false';
+      }
+      for (const [id, node] of cursorNodes) {
+        if (live.has(id)) continue;
+        node.dataset.shown = 'false';
+        cursorNodes.delete(id);
+        setTimeout(() => node.remove(), 260);
+      }
+    }
     window.__AXX_AMBIENT_APPLY = function (payload) {
       if (!payload || typeof payload !== 'object') return;
       const st = String(payload.state || 'idle');
       const mode = String(payload.visual_mode || 'ambient');
       const prefs = payload.preferences || {};
-      const active = st !== 'idle' && mode !== 'minimal';
+      // 'cursor' = only real Act cursors are on screen: draw them without the mission glow.
+      const active = st !== 'idle' && st !== 'cursor' && mode !== 'minimal';
+      applyCursors(mode === 'minimal' ? [] : payload.cursors);
       if (!active && root.dataset.active === 'false') return; // Zero DOM work at rest
       root.dataset.state = st;
       root.dataset.mode = mode;

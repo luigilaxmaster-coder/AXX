@@ -255,7 +255,12 @@
   function specSheet(act) {
     const body = el('div', {className: 'axx-acts-spec-body'});
     const box = el('details', {className: 'axx-acts-spec'}, el('summary', {textContent: 'Ficha técnica'}), body);
-    box.addEventListener('toggle', () => { if (box.open) void fillSpec(act, body).catch(e => body.replaceChildren(el('p', {textContent: e.message}))); });
+    box.addEventListener('toggle', () => {
+      // Remember the open sheet so a re-render of the card list (new turn, ambient update) does not close it.
+      (state.openSpecs ||= new Set())[box.open ? 'add' : 'delete'](act.agent_id);
+      if (box.open) void fillSpec(act, body).catch(e => body.replaceChildren(el('p', {textContent: e.message})));
+    });
+    if (state.openSpecs?.has(act.agent_id)) box.open = true;
     return box;
   }
   async function fillSpec(act, body) {
@@ -2011,7 +2016,9 @@
       if (!snap || (Number(snap.state_revision || 0) < Number(ambientSnapshot.state_revision || 0) && snap.state === ambientSnapshot.state)) return;
       ambientSnapshot = snap;
       if (window.__TAURI__?.core?.invoke) {
-        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(snap)}).catch(() => {});
+        // Real cursors keep the click-through overlay up even when no mission glow is shown ('cursor' state).
+        const cursorsOnly = Array.isArray(snap.cursors) && snap.cursors.length && (!snap.state || snap.state === 'idle');
+        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(cursorsOnly ? {...snap, state: 'cursor'} : snap)}).catch(() => {});
       }
       const mode = snap.visual_mode || 'ambient';
       const dock = ensureLiveDock();
@@ -2056,7 +2063,7 @@
           if (state.actStates[aid] !== (it.state || 'working')) { state.actStates[aid] = it.state || 'working'; markCard(aid, state.actStates[aid]); }
         }
       }
-      const nextIdle = !snap.state || snap.state === 'idle';
+      const nextIdle = (!snap.state || snap.state === 'idle') && !(Array.isArray(snap.cursors) && snap.cursors.length);
       if (nextIdle !== lastPollWasIdle) {
         lastPollWasIdle = nextIdle;
         scheduleAmbientPoll();

@@ -179,10 +179,13 @@ class ActionExecutor:
                 'evidence': json.loads(row[5]) if row[5] else {}, 'duration_ms': row[6], 'delivery_mode': row[7],
                 'effect_status': 'unknown', 'dispatch_status': 'unknown'}
 
-    def _record_cursor_telemetry(self, tool_name: str, inputs: dict, result: dict, op_id: str) -> None:
-        """Connect verified cursor-bearing actions to the event-correlated virtual cursor service."""
+    def _record_cursor_telemetry(self, tool_name: str, inputs: dict, result: dict, op_id: str, *, pending: bool = False) -> None:
+        """Connect cursor-bearing actions to the event-correlated virtual cursor service.
+
+        ``pending`` marks the admitted action as it is dispatched (event ``tool.progress``) so a viewer can move the
+        cursor to the real target while it runs; the verified frame (``tool.dispatched``) follows only on success."""
         telemetry = self.runtime_services.get('cursor_telemetry') if hasattr(self, 'runtime_services') else None
-        if telemetry is None or result.get('state') != 'succeeded' or tool_name == 'spaces_cua_invoke':
+        if telemetry is None or tool_name == 'spaces_cua_invoke' or (not pending and result.get('state') != 'succeeded'):
             return
         output = result.get('output') if isinstance(result.get('output'), dict) else {}
         params = inputs.get('parameters') if isinstance(inputs.get('parameters'), dict) else {}
@@ -214,10 +217,10 @@ class ActionExecutor:
             workspace_id, agent_id = 'space:' + bound['space_id'], str(bound['act_id'])[:120]
             observation_id = params.get('frame_sha256') or observation_id
             size = {'surface_width': 1024, 'surface_height': 768}
-        event_id = 'exec:' + str(op_id)[:200]
+        event_id = 'exec:' + str(op_id)[:200] + (':pending' if pending else '')
         try:
             telemetry.register_real_tool_event(
-                event_id=event_id, event_type='tool.dispatched', run_id=run_id, agent_id=agent_id,
+                event_id=event_id, event_type='tool.progress' if pending else 'tool.dispatched', run_id=run_id, agent_id=agent_id,
                 workspace_id=workspace_id,
                 fencing_token=fencing_token, lease_id=str(lease_id) if lease_id is not None else None,
                 observation_id=str(observation_id) if observation_id is not None else None)
@@ -438,6 +441,7 @@ class ActionExecutor:
             # Only the allowlisted read body may overlap; all ledger access stays serialized.
             if allow_parallel_read:
                 self.lock.release()
+            self._record_cursor_telemetry(tool_name, inputs, {}, op_id, pending=True)
             try:
                 if self.native_bridge is not None and tool_name in self.native_bridge.tools:
                     cancelled = cancel_event or threading.Event()
