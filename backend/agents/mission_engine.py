@@ -129,12 +129,36 @@ def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: st
                 resolved = acts[key.lower()][0]
             if resolved in valid_ids and resolved != n['task_id'] and resolved not in deps:
                 deps.append(resolved)
-        if n['act'] == 'SENTINEL':
-            for other in ordered:
-                if other['act'] in ('FORGE', 'PRISM', 'LEDGER', 'SCOUT', 'CHRONOS', 'MUSE', 'PULSE') and other['task_id'] not in deps:
-                    deps.append(other['task_id'])
         n['depends_on'] = deps
+    by_id = {n['task_id']: n for n in ordered}
+
+    def waits_for(start: str, target: str) -> bool:
+        seen, stack = set(), [start]
+        while stack:
+            tid = stack.pop()
+            if tid == target:
+                return True
+            if tid not in seen:
+                seen.add(tid)
+                stack.extend(by_id[tid]['depends_on'])
+        return False
+    for n in ordered:
+        if n['act'] == 'SENTINEL':  # a review waits for the work it reviews, never for fixes that wait for this review
+            for other in ordered:
+                if other['act'] in ('FORGE', 'PRISM', 'LEDGER', 'SCOUT', 'CHRONOS', 'MUSE', 'PULSE') and other['task_id'] not in n['depends_on'] \
+                        and not waits_for(other['task_id'], n['task_id']):
+                    n['depends_on'].append(other['task_id'])
     return ordered
+
+
+def _unschedulable(nodes: list[dict[str, Any]], done: set[str] = frozenset()) -> set[str]:
+    """Task ids that can never start because their dependencies form a cycle or are missing."""
+    finished, left = set(done), {n['task_id']: set(n['depends_on']) for n in nodes}
+    while ready := [t for t, deps in left.items() if deps <= finished]:
+        finished.update(ready)
+        for t in ready:
+            left.pop(t)
+    return set(left)
 
 
 TOOL_MISSION_CALLS = 600   # owner-started Space missions with tools: many short turns per Act
@@ -1268,6 +1292,8 @@ class AutonomousMissionEngine:
                 allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
                 if not fixes or len(fixes) > 16 or any(n['act'] not in allowed for n in fixes) or {n['task_id'] for n in fixes} & {n['task_id'] for n in nodes}:
                     raise ValueError('invalid repair graph')
+                if stuck := _unschedulable(fixes):
+                    raise ValueError(f'dependency cycle: {sorted(stuck)}')
             except ValueError as exc:
                 self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.repair_failed',
                                 provenance='failed', verification_status='CONTRADICTED', details={'round': round_no, 'error': str(exc)[:200]})
