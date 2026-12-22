@@ -831,6 +831,10 @@
         Axx.actions?.screen?.togglePause?.();
       } else if (act.capabilityId === 'screen.stop') {
         Axx.actions?.screen?.stop?.();
+      } else if (act.capabilityId === 'atmosphere.stop') {
+        void Axx.atmosphere?.stop?.();
+      } else if (act.capabilityId === 'atmosphere.open') {
+        Axx.atmosphere?.open?.();
       } else if (act.capabilityId === 'transfer.open') {
         dispatch({ type: 'OPEN_STAGE', content: 'transfer', activityId: proj?.id });
       }

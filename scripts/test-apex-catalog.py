@@ -369,7 +369,7 @@ def check_launchers(page):
     page.set_viewport_size({'width': 1440, 'height': 900})
     prepare_launcher_fixtures(page)
     features = page.evaluate('() => Axx.FEATURES.map(f=>({id:f.id,title:f.title,view:f.view,availability:f.availability}))')
-    assert len(features) == len({f['id'] for f in features}) == 48, features
+    assert len(features) == len({f['id'] for f in features}) == 49, features
     assert any(f['id'] == 'spaces' and f['view'] == 'spaces' for f in features), features
     if ARGS.feature:
         features=[f for f in features if f['id']==ARGS.feature]
@@ -430,7 +430,7 @@ def check_launchers(page):
         context.close()
     failures = [r for r in results if r['navigation']=='FAILED']
     assert not failures, json.dumps(failures, ensure_ascii=False)
-    assert len(results)==(1 if ARGS.feature else 48)
+    assert len(results)==(1 if ARGS.feature else 49)
     return results
 
 
@@ -513,7 +513,7 @@ def run_browser(test):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', choices=('before', 'after'), default='after')
-    parser.add_argument('--feature', help='One launcher probe; default exercises all 48')
+    parser.add_argument('--feature', help='One launcher probe; default exercises all 49')
     parser.add_argument('--gate', choices=('all','visual','launchers','availability','fallback','interactions'), default='all')
     parser.add_argument('--baseline-head', help='Serve HTML/CSS/phase7 from this Git revision; before captures only')
     ARGS = parser.parse_args()
