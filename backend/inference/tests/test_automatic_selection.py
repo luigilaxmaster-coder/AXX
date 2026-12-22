@@ -491,7 +491,7 @@ class AutomaticSelectionTests(unittest.TestCase):
             {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,aaaa'}}]}]})
         self.assertTrue(result['ok'], result)
         self.assertEqual([name for name, _ in self.calls], ['b'])
-        self.assertEqual(self.calls[-1][1]['max_tokens'], 1024)
+        self.assertEqual(self.calls[-1][1]['max_tokens'], 512)
 
     def test_tool_capabilities_and_context_include_tool_definitions(self):
         self.config['providers'][1]['capabilities'] = ['text', 'tools']

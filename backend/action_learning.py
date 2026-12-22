@@ -1343,6 +1343,10 @@ class ActionLearning:
         messages[1]['content'] = compact(payload)
         remaining = 24576 - len(json.dumps(messages, ensure_ascii=False).encode())
         required = {'axx.artifact.write','axx.file.sha256','axx.shell.cmd','axx.process.run'}
+        built = (plan or {}).get('capability_build') or {}
+        if built.get('status') == 'available':
+            # The plan waited for this command; a full catalog must not hide it.
+            required.add(self.workshop.get(built['id'])['generated_command_id'])
         query = normalized(text)
         def relevance(item):
             key = item['command_id']

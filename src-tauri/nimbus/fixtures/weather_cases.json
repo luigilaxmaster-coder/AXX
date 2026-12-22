@@ -1,0 +1,301 @@
+{
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "clear",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 5,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 0
+      },
+      "expected_base_or_plan": "sun"
+    },
+    {
+      "id": "rain_wind",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 13,
+        "wind_from_deg": 90,
+        "precipitation_mm": 2,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 63
+      },
+      "expected_base_or_plan": "rain"
+    },
+    {
+      "id": "midnight_rain",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": false,
+        "weather_code": 61
+      },
+      "expected_base_or_plan": "midrain"
+    },
+    {
+      "id": "storm",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 4,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 95
+      },
+      "expected_base_or_plan": "storm"
+    },
+    {
+      "id": "fog",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 45
+      },
+      "expected_base_or_plan": "fog"
+    },
+    {
+      "id": "drizzle",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 53
+      },
+      "expected_base_or_plan": "drizzle"
+    },
+    {
+      "id": "snow",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 45,
+        "lon_deg": -69.91,
+        "temperature_c": -2,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 73
+      },
+      "expected_base_or_plan": "snow"
+    },
+    {
+      "id": "night",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 4,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": false,
+        "weather_code": 0
+      },
+      "expected_base_or_plan": "night"
+    },
+    {
+      "id": "overcast",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 100,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 3
+      },
+      "expected_base_or_plan": "cloud"
+    },
+    {
+      "id": "unknown",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 123
+      },
+      "expected_base_or_plan": "neutral_or_unavailable"
+    },
+    {
+      "id": "stale",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 0
+      },
+      "now_utc": "2026-12-14T17:00:00Z",
+      "expect_no_auto": true
+    },
+    {
+      "id": "missing",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 18.48,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": null,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": null
+      },
+      "expected_base_or_plan": "neutral_or_unavailable"
+    },
+    {
+      "id": "invalid_lat",
+      "input": {
+        "provider": "synthetic",
+        "timezone_iana": "America/Santo_Domingo",
+        "valid_at_utc": "2026-12-14T16:00:00Z",
+        "fetched_at_utc": "2026-12-14T16:05:00Z",
+        "lat_deg": 120,
+        "lon_deg": -69.91,
+        "temperature_c": 28,
+        "humidity_pct": 75,
+        "cloud_pct": 65,
+        "wind_speed_ms": 4,
+        "wind_from_deg": 90,
+        "precipitation_mm": 0,
+        "precipitation_interval_s": 900,
+        "is_day": true,
+        "weather_code": 0
+      },
+      "expect_reject": true
+    },
+    {
+      "id": "dst_fold",
+      "timezone_iana": "America/New_York",
+      "local": "2026-11-01T01:30:00",
+      "expected": "explicit disambiguation or UTC epoch; no double play"
+    },
+    {
+      "id": "dst_gap",
+      "timezone_iana": "America/New_York",
+      "local": "2026-03-08T02:30:00",
+      "expected": "apply documented gap policy; no duplicate"
+    },
+    {
+      "id": "resume",
+      "missed_intervals": 5,
+      "expected_max_replays": 1
+    },
+    {
+      "id": "http_429",
+      "retry_after_seconds": 120,
+      "expected": "no retry before deadline"
+    }
+  ]
+}

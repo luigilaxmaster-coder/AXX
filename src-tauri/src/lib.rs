@@ -16,6 +16,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 mod resident;
 mod system_media;
 mod ambient;
+#[cfg(windows)]
+mod atmosphere;
 mod capture;
 #[cfg(windows)]
 #[allow(dead_code)]
@@ -1589,7 +1591,21 @@ pub fn run() {
             resident::desktop_move_body,
             resident::desktop_activity,
             ambient::ambient_perimeter_sync,
-            ambient::ambient_perimeter_hide
+            ambient::ambient_perimeter_hide,
+            #[cfg(windows)]
+            atmosphere::nimbus_get,
+            #[cfg(windows)]
+            atmosphere::nimbus_configure,
+            #[cfg(windows)]
+            atmosphere::nimbus_play,
+            #[cfg(windows)]
+            atmosphere::nimbus_stop,
+            #[cfg(windows)]
+            atmosphere::nimbus_refresh,
+            #[cfg(windows)]
+            atmosphere::nimbus_places,
+            #[cfg(windows)]
+            atmosphere::nimbus_clear_history
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1598,6 +1614,8 @@ pub fn run() {
             let state = app.state::<HostState>();
             *state.data_dir.lock().unwrap() =
                 data_directory(&handle).map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            atmosphere::start(&handle, &state.data_dir.lock().unwrap().clone());
             restore_window(&handle);
             resident::install_tray(&handle)?;
             let backend_handle = handle.clone();
@@ -1671,6 +1689,8 @@ pub fn run() {
     app.run(|app, event| {
         if let tauri::RunEvent::Exit = event {
             dictation::cancel();
+            #[cfg(windows)]
+            atmosphere::shutdown(app);
             let state = app.state::<HostState>();
             state.stopping.store(true, Ordering::Relaxed);
             terminate_backend(&state);
