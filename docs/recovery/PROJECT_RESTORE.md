@@ -1,6 +1,6 @@
 # PROJECT RESTORE: estado, causas y aceptación
 
-Actualizado el 21 de diciembre de 2026. Rama `claude/awesome-noether-yjnto2`, basada en `codex/axx-skyline-final@df3eaf0b` con `codex/axx-functional-recovery@67ef4bd1` (PR #11) integrada.
+Actualizado el 22 de diciembre de 2026. Rama `claude/awesome-noether-yjnto2`, basada en `codex/axx-skyline-final@df3eaf0b` con `codex/axx-functional-recovery@67ef4bd1` (PR #11) integrada.
 
 Este documento reúne el registro de causas, el mapa de integración, la aceptación y la preparación de entrega. El detalle por función sigue en [PROJECT_INFINITY](../hyperdrive/PROJECT_INFINITY.md) y en [la recuperación funcional](FUNCTIONAL-RECOVERY-20261221.md).
 
@@ -30,18 +30,25 @@ Las correcciones existen en el código y **la aplicación instalada no las conti
 | RC-07 | El backend no arranca si falta `win32com` | `find_spec('win32com.client')` lanza excepción cuando falta el paquete padre | Corregido aquí. El instalador incluye el paquete, así que no explica el fallo del propietario |
 | RC-08 | SKYLINE sin validación de escritorio en CI | Dos versiones exactas de Pillow incompatibles detenían la instalación | Corregido por PR #11, integrado aquí |
 | RC-09 | Regresiones de interfaz invisibles | Decenas de pruebas de interfaz nunca se ejecutaban en CI | Las que pasan se añaden al CI de Windows |
-| RC-10 | Sin sesión, si falta `codex.exe` o su versión no está admitida (p. ej. 0.179.0, estable desde el 17 de diciembre), la tarjeta solo decía «Motor: disconnected» | La interfaz no leía `error` y el backend no daba un diagnóstico | Corregido (PR #12): `diagnostic` con el paso siguiente y versión de Codex en la tarjeta; prueba sin catálogo desactivada |
-| RC-11 | `default_model: gpt-6.1-sol` sin catálogo | Valor fijo de reserva | Corregido (PR #12): el que marca el runtime, o `null` |
-| RC-12 | El worker de herramientas de proyecto lanzaba Codex sin admitir la versión | Usaba `discover_codex()` | Corregido (PR #12): `select_codex()` |
-| RC-13 | Respuesta vacía cuando un modelo de razonamiento agota un objetivo adaptativo (visión 512, herramientas 256) en rutas automáticas | El router descartaba la respuesta `length` sin ampliar el presupuesto | Corregido (PR #12): un reintento contado con `max(4×, 4096)` bajo los techos; nunca amplía un `max_tokens` explícito. Magic Pen ya tenía su propio reintento por `finish_reason=length`; LIVE queda cubierto por RC-14 |
-| RC-14 | LIVE (R2, MiMo) podía responder vacío: el razonador fija 512 tokens (384 en R1) y un modelo de razonamiento los gasta pensando | `backend/live/unified.py` fallaba con el primer `length`, sin el reintento que sí tiene Magic Pen | Corregido (PR #12, PASS_FIXTURE): un único reintento enrutado con 4096 (R2) o 2048 (R1/R3); el router lo admite y cuenta como otra llamada. Otros errores, como un 402, no reintentan. Falta confirmarlo con LIVE real en el PC |
+| RC-10 | Otro proveedor respondía sin que Axx lo dijera | El backend informaba el cambio y su motivo; la interfaz no los leía | Corregido aquí: aviso con ambos proveedores y el motivo |
+| RC-11 | Tras renovar una clave de Ollama rechazada, los Acts seguían sin poder usarla | El motor bloqueaba la conexión por nombre hasta reiniciar | Corregido aquí: el bloqueo se vincula a la clave |
+| RC-12 | Si una clave caducaba durante el uso, los Acts fallaban aunque hubiera otra conexión de Ollama Cloud válida | La conexión elegida no se volvía a comprobar | Corregido aquí: pasa a la otra conexión dentro del mismo presupuesto |
+| RC-13 | Una misión fallida mostraba códigos como `ollama_cloud_unavailable` | El código interno llegaba sin traducir | Corregido aquí: causa y dónde resolverla |
+| RC-14 | Los Spaces no mostraban los archivos entregados por sus Acts | El motor entrega un diccionario y Spaces solo aceptaba una lista | Corregido aquí: solo archivos existentes dentro del Space |
+| RC-15 | Sin sesión, si falta `codex.exe` o su versión no está admitida (p. ej. 0.179.0, estable desde el 17 de diciembre), la tarjeta solo decía «Motor: disconnected» | La interfaz no leía `error` y el backend no daba un diagnóstico | Corregido (PR #12): `diagnostic` con el paso siguiente y versión de Codex en la tarjeta; prueba sin catálogo desactivada |
+| RC-16 | `default_model: gpt-6.1-sol` sin catálogo | Valor fijo de reserva | Corregido (PR #12): el que marca el runtime, o `null` |
+| RC-17 | El worker de herramientas de proyecto lanzaba Codex sin admitir la versión | Usaba `discover_codex()` | Corregido (PR #12): `select_codex()` |
+| RC-18 | Respuesta vacía cuando un modelo de razonamiento agota un objetivo adaptativo (visión 512, herramientas 256) en rutas automáticas | El router descartaba la respuesta `length` sin ampliar el presupuesto | Corregido (PR #12): un reintento contado con `max(4×, 4096)` bajo los techos; nunca amplía un `max_tokens` explícito. Magic Pen ya tenía su propio reintento por `finish_reason=length`; LIVE queda cubierto por RC-19 |
+| RC-19 | LIVE (R2, MiMo) podía responder vacío: el razonador fija 512 tokens (384 en R1) y un modelo de razonamiento los gasta pensando | `backend/live/unified.py` fallaba con el primer `length`, sin el reintento que sí tiene Magic Pen | Corregido (PR #12, PASS_FIXTURE): un único reintento enrutado con 4096 (R2) o 2048 (R1/R3); el router lo admite y cuenta como otra llamada. Otros errores, como un 402, no reintentan. Falta confirmarlo con LIVE real en el PC |
+
+RC-15 a RC-19 se numeraban RC-10 a RC-14 antes de integrar las causas del PR #13 del 22 de diciembre; los mensajes de commit anteriores conservan la numeración antigua.
 
 ## Contrato y transporte de Codex reales (PR #12)
 
 - `scripts/restore/check-codex-app-server-contract.py --codex <codex>` compara las llamadas de AX Connect con el esquema que publica el binario (`generate-json-schema --experimental`): 14 métodos con sus parámetros, 7 respuestas, 6 notificaciones. PASS en 0.160.0, 0.178.0 y 0.179.0.
 - `scripts/restore/axx-connect-transport-smoke.py --codex <codex.exe>` ejecuta `CodexProvider.status()` real sin turno ni cuota: 0.160.0 lista 8 modelos y 0.178.0 12 (catálogo sin sesión, no habilitación de la cuenta); 0.179.0 se rechaza por no verificada.
 - Recibos en `evidence/restore/g1/` (Linux, sin sesión). En Windows, `scripts/restore/run-g1-windows.ps1` repite ambos y lee la identidad instalada, solo lectura; deja los recibos en `build/restore/g1/`.
-- Matriz por función: [PRODUCT_FUNCTION_MATRIX.json](PRODUCT_FUNCTION_MATRIX.json).
+- Matriz por función de PROJECT RESTORE: [RESTORE_FUNCTION_MATRIX.json](RESTORE_FUNCTION_MATRIX.json). La de efectos de controles del PR #13 es [PRODUCT_FUNCTION_MATRIX.json](PRODUCT_FUNCTION_MATRIX.json).
 
 ## Pruebas ejecutadas en Linux
 
@@ -50,6 +57,9 @@ Nivel `PASS_FIXTURE`: navegador real con IPC simulado, o backend sin Windows. No
 - AX Connect en la página completa: aprobada, incluida la comprobación nueva de catálogo vacío, sin actualizar y al día.
 - Contrato completo del escritorio (`test-desktop-frontend.cjs`): aprobado tras actualizar una expectativa que `b39ae805` cambió deliberadamente.
 - Arrastre y persistencia de paneles: aprobado, ahora con los scripts y estilos reales.
+- Efecto de los controles: 48 accesos en la interfaz completa conectada al backend real con un perfil vacío, sin controles muertos ni errores de página. Resultado por función, exclusiones y límites en [PRODUCT_FUNCTION_MATRIX](PRODUCT_FUNCTION_MATRIX.json).
+- Recuperación ante fallos (flujo 7): 503, 429, 401, conexión cortada y respuesta vacía. En los cinco casos respondió la conexión de reserva con el contexto intacto.
+- Misión de un Act en un Space (parte del flujo 3): termina, escribe el informe y lo muestra. Proveedor simulado.
 - Python fuera de CI: 326 archivos. Aprueban 241 (227 en la primera pasada y 14 al instalar dependencias); 71 no aprueban en este entorno y 14 no contienen casos de pytest. Muchos requieren Windows, DPAPI, CAD o tkinter; la causa no se ha determinado archivo por archivo. Dos agotaron el tiempo y no se compararon.
 - Comparación con la base: los fallos coinciden, salvo `test_child_crash_is_not_clean_exit`. En Linux, `platform.processor()` usa el `subprocess` que esa prueba simula; la ruta de Windows no lo usa. Resultado completo en `restore-sweep-20261221.json`.
 
@@ -66,8 +76,8 @@ Por revisar: `test-notch-phase2.cjs` mide 3 píxeles de desbordamiento en la vis
 | G2 | PARTIAL | Renovar la clave de `axxx3`; decidir Gemini Native |
 | G3 | PARTIAL | Micrófono, ASR y voz reales; Magic Pen con ratón real |
 | G4 | PARTIAL | Acts y Autopilot con modelo real sobre la candidata |
-| G5 | PARTIAL | 48 accesos abren con IPC simulado; faltan sus efectos |
-| G6 | NOT_TESTED | Los siete flujos integrados en el equipo |
+| G5 | PARTIAL | Controles comprobados en `PASS_FIXTURE`; faltan los efectos nativos en la aplicación instalada |
+| G6 | PARTIAL | Flujos 5, 6 y 7 en `PASS_FIXTURE`, 3 parcial; 1, 2 y 4 requieren Windows. Ninguno en el equipo |
 | G7 | NOT_STARTED | Condicionado por el encargo a una base estable |
 | G8 | NOT_TESTED | Medición de FPS, RAM, CPU y GPU en el equipo |
 | G9 | BLOCKED | Compilación e instalación de la 0.37.2 en el PC del propietario |

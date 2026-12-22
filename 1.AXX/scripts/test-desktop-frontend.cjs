@@ -154,7 +154,7 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
             return {request_id:body.request_id,choices:[{message:{content:'Texto del proveedor.',tool_calls:[{id:'t',type:'function',function:{name:'axx_system_telemetry',arguments:'{}'}}]},finish_reason:'tool_calls'}],
               axx_tools_status:'available',axx_tool_receipt:{operation_id:'fixture-tool',conversation_id:body.memory_scope.task_id,command_id:'axx.system.telemetry',state:'succeeded',postconditions_passed:true,output:{os:'LOCAL_ONLY_MARKER'}}};
           }
-          return { request_id: body.request_id, choices: [{ message: { content: 'Contract fixture response' }, finish_reason: 'stop' }], axx_router: { provider: 'contract-fixture', model: body.model, elapsed_ms: 17 } };
+          return { request_id: body.request_id, choices: [{ message: { content: 'Contract fixture response' }, finish_reason: 'stop' }], axx_router: { provider: 'contract-fixture', model: body.model, elapsed_ms: 17, ...(window.__contractRoute || {}) } };
         }
         throw new Error('Unsupported contract fixture route: ' + path);
       } }, event: { listen: async (name, fn) => { (window.__contractEvents[name] ||= []).push(fn); return () => {}; } } };
@@ -327,6 +327,24 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     assert.equal(inference.calls[0].args.body.stream, false);
     assert.equal(inference.result.route.elapsed_ms, 17);
     results.push('Chat sends exactly one native JSON request and preserves actual route metadata');
+    const switched = await page.evaluate(async () => {
+      const companion = Axx.companion, messages = structuredClone(companion.data.messages), toast = Axx.app.toast, toasts = [];
+      Axx.app.toast = text => { toasts.push(text); };
+      window.__contractRoute = { provider: 'Respaldo', model: 'modelo-b', fallback_used: true, requested_provider: 'Principal', requested_model: 'modelo-a', fallback_candidates_tried: [{ provider: 'Principal', model: 'modelo-a', code: 'UPSTREAM_AUTH' }] };
+      try {
+        await companion.send('contract provider switch');
+        const reply = companion.data.messages.at(-1);
+        return { text: reply.text, model: reply.model, status: document.getElementById('chat-request-status').textContent, toasts,
+          normal: Axx.routeSwitchNotice({ provider: 'Principal', model: 'modelo-a' }) };
+      } finally { delete window.__contractRoute; Axx.app.toast = toast; companion.data.messages = messages; companion.save(); companion.renderChat?.(); }
+    });
+    const switchNotice = 'Respondió Respaldo · modelo-b porque Principal · modelo-a rechazó la clave.';
+    assert.equal(switched.status, switchNotice);
+    assert.deepEqual(switched.toasts.filter(text => text.startsWith('Respondió')), [switchNotice]);
+    assert.equal(switched.text, 'Contract fixture response');
+    assert.equal(switched.model, 'modelo-b');
+    assert.equal(switched.normal, '');
+    results.push('A reply from another authorized provider names it and the reason without altering the reply');
     const localTool=await page.evaluate(async()=>{
       const {companion}=Axx;
       const checkbox=document.getElementById('ai-chat-tools');

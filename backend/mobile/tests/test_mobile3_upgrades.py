@@ -14,6 +14,7 @@ from pathlib import Path
 from backend.mobile.control import checked_events
 from backend.mobile.gateway import MobileGateway
 from backend.mobile.windows_input import KEYS as WIN_KEYS
+from backend.mobile.tests.chat_workers import chat_profile
 
 
 class Mobile3UpgradeTests(unittest.TestCase):
@@ -152,7 +153,7 @@ class Mobile3UpgradeTests(unittest.TestCase):
                 }
             raise AssertionError(path)
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with chat_profile() as tmp:
             from backend.chat_store import ChatStore
             db_path = Path(tmp) / 'state.db'
             chats = ChatStore(db_path)

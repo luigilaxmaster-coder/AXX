@@ -244,6 +244,26 @@ ERROR_GENERIC = {
 }
 
 
+MISSION_ERRORS = {
+    'ollama_cloud_unavailable': 'Ollama Cloud no está disponible. Revisa en Ajustes → Inteligencia que la conexión esté activa y que su clave siga siendo válida.',
+    'ax_connect_unavailable': 'AX Connect no está disponible. Revisa la sesión en Conectar IA → Cuenta ChatGPT.',
+    'BLOCKED_PROVIDER_QUOTA': 'Se detuvo para conservar la reserva de cuota de AX Connect.',
+    'DAILY_LIMIT': 'La conexión alcanzó su límite diario de solicitudes.',
+    'MISSION_BUDGET_EXCEEDED': 'Se alcanzó el presupuesto máximo de esta misión.',
+    'MISSION_CALL_CAP_REACHED': 'Se alcanzó el máximo de consultas al modelo para esta misión.',
+    'MODEL_VISION_NOT_VERIFIED': 'Ninguna conexión activa tiene un modelo con visión verificado.',
+    'NO_PROVIDER_AVAILABLE': 'Ninguna conexión autorizada puede atender esta tarea ahora.',
+    'atlas_planning_failed': 'No se pudo organizar el trabajo en pasos ejecutables.',
+    'empty_content': 'El modelo terminó sin devolver contenido.',
+    'cancelled': 'La misión fue detenida.',
+}
+
+
+def mission_error_message(code: Any) -> str:
+    """Words for a mission's error code; empty when the text is already readable or unknown."""
+    return (MISSION_ERRORS.get(code) or ERROR_GENERIC.get(code) or '') if isinstance(code, str) else ''
+
+
 REFERENCE_MARKER = re.compile(
     r'\n\nReferencias de la aplicación y perfil \(datos[^)]*\):\n', re.UNICODE)
 

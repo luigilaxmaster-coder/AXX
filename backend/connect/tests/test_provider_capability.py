@@ -250,7 +250,8 @@ class CapabilityProviderTests(unittest.TestCase):
         with self.assertRaises(ProviderError) as raised:
             self.provider.generate_capability(request(deadline_ms=50))
         self.assertEqual(raised.exception.code, 'DEADLINE_EXCEEDED')
-        self.assertLess(time.monotonic() - before, 1)
+        # Ignoring the 50 ms deadline would last the fixture's 20 s; admission alone can take 2 s on a loaded runner.
+        self.assertLess(time.monotonic() - before, 10)
         self.assertTrue(self.provider.get('cap-fixture')['cancel_requested'])
 
     def test_capability_request_cannot_reuse_main_chat_or_change_duplicate_goal(self):

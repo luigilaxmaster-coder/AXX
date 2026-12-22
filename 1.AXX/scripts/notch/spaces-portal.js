@@ -221,7 +221,7 @@
   const stateChip = s => { const work = workOf(s), chip = el('em', facts()?.WORK[work] || STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—', 'axx-space-state'); chip.dataset.work = work; return chip; };
   // A mission's result in words; its raw record stays under «Detalles técnicos».
   const outcome = r => typeof r === 'string' ? r
-    : Object.values(r?.node_results || {}).map(n => n?.handoff?.result || n?.error || n?.text).filter(x => typeof x === 'string').join('\n');
+    : Object.values(r?.node_results || {}).map(n => n?.handoff?.result || n?.error_message || n?.error || n?.text).filter(x => typeof x === 'string').join('\n');
   function render(container, portalItems, standalone = container === host && direct) {
     const active = document.activeElement;
     const focusLabel = container.contains(active) ? active.getAttribute('aria-label') : null;

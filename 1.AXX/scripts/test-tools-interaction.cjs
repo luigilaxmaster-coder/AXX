@@ -45,7 +45,7 @@ const { chromium } = runtime('playwright');
     await page.waitForFunction(() => window.Axx?.resident?.firstFrame);
     const check = async (name, fn) => {
       console.log('Checking:', name);
-      try { await fn(); results.push(name); } catch (error) { failures.push({ name, error: error.stack, state: await page.evaluate(() => ({step:Axx.flow.nav.step, tool:Axx.flow.nav.tool, busy:Axx.resident.layoutBusy, pending:Axx.resident.pendingLayout, panelHidden:document.getElementById('panel').hidden})) }); }
+      try { await fn(); results.push(name); } catch (error) { failures.push({ name, error: error.stack, state: await page.evaluate(() => ({step:Axx.flow.nav.step, tool:Axx.flow.nav.tool, busy:Axx.resident.layoutBusy, pending:Axx.resident.pendingLayout, panelHidden:document.getElementById('panel').hidden})) }); await page.mouse.up(); }
     };
     const openCatalog = async () => {
       await page.evaluate(() => { Axx.flow.showQuick(); });
@@ -106,7 +106,8 @@ const { chromium } = runtime('playwright');
       for (const id of ['notes', 'calculator', 'dictation', 'screen', 'converter', 'chat']) {
         await page.evaluate(id => Axx.companion.openFeature(id), id);
         await page.waitForFunction(() => !Axx.resident.layoutBusy && !Axx.resident.pendingLayout, null, { polling: 50 });
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
+          while (Axx.resident.layoutBusy || Axx.resident.pendingLayout) await new Promise(resolve => setTimeout(resolve, 10));
           window.dragStart = document.getElementById('panel').getBoundingClientRect().toJSON();
           const g = Axx.resident.geometry, a = Axx.resident.anchor;
           window.dragBounds = { left:a.x-g.spaceLeft+72, top:a.y-g.spaceAbove+72, right:a.x+g.spaceRight-72, bottom:a.y+g.spaceBelow-72 };
@@ -114,7 +115,13 @@ const { chromium } = runtime('playwright');
           document.querySelector('#panel .panel-head').addEventListener('pointerdown', () => window.legacyStarts++, { once: true });
           window.originalStatus = Axx.app.bridge.status;
           Axx.app.bridge.status = () => { Axx.app.bridge.status = window.originalStatus; return new Promise(resolve => { window.releaseStatus = () => resolve({ desktop: Axx.resident.geometry }); }); };
+          // layout() only asks the host while it has no geometry; hide it for that call so a reply is really in flight.
+          const geometry = Axx.resident.geometry;
+          window.releaseStatus = null;
+          Axx.resident.geometry = null;
           void Axx.resident.layout();
+          Axx.resident.geometry = geometry;
+          if (!window.releaseStatus) throw new Error('layout is not waiting for the host');
         });
         const head = await page.locator('#panel .panel-head').boundingBox();
         const x = head.x + head.width / 2, y = head.y + head.height / 2;
@@ -129,13 +136,11 @@ const { chromium } = runtime('playwright');
         assert.ok(!moved.active, id + ': legacy window manager active');
         assert.ok(Math.abs(moved.rect.x - Math.max(moved.bounds.left, Math.min(moved.before.x + 45, moved.bounds.right - moved.before.width))) < 1, id + ': layout reset drag X');
         assert.ok(Math.abs(moved.rect.y - Math.max(moved.bounds.top, Math.min(moved.before.y + 24, moved.bounds.bottom - moved.before.height))) < 1, id + ': layout reset drag Y');
-        await page.evaluate(() => { Axx.app.bridge.status = () => { Axx.app.bridge.status = window.originalStatus; return new Promise(resolve => { window.releaseStatus = () => resolve({ desktop: Axx.resident.geometry }); }); }; });
         await page.mouse.up();
         const ended = await page.locator('#panel').boundingBox();
         const motion = await page.locator('#panel').evaluate(n => ({transition:getComputedStyle(n).transition,transform:getComputedStyle(n).transform,animations:n.getAnimations().map(a=>({state:a.playState,frames:a.effect.getKeyframes()}))}));
-        assert.ok(Math.abs(ended.x - moved.rect.x) < 1 && Math.abs(ended.y - moved.rect.y) < 1, `${id}: release snapped before native layout ${JSON.stringify({moved:moved.rect, ended,motion})}`);
+        assert.ok(Math.abs(ended.x - moved.rect.x) < 1 && Math.abs(ended.y - moved.rect.y) < 1, `${id}: release snapped the panel ${JSON.stringify({moved:moved.rect, ended,motion})}`);
         assert.equal(await page.locator('.resident-manipulating').count(), 0);
-        await page.evaluate(() => { Axx.app.bridge.status = window.originalStatus; window.releaseStatus(); });
         await page.waitForFunction(() => !Axx.resident.layoutBusy && !Axx.resident.pendingLayout, null, { polling: 50 });
       }
     });

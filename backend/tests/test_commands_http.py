@@ -10,6 +10,7 @@ import urllib.request
 import ssl
 import uuid
 
+from backend.agents.http_api import EvolutionHTTP
 from backend.actions.executor import ActionExecutor
 from backend.commands import CommandService
 from backend.memory.procedural_memory import ProceduralMemory
@@ -127,7 +128,16 @@ class CommandsHttpTests(unittest.TestCase):
         self.memory.close()
         self.executor.close()
 
+    def start_runtime(self):
+        # The product builds this runtime before serving. Without it the first
+        # request does, and a slow disk spends the client timeout on that.
+        if getattr(self.server, 'evolution_runtime', None) is None:
+            first = self.handler.__new__(self.handler)
+            first.server = self.server
+            EvolutionHTTP(first)
+
     def request(self, path, body=None, auth=True, origin=None, raw=None, token=None, channel_header=None, timeout=5):
+        self.start_runtime()
         headers = {'Authorization': 'Bearer ' + (token or self.server.host_token)} if auth else {}
         if channel_header:
             headers['X-Axx-Command-Channel'] = channel_header
