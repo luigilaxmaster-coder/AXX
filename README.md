@@ -44,19 +44,19 @@ Talk, write, capture context and review actions through a 3D character or a comp
 
 ## Watch Axx
 
-Five short films, about 30 seconds each, told by Axx in English. Select one to open it with sound.
+Five short films, about 30 seconds each, told by Axx in English. The previews are silent: select one to download the film with sound (2 to 5 MB).
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/media/films/the-signal.mp4"><img src="docs/images/readme/film-the-signal.webp" alt="Preview of the film The Signal. Dictation and reading aloud, on a polar night." width="100%" /></a><br /><a href="docs/media/films/the-signal.mp4"><strong>▶ The Signal</strong></a><br />Dictation and reading aloud, on a polar night.</td>
-    <td width="50%"><a href="docs/media/films/the-first-question.mp4"><img src="docs/images/readme/film-the-first-question.webp" alt="Preview of the film The First Question. Magic Pen, from a cave wall to your screen." width="100%" /></a><br /><a href="docs/media/films/the-first-question.mp4"><strong>▶ The First Question</strong></a><br />Magic Pen, from a cave wall to your screen.</td>
+    <td width="50%"><a href="docs/media/films/the-signal.mp4?raw=true"><img src="docs/images/readme/film-the-signal.webp" alt="Preview of the film The Signal. Dictation and reading aloud, on a polar night." width="100%" /></a><br /><a href="docs/media/films/the-signal.mp4?raw=true"><strong>▶ The Signal</strong></a><br />Dictation and reading aloud, on a polar night.</td>
+    <td width="50%"><a href="docs/media/films/the-first-question.mp4?raw=true"><img src="docs/images/readme/film-the-first-question.webp" alt="Preview of the film The First Question. Magic Pen, from a cave wall to your screen." width="100%" /></a><br /><a href="docs/media/films/the-first-question.mp4?raw=true"><strong>▶ The First Question</strong></a><br />Magic Pen, from a cave wall to your screen.</td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/media/films/the-crew.mp4"><img src="docs/images/readme/film-the-crew.webp" alt="Preview of the film The Crew. A team of agents that waits for your word." width="100%" /></a><br /><a href="docs/media/films/the-crew.mp4"><strong>▶ The Crew</strong></a><br />A team of agents that waits for your word.</td>
-    <td width="50%"><a href="docs/media/films/twenty-four.mp4"><img src="docs/images/readme/film-twenty-four.webp" alt="Preview of the film Twenty-Four. Every form Axx can take, on a runway." width="100%" /></a><br /><a href="docs/media/films/twenty-four.mp4"><strong>▶ Twenty-Four</strong></a><br />Every form Axx can take, on a runway.</td>
+    <td width="50%"><a href="docs/media/films/the-crew.mp4?raw=true"><img src="docs/images/readme/film-the-crew.webp" alt="Preview of the film The Crew. A team of agents that waits for your word." width="100%" /></a><br /><a href="docs/media/films/the-crew.mp4?raw=true"><strong>▶ The Crew</strong></a><br />A team of agents that waits for your word.</td>
+    <td width="50%"><a href="docs/media/films/twenty-four.mp4?raw=true"><img src="docs/images/readme/film-twenty-four.webp" alt="Preview of the film Twenty-Four. Every form Axx can take, on a runway." width="100%" /></a><br /><a href="docs/media/films/twenty-four.mp4?raw=true"><strong>▶ Twenty-Four</strong></a><br />Every form Axx can take, on a runway.</td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/media/films/anywhere.mp4"><img src="docs/images/readme/film-anywhere.webp" alt="Preview of the film Anywhere. Your PC from your phone, on the road." width="100%" /></a><br /><a href="docs/media/films/anywhere.mp4"><strong>▶ Anywhere</strong></a><br />Your PC from your phone, on the road.</td>
+    <td width="50%"><a href="docs/media/films/anywhere.mp4?raw=true"><img src="docs/images/readme/film-anywhere.webp" alt="Preview of the film Anywhere. Your PC from your phone, on the road." width="100%" /></a><br /><a href="docs/media/films/anywhere.mp4?raw=true"><strong>▶ Anywhere</strong></a><br />Your PC from your phone, on the road.</td>
     <td width="50%"><strong>About the films</strong><br />Axx is drawn by the app's own renderer and speaks with a local voice. The scenes are directed illustrations, not recordings of the app at work.</td>
   </tr>
 </table>
@@ -223,26 +223,22 @@ Previous, next and seeking follow the selected session's capabilities. A Core Au
 
 ### Design Lab
 
-In **Personalizar AXX → Interfaz**, choose from 24 styles in four collections. Try **Obsidian Signature** for dark glass, **Champagne Atelier** for warm paper and serif type, or **Zero Essential** for reduced motion. Each style sets color, geometry, material, type, lighting and motion. Your avatar keeps its own settings.
+<p align="center"><img src="docs/images/readme/guide-design-lab.webp" alt="AXX Design Lab in three parts: start from one of 24 styles, see it on the real app with its actions paused, and adjust all of Axx, a group or a single control." width="100%" /></p>
 
-<p align="center">
-  <img src="docs/design-system/evidence/V8/obsidian-signature.png" width="47%" alt="Obsidian Signature in the dark theme" />
-  <img src="docs/design-system/evidence/V8/lavender-flow.png" width="47%" alt="Lavender Flow in the light theme" />
-</p>
+Choose from 24 styles in four collections. Try **Obsidian Signature** for dark glass, **Champagne Atelier** for warm paper and serif type, or **Zero Essential** for reduced motion. Each style sets color, geometry, material, type, lighting and motion. Your avatar keeps its own settings.
 
-These images show the desktop renderer in an isolated Chromium profile.
+Open it with `Ctrl + Alt + D`, or from **Sistema y datos → Abrir Design Lab**. Pick a surface on the left, then select a control in the center.
 
-Scroll with the mouse wheel. With a tab focused, use **Page Up** and **Page Down** to scroll. **Home** and **End** reach the first and last controls.
+| To… | Use (label in the app) |
+| --- | --- |
+| Change the overall color | **Global → Color de acento** (accent color): eleven swatches or a hex color |
+| Style a family of controls | **Grupo** (group). Hold Ctrl or Shift to select several |
+| Change one control | Select it and adjust it. Restore a value to inherit the surface setting again |
+| See the saved design | **Comparar** (compare) |
+| Remove overrides | **Excepciones y unificación** (exceptions). You can undo before saving |
+| Keep or drop the result | **Aplicar cambios** (apply) or **Descartar** (discard) |
 
-Open **Sistema y datos → Abrir Design Lab** or press `Ctrl + Alt + D`. Pick a surface on the left, then select a control in the center. The inspector shows whether you are editing **Global**, **Grupo**, **Superficie** or **Elemento**. The preview uses the actual interface with its actions paused, so selecting the pen leaves desktop capture off.
-
-![AXX Design Lab with the surface library, live settings panel and appearance inspector](docs/design-system/evidence/V8/studio.png)
-
-- To change the overall color, choose **Global → Color de acento**. Pick one of eleven swatches or enter a hex color. **Comparar** shows the saved design.
-- Use **Grupo** to style a family across AXX or only on the surfaces you check. Use Ctrl or Shift to select several controls in the preview.
-- **Excepciones y unificación** lists overrides that take precedence. Select only those you want to remove. You can undo the change before saving.
-- To change one control, select it and adjust the properties shown for that item. Restore an individual value to inherit the surface setting again.
-- Choose **Aplicar cambios** to keep the result or **Descartar** to return to the saved settings.
+With a tab focused, **Page Up**, **Page Down**, **Home** and **End** move through the controls.
 
 ### Character and Notch
 
@@ -294,6 +290,8 @@ Desktop-control access is scoped to the chosen chat and destination, with the do
 
 ## Android companion
 
+<p align="center"><img src="docs/images/readme/guide-companion.webp" alt="The phone in three steps: pair by scanning the code your PC shows, move the pointer with the trackpad, and type text and shortcuts." width="100%" /></p>
+
 Current Android source: **0.2.34-companion, versionCode 55**. Android keeps its own version, signing identity, build, installation and physical acceptance. A Windows update does not imply a new Android installation or public APK release.
 
 Pairing and each remote surface have separate authorization. Historical Samsung A21s checks do not certify every phone, screen size or later APK.
@@ -310,6 +308,9 @@ Still partial or pending: native drag, fresh WSL, SSH and remote runs, live micr
 
 Since 0.24.5: [desktop control by button name](docs/releases/0.25.0.md), [faster local actions and pointing](docs/releases/0.26.0.md), [twelve specialist Acts and routines](docs/releases/0.27.0.md), [the ambient screen edge](docs/releases/0.28.0.md) and [missions you can pause or correct](docs/releases/0.29.0.md).
 
+<details>
+<summary><strong>Earlier releases: 0.24.5, 0.23.19 and 0.23.10</strong></summary>
+
 ### Earlier release 0.24.5
 
 - [Design Lab](#design-lab) includes 24 starting styles in four families, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
@@ -317,8 +318,6 @@ Since 0.24.5: [desktop control by button name](docs/releases/0.25.0.md), [faster
 - Eco, Balanced and Ultra use the existing graphics quality setting. Hidden windows suspend drawing, and the backend defers loading numerical and media libraries until needed.
 - Settings keeps the current group visible while you scroll. Windows controls have keyboard focus indicators, and the panel can be resized from all four sides and corners.
 - The original avatar leans inward at the edges of the display and honors reduced motion. You can set an individual Notch color for each agent and restore its original color.
-
-<p align="center"><img src="docs/design-system/evidence/V7/settings-light.png" width="46%" alt="Windows settings in the light theme" /> <img src="docs/design-system/evidence/V7/magic-pen-dark.png" width="50%" alt="Magic Pen toolbar in the dark Design Lab preview" /></p>
 
 - AXX now saves inference timing information with the original receipt so verified results can be recorded without a mismatch.
 
@@ -348,11 +347,11 @@ Regression checks cover concurrent task/generation reads through the real servic
 
 [Docking, connections and tool review](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md) · [Windows state synchronization](docs/releases/0.23.10.md) · [0.23.9 redesign](docs/releases/0.23.9.md) · [Release archive](docs/releases/)
 
+</details>
+
 ### About the images
 
 The guides and cards show panels captured from the 0.30.0 interface in an isolated browser, with example data and no account connected. **The app's interface is in Spanish.** Labels in these captures are translated for this English page. The marked areas, the chart and the scenery are added for explanation, so the images do not prove that a feature ran.
-
-The two images under 0.24.5 come from the installed Windows app of that version, captured in WebView2 at 125% scaling with an isolated profile.
 
 [How each image and film was made](docs/images/showcase/README.md) · [Previous 0.23.9 gallery](docs/images/showcase/v0.23.9/README.md)
 

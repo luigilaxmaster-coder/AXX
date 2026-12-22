@@ -4,16 +4,16 @@ This registry identifies media files and their scope. A UI image alone does not 
 
 ## Current presentation — Axx 0.30.0
 
-The main README uses 22 looping WebP files in [`docs/images/readme`](../readme/), made on December 22, 2026.
+The main README uses 24 looping WebP files in [`docs/images/readme`](../readme/), made on December 22, 2026.
 
 | Files | Contents |
 | --- | --- |
 | `hero`, `forms` | The character with the tool catalog; the 24 forms, from images shipped with the Android app. |
 | `card-*` (6) | One feature per card. |
-| `guide-*` (9) | One panel, three marked areas and what each one is for. |
+| `guide-*` (11) | Real panels in three marked areas or steps, and what each one is for. |
 | `film-*` (5) | Silent three-shot previews of the English films in [`docs/media/films`](../../media/films/). |
 
-**Panels.** [`plates.cjs`](../../film/engine/plates.cjs) captures the real `1.AXX/Axx.html` interface in isolated Chromium: no profile, no account, no outbound network, example data. The product interface is in Spanish; [`en.json`](../../film/en.json) supplies the English labels while each picture is taken. The phone shows the mobile trackpad before authorization.
+**Panels.** [`plates.cjs`](../../film/engine/plates.cjs) captures the real `1.AXX/Axx.html` interface in isolated Chromium: no profile, no account, no outbound network, example data. The product interface is in Spanish; [`en.json`](../../film/en.json) supplies the English labels while each picture is taken. The phone shows the mobile pairing, trackpad and keyboard screens before authorization.
 
 **Added for explanation.** The highlights, ink, question bubble, example chart, scenery and light are drawn in [`readme.js`](../../film/films/readme.js). The dictation text is typed by the capture script, not recognized speech. The character is the product's own renderer.
 

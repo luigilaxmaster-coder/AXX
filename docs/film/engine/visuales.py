@@ -1,12 +1,12 @@
 """README visuals: renders each scene of films/readme.js and saves a seamless animated WebP.
-python visuales.py [index ...]   (0 hero, 1-6 cards, 7 forms, 8-16 guides)"""
+python visuales.py [index ...]   (0 hero, 1-6 cards, 7 forms, 8-18 guides)"""
 import subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
 film = Path(__file__).resolve().parents[1]; out = film.parent / 'images' / 'readme'; out.mkdir(parents=True, exist_ok=True)
 CARD, WIDE, FULL = (1020, 1080, 510, 540), (1920, 760, 1440, 570), (1920, 1080, 1440, 810)
-S = [('hero', WIDE), ('card-magic-pen', CARD), ('card-voice', CARD), ('card-acts', CARD), ('card-code-studio', CARD), ('card-notch', CARD), ('card-companion', CARD), ('forms', WIDE)] + [(f'guide-{n}', FULL) for n in ('tools', 'code-studio', 'acts', 'magic-pen', 'voice', 'notch', 'direct-chat', 'personalize', 'connections')]
+S = [('hero', WIDE), ('card-magic-pen', CARD), ('card-voice', CARD), ('card-acts', CARD), ('card-code-studio', CARD), ('card-notch', CARD), ('card-companion', CARD), ('forms', WIDE)] + [(f'guide-{n}', FULL) for n in ('tools', 'code-studio', 'acts', 'magic-pen', 'voice', 'notch', 'direct-chat', 'personalize', 'connections', 'design-lab', 'companion')]
 FPS, LOOP, BLEND = 20, 100, 12
 # Notch captures keep a transparent margin and the pen toolbar an empty tail: trim both once.
 for q in (film / 'build' / 'plates-en').glob('u-*.png'):
