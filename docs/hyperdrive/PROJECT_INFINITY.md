@@ -271,6 +271,26 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 | Magic Pen | PARTIAL | Abre sin errores; no se repitió un dibujo real en esta versión |
 | Varias ventanas con el mismo título | FAIL (desde octubre) | `observe_foreground` enfoca la primera en vez de dejarlo sin confirmar |
 
+## RESTORE · 0.38.3 instalada y teléfono 0.2.37 (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Instalación 0.38.3 | INSTALLED | Fuente `d449c66b`; hashes 4/4; Defender 4/4 sin amenazas y activo; Companion PASS; `INSTALLED_RUNTIME_STARTED` |
+| Acts en Spaces sin herramientas | PASS_REAL instalado | FORGE creó el archivo pedido: 15 s, 1 llamada, 0,00009 USD |
+| Ollama Cloud (Chat) | PASS_REAL instalado | «17 por 23» → 391; ruta registrada `axx1.1` / `mimo-v2.6-flash`; 17,8 s hasta ver la respuesta, 4,6 s de ellos en el modelo |
+| REFLEX por voz (micrófono simulado) | PASS_REAL instalado | «abre la calculadora» → R0, sin modelo, `action_verified` en 8,3 s |
+| Hybrid por voz (micrófono simulado) | PASS_REAL instalado | «capital de Francia» → R1 con `mimo-v2.6-flash`, respuesta hablada. Texto de la respuesta: no registrado por la sonda |
+| Gemini Native | NOT_TESTED | `NATIVE_DISABLED`; lo activa el propietario porque gasta presupuesto |
+| AX Connect: sesión y catálogo | PASS_REAL instalado | Autenticado, ejecutor listo, 9 modelos |
+| AX Connect: Acts y uso automático | BLOCKED (reserva) | 1 % semanal hasta el 26-12, reserva del 30 % |
+| Magic Pen: explicación y diagrama 2D | PASS_REAL instalado | Ventana de prueba propia; leyó «Circuito de riego 4827» y sus tres piezas (13 s) y dibujó un diagrama de 3 pasos (33 s). Salió por AX Connect `gpt-6.1-sol`, elegido a mano en Magic Pen: la reserva solo frena a los Acts, así que estas dos pruebas gastaron cuota semanal del propietario. 3D: NOT_TESTED |
+| Catálogo, 50 accesos | PASS_REAL instalado (apertura) | 43 abren su vista sin errores. Alcance, Dictado y Música abren su panel; Magic Pen arriba; Enfocar arrancó y se canceló; Estudio 3D cambia de modo. «Las tres aperturas»: PARTIAL, sin errores pero su tarjeta no se vio |
+| Temporizador | PASS_REAL instalado | 3 s: `running` → `completed`, con aviso |
+| «Conectar IA» y traductor con proveedor propio | FAIL_REAL → corregido en fuente (0.38.4) | Rechazaba `mimo-v2.6-flash`: el servidor solo anunciaba el modelo guardado en la conexión, no el elegido en Inteligencia. `test_the_owners_chosen_model_is_announced` |
+| Ventanas abiertas con el avatar en el Notch | FAIL_REAL → corregido en fuente (0.38.4) | Ajustes desde la bandeja, voz o chat: la ventana se veía pero los clics la atravesaban. Arreglo probado en vivo en la app; `test-desktop-frontend.cjs` falla sin él |
+| Teléfono (Samsung A21s) | PHYSICAL (instalación) | 0.2.37 (58) sobre la 0.2.36, datos conservados, «Sincronizado». Chat, voz y widgets en el teléfono: NOT_TESTED |
+| Consumo de Ollama | Revisado | Las 446 llamadas de «AXX Ultra Geometry» del 22-12 son sobre todo de la misión FORJA (23:41–00:27), anterior al cambio a modelos baratos. Últimas 24 llamadas: ninguna a Kimi |
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
