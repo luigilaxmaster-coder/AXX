@@ -61,6 +61,10 @@ class CapabilityProviderTests(unittest.TestCase):
         self.assertEqual(self.dispatched,[])
 
     def test_act_inference_has_its_own_response_contract_and_no_tools(self):
+        original=self.provider._request
+        # Act admission fails closed unless the plan reports a usage window.
+        self.provider._request=lambda method,params=None,timeout=20: ({'ordinaryUsageAllowed':True,'rateLimits':{'primary':{'usedPercent':10}}}
+            if method=='account/rateLimits/read' else original(method,params,timeout))
         previous=self.provider.selected_model
         thread,results=self.background(request(model='gpt-6.1-terra'),purpose='act_inference')
         run=self.wait_started()
