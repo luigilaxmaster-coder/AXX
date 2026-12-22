@@ -525,7 +525,7 @@
     S.ui.provisional.textContent = S.transcript.provisional ? (S.transcript.stable ? ' ' : '') + S.transcript.provisional : '';
     const idleHint = idleDetailText();
     S.ui.detail.textContent = S.detail || (active ? '' : idleHint);
-    S.ui.chip.hidden = !active;
+    S.ui.chip.hidden = !active || !S.ui.panel.hidden;  // the chip reopens a hidden panel; with the panel open it only repeated its status
     S.ui.chip.dataset.state = state;
     S.ui.chipText.textContent = `AXX LIVE · ${label}`;
     S.ui.interrupt.hidden = !active;
@@ -534,11 +534,9 @@
     S.ui.openAuth.hidden = !(active && /autoriz|permiso|observa|perfil|acepta/i.test(S.detail || ''));
     if (S.ui.authBtn) {
       const activeProfile = S.activePolicyProfile;
-      S.ui.authBtn.textContent = activeProfile
-        ? `Perfil · ${activeProfile.preset} ${activeProfile.initiative}`
-        : 'Autorizaciones';
+      S.ui.authBtn.textContent = 'Permisos';  // preset codes like P6 I2 stay in the tooltip, not the everyday label
       S.ui.authBtn.title = activeProfile
-        ? `${activeProfile.name}: perfil aceptado por el propietario`
+        ? `${activeProfile.name} (${activeProfile.preset} ${activeProfile.initiative}): perfil aceptado por el propietario`
         : 'Centro de autorizaciones P0–P6';
     }
     S.ui.meter.style.width = `${Math.round(clamp(S.local.meter, 0, 1) * 100)}%`;

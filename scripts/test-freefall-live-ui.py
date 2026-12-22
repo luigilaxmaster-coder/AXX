@@ -191,7 +191,11 @@ def check_main(page, base):
     # ONE TOUCH: never show "Escuchando" before a real captured frame arrives.
     assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
     assert page.evaluate('() => Axx.freefallLive.capturing') is False
-    assert page.locator('#freefall-live-chip').is_visible()
+    assert not page.locator('#freefall-live-chip').is_visible()  # the open panel already shows the status
+    page.click('#ffl-close')
+    assert page.locator('#freefall-live-chip').is_visible()  # a hidden panel leaves the chip to reopen it
+    page.click('#freefall-live-chip')
+    assert page.locator('#freefall-live-panel').is_visible()
     assert page.locator('#ffl-hud-mode').count() == 1
     assert page.locator('#ffl-mic-toggle').count() == 1
     assert page.locator('#ffl-mute-reply').count() == 1

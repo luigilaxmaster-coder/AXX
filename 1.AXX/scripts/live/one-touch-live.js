@@ -56,6 +56,25 @@
   // -------------------------------------------------------------------------
   // HUD
   // -------------------------------------------------------------------------
+  // Icons come from Axx.icons as CSS masks, so the controls keep their live text labels untouched.
+  function setIcon(el, iconId) {
+    const svg = window.Axx?.icons?.renderSvg?.(iconId, 24);
+    if (el && svg) el.style.setProperty('--ffl-icon', `url("data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"'))}")`);
+  }
+  const ROUND = { 'ffl-mic-toggle': 'axx:voice', 'ffl-mute-reply': 'axx:speaker', 'ffl-share-screen': 'axx:screen',
+    'ffl-interrupt': 'axx:hand', 'ffl-stop': 'axx:power' };
+  const CHIPS = { 'ffl-pause': 'axx:pause', 'ffl-takeover': 'axx:pointer', 'ffl-release-control': 'axx:pointer', 'ffl-quick-settings': 'axx:sliders',
+    'ffl-setup-open': 'axx:checklist', 'ffl-auth-center-btn': 'axx:shield', 'ffl-open-auth': 'axx:shield' };
+  function dressControls(panel) {
+    // Inline !important: the global finish sheen and the #panel field size are layered !important rules that would
+    // otherwise draw on the label box of these keys and enlarge the mode picker; the circle carries the sheen instead.
+    for (const [id, icon] of Object.entries(ROUND)) { const el = $(id); if (el) { el.classList.add('ffl-round'); el.style.setProperty('box-shadow', 'none', 'important'); setIcon(el, icon); } }
+    $('ffl-hud-mode')?.style.setProperty('font-size', '12px', 'important');
+    for (const [id, icon] of Object.entries(CHIPS)) { const el = $(id); if (el) { el.classList.add('ffl-chip-btn'); setIcon(el, icon); } }
+    setIcon(panel.querySelector('.ffl-hud-mode'), 'axx:wave');
+    setIcon($('ffl-text-send'), 'axx:send');
+  }
+
   function injectHud() {
     const panel = $('freefall-live-panel');
     if (!panel) return false;
@@ -84,7 +103,7 @@
     add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
     const composer = document.createElement('form');
     composer.id = 'ffl-text-form'; composer.className = 'ffl-text-form';
-    composer.innerHTML = '<input id="ffl-text-input" type="text" maxlength="4000" autocomplete="off" placeholder="Escribe a Axx…" aria-label="Mensaje de texto para Axx LIVE"><button type="submit" id="ffl-text-send">Enviar</button>';
+    composer.innerHTML = '<input id="ffl-text-input" type="text" maxlength="4000" autocomplete="off" placeholder="Escribe a Axx…" aria-label="Mensaje de texto para Axx LIVE"><button type="submit" id="ffl-text-send" aria-label="Enviar"><span class="ffl-sr">Enviar</span></button>';
     panel.querySelector('.ffl-controls')?.before(composer);
     const hint = document.createElement('p');
     hint.id = 'ffl-setup-hint'; hint.className = 'ffl-detail'; hint.hidden = true;
@@ -99,6 +118,7 @@
     $('ffl-quick-settings').addEventListener('click', () => { void openSettings(state.activeTab || 'general'); });
     $('ffl-setup-open').addEventListener('click', () => { void openSetup(); });
     composer.addEventListener('submit', event => { event.preventDefault(); void sendHudText(); });
+    dressControls(panel);
     return true;
   }
 
@@ -115,6 +135,7 @@
       mic.setAttribute('aria-pressed', String(muted));
       mic.disabled = !connected;
       mic.textContent = !connected ? 'Micrófono desconectado' : muted ? 'Activar micrófono' : 'Micrófono';
+      setIcon(mic, !connected || muted ? 'axx:mic-off' : 'axx:voice');
       mic.title = connected ? '' : 'Termina e inicia LIVE para abrir el micrófono de nuevo.';
     }
     const mute = $('ffl-mute-reply');
@@ -122,6 +143,7 @@
       const muted = Boolean(st?.replyMuted || st?.profile?.tts?.silent_mode);
       mute.setAttribute('aria-pressed', String(muted));
       mute.textContent = muted ? 'Activar respuesta' : 'Silenciar respuesta';
+      setIcon(mute, muted ? 'axx:speaker-off' : 'axx:speaker');
     }
     const share = $('ffl-share-screen');
     if (share) {

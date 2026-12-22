@@ -1754,7 +1754,7 @@
       pendingActVoice = null;
       if(reader)reader.nextTurnVoiceProfile=av?Object.freeze({voiceURI:av.tts_profile_id||reader.voiceURI,
         rate:Number(av.speed)||reader.rate,lang:av.language||reader.lang}):null;
-      return origRead(text);
+      return origRead(author ? String(text).slice(author[0].length).trimStart() : text);  // the tag picks the voice; it is not read aloud
     };
   }
 

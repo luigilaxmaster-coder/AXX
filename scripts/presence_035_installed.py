@@ -372,7 +372,7 @@ def main():
             ui['liveActive'] = page.evaluate("() => Axx.freefallLive.active")
             ui['panelText'] = page.locator('#freefall-live-panel').inner_text()[:500]
             ui['stateLabel'] = page.locator('#ffl-state-label').inner_text()
-            ui['authButtonLabel'] = page.locator('#ffl-auth-center-btn').inner_text()
+            ui['authButtonLabel'] = page.locator('#ffl-auth-center-btn').get_attribute('title') or ''
             ui['duplexFull'] = page.evaluate("() => Axx.freefallLive.duplexFull")
             ui['aec'] = page.evaluate("() => Axx.freefallLive.aec")
             page.screenshot(path=str(OUT / 'presence-02-live-panel.png'))
@@ -385,7 +385,7 @@ def main():
                   and ('P6' in ui.get('authButtonLabel', '') or 'Perfil' in ui.get('authButtonLabel', '')),
                   {k: ui.get(k) for k in ('activePolicyProfile', 'liveActive', 'stateLabel', 'authButtonLabel', 'liveStartError')})
             check('Installed LIVE panel shows AXX LIVE session state and profile label',
-                  'AXX LIVE' in ui.get('panelText', '') and ui.get('authButtonLabel', '') != 'Autorizaciones',
+                  'AXX LIVE' in ui.get('panelText', '') and 'perfil aceptado' in ui.get('authButtonLabel', ''),
                   ui.get('panelText', '')[:160])
             if live_started:
                 page.evaluate("() => Axx.freefallLive.stop('acceptance_done')")

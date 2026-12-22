@@ -17,7 +17,7 @@
  if (!document.querySelector('link[href="scripts/sentinel.css"]')) document.head.append(css);
  const bar = document.createElement('section');
  bar.id = 'sentinel-panel'; bar.setAttribute('aria-label', 'Asistencia y contexto en vivo');
- bar.innerHTML = `<button id="slc-open" class="slc-launch" type="button" title="Abrir Inteligencia y asistencia"><span class="slc-mark">${icon('context')}</span><span class="slc-bar-copy"><strong>Asistencia · Auto Window</strong><span id="slc-bar-source">Inactiva · configura en Inteligencia y asistencia</span></span></button>
+ bar.innerHTML = `<button id="slc-open" class="slc-launch" type="button" title="Abrir Inteligencia y asistencia"><span class="slc-mark">${icon('context')}</span><span class="slc-bar-copy"><strong>Asistencia</strong><span id="slc-bar-source">Inactiva · configura en Inteligencia y asistencia</span></span></button>
   <span id="slc-bar-state" class="slc-state"><i></i><span>Desactivado</span></span>
   <button id="slc-pause" class="slc-icon-button" type="button" aria-label="Pausar asistencia" title="Pausar" hidden>${icon('pause')}</button>
   <button id="slc-stop" class="slc-icon-button" type="button" aria-label="Detener ahora y revocar permisos" title="Detener ahora" hidden>${icon('stop')}</button>
@@ -64,12 +64,12 @@
   const liveEnabled = Boolean(perms.live_context?.enabled);
   const state = !active ? 'OFF' : paused ? 'PAUSED' : liveEnabled ? (live.active ? (live.state || 'READY') : 'READY') : 'OFF';
   bar.dataset.state = state;
-  const stateLabel = !active ? 'Desactivado' : paused ? 'En pausa' : liveEnabled ? (live.active ? 'Live Context' : 'Listo') : (perms.computer_use?.active ? 'Computer Use' : 'Activo');
+  const stateLabel = !active ? 'Desactivado' : paused ? 'En pausa' : liveEnabled ? (live.active ? 'Viendo la pantalla' : 'Listo') : (perms.computer_use?.active ? 'Control activo' : 'Activo');
   $('slc-bar-state').lastElementChild.textContent = stateLabel;
   if (active) {
     $('slc-bar-source').textContent = liveEnabled
-      ? (app ? `${app}${title && app.toLowerCase() !== title.toLowerCase() ? ' · ' + title : ''}` : 'Auto Window · esperando aplicación relevante')
-      : `Computer Use ${perms.computer_use?.active ? 'activo' : 'preparado'} · sin observación automática`;
+      ? (app ? `${app}${title && app.toLowerCase() !== title.toLowerCase() ? ' · ' + title : ''}` : 'Esperando una ventana')
+      : `Control del equipo ${perms.computer_use?.active ? 'activo' : 'preparado'} · no mira la pantalla`;
   } else {
     $('slc-bar-source').textContent = 'Toca para configurar';
   }
