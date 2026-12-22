@@ -870,7 +870,8 @@ def execute_scout_research(
     return {
         'ok': True, 'provenance': prov_tag, 'artifact': art,
         'handoff': build_structured_handoff(act='SCOUT', objective=goal, status='completed',
-                                            result=f'{len(valid_source_names)} sources audited, {art["contradictions_count"]} contradictions, {len(injections_blocked)} injections blocked',
+                                            result=(str(parsed.get('summary') or '').strip()[:600] + '\n').lstrip()
+                                                   + f'Fuentes revisadas: {len(valid_source_names)} · contradicciones: {art["contradictions_count"]} · instrucciones ajenas bloqueadas: {len(injections_blocked)}',
                                             evidence='citations.json verified', artifact_ref=str(citations_path)),
     }
 

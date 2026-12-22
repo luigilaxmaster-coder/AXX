@@ -485,13 +485,43 @@ class AutomaticSelectionTests(unittest.TestCase):
 
     def test_image_context_budget_and_declared_tasks_are_required(self):
         self.config['providers'][0].update(capabilities=['text', 'vision'])
-        self.config['providers'][1].update(capabilities=['text', 'vision'], image_context_tokens=8192, tasks=['vision'])
+        self.config['providers'][1].update(capabilities=['text', 'vision'], image_context_tokens=8192, tasks=['vision'], max_output_tokens=800)
         adapter = self.adapter()
+        request = {'selection_mode': 'automatic_free', 'task': 'vision', 'messages': [
+            {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,aaaa'}}]}]}
+        result = adapter.route(request)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual([name for name, _ in self.calls], ['b'])
+        self.assertEqual(self.calls[-1][1]['max_tokens'], 512)
+        result = adapter.route({**request, 'generation': {'max_tokens': 1024}})
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(self.calls[-1][1]['max_tokens'], 800)
+        self.assertEqual([name for name, _ in self.calls], ['b', 'b'])
+
+    def test_reasoning_model_that_spends_the_target_thinking_gets_one_roomier_retry(self):
+        reasoning = self.provider('r')
+        reasoning.update(capabilities=['text', 'vision'], image_context_tokens=8192, tasks=['vision'], max_output_tokens=8192)
+        self.config['providers'] = [reasoning]
+        empty = {'choices': [{'message': {'role': 'assistant', 'content': ''}, 'finish_reason': 'length'}]}
+        full = {'choices': [{'message': {'role': 'assistant', 'content': 'a red square'}, 'finish_reason': 'stop'}]}
+        adapter = self.adapter()
+        transport = adapter.router.transport
+        def thinking(provider, payload, timeout):
+            self.calls.append((provider['name'], dict(payload)))
+            return copy.deepcopy(full if payload['max_tokens'] >= 4096 else empty)
+        adapter.router.transport = thinking
         result = adapter.route({'selection_mode': 'automatic_free', 'task': 'vision', 'messages': [
             {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,aaaa'}}]}]})
         self.assertTrue(result['ok'], result)
-        self.assertEqual([name for name, _ in self.calls], ['b'])
-        self.assertEqual(self.calls[-1][1]['max_tokens'], 1024)
+        self.assertEqual([payload['max_tokens'] for _, payload in self.calls], [512, 4096])
+
+    def test_explicit_budget_is_not_expanded_after_a_length_stop(self):
+        self.config['providers'] = [self.provider('r', max_output_tokens=8192)]
+        self.responses['r'] = {'choices': [{'message': {'role': 'assistant', 'content': ''}, 'finish_reason': 'length'}]}
+        result = self.request(self.adapter(), generation={'max_tokens': 300})
+        self.assertFalse(result['ok'])
+        self.assertTrue(self.calls)
+        self.assertTrue(all(payload.get('max_tokens') == 300 for _, payload in self.calls), self.calls)
 
     def test_tool_capabilities_and_context_include_tool_definitions(self):
         self.config['providers'][1]['capabilities'] = ['text', 'tools']

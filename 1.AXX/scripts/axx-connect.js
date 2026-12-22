@@ -25,6 +25,13 @@
     const originalChat = Axx.BrainClient.prototype.chat;
     const connectionError = (code, message) => Object.assign(new Error(code + ': ' + message), {code});
     const catalog = engine => [...new Set((engine.models || []).map(item => typeof item === 'string' ? item : item.model || item.id).filter(item => typeof item === 'string' && item.length <= 200))].slice(0,100);
+    // An authenticated session without models is not a working connection, so it is said first.
+    const catalogNotice = engine => {
+        if (engine.authenticated !== true || engine.local_connection_enabled === false) return '';
+        const reason = engine.catalog_error?.message ? ' ' + String(engine.catalog_error.message).slice(0, 200) : '';
+        if (!catalog(engine).length) return 'Sesión iniciada, pero sin catálogo de modelos.' + reason + ' Pulsa Actualizar estado o Reconectar. ';
+        return engine.catalog_state === 'stale' ? 'Catálogo sin actualizar: se muestra la última lista válida.' + reason + ' ' : '';
+    };
     function renderProfile() {
         const engine = state.engine || {}, id = $('axx-connect-model').value;
         const item = (engine.model_catalog || engine.models || []).find(m => typeof m === 'string' ? m === id : (m.model || m.id) === id);
@@ -34,7 +41,7 @@
     function renderModels(engine) {
         const select = $('axx-connect-model'), selected = state.draftModel || (c.data.prefs.provider === 'chatgpt' ? c.data.prefs.model || '' : '');
         const models = catalog(engine), placeholder = document.createElement('option');
-        placeholder.value = ''; placeholder.textContent = 'Selecciona un modelo';
+        placeholder.value = ''; placeholder.textContent = engine.authenticated === true && !models.length ? 'Catálogo no disponible' : 'Selecciona un modelo';
         select.replaceChildren(placeholder);
         for (const id of models) { const option = document.createElement('option'); option.value = id; option.textContent = id; select.append(option); }
         if (selected && !models.includes(selected)) { const unavailable = document.createElement('option'); unavailable.value = selected; unavailable.textContent = 'No disponible: ' + selected; unavailable.disabled = true; select.append(unavailable); }
@@ -54,9 +61,13 @@
                 const authenticated = e.local_connection_enabled !== false && e.authenticated === true;
                 const verified = authenticated && e.inference_verified === true && e.model === c.data.prefs.model;
                 const engineState = ['connected', 'authenticated'].includes(e.state) && !authenticated ? 'desconectado · autenticación no acreditada' : e.state === 'connected' && !verified ? 'autenticado · modelo seleccionado por verificar' : e.state;
-                status('Motor: ' + (engineState || (authenticated ? 'autenticado · inferencia por verificar' : 'desconectado')) + ' · Ejecutor: ' + (result.executor === 'ready' ? 'disponible' : 'desconectado') + (e.model ? ' · ' + e.model : ''));
+                // Without a session the catalog notice is silent, so a runtime that never started must still say why.
+                const startFailure = !authenticated && e.error ? (typeof e.diagnostic === 'string' && e.diagnostic ? e.diagnostic : e.error.message || e.error.code || '') : '';
+                const runtime = e.runtime?.version ? ' · Codex ' + e.runtime.version : '';
+                status(catalogNotice(e) + 'Motor: ' + (engineState || (authenticated ? 'autenticado · inferencia por verificar' : 'desconectado')) + ' · Ejecutor: ' + (result.executor === 'ready' ? 'disponible' : 'desconectado') + (e.model ? ' · ' + e.model : '') + runtime + (startFailure ? ' — ' + String(startFailure).slice(0, 300) : ''));
+                if ($('axx-connect-verify')) $('axx-connect-verify').disabled = !!state.active || catalog(e).length === 0;
                 $('chatgpt-badge')?.classList.toggle('connected', verified);
-                if ($('chatgpt-badge-text')) $('chatgpt-badge-text').textContent = verified ? 'Inferencia verificada' : authenticated ? 'Sesión autenticada · verificar motor' : 'Desconectado';
+                if ($('chatgpt-badge-text')) $('chatgpt-badge-text').textContent = verified ? 'Inferencia verificada' : authenticated ? catalog(e).length ? 'Sesión autenticada · verificar motor' : 'Sesión sin catálogo de modelos' : 'Desconectado';
                 if ($('chatgpt-user-label')) $('chatgpt-user-label').textContent = e.account?.planType || e.plan_type || 'Sesión gestionada por Codex';
                 if ($('chatgpt-auth-unauthed')) $('chatgpt-auth-unauthed').hidden = authenticated;
                 if ($('chatgpt-auth-authed')) $('chatgpt-auth-authed').hidden = !authenticated;
@@ -280,7 +291,7 @@
             await refresh();
             status('Respuesta comprobada. Ahora Axx usa ' + selected + '.');
         } catch (e) { await refresh().catch(()=>{}); status('No se cambió el modelo: ' + error(e)); }
-        finally { button.disabled = false; }
+        finally { button.disabled = catalog(state.engine || {}).length === 0; }
     };
     const stop = () => { if (state.active) void api('POST', 'cancel', {request_id: state.active}).catch(e => status(error(e))); if (state.loginPending) { state.loginPending = false; void api('POST','login-cancel',{}).catch(e => status(error(e))); } c.cancelRequest(); };
     $('axx-connect-stop').onclick = stop;

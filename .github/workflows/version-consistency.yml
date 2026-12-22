@@ -85,9 +85,11 @@ jobs:
       - name: Resource origins, file leases and authenticated binding
         run: python -m unittest backend.tests.test_resource_bindings backend.tests.test_resource_binding_http -q
       - name: Mission attention policy and durable admission
-        run: python -m unittest backend.tests.test_mission_attention backend.tests.test_anticipation backend.tests.test_anticipation_http -q
+        run: python -m unittest backend.tests.test_mission_attention backend.tests.test_mission_cloud_recovery backend.tests.test_anticipation backend.tests.test_anticipation_http -q
       - name: Inference routing and worker regressions
         run: python -m unittest discover -s backend/inference/tests -q
+      - name: Windows host identity without WMI
+        run: python -m unittest backend.tests.test_host_environment -q
       - name: Planning, privacy and command regressions
         run: python -m unittest backend.tests.test_prompts backend.tests.test_command_language backend.tests.test_command_sequences backend.tests.test_action_learning backend.tests.test_goal_cycle backend.tests.test_command_library backend.tests.test_provider_settings backend.tests.test_mission_model_budget backend.tests.test_learning_read_concurrency backend.tests.test_planning_context backend.tests.test_source_destinations backend.tests.test_source_dispatch backend.tests.test_anticipation_context_sources -q
       - name: Mission outcomes and bounded continuation
@@ -106,6 +108,8 @@ jobs:
         run: python -m unittest backend.tests.test_application_versions -v
       - name: Connect memory and compatibility regressions
         run: python -m unittest discover -s backend/connect/tests -q
+      - name: Connect model catalog, selection and disconnection in the real page
+        run: node 1.AXX/scripts/test-axx-connect.cjs
       - name: Notch identity, navigation and direct-chat regressions
         run: |
           node scripts/test-notch-docking.cjs
@@ -124,8 +128,11 @@ jobs:
         run: python -m unittest backend.tests.test_commands_http backend.tests.test_chat_store backend.mobile.tests.test_gateway backend.tests.test_phase6_tools -q
       - name: Group context adoption against the real chat backend (phase 6)
         run: node scripts/test-chat-groups.cjs
-      - name: Sentinel inspector design and permission controls
-        run: python 1.AXX/scripts/test-sentinel-ui.py -q
+      - name: Sentinel status and grouped permission controls
+        run: |
+          python 1.AXX/scripts/test-sentinel-ui.py -q
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/test-simplicity-ui.py
       - name: Composer tools through the real page and backend (scripted provider, phase 6)
         run: node 1.AXX/scripts/test-composer-tools.cjs
       - name: Telegram and desktop command regressions
@@ -154,3 +161,51 @@ jobs:
         run: node scripts/test-installed-stale-lesson.cjs --self-test
       - name: Acoustic acceptance harness guards (no hardware)
         run: node scripts/test-installed-acoustic.cjs --self-test
+      - name: Interface contracts recovered from outside CI
+        shell: pwsh
+        run: |
+          # These contracts resolve Playwright from the owner's tool cache; point that path at the pinned install.
+          $modules = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'
+          New-Item -ItemType Directory -Force $modules | Out-Null
+          New-Item -ItemType Junction -Force -Path (Join-Path $modules 'playwright') -Target (Resolve-Path node_modules/playwright) | Out-Null
+          $failed = @()
+          foreach ($test in @(
+            '1.AXX/scripts/notch/test-notch-core.cjs',
+            '1.AXX/scripts/notch/test-notch-obsidian.cjs',
+            '1.AXX/scripts/notch/test-notch-personalization.cjs',
+            '1.AXX/scripts/notch/test-notch-ui.cjs',
+            '1.AXX/scripts/test-ambient-audio.cjs',
+            '1.AXX/scripts/test-browser-runtime.cjs',
+            '1.AXX/scripts/test-chat-usability.cjs',
+            '1.AXX/scripts/test-conversational-filler.cjs',
+            '1.AXX/scripts/test-desktop-frontend.cjs',
+            '1.AXX/scripts/test-diagram-link.cjs',
+            '1.AXX/scripts/test-dictation-engine.cjs',
+            '1.AXX/scripts/test-dictation-runtime.cjs',
+            '1.AXX/scripts/test-global-dictation-runtime.cjs',
+            '1.AXX/scripts/test-graphics-perf.cjs',
+            '1.AXX/scripts/test-magic-pen-multidomain.cjs',
+            '1.AXX/scripts/test-native-capture.cjs',
+            '1.AXX/scripts/test-native-music.cjs',
+            '1.AXX/scripts/test-nexus-ui-closures.cjs',
+            '1.AXX/scripts/test-skill-context.cjs',
+            '1.AXX/scripts/test-skill-lessons.cjs',
+            '1.AXX/scripts/test-skill-revalidation.cjs',
+            '1.AXX/scripts/test-sound-runtime.cjs',
+            '1.AXX/scripts/test-spaces-acts-ui.cjs',
+            '1.AXX/scripts/test-system-music.cjs',
+            '1.AXX/scripts/test-tools-interaction.cjs',
+            '1.AXX/scripts/test-voice-surprise.cjs',
+            '1.AXX/scripts/test-window-content.cjs',
+            '1.AXX/scripts/test-window-scroll-layout.cjs',
+            'scripts/test-file-transcription.cjs',
+            'scripts/test-optical-glass.cjs',
+            'scripts/test-phase1-interaction.cjs',
+            'scripts/test-quick-reply.cjs'
+          )) {
+            Write-Host "== $test"
+            node $test
+            if ($LASTEXITCODE) { $failed += $test }
+          }
+          if ($failed) { throw ('Failed: ' + ($failed -join ', ')) }
+        timeout-minutes: 20

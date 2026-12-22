@@ -1912,6 +1912,7 @@ class LiveService:
         personal_status = (personal or {}).get('status') or 'PENDING_OWNER_ACCEPTANCE'
         budget = self.budget(None)
         native_budget = (profile.get('native_live') or {}).get('budget') or {}
+        native_requested = engine.get('effective_mode') in ('native', 'duplex_experimental')
         components = [
             {'id': 'microphone', 'label': 'Micrófono',
              'status': 'READY' if mic_ready else 'CLIENT_CHECK_REQUIRED',
@@ -1943,7 +1944,7 @@ class LiveService:
              'detail': f"Endpoint {systemone.get('endpoint_path', '/v1/systemone')} · {systemone.get('model')}",
              'remediation': None if laya_ready or not laya_enabled else 'Inicia laya-serve local o desactiva Laya; AXX no descarga pesos sin autorización.'},
             {'id': 'gemini_live', 'label': 'Gemini Native Live',
-             'status': 'READY' if admission.get('allowed') else ('DISABLED' if admission.get('reason') in
+             'status': 'READY' if admission.get('allowed') else ('NEEDS_ACTION' if native_requested else 'DISABLED' if admission.get('reason') in
                        ('HYBRID_DEFAULT', 'NATIVE_DISABLED') else 'NEEDS_ACTION'),
              'detail': f"Credencial Vault: {vault_state} · Créditos GDP: {native_budget.get('gdp_credit_eligibility', 'unverified')} · {admission.get('reason')}",
              'remediation': None if admission.get('allowed') else
@@ -1979,7 +1980,8 @@ class LiveService:
         local_ready = bool(asr_available and voice_ready)
         # Native supplies ASR and output audio itself. Its readiness must not
         # depend on optional local engines; Hybrid still needs both local paths.
-        overall = 'READY' if conversation_ready and (admission.get('allowed') or local_ready) else 'DEGRADED'
+        selected_engine_ready = not native_requested or bool(admission.get('allowed'))
+        overall = 'READY' if selected_engine_ready and conversation_ready and (admission.get('allowed') or local_ready) else 'DEGRADED'
         return {
             'schema_version': 1, 'generated_at': self.wall_clock(),
             'conversation_id': conversation_id, 'overall': overall,

@@ -1624,7 +1624,13 @@
       return;
     }
     if (!Axx.companion?.send) { setDetail('No pude enviar el seguimiento al chat.'); return; }
-    if (event.routing && event.routing.available !== true) {
+    // A deliberately selected ChatGPT conversation keeps its existing Connect
+    // transport, account/quota checks and voice model. Hybrid's automatic
+    // Ollama recommendation must not silently replace that personal selection.
+    const prefs = Axx.companion.data?.prefs;
+    const manualConnect = prefs?.provider === 'chatgpt' && prefs.selection_mode === 'manual'
+      && typeof prefs.model === 'string' && prefs.model.trim().length > 0;
+    if (!manualConnect && event.routing && event.routing.available !== true) {
       const why = String(event.routing.reason || '').slice(0, 140);
       setDetail(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
       return;
@@ -1633,7 +1639,7 @@
       // A newer spoken turn replaces one still waiting; otherwise send() would silently drop it.
       if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
       Axx.companion._forceVoiceReplyOnce = true;
-      await Axx.companion.send(text, { source: 'voice', liveRoute: event.routing });
+      await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
     } catch (error) {
       setDetail(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {

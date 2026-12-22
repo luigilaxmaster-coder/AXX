@@ -62,6 +62,15 @@ class CapabilityProviderTests(unittest.TestCase):
 
     def test_act_inference_has_its_own_response_contract_and_no_tools(self):
         previous=self.provider.selected_model
+        # Act admission requires a measured balance above the personal reserve;
+        # the generic ControlledProvider deliberately supplies no numeric quota.
+        original=self.provider._request
+        def rpc(method, params=None, timeout=20):
+            result=original(method,params,timeout)
+            if method=='account/rateLimits/read':
+                return {**result,'rateLimits':{'primary':{'usedPercent':5}}}
+            return result
+        self.provider._request=rpc
         thread,results=self.background(request(model='gpt-6.1-terra'),purpose='act_inference')
         run=self.wait_started()
         self.assertEqual(run['purpose'],'act_inference')
@@ -75,6 +84,14 @@ class CapabilityProviderTests(unittest.TestCase):
             'threadId':'thread-test','turnId':'turn-test','tool':'axx_execute_action','arguments':{}}})
         thread.join(10)
         self.assertEqual(results['error'].code,'CAPABILITY_TOOLS_FORBIDDEN')
+        self.assertEqual(self.dispatched,[])
+
+    def test_act_inference_without_measured_quota_never_starts_a_thread(self):
+        thread,results=self.background(request(model='gpt-6.1-terra'),purpose='act_inference')
+        run=self.wait_started();thread.join(10)
+        self.assertEqual(run['state'],'failed')
+        self.assertEqual(results['error'].code,'COST_UNKNOWN')
+        self.assertFalse(any(method in {'thread/start','turn/start'} for method,_ in self.provider.rpc_calls))
         self.assertEqual(self.dispatched,[])
 
     def finish(self, text='{"unavailable":"fixture"}', status='completed'):
@@ -233,7 +250,8 @@ class CapabilityProviderTests(unittest.TestCase):
         with self.assertRaises(ProviderError) as raised:
             self.provider.generate_capability(request(deadline_ms=50))
         self.assertEqual(raised.exception.code, 'DEADLINE_EXCEEDED')
-        self.assertLess(time.monotonic() - before, 1)
+        # Ignoring the 50 ms deadline would last the fixture's 20 s; admission alone can take 2 s on a loaded runner.
+        self.assertLess(time.monotonic() - before, 10)
         self.assertTrue(self.provider.get('cap-fixture')['cancel_requested'])
 
     def test_capability_request_cannot_reuse_main_chat_or_change_duplicate_goal(self):

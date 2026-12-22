@@ -184,6 +184,10 @@ class UnifiedIntelligencePolicy:
         return decision
 
 
+# One larger, bounded retry when the first LIVE answer ran out of output budget while thinking.
+LIVE_LENGTH_RETRY_TOKENS = {'R1': 2048, 'R2': 4096, 'R3': 2048}
+
+
 def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None = None):
     """Bridge Native tool calls to the existing InferenceAdapter (Ollama Cloud).
 
@@ -245,10 +249,22 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
             'selection_mode': 'manual', 'conversation_id': str(context.get('conversation_id') or 'live-native')[:120],
             'generation': {'max_tokens': 512 if route == 'R2' else 384},
         }
+        budget_context = {'subsystem': 'live_native', 'project_id': 'axx-live', 'priority': 'human'}
         try:
-            result = adapter.route(envelope, budget_context={
-                'subsystem': 'live_native', 'project_id': 'axx-live',
-                'priority': 'human'})
+            result = adapter.route(envelope, budget_context=dict(budget_context))
+            # A reasoning model (MiMo on R2) can spend the whole small LIVE budget on thinking and
+            # return no text. Like Magic Pen, retry once with a larger bounded budget; the retry is a
+            # separate routed call, so the router admits and counts it against the same budgets.
+            error = result.get('error') if isinstance(result, dict) and not result.get('ok') else None
+            if isinstance(error, dict) and (error.get('finish_reason') == 'length'
+                                            or 'finish_reason=length' in str(error.get('message') or '')):
+                first = envelope['generation']['max_tokens']
+                envelope = {**envelope, 'generation': {**envelope['generation'],
+                                                       'max_tokens': LIVE_LENGTH_RETRY_TOKENS[route]}}
+                result = adapter.route(envelope, budget_context=dict(budget_context))
+                if isinstance(result, dict):
+                    result = {**result, 'length_retry': {'from_max_tokens': first,
+                                                         'to_max_tokens': envelope['generation']['max_tokens']}}
         except Exception as exc:
             return {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160],
                     'engine': 'ollama_cloud', 'route': route, 'model': model}
@@ -272,6 +288,7 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
         return {'ok': True, 'engine': 'ollama_cloud', 'route': route, 'model': model,
                 'text': text_out[:6000], 'tokens_in': tokens_in, 'tokens_out': tokens_out,
                 'usage': usage, 'provider_name': provider_name,
-                'route_evidence': result.get('route') if isinstance(result.get('route'), dict) else None}
+                'route_evidence': result.get('route') if isinstance(result.get('route'), dict) else None,
+                **({'length_retry': result['length_retry']} if 'length_retry' in result else {})}
 
     return reason

@@ -12,10 +12,10 @@ import copy
 import json
 import math
 import os
-import platform
 import re
 import time
 from typing import Any, Callable
+from backend.host_environment import host_environment
 
 SETUP_VERSION = 1
 ENGINE_EXPERIENCE_MODES = ('automatic', 'hybrid', 'native')
@@ -374,7 +374,7 @@ def mode_profiles() -> list[dict[str, Any]]:
 
 def hardware_snapshot(governor: Any = None) -> dict[str, Any]:
     snapshot: dict[str, Any] = {
-        'platform': platform.system(), 'machine': platform.machine(),
+        'platform': host_environment().system, 'machine': host_environment().machine,
         'cpu_percent': None, 'ram_percent': None, 'ram_available_mb': None,
         'gpu': {'state': 'UNKNOWN', 'detail': 'No se consultó hardware GPU adicional.'},
         'hardware_profile': None, 'resource_profile': None,
