@@ -474,7 +474,11 @@ class SentinelService:
                 grant['source_dirty'] = False
                 if grant.get('event_watch'):
                     self._poll_changes(grant)
-                    if grant['event_revision'] != capture_revision: grant['state'] = 'STALE'
+                    # The scheduler thread may already have consumed an event that arrived mid-capture;
+                    # compare revisions so that event still marks this evidence dirty.
+                    if grant['event_revision'] != capture_revision:
+                        grant['state'] = 'STALE'
+                        grant['source_dirty'] = True
                 evidence['source_revision'] = capture_revision
                 grant['count'] += 1
                 grant['changes'] += int(changed)

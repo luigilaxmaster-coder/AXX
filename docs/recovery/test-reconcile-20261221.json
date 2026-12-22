@@ -1,0 +1,4057 @@
+{
+ "date": "2026-12-21",
+ "head": "4929a9a2a67f92cbfe450ce64fc485dd182ba2da",
+ "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
+ "python": "3.13.18",
+ "probe": {
+  "os_name": "posix",
+  "server_import": "ModuleNotFoundError: No module named 'psutil'",
+  "artifact_creation": "ARTIFACT_CREATION_UNAVAILABLE: no se pudo mantener una raíz segura durante la creación"
+ },
+ "tool": "scripts/restore/reconcile_tests.py",
+ "overrides": "docs/recovery/test-reconcile-overrides.json",
+ "files": 475,
+ "totals": {
+  "passing": 210,
+  "passing_with_skips": 21,
+  "skipped": 15,
+  "real_failure": 0,
+  "missing_dependency": 164,
+  "environment_limit": 60,
+  "obsolete": 1,
+  "timeout": 0,
+  "harness_needs_arguments": 4,
+  "unclassified": 0
+ },
+ "named_in_ci": {
+  "missing_dependency": 37,
+  "passing": 45,
+  "environment_limit": 30,
+  "passing_with_skips": 5,
+  "skipped": 3
+ },
+ "not_named_in_ci": {
+  "missing_dependency": 127,
+  "environment_limit": 30,
+  "passing": 165,
+  "passing_with_skips": 16,
+  "skipped": 12,
+  "harness_needs_arguments": 4,
+  "obsolete": 1
+ },
+ "previous_sweep_71": {
+  "missing_dependency": 42,
+  "environment_limit": 28,
+  "obsolete": 1
+ },
+ "previous_sweep_timeouts": {
+  "backend/tests/test_acts_ui.py": "missing_dependency",
+  "backend/tests/test_guidance_ui.py": "missing_dependency"
+ },
+ "rows": [
+  {
+   "file": "1.AXX/scripts/test-converter-ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "1.AXX/scripts/test-sentinel-ui.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "1.AXX/scripts/test-transfer-ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/actions/tests/test_action_executor.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.actions.tests.test_action_executor.ActionExecutorTests::test_file_artifact_lifecycle",
+    "backend.actions.tests.test_action_executor.ActionExecutorTests::test_file_artifact_precondition_blocks_system_directory"
+   ]
+  },
+  {
+   "file": "backend/actions/tests/test_application_flows.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.actions.tests.test_application_flows.ApplicationFlowTests::test_approval_unknown_and_idempotent_no_repeat"
+   ]
+  },
+  {
+   "file": "backend/actions/tests/test_executor_guards.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.actions.tests.test_executor_guards.ExecutorGuardTests::test_failed_filter_discards_raw_output_and_never_repeats_effect",
+    "backend.actions.tests.test_executor_guards.ExecutorGuardTests::test_retention_filter_runs_after_verification_before_any_result_commit",
+    "backend.actions.tests.test_executor_guards.ExecutorGuardTests::test_verifier_crash_preserves_unknown_effect_and_replay"
+   ]
+  },
+  {
+   "file": "backend/actions/tests/test_window_content.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/actions/tests/test_windows_automation.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.actions.tests.test_windows_automation.WindowsAutomationTests::test_ambiguous_background_windows_are_not_focused",
+    "backend.actions.tests.test_windows_automation.WindowsAutomationTests::test_metadata_only_enumeration_never_reads_window_titles",
+    "backend.actions.tests.test_windows_automation.WindowsAutomationTests::test_set_value_uses_fixed_mta_worker_and_json_not_script_input",
+    "backend.actions.tests.test_windows_automation.WindowsAutomationTests::test_uia_cancellation_terminates_worker_promptly",
+    "backend.actions.tests.test_windows_automation.WindowsAutomationTests::test_uia_timeout_is_uncertain_and_reported_for_reconciliation",
+    "backend.actions.tests.test_windows_automation.WindowsAutomationTests::test_worker_proves_rejection_before_write_is_not_uncertain"
+   ]
+  },
+  {
+   "file": "backend/code_studio/test_runner.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "standalone script exit 0",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_act_quota.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_antigravity_transport.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_client_login.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_codex_project.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_desktop_sessions.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_http.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.connect.tests.test_http"
+   ]
+  },
+  {
+   "file": "backend/connect/tests/test_mcp.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0 (requirements-axx-connect.txt). The 2.x Server has no list_tools decorator, so the fixture server dies and the client sees Connection closed.",
+   "failing_tests": [
+    "backend.connect.tests.test_mcp.MCPProcessTests::test_real_stdio_discovery_and_invalid_input"
+   ]
+  },
+  {
+   "file": "backend/connect/tests/test_model_catalog.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_optional_com.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_project_permissions.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_provider.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 87 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_provider_capability.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "17 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_runtime_selection.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_service.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.connect.tests.test_service.ConnectServiceTests::test_provider_cancellation_scoped_to_admitted_run_and_rejects_foreign_ids",
+    "backend.connect.tests.test_service.ConnectServiceTests::test_verified_procedure_survives_restart_and_preserves_write_approval",
+    "backend.connect.tests.test_service.ConnectServiceTests::test_write_requires_existing_approval_and_idempotent_content_hash"
+   ]
+  },
+  {
+   "file": "backend/connect/tests/test_subscriptions.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "2 of 21 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/connect/tests/test_task_memory.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.connect.tests.test_task_memory"
+   ]
+  },
+  {
+   "file": "backend/inference/tests/test_adapter_cancellation.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "11 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_adaptive_output_tokens.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_attempt_budget.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_automatic_selection.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "2 of 2 failing tests: missing_dependency_indirect",
+   "failing_tests": [
+    "backend.inference.tests.test_automatic_selection.AutomaticSelectionTests::test_actual_worker_persists_automatic_route_receipt_for_host_outcome",
+    "backend.inference.tests.test_automatic_selection.AutomaticSelectionTests::test_real_worker_capacity_error_proves_no_upstream_inference"
+   ]
+  },
+  {
+   "file": "backend/inference/tests/test_freellmapi.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "3 of 21 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_hardened_router.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "18 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_keyless.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_local_choices.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_model_candidates.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency_indirect",
+   "failing_tests": [
+    "backend.inference.tests.test_model_candidates.ModelCandidateTests::test_actual_worker_evaluation_records_evidence_and_applies_only_verified_priority"
+   ]
+  },
+  {
+   "file": "backend/inference/tests/test_source_destination_policy.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "2 of 2 failing tests: missing_dependency_indirect",
+   "failing_tests": [
+    "backend.inference.tests.test_source_destination_policy.SourceDestinationPolicyTests::test_live_host_revocation_between_http_attempts_denies_second_endpoint",
+    "backend.inference.tests.test_source_destination_policy.SourceDestinationPolicyTests::test_real_loopback_worker_admits_two_destinations_without_payload_authority"
+   ]
+  },
+  {
+   "file": "backend/inference/tests/test_source_destination_settings.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/inference/tests/test_spatial_transport.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/memory/tests/test_procedural_memory.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.memory.tests.test_procedural_memory.ProceduralMemoryTests::test_complete_procedural_lifecycle_across_restart"
+   ]
+  },
+  {
+   "file": "backend/mobile/tests/test_ambient_audio.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_appearance.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_avatar_customization.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_companion_schema.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_control.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_cursor_material.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_desktop_automation_input.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "16 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_dictation.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_file_browse_routes.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_gateway.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "16 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_input_hooks.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_missions.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_mobile3_upgrades.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_network.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_pairing_qr.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "qrcode not installed; the teardown sqlite error follows the failed setup.",
+   "failing_tests": [
+    "backend.mobile.tests.test_pairing_qr.PairingQrTests::test_build_check_generates_real_svg_without_gateway",
+    "backend.mobile.tests.test_pairing_qr.PairingQrTests::test_real_management_route_returns_rendered_qr_and_one_time_link",
+    "backend.mobile.tests.test_pairing_qr.PairingQrTests::test_real_management_route_returns_rendered_qr_and_one_time_link"
+   ]
+  },
+  {
+   "file": "backend/mobile/tests/test_shared_state.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_task_memory.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_transfer.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "21 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_trust_store.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_voice.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/mobile/tests/test_widgets.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "28 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/sync/test_identity_sync.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_act_appearance.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_act_appearance"
+   ]
+  },
+  {
+   "file": "backend/tests/test_act_avatar_lifecycle.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_act_avatar_lifecycle"
+   ]
+  },
+  {
+   "file": "backend/tests/test_act_computer.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_act_computer"
+   ]
+  },
+  {
+   "file": "backend/tests/test_act_delegation.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_act_delegation"
+   ]
+  },
+  {
+   "file": "backend/tests/test_act_lifecycle.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_act_lifecycle"
+   ]
+  },
+  {
+   "file": "backend/tests/test_act_tools.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_act_tools"
+   ]
+  },
+  {
+   "file": "backend/tests/test_action_language.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_action_language.ActionLanguageTests::test_windows_inventory_uses_last_observed_apps_after_timeout"
+   ]
+  },
+  {
+   "file": "backend/tests/test_action_learning.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_action_learning.ActionLearningTests::test_binding_only_step_accepts_omitted_empty_inputs_and_reads_verified_path",
+    "backend.tests.test_action_learning.ActionLearningTests::test_invented_final_check_is_repaired_before_creating_the_file",
+    "backend.tests.test_action_learning.ActionLearningTests::test_model_plan_writes_real_file_hashes_it_and_learns_only_after_execution"
+   ]
+  },
+  {
+   "file": "backend/tests/test_activation_center_and_local_apis.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_activation_center_and_local_apis"
+   ]
+  },
+  {
+   "file": "backend/tests/test_acts_code_tools.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_acts_code_tools"
+   ]
+  },
+  {
+   "file": "backend/tests/test_acts_complete_handoff.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_acts_complete_handoff"
+   ]
+  },
+  {
+   "file": "backend/tests/test_acts_http_admission.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_acts_http_admission"
+   ]
+  },
+  {
+   "file": "backend/tests/test_acts_inference.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_acts_inference"
+   ]
+  },
+  {
+   "file": "backend/tests/test_acts_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_acts_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_acts_ux_improvements.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_acts_ux_improvements"
+   ]
+  },
+  {
+   "file": "backend/tests/test_aerodynamic_rotor_assembly.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_agent_profiles_and_chat_bindings.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_agent_transport_probes.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_ai_memory_lifecycle.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 2 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_ambient_experience.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "OmegaOverlayProcess enables the diagnostic HUD only when os.name == 'nt' (backend/omega/overlay_and_fixture.py:200).",
+   "failing_tests": [
+    "backend.tests.test_ambient_experience.AmbientExperienceTests::test_diagnostic_hud_disabled_by_default"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_anticipation.AnticipationTests::test_acceptance_usefulness_and_correction_are_distinct",
+    "backend.tests.test_anticipation.AnticipationTests::test_causal_chain_stops_after_one_verification_and_never_infers_preference",
+    "backend.tests.test_anticipation.AnticipationTests::test_changed_file_at_dispatch_boundary_fails_without_executor_receipt",
+    "backend.tests.test_anticipation.AnticipationTests::test_checkpoint_prepares_existing_plan_without_repeating_verified_effect",
+    "backend.tests.test_anticipation.AnticipationTests::test_correction_required_feedback_is_one_signal_across_retries_restart_and_connections",
+    "backend.tests.test_anticipation.AnticipationTests::test_crash_before_dispatch_is_uncertain_and_never_retried",
+    "backend.tests.test_anticipation.AnticipationTests::test_downshift_revocation_cancel_and_global_pause_do_not_revive",
+    "backend.tests.test_anticipation.AnticipationTests::test_duplicate_accept_and_two_service_claims_execute_once",
+    "backend.tests.test_anticipation.AnticipationTests::test_event_retention_follows_its_profile_instead_of_longest_profile",
+    "backend.tests.test_anticipation.AnticipationTests::test_existing_artifacts_at_first_initialization_are_not_observed",
+    "backend.tests.test_anticipation.AnticipationTests::test_expiry_no_backfill_and_profile_upgrade_never_executes_old_plan",
+    "backend.tests.test_anticipation.AnticipationTests::test_forget_during_preparation_pauses_plan_without_recreating_context",
+    "backend.tests.test_anticipation.AnticipationTests::test_forget_only_anticipation_memory_and_preserves_command_receipts",
+    "backend.tests.test_anticipation.AnticipationTests::test_full_without_grant_never_reads_and_permission_is_task_bound",
+    "backend.tests.test_anticipation.AnticipationTests::test_legacy_correction_totals_are_preserved_without_counting_new_replays",
+    "backend.tests.test_anticipation.AnticipationTests::test_new_grant_does_not_automatically_accept_an_old_full_proposal",
+    "backend.tests.test_anticipation.AnticipationTests::test_new_service_preserves_another_live_owners_claim",
+    "backend.tests.test_anticipation.AnticipationTests::test_preparation_cancel_before_body_never_overwrites_cancellation",
+    "backend.tests.test_anticipation.AnticipationTests::test_preparation_cancel_during_body_pauses_existing_plan",
+    "backend.tests.test_anticipation.AnticipationTests::test_recovery_after_effect_reconciles_without_reading_again",
+    "backend.tests.test_anticipation.AnticipationTests::test_reserved_operation_cannot_dispatch_a_different_command",
+    "backend.tests.test_anticipation.AnticipationTests::test_resource_conditioned_preparation_abstains_instead_of_ignoring_targets",
+    "backend.tests.test_anticipation.AnticipationTests::test_restart_preserves_profile_grant_suppression_and_no_repeat",
+    "backend.tests.test_anticipation.AnticipationTests::test_resumed_original_plan_keeps_causation_after_proposal_retention",
+    "backend.tests.test_anticipation.AnticipationTests::test_revocation_while_queued_for_executor_prevents_dispatch",
+    "backend.tests.test_anticipation.AnticipationTests::test_same_bytes_replaced_after_guard_never_claims_original_identity",
+    "backend.tests.test_anticipation.AnticipationTests::test_scoped_conflict_and_exclusion_abstain",
+    "backend.tests.test_anticipation.AnticipationTests::test_shadow_item_can_never_be_accepted_after_user_changes_mode",
+    "backend.tests.test_anticipation.AnticipationTests::test_shadow_prepare_silent_cooldown_and_real_shown_budget",
+    "backend.tests.test_anticipation.AnticipationTests::test_terminal_card_can_hide_without_changing_verified_receipt",
+    "backend.tests.test_anticipation.AnticipationTests::test_three_profiles_have_distinct_real_outcomes",
+    "backend.tests.test_anticipation.AnticipationTests::test_wrong_hash_mutation_and_identity_replacement_never_dispatch"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_compensation.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_direct_dispatch_guard_projects_own_compensated_prefix_from_sql",
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_full_checkpoint_stops_after_quarantine_then_restores_without_repeating_writer",
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_prepared_routine_is_born_with_source_dependencies_and_blocks_later_compensation",
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_routine_candidate_revalidates_all_three_deliverable_sources",
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_routine_consumption_excludes_source_derived_member_of_three_evidences",
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_routine_source_cannot_be_source_derived_even_with_matching_hash",
+    "backend.tests.test_anticipation_compensation.CompensationPreparationTests::test_source_derived_completed_plans_do_not_infer_reusable_routine"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_context_sources.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_anticipation_context_sources.ContextSourceTests::test_observation_history_cap_preserves_other_sources_and_real_command_receipt"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_goal_progress.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_cancel_after_preparation_stops_before_new_effect",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_changed_producer_inputs_cannot_prepare_or_execute_stale_candidate",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_copilot_prepares_same_mission_and_preserves_verified_prefix_until_new_hash_approved",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_cpu_budget_cancels_read_keeps_snapshot_and_retries_only_after_policy_change",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_discreet_never_assesses_or_proposes_progress",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_external_satisfied_criteria_finish_without_preparing_or_executing_a_suffix",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_forgotten_pending_mission_is_neither_reassessed_nor_reproposed",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_full_advances_two_criteria_without_claiming_completion_after_first_step",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_full_parameter_limits_still_block_actual_effect",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_full_prior_session_permission_executes_only_new_step_with_new_hash",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_old_reviewed_hash_and_late_generic_grants_do_not_auto_advance",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_pause_after_preparation_stops_before_new_effect",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_prepare_mode_only_appends_for_review",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_refresh_reads_files_only_after_planner_or_command_revision_changes",
+    "backend.tests.test_anticipation_goal_progress.AnticipationGoalProgressTests::test_revocation_after_preparation_stops_before_new_effect"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_grants.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_direct_mission_policy_changes_cancel_after_guard_before_actual_writer_dispatch",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_downshift_revocation_and_expiry_stop_the_next_real_step",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_exact_subset_constraints_and_each_resource_root_are_enforced",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_explicit_revalidation_never_becomes_an_autonomous_resume_or_overlap_verification",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_explicitly_customized_profile_uses_effective_mode_and_still_requires_grant",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_full_continues_only_interrupted_prepared_checkpoint_with_preexisting_grant",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_helper_rejects_tampered_hash_inputs_and_noncurrent_dispatch_without_lock_inversion",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_human_pause_and_later_new_grant_never_reactivate_a_checkpoint",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_mission_grant_is_hash_task_and_command_bound_before_any_prefix",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_mission_without_chat_uses_its_existing_plan_identity_as_task",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_one_action_claim_is_atomic_and_same_operation_is_idempotent",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_one_action_inflight_claim_remains_valid_on_unchanged_policy_but_cannot_cover_second_step",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_persistent_grant_covers_future_plans_with_dynamic_verified_bindings",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_session_expires_on_service_restart_while_persistent_grant_survives",
+    "backend.tests.test_anticipation_grants.MissionGrantTests::test_two_services_cannot_claim_one_action_for_different_operations"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_anticipation_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_microphone.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_anticipation_microphone"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_resources.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "2 of 9 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_exact_utf8_quota_reconciles_completed_output_without_deleting_original",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_explicit_manual_execution_remains_available_outside_initiative_admission",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_incomplete_storage_metadata_abstains_before_any_write",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_office_unknown_output_abstains_with_quota_but_legacy_manual_remains_separate",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_overlapping_child_grant_cannot_bypass_parent_root_quota",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_rss_descendants_unknown_and_pid_reuse_fail_closed_without_effect",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_rss_snapshot_has_real_backend_identity_and_explicit_scope",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_two_services_reserve_quota_atomically_by_operation",
+    "backend.tests.test_anticipation_resources.AnticipationResourceTests::test_unknown_crash_reservation_survives_restart_until_existing_manual_review"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_sources.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_anticipation_sources.AnticipationSourceTests::test_overlapping_journal_and_folder_observations_verify_a_generation_once"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anticipation_task_memory.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_anticipation_task_memory.AnticipationTaskMemoryTests::test_fresh_epoch_for_same_file_has_new_command_id_and_cannot_replay_old_receipt",
+    "backend.tests.test_anticipation_task_memory.AnticipationTaskMemoryTests::test_late_save_and_completion_blocked_cleanup_preserves_b_grants_and_receipts",
+    "backend.tests.test_anticipation_task_memory.AnticipationTaskMemoryTests::test_old_unseen_receipt_never_recreates_a_and_known_b_remains_eligible"
+   ]
+  },
+  {
+   "file": "backend/tests/test_anythingmcp_local.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_application_catalog.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_application_catalog_ui.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "requires isolated native Edge",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_application_tools.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "18 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_application_versions.py",
+   "named_in_ci": true,
+   "status": "passing_with_skips",
+   "evidence": "4 of 7 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_artifact_compensation.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_artifact_compensation.ArtifactCompensationTests::test_platform_unavailable_is_honest_and_historical_receipts_are_ineligible"
+   ]
+  },
+  {
+   "file": "backend/tests/test_artifact_verification.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_asr_http.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_asr_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_asr_idle_release.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_assembly_multistage.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_assembly_provenance_regression.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_asset_gate_and_diorama.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_asset_gate_and_diorama.AssetGateAndDioramaTests::test_mp_07_asset_gate_license_lod_decoders_and_upgrade_preservation"
+   ]
+  },
+  {
+   "file": "backend/tests/test_authorization_exhaustive.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "205 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_autopilot_spaces.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "missions stall: spaces.run imports backend.agents.mission_engine, which raises ModuleNotFoundError psutil inside the Autopilot executor; the 10 s wait then times out.",
+   "failing_tests": [
+    "backend.tests.test_autopilot_spaces::test_a_created_mission_runs_in_its_own_space_and_completes",
+    "backend.tests.test_autopilot_spaces::test_a_failed_mission_is_not_repeated_until_the_owner_resumes_it",
+    "backend.tests.test_autopilot_spaces::test_pause_resume_and_cancel_reach_the_running_mission"
+   ]
+  },
+  {
+   "file": "backend/tests/test_axx_core_isolated_e2e.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_axx_core_isolated_e2e"
+   ]
+  },
+  {
+   "file": "backend/tests/test_background_workspaces.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_bearing_assembly.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_blender_scene.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 2 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_browser_bridge.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 8 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_browser_download.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 2 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_browser_ext_and_clipboard.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_browser_ext_and_clipboard"
+   ]
+  },
+  {
+   "file": "backend/tests/test_browser_space_tool.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_browser_tasks.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_cad_studio.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "cadquery not installed (requirements-cad.txt); the isolated worker case exits 1 for the same import.",
+   "failing_tests": [
+    "backend.tests.test_cad_studio.CadStudioTests::test_inferred_dimensions_cap_fidelity_at_conceptual_and_block_code_injection",
+    "backend.tests.test_cad_studio.CadStudioTests::test_isolated_cad_worker_execution_and_timeout_kill_recovery",
+    "backend.tests.test_cad_studio.CadStudioTests::test_mp_03_parametric_step_glb_generation_and_congruence_verification",
+    "backend.tests.test_cad_studio.CadStudioTests::test_physical_units_real_solids_rotation_and_distinct_meshes"
+   ]
+  },
+  {
+   "file": "backend/tests/test_capability_discovery.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_capability_workshop.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_capability_workshop.CapabilityWorkshopTests::test_read_only_validation_preserves_unknown_command_and_requires_approval",
+    "backend.tests.test_capability_workshop.CapabilityWorkshopTests::test_write_or_mixed_validation_still_blocked_by_unknown_command"
+   ]
+  },
+  {
+   "file": "backend/tests/test_capability_workshop_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_capability_workshop_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_capability_workshop_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_capability_workshop_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_catalog_mcp_readiness.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_catalog_mcp_readiness"
+   ]
+  },
+  {
+   "file": "backend/tests/test_channel_and_panel_skills.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_chat_forgetting.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "12 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_chat_store.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_chat_store.ChatTests::test_command_modes_enforced_without_dispatch"
+   ]
+  },
+  {
+   "file": "backend/tests/test_chatgpt_auth.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_cli_anything.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_cli_anything.TestCLIAnything::test_scan_traverses_real_command_service_and_executor"
+   ]
+  },
+  {
+   "file": "backend/tests/test_clipboard_origin.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_clipboard_origin"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_codex_real.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_code_codex_real"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_context.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_code_context"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_lsp_live.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_code_lsp_live"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_mutation_safety.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "8 of 8 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_apply_excludes_a_concurrent_save",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_force_must_be_an_actual_boolean",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_http_rejects_string_force_without_overwriting_external_edit",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_restore_checks_snapshot_before_overwriting_a_file",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_restore_excludes_a_concurrent_save",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_rollback_checks_all_snapshots_before_any_write",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_rollback_excludes_a_concurrent_save",
+    "backend.tests.test_code_mutation_safety.CodeMutationSafetyTests::test_save_verifies_actual_replaced_bytes_before_success"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_recovery.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "9 of 9 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_another_live_process_is_not_recovered_until_it_exits",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_changeset_id_cannot_replace_existing_approval_or_history",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_committed_group_is_preserved_after_process_exit",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_default_timestamp_is_current_utc",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_drafts_survive_restart_and_do_not_modify_project_files",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_external_edit_blocks_recovery_until_hash_bound_review",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_group_is_reverified_before_committing_success",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_io_failure_compensates_all_written_files",
+    "backend.tests.test_code_recovery.CodeRecoveryTests::test_real_process_exit_after_first_file_recovers_on_restart"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_sandbox.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_code_studio_core.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "4 of 5 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_code_studio_core.CodeStudioCoreTests::test_code01_encoding_eol_preservation_binary_large_file_and_cas_conflict",
+    "backend.tests.test_code_studio_core.CodeStudioCoreTests::test_code02_isolated_git_worktrees_and_dirty_file_protection",
+    "backend.tests.test_code_studio_core.CodeStudioCoreTests::test_code03_changeset_apply_test_receipt_and_atomic_rollback",
+    "backend.tests.test_code_studio_core.CodeStudioCoreTests::test_project_registration_cannot_retarget_or_erase_saved_history",
+    "backend.tests.test_code_studio_core.CodeStudioCoreTests::test_sec03_path_traversal_ads_secrets_and_junctions_blocked"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_studio_pro.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "3 of 3 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_code_studio_pro.CodeStudioProTests::test_code04_dap_loopback_confinement_and_evaluate_guard",
+    "backend.tests.test_code_studio_pro.CodeStudioProTests::test_code04_indexer_and_lsp_graceful_degradation_on_crash",
+    "backend.tests.test_code_studio_pro.CodeStudioProTests::test_code05_and_e2e05_external_git_gate_and_end_to_end_code_to_diagram_flow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_studio_ui.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_code_studio_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_code_test_receipts.py",
+   "named_in_ci": true,
+   "status": "skipped",
+   "evidence": "Windows Job Object acceptance",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_code_tools_real.py",
+   "named_in_ci": true,
+   "status": "skipped",
+   "evidence": "Windows registered interpreter discovery; debugpy not installed; pylsp/pyflakes not installed",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_command_language.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_command_library.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_command_library.CommandLibraryTests::test_cancel_can_arrive_before_prepare_and_canonical_paths_replay",
+    "backend.tests.test_command_library.CommandLibraryTests::test_cancel_pending_prevents_effect_and_approval_is_bound_to_inputs",
+    "backend.tests.test_command_library.CommandLibraryTests::test_cancel_while_waiting_executor_prevents_dispatch",
+    "backend.tests.test_command_library.CommandLibraryTests::test_expired_approval_cannot_execute_and_search_is_bounded",
+    "backend.tests.test_command_library.CommandLibraryTests::test_write_needs_explicit_boolean_approval_then_hashes_actual_file"
+   ]
+  },
+  {
+   "file": "backend/tests/test_command_sequences.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_command_sequences.CommandSequenceTests::test_failed_middle_step_stops_later_effects_and_is_not_replayed"
+   ]
+  },
+  {
+   "file": "backend/tests/test_command_task_memory.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_commands_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_commands_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_commands_remote_confirmation.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "12 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_competitive_capabilities.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_competitive_capabilities"
+   ]
+  },
+  {
+   "file": "backend/tests/test_component_integration.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "54 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_computer_desktop.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "18 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_computer_observation.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "11 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_computer_tasks.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_computer_tasks.ComputerTaskTests::test_missing_receipt_field_fails_without_second_dispatch",
+    "backend.tests.test_computer_tasks.ComputerTaskTests::test_pause_checkpoint_resume_preserves_completed_ids_and_effects",
+    "backend.tests.test_computer_tasks.ComputerTaskTests::test_pause_during_prepare_does_not_dispatch_and_resume_uses_same_identity",
+    "backend.tests.test_computer_tasks.ComputerTaskTests::test_receipt_binding_reads_real_artifact_and_does_not_replay_completed_steps"
+   ]
+  },
+  {
+   "file": "backend/tests/test_computer_tool_contract.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "12 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_computer_use.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_computer_use.ComputerUseTests::test_authenticated_http_binds_ui_chat_to_provider_and_stop"
+   ]
+  },
+  {
+   "file": "backend/tests/test_connectors_54_sdk.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_connectors_54_sdk"
+   ]
+  },
+  {
+   "file": "backend/tests/test_construction_compiler.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_converter.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_coordination.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_coordinator_final_closures.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_coordinator_final_closures"
+   ]
+  },
+  {
+   "file": "backend/tests/test_correspondence_acquisition.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_correspondence_acquisition"
+   ]
+  },
+  {
+   "file": "backend/tests/test_correspondence_workflow.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_correspondence_workflow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_creative_and_scientific_solvers.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_creative_and_scientific_solvers"
+   ]
+  },
+  {
+   "file": "backend/tests/test_creative_studio_command_authority.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_credential_vault.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "5 of 6 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_cross_domain_workflows_ag.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_cross_domain_workflows_ag"
+   ]
+  },
+  {
+   "file": "backend/tests/test_cua_driver_spaces.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_cua_driver_spaces::test_reviewed_cua_command_uses_guardian_and_lease"
+   ]
+  },
+  {
+   "file": "backend/tests/test_deep_capability_proofs.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_deep_capability_proofs"
+   ]
+  },
+  {
+   "file": "backend/tests/test_degraded_provider_config.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_delivery_contract.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_delivery_contract"
+   ]
+  },
+  {
+   "file": "backend/tests/test_demonstration.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 12 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_desktop_commands.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_close_request_resolves_one_observed_window_and_checks_disappearance",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_explicit_pointer_position_is_typed_and_read_back",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_first_video_pointer_uses_observed_youtube_control",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_installed_app_uses_input_owner_to_confirm_foreground",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_spoken_chatgpt_button_requires_review_and_only_claims_delivery",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_spotify_play_invokes_observed_button_and_checks_pause_readback",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_spotify_play_waits_for_a_new_window_to_expose_its_controls",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_url_dispatch_is_typed_and_idempotent",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_window_observation_and_focus_use_verified_readbacks",
+    "backend.tests.test_desktop_commands.DesktopCommandTests::test_window_value_readback_is_hashed_and_only_succeeds_after_approval"
+   ]
+  },
+  {
+   "file": "backend/tests/test_desktop_mission.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_desktop_observation.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_desktop_ocr_native.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_desktop_ocr_native"
+   ]
+  },
+  {
+   "file": "backend/tests/test_desktop_spaces.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_desktop_window_state.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "14 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_dictation_models.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "SpeechError: the local transcription model or its engine is not installed here (Whisper runtime, requirements-speech.txt, plus a model file).",
+   "failing_tests": [
+    "backend.tests.test_dictation_models.DictationModelsTests::test_installed_whisper_is_selected_per_request_without_changing_default"
+   ]
+  },
+  {
+   "file": "backend/tests/test_document_command_authority.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "6 of 8 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_document_lesson_provenance.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_document_lesson_provenance.DocumentLessonProvenanceTests::test_only_sent_lessons_are_inherited_and_independent_b_survives_source_forget",
+    "backend.tests.test_document_lesson_provenance.DocumentLessonProvenanceTests::test_receipt_lesson_plan_skill_and_reuse_keep_docs_and_block_changed_source"
+   ]
+  },
+  {
+   "file": "backend/tests/test_document_reference_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_document_reference_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_document_references.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_document_skill_learning.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "11 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_effort_evaluation.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_evolution3_full_functional_audit.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_evolution3_full_functional_audit"
+   ]
+  },
+  {
+   "file": "backend/tests/test_evolution3_ui_playwright.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "playwright is not installed",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_evolution_audit_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_evolution_audit_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_evolution_flags.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_feature_readiness_packaged.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_file_workflows.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "18 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_final_wired_integration.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_final_wired_integration"
+   ]
+  },
+  {
+   "file": "backend/tests/test_forgotten_plan_projection.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_forgotten_plan_projection.ForgottenPlanProjectionTests::test_cancel_direct_response_after_pending_forget_cannot_restore_content",
+    "backend.tests.test_forgotten_plan_projection.ForgottenPlanProjectionTests::test_causal_a_to_b_is_sanitized_while_independent_b_stays_identical",
+    "backend.tests.test_forgotten_plan_projection.ForgottenPlanProjectionTests::test_finished_forget_sanitizes_a_delayed_kindless_raw_plan",
+    "backend.tests.test_forgotten_plan_projection.ForgottenPlanProjectionTests::test_forgotten_projection_preserves_unavailable_artifact_receipt_indexes",
+    "backend.tests.test_forgotten_plan_projection.ForgottenPlanProjectionTests::test_opaque_context_rotation_without_generation_sanitizes_old_plan",
+    "backend.tests.test_forgotten_plan_projection.ForgottenPlanProjectionTests::test_pending_forget_barrier_sanitizes_all_public_readers_before_purge"
+   ]
+  },
+  {
+   "file": "backend/tests/test_freefall_live.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "5 of 5 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_freefall_live.LiveHttpWsTests::test_authorization_http_center_matrix_grant_policy_revoke_all",
+    "backend.tests.test_freefall_live.LiveHttpWsTests::test_live_http_routes_ticket_ws_binary_audio_and_events",
+    "backend.tests.test_freefall_live.LiveHttpWsTests::test_personal_policy_profile_http_activation_and_single_live_apply",
+    "backend.tests.test_freefall_live.LiveHttpWsTests::test_personal_profile_persistent_grant_and_renew_http",
+    "backend.tests.test_freefall_live.LiveHttpWsTests::test_rest_routes_for_presence_learning_perception_text_and_bad_ticket"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g1_capability_authority.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_g1_capability_authority"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g2_connect_and_outbox.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_g2_connect_and_outbox"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g2_convergence.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_g2_convergence"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g3_cross_system_unseen.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_g3_cross_system_unseen"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g4_memory_and_perception.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_g4_memory_and_perception"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g5_connectors_mobile_telegram.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_g6_productivity_and_budget.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_g7_acceptance_scenario.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_g7_acceptance_scenario::test_real_engine_restart_reconciles_the_space_instead_of_blocking_it"
+   ]
+  },
+  {
+   "file": "backend/tests/test_g7_routines_continuity_soak.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_generated_catalog.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_generated_commands.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "18 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_geometry_intelligence.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_geometry_operators.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_global_recovery_consolidated.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_goal_criteria.py",
+   "named_in_ci": true,
+   "status": "passing_with_skips",
+   "evidence": "1 of 11 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_goal_cycle.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_goal_cycle.GoalCycleTests::test_build_register_resume_execute_and_reuse_with_heldout_data",
+    "backend.tests.test_goal_cycle.GoalCycleTests::test_tool_success_is_insufficient_when_final_file_disagrees"
+   ]
+  },
+  {
+   "file": "backend/tests/test_goal_progress.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 9 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_goal_progress.GoalProgressTests::test_append_preserves_identity_receipts_budget_and_requires_new_hash",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_cancel_restart_and_changed_admission_never_replay_a_prefix",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_explicit_new_goal_retires_admission_of_verified_prefix",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_http_prepare_progress_and_exact_approval_reach_real_service",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_repair_discards_pending_admission_preserves_history_and_still_requires_new_hash",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_repair_unchanged_goal_discards_admission_of_removed_pending_step",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_repair_unchanged_goal_keeps_admission_of_verified_prefix",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_stale_candidate_output_pause_and_total_step_limit_abstain",
+    "backend.tests.test_goal_progress.GoalProgressTests::test_verified_external_delivery_stops_without_preparing_an_unneeded_step"
+   ]
+  },
+  {
+   "file": "backend/tests/test_goal_progress_holdout.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_goal_progress_holdout.GoalProgressZipHoldoutTests::test_changed_source_rejects_candidate_and_approved_suffix_before_effect",
+    "backend.tests.test_goal_progress_holdout.GoalProgressZipHoldoutTests::test_dependency_waits_then_reuses_receipts_and_stops_at_goal",
+    "backend.tests.test_goal_progress_holdout.GoalProgressZipHoldoutTests::test_missing_input_abstains_without_inventing_or_dispatching",
+    "backend.tests.test_goal_progress_holdout.GoalProgressZipHoldoutTests::test_real_partial_copy_uncertain_receipt_is_never_replayed",
+    "backend.tests.test_goal_progress_holdout.GoalProgressZipHoldoutTests::test_revoked_producer_pause_and_cancel_cannot_extend_authority",
+    "backend.tests.test_goal_progress_holdout.GoalProgressZipHoldoutTests::test_two_unseen_missions_append_zip_without_replaying_or_resetting"
+   ]
+  },
+  {
+   "file": "backend/tests/test_goal_progress_input_race.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_goal_progress_input_race.GoalProgressInputRaceTests::test_changed_source_at_executor_entry_never_reaches_bundle"
+   ]
+  },
+  {
+   "file": "backend/tests/test_guidance.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_guidance_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_guidance_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_guide_native.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "Native: set AXX_REAL_GUIDE=1 on Windows with Edge; it drives a temporary Edge window with real input.",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_guide_plan.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_heat_exchanger_assembly.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_host_environment.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g2_opensky.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_hyperdrive_g2_opensky.InputTakeoverTests::test_windows_input_cancel_latency_under_50ms"
+   ]
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g3_spacedive.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g4_deskdive.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_hyperdrive_g4_deskdive.NativeCaptureTests::test_win32_gdi_dib_capture_reuse_and_security_guards"
+   ]
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g5_local_motor.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g6_escalation.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g7_routines.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_hyperdrive_g7_routines"
+   ]
+  },
+  {
+   "file": "backend/tests/test_hyperdrive_g8_live_experience.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_hyperdrive_g8_live_experience"
+   ]
+  },
+  {
+   "file": "backend/tests/test_ifc_inventory.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_ifc_inventory"
+   ]
+  },
+  {
+   "file": "backend/tests/test_inference_budget.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_intelligence_modes.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_internal_closure_step5.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_internal_closure_step5"
+   ]
+  },
+  {
+   "file": "backend/tests/test_knowledge_fabric_rag.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_learning_read_concurrency.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_legacy_loopback_chat.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "3 of 3 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_legacy_loopback_chat.LegacyLoopbackHTTPTests::test_discovery_contract_is_explicit_and_never_writes_config",
+    "backend.tests.test_legacy_loopback_chat.LegacyLoopbackHTTPTests::test_existing_chat_handler_passes_ephemeral_config_without_saving_provider",
+    "backend.tests.test_legacy_loopback_chat.LegacyLoopbackHTTPTests::test_handler_rejects_fallback_ambiguous_identity_or_unknown_shape_before_dispatch"
+   ]
+  },
+  {
+   "file": "backend/tests/test_legacy_task_memory.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests::test_command_dependency_survives_promotion_restart_and_forget_without_chat_link"
+   ]
+  },
+  {
+   "file": "backend/tests/test_live_capture_authority.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "21 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_effective_routing.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_manual_control.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_live_manual_control.ManualControlWiringTests::test_server_callbacks_use_runtime_guardian_and_conversation_authorities"
+   ]
+  },
+  {
+   "file": "backend/tests/test_live_parity_audio.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_parity_grounding.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_parity_language.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_parity_stream.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_rescue.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_live_rescue.NativeCredentialIsolationTests::test_provider_save_native_only_is_not_chat_selectable"
+   ]
+  },
+  {
+   "file": "backend/tests/test_live_verified_pointing.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_live_viewer.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_local_ocr.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "requires private verified OCR models",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_local_reminder_workflow.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_local_reminder_workflow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_logging_boundary.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_magic_pen.MagicPenTests::test_capture_keeps_dpi_scope_through_grab_and_revalidation",
+    "backend.tests.test_magic_pen.MagicPenTests::test_dpi_scope_preserves_pointer_sized_prior_context_and_restores_after_error",
+    "backend.tests.test_magic_pen.MagicPenTests::test_dpi_scope_rejects_null_and_reports_restore_failure",
+    "backend.tests.test_magic_pen.MagicPenTests::test_monitor_enumeration_uses_physical_scope_and_restores"
+   ]
+  },
+  {
+   "file": "backend/tests/test_magic_pen_advanced_quality.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen_codex_formats.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen_connect_2d.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen_context_isolation.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen_evolution_g7.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_magic_pen_evolution_g7.MagicPenEvolutionG7Tests::test_e2e_06_magic_pen_photo_to_cad_to_motion_and_flag_off_rollback"
+   ]
+  },
+  {
+   "file": "backend/tests/test_magic_pen_experimental_recipes.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen_http.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_magic_pen_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_magic_pen_omni_runtime.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_magic_pen_omni_v12_acceptance.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "1.AXX/scripts/eval-magic-pen-omni-v12.cjs:14 loads Playwright from %USERPROFILE%/.cache/codex-runtimes/...; it runs only on a PC with that Codex runtime. Portability defect worth fixing separately: CI's Windows runner has no such folder either.",
+   "failing_tests": [
+    "backend.tests.test_magic_pen_omni_v12_acceptance.MagicPenOmniV12AcceptanceTests::test_four_unseen_v12_domains_compile_patch_export_glb_and_render_multiangle"
+   ]
+  },
+  {
+   "file": "backend/tests/test_maturity_missing_22.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_maturity_missing_22"
+   ]
+  },
+  {
+   "file": "backend/tests/test_mcp_host.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "4 of 5 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_mcp_ui.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "requires isolated native Edge",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_media_lyrics.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "12 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_memory_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_memory_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_mission_attention.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_changed_sealed_plan_cannot_publish_or_acknowledge_old_attention",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_context_rotation_rejects_late_claim_without_rebasing",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_cooldown_defers_new_interruption_without_hiding_current_state",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_current_mission_state_and_revision_override_stale_children",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_exact_response_digest_changes_long_question_and_compares_current_message_in_transaction",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_explicit_response_after_admission_does_not_refund_the_charge",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_explicit_response_before_claim_survives_restart_without_charge_or_new_notice",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_forgetting_origin_fences_dependent_group_preserves_independent_and_charge",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_group_cannot_borrow_louder_policy_of_another_child_root",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_group_dismiss_survives_representative_rotation_restart_and_allows_only_new_key",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_mission_suppression_crosses_keys_restore_preserves_dismissal_charge_and_other_routines",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_mixed_legacy_and_group_budget_does_not_revert_latest_state",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_profiles_scopes_suppression_and_expiry_preserve_effects",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_response_racing_claim_has_one_receipt_and_at_most_one_charge",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_three_real_children_form_one_group_one_charge_and_explicit_exposure",
+    "backend.tests.test_mission_attention.MissionAttentionTests::test_two_services_claim_once_and_restart_does_not_repeat_or_execute"
+   ]
+  },
+  {
+   "file": "backend/tests/test_mission_corrections.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_mission_corrections.MissionCorrectionTests::test_actual_session_forget_finalizes_pending_receipt_without_stale_worker_write",
+    "backend.tests.test_mission_corrections.MissionCorrectionTests::test_correction_preserves_mission_prefix_budget_and_requires_new_approval",
+    "backend.tests.test_mission_corrections.MissionCorrectionTests::test_correction_requires_new_exact_hash_for_execute_and_resume",
+    "backend.tests.test_mission_corrections.MissionCorrectionTests::test_mobile_revocation_after_preparation_does_not_block_independent_pc_approval",
+    "backend.tests.test_mission_corrections.MissionCorrectionTests::test_other_service_cancel_while_result_is_held_wins_over_late_worker",
+    "backend.tests.test_mission_corrections.MissionCorrectionTests::test_upstream_succeeded_then_forgotten_during_wait_cannot_authorize_correction"
+   ]
+  },
+  {
+   "file": "backend/tests/test_mission_dispatch.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_mission_dispatch.MissionDispatchTests::test_borrowed_step_id_cannot_change_payload_of_running_parent",
+    "backend.tests.test_mission_dispatch.MissionDispatchTests::test_borrowed_step_id_cannot_write_before_parent_approval",
+    "backend.tests.test_mission_dispatch.MissionDispatchTests::test_real_approved_plan_still_dispatches_and_verifies"
+   ]
+  },
+  {
+   "file": "backend/tests/test_mission_model_budget.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "12 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_mission_workspace_files.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_mission_workspace_files"
+   ]
+  },
+  {
+   "file": "backend/tests/test_missions.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_missions.MissionTests::test_dependency_rejects_cycles_cross_project_and_changed_source",
+    "backend.tests.test_missions.MissionTests::test_dependency_waits_for_verified_event_and_never_repeats_source",
+    "backend.tests.test_missions.MissionTests::test_dispatch_rechecks_transitively_expired_context_after_admission",
+    "backend.tests.test_missions.MissionTests::test_mission_persists_goal_scope_budget_and_stops_at_verified_result"
+   ]
+  },
+  {
+   "file": "backend/tests/test_mobile_mission_flow.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_mobile_mission_flow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_model_ranking.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "3 of 3 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_model_ranking.RankingRouteTests::test_the_owner_can_read_change_and_restart_the_budget_and_nothing_else_is_accepted",
+    "backend.tests.test_model_ranking.RankingRouteTests::test_the_route_ranks_the_market_after_a_refresh_and_never_touches_the_network_otherwise",
+    "backend.tests.test_model_ranking.RankingRouteTests::test_unknown_or_malformed_queries_are_rejected"
+   ]
+  },
+  {
+   "file": "backend/tests/test_moss_stream.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "23 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_motion_studio.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "3 of 3 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_motion_studio.MotionStudioTests::test_export_has_decodable_video_frames",
+    "backend.tests.test_motion_studio.MotionStudioTests::test_mp_05_deterministic_freeze_at_timestamps_and_reproducible_mp4_export",
+    "backend.tests.test_motion_studio.MotionStudioTests::test_remote_worker_export_requires_explicit_transfer_approval"
+   ]
+  },
+  {
+   "file": "backend/tests/test_multiagent_orchestration.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_native_gateway.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0. backend/mcp_host/native_bridge.py:75 imports mcp.server.fastmcp, which 2.x no longer ships, so the native MCP bridge cannot start here.",
+   "failing_tests": [
+    "backend.tests.test_native_gateway.NativeGatewayTests::test_bad_or_error_receipt_after_native_effect_stays_uncertain",
+    "backend.tests.test_native_gateway.NativeGatewayTests::test_cancel_before_dispatch_and_expired_ticket_do_not_invoke_body",
+    "backend.tests.test_native_gateway.NativeGatewayTests::test_cancel_during_native_body_blocks_another_body_until_finished",
+    "backend.tests.test_native_gateway.NativeGatewayTests::test_cancel_while_gateway_initializes_never_admits_a_body",
+    "backend.tests.test_native_gateway.NativeGatewayTests::test_real_gateway_single_use_receipt_and_one_executor_journal",
+    "backend.tests.test_native_gateway.NativeGatewayTests::test_typed_uia_write_and_invoke_use_gateway_and_preserve_unknown_effect"
+   ]
+  },
+  {
+   "file": "backend/tests/test_native_gateway_setup.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_native_gateway_setup.NativeGatewaySetupTests::test_peer_outside_observed_wsl_subnet_is_rejected"
+   ]
+  },
+  {
+   "file": "backend/tests/test_native_gateway_verifier.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_native_live_accounting.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "20 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_native_live_integration.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_native_live_protocol.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "35 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_native_mcp.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0. backend/mcp_host/native_bridge.py:75 imports mcp.server.fastmcp, which 2.x no longer ships, so the native MCP bridge cannot start here.",
+   "failing_tests": [
+    "backend.tests.test_native_mcp.NativeMcpTests::test_real_http_transport_and_single_use_admission"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_artifact_consumer.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_artifact_consumer"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_causal_provenance.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_causal_provenance"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_cognitive_runtime.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_cognitive_runtime"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_data_consumer.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_data_consumer"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_document_admission.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_document_admission"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_guidance_workflow.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_guidance_workflow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_holdout_generalization.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_holdout_generalization"
+   ]
+  },
+  {
+   "file": "backend/tests/test_nexus_trace_workflow.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_nexus_trace_workflow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_obs_bridge.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_office_workflows.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "2 of 14 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_offline_glb.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_offline_glb"
+   ]
+  },
+  {
+   "file": "backend/tests/test_ollama_cloud.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omega2_autonomy.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omega2_autonomy"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omega3_generalization.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omega3_generalization"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omega_live_limits.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omega_live_routing.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omega_pipeline.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omega_pipeline"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_autonomous_brain.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_chat_integration.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_omnis_chat_integration::test_omnis_catalog_exposes_26_tools_supports_auto_routing_and_preserves_legacy_3"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_context.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_omnis_context.OmnisContextTests::test_inference_rejects_late_context_before_passing_result_to_mutators"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_context_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omnis_context_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_continuity.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "14 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_cua_magicpen_m15.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_cua_reader.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_events.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "17 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_evolution.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_increment06_integration.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omnis_increment06_integration"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_intelligence.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omnis_intelligence"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_live_guide.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "17 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_overseer.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_scene.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_sentinel.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "24 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_omnis_sentinel_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_omnis_sentinel_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_omnis_streaming_and_tiers.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_one_touch_live.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "14 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_openvino_and_splat.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_parallel_reads.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_parallel_reads.ParallelReadTests::test_cancel_effect_waiting_on_legacy_parallel_read_prevents_dispatch",
+    "backend.tests.test_parallel_reads.ParallelReadTests::test_default_executor_effect_waits_for_read_body_and_receipt",
+    "backend.tests.test_parallel_reads.ParallelReadTests::test_duplicate_dispatch_and_effects_are_blocked_while_read_is_active",
+    "backend.tests.test_parallel_reads.ParallelReadTests::test_expired_preparation_renews_same_identity_and_still_requires_approval",
+    "backend.tests.test_parallel_reads.ParallelReadTests::test_parallel_flag_never_authorizes_writes_shell_or_gui_effects",
+    "backend.tests.test_parallel_reads.ParallelReadTests::test_renewal_never_revives_cancelled_operation_or_repeats_existing_effect"
+   ]
+  },
+  {
+   "file": "backend/tests/test_part_factory_integration.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_performance_anomaly_strategy.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_phase13_routines_governor_remote_and_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_phase6_tools.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "two tests need axx_artifact_write, disabled off Windows (commands.py:478); two need SystemTelemetryTool memory figures, read only through GlobalMemoryStatusEx on Windows (backend/actions/tools.py:299).",
+   "failing_tests": [
+    "backend.tests.test_phase6_tools.ChatToolArgumentTests::test_catalog_is_the_bounded_registry_subset_and_documents_empty_arguments",
+    "backend.tests.test_phase6_tools.ChatToolArgumentTests::test_tool_with_parameters_keeps_strict_validation_and_valid_calls_pass",
+    "backend.tests.test_phase6_tools.TelemetryTests::test_cpu_and_memory_are_measured_not_invented",
+    "backend.tests.test_phase6_tools.TelemetryTests::test_postconditions_reject_impossible_readings"
+   ]
+  },
+  {
+   "file": "backend/tests/test_piper_tts.py",
+   "named_in_ci": true,
+   "status": "passing_with_skips",
+   "evidence": "1 of 5 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_plan_checks.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_planning_context.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_planning_context.SourcePublicationTests::test_authorized_retained_plan_persists_but_never_learns_new_skill_or_capability"
+   ]
+  },
+  {
+   "file": "backend/tests/test_platform_governance.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_platform_governance"
+   ]
+  },
+  {
+   "file": "backend/tests/test_powerpoint_workflow.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 2 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presence_authorization.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presence_chrome.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_presence_chrome"
+   ]
+  },
+  {
+   "file": "backend/tests/test_presence_independent_asr.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presence_independent_authority.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presence_independent_framing.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presence_independent_live.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "3 of 3 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_presence_independent_live.IndependentLiveTests::test_a_slow_socket_writer_does_not_block_another_live_session",
+    "backend.tests.test_presence_independent_live.IndependentLiveTests::test_socket_interrupt_is_read_while_a_typed_action_waits_for_the_host",
+    "backend.tests.test_presence_independent_live.IndependentLiveTests::test_socket_queue_is_bounded_and_stop_discards_pending_effects"
+   ]
+  },
+  {
+   "file": "backend/tests/test_presence_independent_moss.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presence_profiles.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "15 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_presentation_plan.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "41 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_procedure_integration.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_procedure_integration.ProcedureIntegrationTests::test_installed_app_matching_ambiguity_and_unobserved_id"
+   ]
+  },
+  {
+   "file": "backend/tests/test_process_runner.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "Native Windows process custody",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_project_infinity.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_project_infinity"
+   ]
+  },
+  {
+   "file": "backend/tests/test_project_simplicity.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "3 of 4 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_project_simplicity.RankingTests::test_http_ranking_accepts_boolean_refresh_and_never_returns_400",
+    "backend.tests.test_project_simplicity.RankingTests::test_stale_act_provider_ref_and_manual_fallback_use_authorized_profile",
+    "backend.tests.test_project_simplicity.UnityWindowAndFileRegressionTests::test_automation_lease_dispatches_bounded_events_and_volume_readback_is_independent",
+    "backend.tests.test_project_simplicity.ActChatFastPathRegressionTests::test_act_chat_with_tools_executes_local_command_without_model_call"
+   ]
+  },
+  {
+   "file": "backend/tests/test_prompts.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_provider_aptitude.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "2 of 2 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_provider_aptitude.OllamaRouteTests::test_the_route_lists_models_and_records_only_what_ollama_declares_for_saved_connections",
+    "backend.tests.test_provider_aptitude.OllamaRouteTests::test_without_ollama_the_route_answers_unavailable_instead_of_a_generic_error"
+   ]
+  },
+  {
+   "file": "backend/tests/test_provider_settings.py",
+   "named_in_ci": true,
+   "status": "passing_with_skips",
+   "evidence": "1 of 13 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_reference_library.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_requirement_findings.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_research_source_provenance.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_resource_binding_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_resource_binding_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_resource_bindings.py",
+   "named_in_ci": true,
+   "status": "passing_with_skips",
+   "evidence": "2 of 17 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_resource_transfer_blocks.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_resource_transfer_blocks::test_junction_destination_component_rejected"
+   ]
+  },
+  {
+   "file": "backend/tests/test_revalidation.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_revalidation.RevalidationTests::test_bound_chain_records_trial_evidence_without_creating_another_skill",
+    "backend.tests.test_revalidation.RevalidationTests::test_completed_route_update_preserves_unrelated_pending_work",
+    "backend.tests.test_revalidation.RevalidationTests::test_writer_trial_creates_only_reviewed_new_copy_and_replays_no_effect"
+   ]
+  },
+  {
+   "file": "backend/tests/test_rhythm_egg_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_rhythm_egg_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_router_diagnostics.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_router_diagnostics"
+   ]
+  },
+  {
+   "file": "backend/tests/test_routine_composer_intelligent.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_routine_composer_intelligent"
+   ]
+  },
+  {
+   "file": "backend/tests/test_scene_document_and_diagram_studio.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_scene_document_and_diagram_studio.SceneDocumentAndDiagramStudioTests::test_layout_http_returns_readable_dense_artifact"
+   ]
+  },
+  {
+   "file": "backend/tests/test_screen_http.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_screen_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_screen_recording.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_screen_recording.ScreenRecordingTests::test_cancel_countdown_and_reject_duplicate_start",
+    "backend.tests.test_screen_recording.ScreenRecordingTests::test_desktop_bounds_uses_physical_scope"
+   ]
+  },
+  {
+   "file": "backend/tests/test_sculta_adapter.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_sculta_adapter"
+   ]
+  },
+  {
+   "file": "backend/tests/test_selection_policy.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_semantic_enrichment.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_semantic_mounting_holes.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_server_smoke.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_server_smoke"
+   ]
+  },
+  {
+   "file": "backend/tests/test_session_memory.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 12 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_session_memory.SessionMemoryTests::test_agent_forget_checkpoint_retries_without_scrubbing_new_generation",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_archived_derivatives_do_not_invalidate_an_independent_new_generation",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_completed_forget_replay_does_not_cancel_fresh_generation_work",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_forget_closes_known_derivatives_and_preserves_b_files_and_receipts",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_known_legacy_parent_is_resolved_without_rebasing_or_rewriting_the_row",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_known_legacy_parent_keeps_transitive_dependencies_without_rewriting_source",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_model_materialized_b_inherits_a_without_chat_links",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_new_workshop_workflow_keeps_scoped_real_evidence_after_forget",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_only_whole_direct_memory_requests_resolve_and_apply_new_scope",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_pending_cleanup_blocks_old_writers_and_retries_same_operation",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_unforgotten_legacy_plan_accepts_new_client_scope_without_rewriting_hash",
+    "backend.tests.test_session_memory.SessionMemoryTests::test_unknown_task_has_no_barrier_and_reopen_recovers_pending_cleanup"
+   ]
+  },
+  {
+   "file": "backend/tests/test_shape_registry.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "11 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_skill_context.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_skill_context.SkillContextTests::test_health_resolves_real_prefix_bindings_before_quarantine_and_revalidation"
+   ]
+  },
+  {
+   "file": "backend/tests/test_skill_learning.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows, environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_skill_learning.SkillLearningTests::test_application_procedure_rebinds_parameters_and_keeps_approval",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_content_inference_is_fresh_per_task_persisted_and_visible_before_effect_approval",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_failed_parallel_branch_repair_keeps_later_completed_branch_identity",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_independent_reads_overlap_but_effect_waits_for_both_and_dependencies_serialize",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_parameter_variations_examples_and_exact_identity_are_zero_call",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_planner_authors_parameterized_skill_only_when_candidate_matches_real_execution",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_project_context_aliases_defaults_and_isolation",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_remember_only_verified_application_receipts",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_repair_preserves_completed_effect_ids_and_candidate_requires_execution",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_restart_reconciles_completed_command_before_plan_receipt_and_skips_it",
+    "backend.tests.test_skill_learning.SkillLearningTests::test_unknown_artifact_reconciles_real_file_hash_and_never_rewrites_changed_content"
+   ]
+  },
+  {
+   "file": "backend/tests/test_skill_search.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_skill_task_memory.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_skill_task_memory.SkillTaskMemoryTests::test_a_evidence_configured_in_b_preserves_original_scope_and_forget_dependency",
+    "backend.tests.test_skill_task_memory.SkillTaskMemoryTests::test_independent_b_fresh_configuration_preserves_durable_evidence_after_context_rotation"
+   ]
+  },
+  {
+   "file": "backend/tests/test_skills_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_skills_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_source_destinations.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_source_dispatch.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "2 of 2 failing tests: missing_dependency_indirect",
+   "failing_tests": [
+    "backend.tests.test_source_dispatch.SourceDispatchTests::test_http_terminal_receipts_confirm_only_configured_endpoint",
+    "backend.tests.test_source_dispatch.SourceDispatchTests::test_worker_attempt_without_http_response_never_confirms_endpoint"
+   ]
+  },
+  {
+   "file": "backend/tests/test_space_browser_binding.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "browser control returns unknown: BrowserSessionManager needs Playwright (not installed here).",
+   "failing_tests": [
+    "backend.tests.test_space_browser_binding::test_browser_space_preview_and_lease"
+   ]
+  },
+  {
+   "file": "backend/tests/test_space_mission_context.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_space_mission_context"
+   ]
+  },
+  {
+   "file": "backend/tests/test_space_resource_preview.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_space_transfers.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_spaces_service.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_spaces_service::test_restart_releases_space_whose_mission_died_with_the_process"
+   ]
+  },
+  {
+   "file": "backend/tests/test_spatial_operation_receipts.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "1 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_spatial_pipeline.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_speech_text.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "1 of 25 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_spend_reservations.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_sqlite_concurrency.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_subsystem_connections.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_syndicate.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "2 of 2 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_syndicate.SyndicateTests::test_scheduled_local_extraction_and_recovery_without_provider",
+    "backend.tests.test_syndicate.SyndicateTests::test_team_routine_governor_pressure_budget_and_recovery"
+   ]
+  },
+  {
+   "file": "backend/tests/test_syndicate_operational.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_syndicate_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_syndicate_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_systemone_adapter.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "11 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_task_graph_and_superpowers.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_task_graph_and_superpowers.TaskGraphAndSuperpowersTests::test_pr_02_superpowers_workflow_executes_via_action_executor_and_independent_verifier",
+    "backend.tests.test_task_graph_and_superpowers.TaskGraphAndSuperpowersTests::test_unsupported_delivery_mode_preserves_the_first_dispatch_attempt"
+   ]
+  },
+  {
+   "file": "backend/tests/test_task_memory.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_team_flow_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_team_flow_ui"
+   ]
+  },
+  {
+   "file": "backend/tests/test_team_graph.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_team_graph"
+   ]
+  },
+  {
+   "file": "backend/tests/test_team_lifecycle.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_team_lifecycle"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_bot.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_telegram_bot.BotConfigTests::test_config_roundtrip_with_protection_injected"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_bot_setup.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_telegram_bot_setup"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_call_probe.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "test patches backend.telegram.call_probe.subprocess.run, which is the process-wide subprocess.run; on Linux/macOS platform.processor() (host_environment) calls it and gets the SimpleNamespace. Windows does not use subprocess there. Test portability defect, product code fine.",
+   "failing_tests": [
+    "backend.tests.test_telegram_call_probe.CallProbeTests::test_child_crash_is_not_clean_exit"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_catalog.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_config.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "3 of 4 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_confirmation.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "15 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_confirmation_integration.py",
+   "named_in_ci": true,
+   "status": "skipped",
+   "evidence": "requires Windows DPAPI",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_daemon.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "7 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_desktop.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_telegram_desktop"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_desktop_http.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_telegram_desktop_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_http.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_telegram_http"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_miniapp.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "12 of 12 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_activity_history_and_cancel_require_session_and_csrf",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_appearance_comes_only_from_local_snapshot",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_command_catalog_requires_session_and_uses_bound_owner",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_existing_bond_can_open_without_new_qr",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_pairing_token_without_verified_owner_cannot_bind",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_reused_init_does_not_consume_a_new_pairing",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_review_and_decision_are_session_bound_and_csrf_checked",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_revocation_wrong_csrf_and_account_change_fail_closed",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_safe_error_codes_distinguish_session_and_core_failure",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_session_replay_blocked_and_wrong_origin_rejected",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_signed_owner_needs_pc_qr_and_revocation_ends_session",
+    "backend.tests.test_telegram_miniapp.MiniAppTests::test_status_and_chat_are_session_bound_and_sanitized"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_pairing.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "4 of 4 failing tests: missing_dependency",
+   "failing_tests": [
+    "backend.tests.test_telegram_pairing.PairingTests::test_expired_relinked_and_revoked_fail_closed",
+    "backend.tests.test_telegram_pairing.PairingTests::test_one_use_and_only_hashes_persisted",
+    "backend.tests.test_telegram_pairing.PairingTests::test_race_allows_one_binding_only",
+    "backend.tests.test_telegram_pairing.PairingTests::test_status_has_no_secrets_and_disabled_refused"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_panel_integration.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "requires Playwright and Microsoft Edge",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_panel_ui.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "requires Playwright and Microsoft Edge",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_service.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "AttributeError backend.telegram.voice_note: importing backend/telegram/voice_note.py fails on 'import av' (PyAV, requirements-telegram.txt).",
+   "failing_tests": [
+    "backend.tests.test_telegram_service.TelegramServiceTests::test_miniapp_voice_request_does_not_leave_an_unsent_audio_file",
+    "backend.tests.test_telegram_service.TelegramServiceTests::test_natural_voice_request_uses_the_same_private_route",
+    "backend.tests.test_telegram_service.TelegramServiceTests::test_voice_request_requires_grant_and_creates_one_private_receipt"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_setup.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_telegram_setup"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_task_memory.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_voice_note.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_telegram_voice_note"
+   ]
+  },
+  {
+   "file": "backend/tests/test_telegram_webapp_ui.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "requires Playwright and Microsoft Edge",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_telegram_worker.py",
+   "named_in_ci": false,
+   "status": "passing_with_skips",
+   "evidence": "2 of 13 skipped",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_three_pillars_integration.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_three_pillars_integration"
+   ]
+  },
+  {
+   "file": "backend/tests/test_u01_magic_pen_sculta_pbr.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_u02_diagram_studio_dynamic.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_u03_guidance_cua_manifest.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_u05_proactivity_hi_harness_atlas.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_u06_x01_x02_reflexio_everos.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_ui_core_closures_real.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "Requiere Windows .NET Framework csc.exe",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_uia_resident.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "Windows UI Automation",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_unified_execution.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_windows",
+   "failing_tests": [
+    "backend.tests.test_unified_execution.UnifiedExecutionTests::test_background_file_write_is_verified_and_mode_bound_to_identity"
+   ]
+  },
+  {
+   "file": "backend/tests/test_unified_intelligence.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "20 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_unity_034.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_universal_quality_engine.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_v6_multimodel.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_v7_hybrid_engine.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_v8_industrial_engine.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_v9_surface_and_reference_lock.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "4 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_vie_assembly_quality.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_visual_compiler.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "8 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_visual_grounding.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "12 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_visual_intelligence.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "17 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_voice_asr_corpus.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_voice_asr_corpus"
+   ]
+  },
+  {
+   "file": "backend/tests/test_window_events.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_window_spaces.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::backend.tests.test_window_spaces"
+   ]
+  },
+  {
+   "file": "backend/tests/test_window_title_scope.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "14 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_workshop_document_provenance.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "9 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "backend/tests/test_workshop_task_memory.py",
+   "named_in_ci": true,
+   "status": "environment_limit",
+   "evidence": "environment_windows_inferred",
+   "failing_tests": [
+    "backend.tests.test_workshop_task_memory.WorkshopTaskMemoryTests::test_a_workflow_revised_in_b_keeps_dependencies_through_real_file_publication",
+    "backend.tests.test_workshop_task_memory.WorkshopTaskMemoryTests::test_activate_late_caller_rejection_rolls_back_published_skill_and_active_head",
+    "backend.tests.test_workshop_task_memory.WorkshopTaskMemoryTests::test_new_epoch_can_learn_validate_and_publish_a_new_file_workflow"
+   ]
+  },
+  {
+   "file": "backend/tests/test_x03_x05_evolution_center.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "mobile/tests/test_companion_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_companion_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_control_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_control_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_file_dictation.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_file_dictation"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_mission_continuity_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_mission_continuity_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_mobile3_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_mobile3_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_pairing_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_pairing_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_personalization.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_personalization"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_remote_voice_shortcut.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_remote_voice_shortcut"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_screen_contract.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_screen_contract"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_transfer_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_transfer_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_ui"
+   ]
+  },
+  {
+   "file": "mobile/tests/test_widgets_ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::mobile.tests.test_widgets_ui"
+   ]
+  },
+  {
+   "file": "scripts/restore/test_reconcile_tests.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "5 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-apex-catalog.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-freefall-live-ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-live-client-lifecycle.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-live-connect-routing.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-live-manual-control-ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-one-touch-live-ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-renderer-csp.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-simplicity-ui.py",
+   "named_in_ci": true,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-spaces-cua-native.py",
+   "named_in_ci": false,
+   "status": "harness_needs_arguments",
+   "evidence": "acceptance harness; needs --config/--driver/--output from a native run",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-spaces-desktop-mission-native.py",
+   "named_in_ci": false,
+   "status": "harness_needs_arguments",
+   "evidence": "acceptance harness; needs --config/--driver/--output from a native run",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-spaces-desktop-native.py",
+   "named_in_ci": false,
+   "status": "harness_needs_arguments",
+   "evidence": "acceptance harness; needs --config/--driver/--output from a native run",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-spaces-portal.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-spaces-remote-loopback.py",
+   "named_in_ci": false,
+   "status": "harness_needs_arguments",
+   "evidence": "acceptance harness; needs --config/--driver/--output from a native run",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test-spaces-studio-ui.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "script exit 1: missing_dependency",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_author_policy.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "6 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_backend_bundle.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_backup_mobile_upgrade.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "2 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_companion_contract.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "16 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_evaluate_reasoning.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_final_acceptance_readiness.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "14 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_import_command_library.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "15 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_memory_and_actions_e2e.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "standalone script that needs a live ai-memory server ('ai-memory adapter should detect live server').",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_omega_v5_acceptance.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_provider_diagnostics.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_python_build_lock.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "13 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_release.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "33 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_runtime_guarantees.py",
+   "named_in_ci": false,
+   "status": "obsolete",
+   "evidence": "imports ProcessJobManager from backend.inference.process_manager; that class is absent from every commit in history (git log -S). Already flagged in evidence/axx-connect/inventory-baseline.md. Needs a rewrite against spawn_managed_process/terminate_process_tree, not an import fix.",
+   "failing_tests": [
+    "::scripts.test_runtime_guarantees"
+   ]
+  },
+  {
+   "file": "scripts/test_sanitizer.py",
+   "named_in_ci": false,
+   "status": "missing_dependency",
+   "evidence": "1 of 1 failing tests: missing_dependency",
+   "failing_tests": [
+    "::scripts.test_sanitizer"
+   ]
+  },
+  {
+   "file": "scripts/test_security_bearfoos_audit.py",
+   "named_in_ci": false,
+   "status": "passing",
+   "evidence": "3 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_sentinel_dependencies.py",
+   "named_in_ci": false,
+   "status": "environment_limit",
+   "evidence": "environment_version",
+   "failing_tests": [
+    "scripts.test_sentinel_dependencies.SentinelDependencyTests::test_exact_target_versions"
+   ]
+  },
+  {
+   "file": "scripts/test_verify_installed_files.py",
+   "named_in_ci": true,
+   "status": "passing",
+   "evidence": "10 tests",
+   "failing_tests": []
+  },
+  {
+   "file": "scripts/test_windows_security_preflight.py",
+   "named_in_ci": false,
+   "status": "skipped",
+   "evidence": "Windows PowerShell required for the isolated cmdlet fixture",
+   "failing_tests": []
+  }
+ ]
+}

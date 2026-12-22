@@ -1,0 +1,84 @@
+{
+ "note": "Files whose cause was confirmed by reading the trace and the code. Each entry says what decided it. Paths are repository-relative. \"applies_to\" names the os.name of the host where the cause was read (posix = the Linux cloud host); on another host the measured result is used instead. Entries without it hold everywhere.",
+ "files": {
+  "scripts/test_runtime_guarantees.py": {
+   "status": "obsolete",
+   "evidence": "imports ProcessJobManager from backend.inference.process_manager; that class is absent from every commit in history (git log -S). Already flagged in evidence/axx-connect/inventory-baseline.md. Needs a rewrite against spawn_managed_process/terminate_process_tree, not an import fix."
+  },
+  "backend/tests/test_telegram_call_probe.py": {
+   "status": "environment_limit",
+   "evidence": "test patches backend.telegram.call_probe.subprocess.run, which is the process-wide subprocess.run; on Linux/macOS platform.processor() (host_environment) calls it and gets the SimpleNamespace. Windows does not use subprocess there. Test portability defect, product code fine.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_telegram_service.py": {
+   "status": "missing_dependency",
+   "evidence": "AttributeError backend.telegram.voice_note: importing backend/telegram/voice_note.py fails on 'import av' (PyAV, requirements-telegram.txt).",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_autopilot_spaces.py": {
+   "status": "missing_dependency",
+   "evidence": "missions stall: spaces.run imports backend.agents.mission_engine, which raises ModuleNotFoundError psutil inside the Autopilot executor; the 10 s wait then times out.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_space_browser_binding.py": {
+   "status": "missing_dependency",
+   "evidence": "browser control returns unknown: BrowserSessionManager needs Playwright (not installed here).",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_ambient_experience.py": {
+   "status": "environment_limit",
+   "evidence": "OmegaOverlayProcess enables the diagnostic HUD only when os.name == 'nt' (backend/omega/overlay_and_fixture.py:200).",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_phase6_tools.py": {
+   "status": "environment_limit",
+   "evidence": "two tests need axx_artifact_write, disabled off Windows (commands.py:478); two need SystemTelemetryTool memory figures, read only through GlobalMemoryStatusEx on Windows (backend/actions/tools.py:299).",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_magic_pen_omni_v12_acceptance.py": {
+   "status": "environment_limit",
+   "evidence": "1.AXX/scripts/eval-magic-pen-omni-v12.cjs:14 loads Playwright from %USERPROFILE%/.cache/codex-runtimes/...; it runs only on a PC with that Codex runtime. Portability defect worth fixing separately: CI's Windows runner has no such folder either.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_cad_studio.py": {
+   "status": "missing_dependency",
+   "evidence": "cadquery not installed (requirements-cad.txt); the isolated worker case exits 1 for the same import.",
+   "applies_to": "posix"
+  },
+  "backend/mobile/tests/test_pairing_qr.py": {
+   "status": "missing_dependency",
+   "evidence": "qrcode not installed; the teardown sqlite error follows the failed setup.",
+   "applies_to": "posix"
+  },
+  "backend/connect/tests/test_mcp.py": {
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0 (requirements-axx-connect.txt). The 2.x Server has no list_tools decorator, so the fixture server dies and the client sees Connection closed.",
+   "applies_to": "posix"
+  },
+  "scripts/test_memory_and_actions_e2e.py": {
+   "status": "environment_limit",
+   "evidence": "standalone script that needs a live ai-memory server ('ai-memory adapter should detect live server').",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_omnis_sentinel.py": {
+   "status": "real_failure",
+   "evidence": "fixed in this branch: race in backend/sentinel.py capture finalizer erased a mid-capture event consumed by the scheduler thread; 14 of 30 runs failed before, 40 of 40 passed after.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_native_gateway.py": {
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0. backend/mcp_host/native_bridge.py:75 imports mcp.server.fastmcp, which 2.x no longer ships, so the native MCP bridge cannot start here.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_native_mcp.py": {
+   "status": "environment_limit",
+   "evidence": "installed mcp is 2.3.0; the repo pins mcp==1.30.0. backend/mcp_host/native_bridge.py:75 imports mcp.server.fastmcp, which 2.x no longer ships, so the native MCP bridge cannot start here.",
+   "applies_to": "posix"
+  },
+  "backend/tests/test_dictation_models.py": {
+   "status": "missing_dependency",
+   "evidence": "SpeechError: the local transcription model or its engine is not installed here (Whisper runtime, requirements-speech.txt, plus a model file).",
+   "applies_to": "posix"
+  }
+ }
+}
