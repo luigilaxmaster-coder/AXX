@@ -538,10 +538,16 @@ public static class AxxClipboardRead {
             if ([AxxUiNative]::GetForegroundWindow().ToInt64() -ne [long]$request.window_id) { throw 'La aplicación perdió el foco antes de pulsar.' }
             $pattern = $null
             if (-not $element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { throw 'El botón no ofrece InvokePattern.' }
+            # Button centre in physical desktop pixels, read before the press (the control may vanish after it).
+            $pressed = $element.Current.BoundingRectangle
             $effectStarted = $true
             $pattern.Invoke()
             $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid;
                 control_id = [string]$request.control_id; verification = 'uia_invoke_acknowledged' }
+            if (-not $pressed.IsEmpty -and $pressed.Width -gt 0 -and $pressed.Height -gt 0) {
+                $answer['x'] = (Convert-BoundedCoordinate ($pressed.X + $pressed.Width / 2))
+                $answer['y'] = (Convert-BoundedCoordinate ($pressed.Y + $pressed.Height / 2))
+            }
             [Console]::Out.Write(($answer | ConvertTo-Json -Depth 4 -Compress))
             exit 0
         }

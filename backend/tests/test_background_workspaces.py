@@ -416,6 +416,19 @@ class DesktopCursorOverlayTests(unittest.TestCase):
             executor._record_cursor_telemetry('axx_computer_click', {**inputs, 'act_id': 'PRISM'}, {'state': 'failed'}, 'op-10')
             self.assertEqual([c['agent_id'] for c in telemetry.recent_host()], ['FORGE'])
 
+    def test_uia_press_shows_at_the_button_but_not_as_done(self) -> None:
+        from backend.actions.executor import ActionExecutor
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            telemetry = VirtualCursorTelemetryService()
+            executor.runtime_services.update(cursor_telemetry=telemetry)
+            inputs = {'window_id': '0x1a2b', 'pid': 42, 'control_id': 'c' * 64, 'expected_title': 'Calculadora', 'expected_name': 'Siete'}
+            acknowledged = {'state': 'unknown', 'output': {'button_sent': True, 'x': 1210, 'y': 655}}
+            executor._record_cursor_telemetry('desktop_invoke_window_button', inputs, acknowledged, 'op-uia', pending=True)
+            self.assertEqual([(c['state'], c['x'], c['y'], c['surface_type']) for c in telemetry.recent_host()],
+                             [('working', 1210, 655, 'desktop')])
+
     def test_recent_host_excludes_spaces_and_stale_frames(self) -> None:
         telemetry = VirtualCursorTelemetryService()
         for ev, ws in (('ev-host', 'local'), ('ev-space', 'space:' + 'b' * 32)):

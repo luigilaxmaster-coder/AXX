@@ -586,8 +586,9 @@ def open_target(kind, inputs, cancelled=None, control=None):
         hwnd=int(inputs['window_id'],16); pid=inputs['pid']
         focus_window(hwnd,pid,control=control)
         output=invoke_control(hwnd,pid,inputs['control_id'],inputs['expected_title'],inputs['expected_name'],cancelled=control)
+        where={k:output[k] for k in ('x','y') if type(output.get(k)) is int}  # pressed control centre, for the visible cursor
         return {'success':True,'output':{'button_sent':True,'effect_verified':False,'button':inputs['expected_name'],
-                                         'window':inputs['expected_title']},
+                                         'window':inputs['expected_title'],**where},
                 'evidence':{'verification':output['verification'],'accepted':True,'window_id':hwnd,'pid':pid,
                             'control_id':inputs['control_id']}}
     elif kind == 'first_video_pointer':

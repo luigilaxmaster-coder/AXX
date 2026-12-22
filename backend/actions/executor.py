@@ -513,6 +513,9 @@ class ActionExecutor:
         final_state = result['state']
         if final_state == 'succeeded':
             self._record_cursor_telemetry(tool_name, inputs, result, op_id)
+        elif acknowledged_only and final_state == 'unknown':
+            # The press reached the control but its effect is unconfirmed: show it as still in progress, never as done.
+            self._record_cursor_telemetry(tool_name, inputs, result, op_id, pending=True)
         # State and complete receipt must commit together, including across a power loss.
         with self.db:
             self.db.execute('''UPDATE operations SET state=?,result_json=?,evidence_json=?,duration_ms=?,updated_at=?
