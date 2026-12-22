@@ -455,8 +455,13 @@
       const work = targetMonitor ? {width:targetMonitor.workWidth,height:targetMonitor.workHeight} : getWorkArea();
       const winW = Math.min(Math.max(work.width, 320), 4096);
       const winH = Math.min(Math.max(work.height, 240), 4096);
-      const anchorX = Math.round(winW / 2);
-      const anchorY = eff.mode === 'free' ? Math.round(winH / 2) : 0;
+      // Leaving the edge returns the body to where it was, always whole inside the work area.
+      const leaving = eff.mode === 'free' || eff.mode === 'undocking';
+      const saved = leaving ? state.snapshot?.freePosition : null;
+      const inset = Math.round((saved?.size || 280) / 2) + 88; // room for the radial buttons around it
+      const place = (value, extent) => Math.round(Number.isFinite(value) ? Math.max(inset, Math.min(extent - inset, value)) : extent / 2);
+      const anchorX = place(saved?.anchorX, winW);
+      const anchorY = leaving ? place(saved?.anchorY, winH) : 0;
       const sig = `${eff.mode}|${eff.epoch}|${eff.revision}|${winW}|${winH}|${state.size}|${state.stageOpen}|${targetDisplay}`;
       if (sig === lastNativeSig) {
         // A duplicate request is not a native acknowledgement.
