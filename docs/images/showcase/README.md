@@ -2,11 +2,28 @@
 
 This registry identifies media files and their scope. A UI image alone does not establish native execution, connectivity or physical acceptance.
 
-## Current presentation — Axx 0.23.9
+## Current presentation — Axx 0.30.0
 
-The main README uses ten English scenes covering the original character, full tool catalog, Code Studio/Acts, Magic Pen, AI connections, appearance, notch, direct chat, music and sizing. They use existing components in isolated Chromium and explicitly identified example data.
+The main README uses 22 looping WebP files in [`docs/images/readme`](../readme/), made on December 22, 2026.
 
-[Current gallery, capture method and SHA-256 manifest](v0.23.9/README.md).
+| Files | Contents |
+| --- | --- |
+| `hero`, `forms` | The character with the tool catalog; the 24 forms, from images shipped with the Android app. |
+| `card-*` (6) | One feature per card. |
+| `guide-*` (9) | One panel, three marked areas and what each one is for. |
+| `film-*` (5) | Silent three-shot previews of the English films in [`docs/media/films`](../../media/films/). |
+
+**Panels.** [`plates.cjs`](../../film/engine/plates.cjs) captures the real `1.AXX/Axx.html` interface in isolated Chromium: no profile, no account, no outbound network, example data. The product interface is in Spanish; [`en.json`](../../film/en.json) supplies the English labels while each picture is taken. The phone shows the mobile trackpad before authorization.
+
+**Added for explanation.** The highlights, ink, question bubble, example chart, scenery and light are drawn in [`readme.js`](../../film/films/readme.js). The dictation text is typed by the capture script, not recognized speech. The character is the product's own renderer.
+
+**Films.** 1280 × 720 copies with sound, about 30 seconds each. Scenes, timing and answers are directed. The narrator is a private local voice, Axx Dante. The project owner confirmed on December 22, 2026 that they have permission to publish it in these films. The voice sample itself is not included. Music and effects are synthesized by code.
+
+None of these files shows native execution, timing or a working connection. Rebuild steps are in the [film README](../../film/README.md).
+
+## Earlier presentation — Axx 0.23.9
+
+Ten English scenes in isolated Chromium with example data. [Gallery, capture method and SHA-256 manifest](v0.23.9/README.md).
 
 ## Earlier presentation — Axx 0.22.23
 

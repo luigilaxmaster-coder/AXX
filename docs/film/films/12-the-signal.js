@@ -1,0 +1,42 @@
+import {Dots,pulse,finale,paint,line} from '/engine/kit.js';
+const {ramp,mix,hold,clamp,hash,rgb}=window.Cine,PI=Math.PI;
+/* Polar night. A voice crosses the ice; the aurora is its sound. Cuts: 5, 9.4, 12.6, 17.6, 22. */
+const AURORA=`
+// k0 aurora, k1 voice, k2 rings on the ice, k3 travel
+float tri(float x){return abs(fract(x)-.5);}
+float cur(vec2 p,float s){float z=1.8,z2=2.5,r=0.;p=mat2(cos(p.x*.06),-sin(p.x*.06),sin(p.x*.06),cos(p.x*.06))*p;vec2 b=p;for(int i=0;i<4;i++){vec2 d=vec2(tri(b.x*1.85+tri(b.y*1.85)),tri(b.y*1.85+tri(b.x*1.85)))*.75;float a=t*s;d=mat2(cos(a),-sin(a),sin(a),cos(a))*d;p-=d/z2;b*=1.3;z2*=.45;z*=.42;p*=1.21+(r-1.)*.02;r+=tri(p.x+tri(p.y))*z;p=-mat2(.95534,.29552,-.29552,.95534)*p;}return clamp(1./pow(max(r,.01)*29.,1.3),0.,.55);}
+vec3 lights(vec3 ro,vec3 rd){vec4 c=vec4(0),a=vec4(0);for(int i=0;i<34;i++){float f=float(i),h0=(.8+pow(f,1.4)*.002)/(rd.y*2.+.4);vec3 q=vec3(0,0,-6.7)+h0*rd-(.006*h1(f+floor(gl_FragCoord.x*.0)+dot(gl_FragCoord.xy,vec2(.071,.113))))*rd;float r=cur(q.zx,.06+k1*.03);vec3 col=mix(c0,c1,smoothstep(4.,26.,f))*(.6+.4*sin(f*.043+q.x));a=mix(a,vec4(col*r,r),.5);c+=a*exp2(-f*.065-2.5)*smoothstep(0.,5.,f);}c*=clamp(rd.y*15.+.4,0.,1.);return c.rgb*1.9*(k0+k1*1.5);}
+float ridge(float a){return .035+.06*fbm(vec2(a*3.2,1.))+.028*fbm(vec2(a*11.,4.));}
+vec3 sky(vec3 ro,vec3 rd){vec3 c=mix(vec3(.004,.010,.022),vec3(.0012,.002,.007),clamp(rd.y*2.2,0.,1.))+vec3(.8,.9,1.)*stars(rd,160.)*.8;c+=lights(ro,rd);float a=atan(rd.x,-rd.z),m=ridge(a);float k=smoothstep(m+.0015,m-.0015,rd.y);vec3 mt=mix(vec3(.006,.010,.018),c0*.05*(k0+k1),smoothstep(0.,m,rd.y)*(.35+.4*fbm(vec2(a*26.,rd.y*70.))));return mix(c,mt,k);}
+vec3 world(vec3 ro,vec3 rd,vec2 p){if(rd.y>=0.)return sky(ro,rd);float s=(-4.1-ro.y)/rd.y;vec3 q=ro+rd*s;vec2 g=vec2(q.x,q.z-k3);float cr=1.-abs(fbm(g*.35+fbm(g*.9)*.6)*2.-1.);cr=smoothstep(.955,.995,cr)*exp(-s*.02);
+  vec2 b=(vec2(n(g*1.7),n(g*1.7+4.))-.5)*.05+(vec2(n(g*7.),n(g*7.+4.))-.5)*.018;float d=length(q-vec3(lp.x,-4.1,lp.z));float w=k2*sin(d*2.4-t*7.)*exp(-d*.09);b+=normalize(q.xz-lp.xz+1e-3)*w*.05;
+  vec3 r=normalize(vec3(rd.x+b.x,-rd.y,rd.z+b.y));float fr=mix(.30,.92,pow(1.-max(-rd.y,0.),4.));vec3 c=sky(q,r)*fr;c+=c0*.05*cr*(k0+k1)+vec3(.02,.035,.05)*smoothstep(.55,.8,fbm(g*.5))*.5;c+=c2*(.55/(1.+d*d*.12))*(.35+k1)+c0*max(w,0.)*.22;return mix(c,vec3(.004,.010,.02),1.-exp(-s*.006));}`;
+export default async({C,data,actor})=>{
+  const D=new Dots(30000),green=rgb('#3dffb0'),violet=rgb('#8a5bff'),ice=rgb('#d9fff2'),axx=actor({form:0,palette:5,studio:{roughness:.03}});
+  const E=t=>{const e=data.env;if(!e)return .35+.3*Math.sin(t*8)**2;const i=Math.max(0,t*60),k=Math.floor(i);return mix(e[k]||0,e[k+1]||0,i-k);};
+  const S=t=>(E(t-.06)+E(t)+E(t+.06))/3,W=(t,o)=>C.world(AURORA,{t,k0:.8,k1:S(t)*.6,k2:0,k3:0,c0:green,c1:violet,c2:green.map(v=>v*.4),lp:[0,0,0],...o});
+  const snow=(t,k=1)=>{for(let i=0;i<700;i++){const x=((hash(i)*3400+t*(40+hash(i+1)*80))%3400)-1700,y=((hash(i+2)*1100+t*(26+hash(i+3)*30))%1100)-560;D.put(x+C.cam.x,y+C.cam.y,mix(-900,900,hash(i+4)),1.8+hash(i+5)*2,ice,.32*k*hash(i+6));}};
+  const wave=(t,x0,x1,y,k,w=1)=>{for(let i=0;i<1900;i++){const u=i/1900,x=mix(x0,x1,u),e=E(t-Math.abs(x)/1500),a=Math.sin(u*150+t*16)*e*150*w*Math.sin(u*PI);for(const m of [1,-.55])D.put(x,y+a*m+Math.sin(u*9+t)*8,0,3,m>0?green:violet,k*(.25+e*1.2)*Math.sin(u*PI));}};
+  const words='meet me where the ice begins'.split(' '),pages=[['Chapter one','The lighthouse','had been dark','for eleven years.'],['Chapter two','On the twelfth,','someone','turned it on.']].map(l=>paint(C,460,600,x=>{x.fillStyle='#e9e4d6';x.beginPath();x.roundRect(0,0,460,600,8);x.fill();x.fillStyle='#8a806c';x.font='600 20px Georgia,serif';x.fillText(l[0].toUpperCase(),46,80);x.fillStyle='#2b2822';x.font='38px Georgia,serif';l.slice(1).forEach((s,i)=>x.fillText(s,46,160+i*58));x.fillStyle='#cfc8b6';for(let i=0;i<5;i++)x.fillRect(46,360+i*36,i===4?190:368,9);}));
+  const draw=t=>{D.reset();const cam=C.cam;Object.assign(cam,{x:0,y:0,z:0,rx:0,ry:0,rz:0,focus:0,dof:0});
+    if(t<5){cam.y=mix(-60,-190,t/5);cam.rx=mix(-.20,-.06,ramp(t,.2,5));W(t,{k0:mix(.12,.45,t/5),k1:S(t)*.35,k3:t*2.4,c2:[0,0,0],lp:[0,0,-90]});const q=t*.9%1.6;for(let i=0;i<9;i++)D.put((hash(i)-.5)*7,250,-2600,14,ice,.9*pulse(q,0,.8));wave(t,-160,160,215,.5*ramp(t,1,2),.12);snow(t);D.draw(C);
+    }else if(t<9.4){ // noise
+      const u=t-5;cam.rz=mix(.03,-.03,u/4.4);cam.rx=-.05;W(t,{k0:.18,k1:0,k3:12,c2:[0,0,0],lp:[0,0,-90]});for(let i=0;i<15000;i++){const x=(hash(i+Math.floor(t*30)*.37)-.5)*2300,y=(hash(i*1.7+Math.floor(t*30)*.91)-.5)*800;const k=Math.exp(-((y/(120+260*E(t)))**2));D.put(x,y,0,2.4,i%5?[.55,.62,.7]:ice,k*.42*ramp(t,5,5.5)*(1-ramp(t,8.9,9.4)));}D.draw(C);
+    }else if(t<12.6){ // I hear you
+      const k=ramp(t,9.4,10.4,'out');cam.z=mix(-380,60,k)+(t-9.4)*14;cam.y=-30;W(t,{k0:mix(.2,1.1,k),k1:S(t)*1.2,k2:1.1*k,lp:[0,0,0]});C.quad(axx.T,{x:0,y:805,w:860,rx:PI,alpha:.32,blur:9});C.quad(axx.T,{x:0,y:-10,w:mix(520,860,k)});
+      for(let r=0;r<4;r++){const u=t-9.4-r*.2;if(u>0)for(let i=0;i<600;i++){const a=i/600*2*PI,R=u*1500+140;D.put(Math.cos(a)*R,-10+Math.sin(a)*R*.7,0,3.2,r%2?violet:green,.8*Math.exp(-u*2));}}snow(t);D.draw(C);
+    }else if(t<17.6){ // written down
+      const u=t-12.6,e=ramp(t,12.6,13.6,'out');cam.ry=mix(.16,-.05,ramp(t,12.6,17));cam.z=mix(160,-20,e);W(t,{k0:.8,k1:S(t),k2:.6,lp:[-5.6,0,0]});C.quad(axx.T,{x:-560,y:800,w:640,rx:PI,alpha:.3,blur:9});C.quad(axx.T,{x:-560,y:0,w:640});
+      let x=-190,y=-90;words.forEach((w,i)=>{const at=13.1+i*.42,T=C.text(w,{size:112,weight:300,font:'Georgia,serif',color:'#f2fff9',tracking:0});if(x+T.adv>840){x=-190;y+=136;}const k=ramp(t,at,at+.6,'out');if(k>0){C.quad(T,{x:x+T.adv/2,y,z:(1-k)*160,alpha:k,blur:(1-k)*18,gain:1+pulse(t,at+.1,.6)*1.4,tint:[mix(.5,1,k),1,mix(.8,1,k)]});C.quad(T,{x:x+T.adv/2,y:2*405-y,rx:PI,alpha:k*.13,blur:12});
+        for(let j=0;j<160;j++){const l=clamp((t-at+.55)/.65-hash(j)*.4);if(l>0&&l<1){const s=l*l*(3-2*l);D.put(mix(-480,x+hash(j+3)*T.adv,s),mix(0,y,s)+Math.sin(l*PI)*(hash(j+5)-.6)*260,90*Math.sin(l*PI),3,j%3?green:ice,Math.sin(l*PI));}}}x+=T.adv+34;});snow(t);D.draw(C);
+    }else if(t<22){ // read out loud
+      const u=t-17.6,e=ramp(t,17.6,18.6,'out');cam.ry=mix(-.14,.08,ramp(t,17.6,22));cam.z=mix(180,0,e);W(t,{k0:.9,k1:S(t)*1.2,k2:.8,lp:[4.4,0,0]});[[-590,.42,-120,0],[-170,.20,20,1]].forEach(([x,r,z,i])=>{const k=ramp(t,17.6+i*.25,18.5+i*.25,'out');C.quad(pages[i],{x,y:mix(300,-20,k)+Math.sin(t+i)*8,z,w:420,ry:r,rz:(1-k)*.3,alpha:k,gain:.62,shadow:.5,light:[200,0,420,.25+E(t)*.7],lightC:green});});
+      C.quad(axx.T,{x:450,y:800,w:760,rx:PI,alpha:.3,blur:9});C.quad(axx.T,{x:450,y:-10,z:40,w:760});for(let r=0;r<6;r++){const q=(t*.6+r/6)%1,R=250+q*1000;for(let i=0;i<260;i++){const a=PI+(i/260-.5)*1.8;D.put(450+Math.cos(a)*R,-10+Math.sin(a)*R*.75,30,3,i%2?green:ice,(1-q)*Math.min(1,q*6)*(.08+E(t-q*.7)*1.0));}}snow(t);D.draw(C);
+    }else{const f=ramp(t,25,26.6);cam.z=mix(260,0,ramp(t,22,26));cam.y=mix(-20,-10,f);cam.rx=mix(.03,-.02,ramp(t,22,26));W(t,{k0:1.15,k1:S(t)*1.3,k2:1,lp:[0,0,0]});wave(t,-1000,1000,mix(-10,-150,f),(1-f*.6)*ramp(t,22,22.8));D.draw(C);C.quad(axx.T,{x:0,y:mix(805,930,f),w:mix(820,560,f),rx:PI,alpha:.28,blur:10});C.quad(axx.T,{x:0,y:mix(-10,-150,f),w:mix(820,560,f)});finale(C,t,25.5,'THE SIGNAL',{size:124,y:168,track:.38,color:'#eafff6',brand:'#7dffc9'});D.reset();snow(t);D.draw(C);}
+  };
+  return{duration:31,actors:{axx},draw,visible:(a,t)=>t>9.3,
+    act(t,e){axx.r.activeState='idle';axx.r.motion.setState('speaking',e);axx.r.studio.lightAngle=Math.sin(t*.5)*.6;axx.r.studio.exposure=1.12;axx.r.angle[0]=-.18+Math.sin(t*.45)*.3;axx.look(t<17.6?.8:t<22?-.8:0,0);},
+    cues:[[9.4,()=>axx.poke(0,0,2)],[12.5,()=>axx.form(2,.8)],[17.5,()=>axx.form(5,.8)],[21.9,()=>axx.form(11,1)],[25.5,()=>axx.poke(0,0,1.5)]],
+    post:t=>({bars:.128,bloom:.7,streak:.6,rays:.12,flash:.7*pulse(t,9.4,.4)+.35*pulse(t,25.5,.45),flashC:[.6,1,.85],ca:.006+(t>5&&t<9.4?.012:0),grain:t>5&&t<9.4?.09:.034,vig:.6,fade:ramp(t,.1,1.4,'lin')*(1-ramp(t,29.8,31,'lin')),sub:1}),
+    sfx:[[.6,'boom',.6],[1.5,'tick',.7],[3.1,'tick',.7],[4.7,'tick',.7],[5,'whoosh',.8],[5.2,'type',.8],[6.6,'type',.35],[7.8,'type',.35],[8.9,'down',.6],[9.4,'riser',.9],[9.4,'impact',.55],[9.5,'shimmer',.4],[12.6,'whoosh',.7],...words.map((_,i)=>[13.15+i*.42,'pop',.25]),[17.6,'whooshL',.7],[18.2,'liquid',.2],[22,'taiko',.8],[25.5,'riserS',.9],[25.5,'impact',1],[25.6,'braam',.7],[26.8,'shimmer',.7]]};
+};

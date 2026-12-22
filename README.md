@@ -1,7 +1,7 @@
 <h1 align="center">Axx</h1>
 <p align="center"><strong>Your workspace, within reach.</strong><br />A resident Windows companion, with an Android companion.</p>
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/01-hero.png" alt="The original Axx character and current notch, presented on a dark editorial canvas" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/hero.webp" alt="Axx, a liquid-metal character, in front of its tool catalog. Your workspace, within reach. Chat, voice, tools and agents on Windows. You approve what runs." width="100%" /></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Source%20Version-v0.30.0-informational?style=flat-square" alt="Source version 0.30.0" />
@@ -10,11 +10,58 @@
   <a href="docs/releases/0.30.0.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
 </p>
 
-<p align="center"><a href="#download-axx-for-windows">Download</a> · <a href="#get-started">Get started</a> · <a href="#one-companion-two-presentations">The notch</a> · <a href="#continue-your-coding-conversations">Coding agents</a> · <a href="#the-complete-feature-map">All features</a> · <a href="#make-it-yours">Personalization</a> · <a href="#android-companion">Android</a> · <a href="#development">Development</a></p>
+<p align="center"><a href="#download-axx-for-windows">Download</a> · <a href="#choose-your-path">Choose your path</a> · <a href="#watch-axx">Films</a> · <a href="#get-started">Get started</a> · <a href="#one-companion-two-presentations">The notch</a> · <a href="#continue-your-coding-conversations">Coding agents</a> · <a href="#the-complete-feature-map">All features</a> · <a href="#make-it-yours">Personalization</a> · <a href="#android-companion">Android</a> · <a href="#development">Development</a></p>
 
 Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
 
 > **Axx is under active development.** Source and published Windows installer are both **v0.30.0**. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
+
+## Choose your path
+
+| I want to… | Start here |
+| --- | --- |
+| **Ask about something on my screen** | [Magic Pen](#magic-pen-and-visual-work): circle it, then ask |
+| **Talk, dictate, read or translate** | [Voice](#conversations-voice-and-memory): the text waits for your review |
+| **Delegate work to agents** | [Acts and teams](#code-studio-acts-and-teams): each with its own model, voice and permissions |
+| **Write and review code** | [Code Studio](#code-studio-acts-and-teams): Git, Monaco, diffs, tests and recoverable drafts |
+| **Keep everything one glance away** | [The notch](#one-companion-two-presentations): a compact surface at the screen edge |
+| **Control my PC from my phone** | [Android companion](#android-companion): trackpad and keyboard, once you authorize it |
+
+<table>
+  <tr>
+    <td width="33%"><a href="#magic-pen-and-visual-work"><img src="docs/images/readme/card-magic-pen.webp" alt="Magic Pen. Ask by pointing: a bar in a chart is circled and the question Why does April stand out? appears beside it." width="100%" /></a></td>
+    <td width="33%"><a href="#conversations-voice-and-memory"><img src="docs/images/readme/card-voice.webp" alt="Voice. Talk and your text appears in the dictation pad. You review before anything is sent." width="100%" /></a></td>
+    <td width="33%"><a href="#code-studio-acts-and-teams"><img src="docs/images/readme/card-acts.webp" alt="Acts. Agents you configure: each has its own model, voice and permissions, and you grant every tool." width="100%" /></a></td>
+  </tr>
+  <tr>
+    <td width="33%"><a href="#code-studio-acts-and-teams"><img src="docs/images/readme/card-code-studio.webp" alt="Code Studio. Edit, compare and test: the editor with a Python file, the project explorer and the review tools." width="100%" /></a></td>
+    <td width="33%"><a href="#one-companion-two-presentations"><img src="docs/images/readme/card-notch.webp" alt="The Notch. Axx at the screen edge, with playback, actions, files and chat." width="100%" /></a></td>
+    <td width="33%"><a href="#android-companion"><img src="docs/images/readme/card-companion.webp" alt="Companion. Your phone as your trackpad: pair an Android phone to move and type on your PC, once you allow it." width="100%" /></a></td>
+  </tr>
+</table>
+
+---
+
+## Watch Axx
+
+Five short films, about 30 seconds each, told by Axx in English. Select one to open it with sound.
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/media/films/the-signal.mp4"><img src="docs/images/readme/film-the-signal.webp" alt="Preview of the film The Signal. Dictation and reading aloud, on a polar night." width="100%" /></a><br /><a href="docs/media/films/the-signal.mp4"><strong>▶ The Signal</strong></a><br />Dictation and reading aloud, on a polar night.</td>
+    <td width="50%"><a href="docs/media/films/the-first-question.mp4"><img src="docs/images/readme/film-the-first-question.webp" alt="Preview of the film The First Question. Magic Pen, from a cave wall to your screen." width="100%" /></a><br /><a href="docs/media/films/the-first-question.mp4"><strong>▶ The First Question</strong></a><br />Magic Pen, from a cave wall to your screen.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/media/films/the-crew.mp4"><img src="docs/images/readme/film-the-crew.webp" alt="Preview of the film The Crew. A team of agents that waits for your word." width="100%" /></a><br /><a href="docs/media/films/the-crew.mp4"><strong>▶ The Crew</strong></a><br />A team of agents that waits for your word.</td>
+    <td width="50%"><a href="docs/media/films/twenty-four.mp4"><img src="docs/images/readme/film-twenty-four.webp" alt="Preview of the film Twenty-Four. Every form Axx can take, on a runway." width="100%" /></a><br /><a href="docs/media/films/twenty-four.mp4"><strong>▶ Twenty-Four</strong></a><br />Every form Axx can take, on a runway.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/media/films/anywhere.mp4"><img src="docs/images/readme/film-anywhere.webp" alt="Preview of the film Anywhere. Your PC from your phone, on the road." width="100%" /></a><br /><a href="docs/media/films/anywhere.mp4"><strong>▶ Anywhere</strong></a><br />Your PC from your phone, on the road.</td>
+    <td width="50%"><strong>About the films</strong><br />Axx is drawn by the app's own renderer and speaks with a local voice. The scenes are directed illustrations, not recordings of the app at work.</td>
+  </tr>
+</table>
+
+---
 
 ## Download Axx for Windows
 
@@ -42,23 +89,27 @@ Source and published Windows installer are both **v0.30.0**. Android APKs remain
 
 [Chat guide](docs/CHAT-WORKSPACE.md) · [Voice guide](docs/VOICE-CONVERSATION.md) · [Complete controls](1.AXX/MANUAL-COMPLETO.md)
 
+---
+
 ## Explore the complete Axx workspace
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/06-tools.png" alt="The real Axx tool catalog, with creation, productivity and assistance categories" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/guide-tools.webp" alt="The Axx tool catalog with Acts, Code Studio, Magic Pen, Converter, Chat and Dictate. Beside it, the to-do list, the timer and the text workshop in turn." width="100%" /></p>
 
 Axx brings its functions into a searchable tool catalog: create, work, connect, personalize and inspect the result. The free character, panels, quick replies, workspace surfaces and optional notch use the same services. The complete reference below documents every registered interface entry and the additional integrated workflows.
 
 ## Code Studio, Acts and teams
 
-<p align="center"><a href="docs/images/showcase/v0.23.9/07-code-studio.png"><img src="docs/images/showcase/v0.23.9/07-code-studio.png" alt="Axx Code Studio with its real Monaco editor, an example Python file, project explorer and Act workflow controls" width="100%" /></a></p>
+<p align="center"><img src="docs/images/readme/guide-code-studio.webp" alt="Code Studio in three parts: review tools to save, compare with the disk or drop a draft; the Monaco editor; and the Acts panel, where you choose which files an agent gets." width="100%" /></p>
 
 Code Studio combines Git projects, file navigation, Monaco editing, diffs, recoverable drafts, tests and project tools. Acts can have their own model, identity, voice and permissions. Team workflows retain task graphs, handoffs, resource limits, worktrees and review/integration steps. Language servers and debuggers require their corresponding installed services; a displayed control does not prove that external service is configured.
+
+<p align="center"><img src="docs/images/readme/guide-acts.webp" alt="Acts Studio in three parts: create an Act with its role, model, voice and memory; group Acts in teams or routines; and stay in charge, because Acts starts off and tools are granted one by one." width="100%" /></p>
 
 [Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md) · [Acts and teams](docs/evolution-3-1-acts/ACTS-INTEGRATION.md)
 
 ## Magic Pen and visual work
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/08-magic-pen.png" alt="The actual Magic Pen selection and ink controls above an explicitly labeled documentation example" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/guide-magic-pen.webp" alt="Magic Pen in three steps on an example chart: select a region, draw around what matters, and ask about it." width="100%" /></p>
 
 Select a region, point or lasso, add ink and review the context before asking a vision-capable model. Capture history, original images, annotations and exports retain separate state. The spatial surfaces add scene objects, asset browsing, diagrams, CAD and motion/timeline tools, with per-tool verification and export requirements.
 
@@ -66,17 +117,23 @@ Select a region, point or lasso, add ink and review the context before asking a 
 
 ## Conversations, voice and memory
 
+<p align="center"><img src="docs/images/readme/guide-voice.webp" alt="Dictation in three steps: choose where the text goes, speak, and review it. Nothing sends itself." width="100%" /></p>
+
 Keep conversations, groups, drafts and attachments organized. Share selected context explicitly, search/export chats and use the quick composer when a full panel is unnecessary. Dictation prepares text without auto-sending; live voice, reading, transcription and translation have their own controls and engine requirements.
 
 Reusable procedures, reviewed demonstrations, skills and goal contracts build on the existing execution and memory system. Observation, retained context, model submission and execution remain separate permissions.
 
 [Chat workspace](docs/CHAT-WORKSPACE.md) · [Voice](docs/VOICE-CONVERSATION.md) · [Reasoning and procedures](docs/REASONING-EVALUATION.md)
 
+---
+
 ## Your character and interface
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/10-character.png" alt="Axx's real form library and interface personalization controls" width="100%" /></p>
+<p align="center"><a href="#make-it-yours"><img src="docs/images/readme/forms.webp" alt="Axx's 24 liquid-metal forms drifting past in two rows, in several palettes and materials" width="100%" /></a></p>
 
 Explore 24 forms, nine palettes, materials, lighting, size and motion. Preview and save appearance changes; temporary activity states preserve the selected identity. Interface themes, typography, contrast, sound categories, silence, accessibility and widget dimensions complement the character controls.
+
+---
 
 ## The complete feature map
 
@@ -116,9 +173,11 @@ then verify its content and SHA-256 hash.
 
 Use a fresh name and review the proposed effect. Receipts distinguish preparation, approval, completion and observed results. Quoted content remains literal text.
 
+---
+
 ## One companion. Two presentations.
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/02-notch.png" alt="The current notch with its real Axx portrait, workspace navigation and actions" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/guide-notch.webp" alt="The notch in three states: a compact bar, the expanded home with playback, actions, files and chat, and the music view." width="100%" /></p>
 
 The free presentation keeps Axx's 3D character, materials, motion and saved identity. The notch presents the same running services in three sizes:
 
@@ -132,7 +191,7 @@ Move Axx with **Settings → Size → Display**, or drag the header to another s
 
 ## Continue your coding conversations
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/03-agents.png" alt="The direct-chat composer with provider, example project and conversation selectors; the example draft is not sent" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/guide-direct-chat.webp" alt="Direct chat in three steps: pick Codex, Claude Code or Antigravity; pick the project and conversation; then write and send. The example draft is not sent." width="100%" /></p>
 
 Choose a provider, project and existing conversation, then write from the notch. The composer preserves drafts, shows delivery errors beside the input and binds the message to the selected conversation. **Converse** keeps a conversational turn; **Work in project** adds an explicit tool-review flow with approve once, reject and stop controls. Choose a deadline for project work. The connection button provides official sign-in, a connection check and optional plan-status synchronization. Back remains available while a draft or tool decision is open.
 
@@ -152,13 +211,13 @@ Claude usage updates from its official CLI events during conversations and revie
 
 ## Control the music already playing
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/04-music.png" alt="Minimal Axx media controls with example browser playback and an accessible pause control" width="100%" /></p>
-
 The media surface follows compatible playback on your computer, including Spotify and browsers that publish Windows media sessions. Pause/resume remains accessible in compact, peek and expanded mode. The small detached controller can be moved and returned to the notch.
 
 Previous, next and seeking follow the selected session's capabilities. A Core Audio-only application can offer **per-application mute/unmute**, clearly distinguished from pausing the track. A closed player does not silently redirect a command to a different application.
 
 [System music and limitations](docs/notch/SYSTEM-MUSIC-0.23.6.md)
+
+---
 
 ## Make it yours
 
@@ -187,7 +246,7 @@ Open **Sistema y datos → Abrir Design Lab** or press `Ctrl + Alt + D`. Pick a 
 
 ### Character and Notch
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/05-personalization.png" alt="Axx size presets, scale controls, compact dimensions and display selection" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/guide-personalize.webp" alt="Personalization in three parts: tabs for shape, interface, motion, sounds and personality; the style collections; and the styles you can pick and preview." width="100%" /></p>
 
 | Setting | Controls |
 | --- | --- |
@@ -204,7 +263,7 @@ Find dimensions in **Settings → Size** and visibility in **Settings → Presen
 
 ## Choose your AI connection
 
-<p align="center"><img src="docs/images/showcase/v0.23.9/09-connections.png" alt="Axx AI connection settings, showing the explicit unconfigured state and available connection routes" width="100%" /></p>
+<p align="center"><img src="docs/images/readme/guide-connections.webp" alt="The AI connection screen in three parts: the model in use and whether it was checked, the cost and abilities of the route, and the connection test." width="100%" /></p>
 
 | Route | Setup | Check |
 | --- | --- | --- |
@@ -231,6 +290,8 @@ Desktop-control access is scoped to the chosen chat and destination, with the do
 
 [Initiative scope](docs/anticipation/IMPLEMENTATION-STATUS.md) · [Storage](docs/CHAT-WORKSPACE.md) · [Execution](docs/UNIFIED-EXECUTION.md)
 
+---
+
 ## Android companion
 
 Current Android source: **0.2.34-companion, versionCode 55**. Android keeps its own version, signing identity, build, installation and physical acceptance. A Windows update does not imply a new Android installation or public APK release.
@@ -239,7 +300,17 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 [Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-## What's new in 0.24.5
+## What's new in 0.30.0
+
+- **Large projects move between Spaces with verification.** Folders are copied in 4 MiB blocks, each checked with SHA-256. An interrupted copy keeps the verified part and continues with the rest.
+- **Higher limits.** Up to 4,096 entries and 512 MiB per project or file, up from 512 entries and 64 MiB.
+- **Safer copies.** Axx checks free space first, compares the whole project before and after, and cleans up a new destination if the copy fails.
+
+Still partial or pending: native drag, fresh WSL, SSH and remote runs, live microphone interruption and physical phone checks. [Release notes and test results](docs/releases/0.30.0.md)
+
+Since 0.24.5: [desktop control by button name](docs/releases/0.25.0.md), [faster local actions and pointing](docs/releases/0.26.0.md), [twelve specialist Acts and routines](docs/releases/0.27.0.md), [the ambient screen edge](docs/releases/0.28.0.md) and [missions you can pause or correct](docs/releases/0.29.0.md).
+
+### Earlier release 0.24.5
 
 - [Design Lab](#design-lab) includes 24 starting styles in four families, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
 - The appearance editor shares saved revisions between windows. Conflicting drafts stay open so a stale edit cannot silently replace a newer saved revision.
@@ -279,11 +350,13 @@ Regression checks cover concurrent task/generation reads through the real servic
 
 ### About the images
 
-The 0.24.2 images above were captured from the installed Windows app in WebView2 at 125% scaling with an isolated profile. The other gallery images show earlier versions.
+The guides and cards show panels captured from the 0.30.0 interface in an isolated browser, with example data and no account connected. **The app's interface is in Spanish.** Labels in these captures are translated for this English page. The marked areas, the chart and the scenery are added for explanation, so the images do not prove that a feature ran.
 
-The historical gallery uses the original Axx character and current application components in isolated browser presentation scenes. UI labels are translated for this English documentation; project names, drafts and media metadata are examples. These images are not personal-session recordings or independent evidence of native execution.
+The two images under 0.24.5 come from the installed Windows app of that version, captured in WebView2 at 125% scaling with an isolated profile.
 
-[Image sources, reproduction and hashes](docs/images/showcase/v0.23.9/README.md) · [Historical media](docs/images/showcase/README.md)
+[How each image and film was made](docs/images/showcase/README.md) · [Previous 0.23.9 gallery](docs/images/showcase/v0.23.9/README.md)
+
+---
 
 ## Development
 
