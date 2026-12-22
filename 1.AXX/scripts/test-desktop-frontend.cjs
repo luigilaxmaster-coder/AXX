@@ -887,6 +887,20 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     assert.deepEqual(hiddenRaster.afterCalls,{pixels:0,mask:0});assert.equal(hiddenRaster.restoreMapped,true);
     assert(hiddenRaster.restored.pixels>100&&hiddenRaster.restored.mask>0);assert.equal(hiddenRaster.restored.stageHidden,false);assert.equal(hiddenRaster.identityPreserved,true);
     results.push('Hidden resident clears actual canvas/raster and native alpha, retains restore input, and redraws immediately without RAF or identity changes');
+    const dockedTool=await page.evaluate(async()=>{
+      const notch=Axx.notch,docked=notch.isDocked,transition=notch.isDockingOrDocked;
+      const hit=()=>{const r=document.getElementById('panel').getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return Axx.resident.interactiveRegions().some(g=>x>=g.x&&x<g.x+g.width&&y>=g.y&&y<g.y+g.height)};
+      Axx.app.closePanel();
+      notch.isDocked=notch.isDockingOrDocked=()=>true;
+      try{
+        const closed=Axx.resident.toolOpen();
+        Axx.companion.openFeature('notes');await new Promise(r=>setTimeout(r,400));
+        const open=hit();Axx.app.closePanel();
+        return {closed,open,after:Axx.resident.toolOpen()};
+      }finally{notch.isDocked=docked;notch.isDockingOrDocked=transition;}
+    });
+    assert.deepEqual(dockedTool,{closed:false,open:true,after:false});
+    results.push('A window opened outside the Notch while docked accepts clicks and releases them when closed');
     const glVisibility=await page.evaluate(()=>{
       const host=document.createElement('div'),canvas=document.createElement('canvas');host.style.cssText='position:fixed;left:20px;top:20px;width:160px;height:160px';canvas.style.cssText='width:160px;height:160px';host.append(canvas);document.body.append(host);
       if(!canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})){host.remove();return {available:false};}

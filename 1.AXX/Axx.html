@@ -18746,8 +18746,10 @@ var Axx;
         }
         schedule() { if (this.pendingLayout) return; this.pendingLayout = true; setTimeout(() => { this.pendingLayout = false; void this.layout(); }, 0); }
         visible(id) { const n = document.getElementById(id); return n && !n.hidden && n.getClientRects().length > 0; }
+        // Windows opened while docked by anything but the Notch (tray Settings, voice, chat) still need placing and clicks.
+        toolOpen() { return ['panel', 'reach-tray', 'ink-review', 'v13-dock', 'v13-settings', 'v13-pad', 'reader-mini', 'reach-preview'].some(id => this.visible(id)); }
         async layout() {
-            if (Axx.notch?.isDockingOrDocked?.() && !Axx.notch?.getState?.().stageOpen) {
+            if (Axx.notch?.isDockingOrDocked?.() && !Axx.notch?.getState?.().stageOpen && !this.toolOpen()) {
                 await Axx.app.updateHitMap();
                 return;
             }
@@ -18923,7 +18925,7 @@ var Axx;
                 regions.push(...(Axx.notch.interactiveRegions?.() || []));
                 // Docked Notch owns the compact strip, but explicit modal tools
                 // such as Magic Pen still need their own native hit regions.
-                if (!Axx.notch.getState?.().stageOpen && !Axx.magicPen?.active) return regions;
+                if (!Axx.notch.getState?.().stageOpen && !Axx.magicPen?.active && !this.toolOpen()) return regions;
             }
             for (const n of document.querySelectorAll('#quick-actions,#quick-compose,#quick-reply,#anticipation-card,#mp-canvas,#mp-toolbar,#mp-more-panel,#mp-widget,#mp-spatial-stage .mp-stage-viewport,#panel,#dock-shell,#flow-sheet,#flow-pill,#flow-fan>button,#flow-all,#reach-tray,#reach-preview,#ink-review,#v13-dock,#v13-settings,#v13-pad,#reader-mini,.organic-satellite,dialog[open],button,input,textarea,select,summary,.resident-resize-handle')) {
                 if (!Axx.app.machine.visible && n.id !== 'restore') continue;
