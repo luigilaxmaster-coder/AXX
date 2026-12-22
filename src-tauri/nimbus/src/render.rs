@@ -78,7 +78,8 @@ impl Governor {
         let p95 = self.window[(self.window.len() - 1) * 95 / 100];
         let budget = refresh * self.current().interval as f32;
         // Late frames with an idle GPU are somebody else's fault: less detail would not help.
-        let late = (p95 > budget * 1.35 && gpu > budget * 0.45) || gpu > budget * 0.85;
+        // GPU time also counts waiting behind other programs: while frames stay on time it only costs detail down to "ligera".
+        let late = (p95 > budget * 1.35 && gpu > budget * 0.45) || (gpu > budget * 0.85 && self.tier < 2);
         self.over = if late { self.over + 1 } else { 0 };
         self.calm = if gpu < budget * 0.42 && p95 < budget * 1.25 { self.calm + self.elapsed } else { 0.0 };
         self.window.clear();
@@ -804,6 +805,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_busy_gpu_with_punctual_frames_keeps_the_picture() {
+        let mut g = Governor::new(Quality::Auto, false);
+        feed(&mut g, 30.0, 16.7, 16.3);
+        assert_eq!(g.tier, 2);
+        feed(&mut g, 30.0, 33.3, 16.3);
+        assert_eq!(g.tier, 4, "late frames still give way");
+    }
     #[test]
     fn quality_drops_after_two_bad_windows_and_recovers_slowly() {
         let mut g = Governor::new(Quality::Auto, false);
