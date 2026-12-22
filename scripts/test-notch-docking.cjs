@@ -43,6 +43,11 @@ let browser;
   await page.screenshot({path:path.join(out,'identity-docked.png')});
  });
  await free();
+ await check('Undocking puts a whole, full-resolution character back inside the screen',async()=>{
+  const r=await page.evaluate(async()=>{await new Promise(r=>setTimeout(r,400));const c=Axx.app.renderer.canvas,a=dockCalls.filter(x=>x.cmd==='desktop_layout').at(-1).args;return {y:a.anchorY,x:a.anchorX,w:c.width,h:c.height,lw:c.offsetWidth,lh:c.offsetHeight};});
+  assert(r.y>=r.lh/2&&r.x>=r.lw/2,`body at the edge: ${JSON.stringify(r)}`);
+  assert(r.w>=Math.min(r.lw,380)-1&&r.w===r.h,`canvas measured mid-animation: ${JSON.stringify(r)}`);
+ });
  await check('Every saved form keeps its form/palette/finish and original contour',async()=>{
   const result=await page.evaluate(async()=>{
    const r=Axx.app.renderer,saved={form:r.settings.form,palette:r.settings.palette,finish:r.finish},rows=[];

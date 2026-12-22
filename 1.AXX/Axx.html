@@ -3592,7 +3592,8 @@ var Axx;
         configure(settings) { this.settings = { ...settings }; if (settings.reducedMotion || settings.staticMode)
             this.transition.reset(this.form); this.motion.configure({ enabled: this.moving(), intensity: this.studio.intensity, style: this.settings.motionStyle }); this.resize(); }
         resize() {
-            const r = this.canvas.getBoundingClientRect();
+            // Layout size, not the painted rect: dock/undock animations scale the stage while this runs.
+            const r = { width: this.canvas.offsetWidth, height: this.canvas.offsetHeight };
             const base = this.settings.quality === 'eco' ? 380 : this.settings.quality === 'high' ? 740 : 550;
             const max = this.reaching ? Math.min(980, base * 1.7) : base;
             const ratio = Math.min(window.devicePixelRatio || 1, max * this.adaptive / Math.max(r.width, r.height, 1));
@@ -18711,6 +18712,15 @@ var Axx;
                     const geo = this.geometry, gw = geo.workWidth || 1920, gh = geo.workHeight || 1080;
                     geo.spaceLeft ??= geo.anchorX ?? gw / 2; geo.spaceRight ??= gw - geo.spaceLeft;
                     geo.spaceAbove ??= geo.anchorY ?? gh / 2; geo.spaceBelow ??= gh - geo.spaceAbove;
+                    if (!Axx.notch?.isDockingOrDocked?.()) { // A resting body stays whole: the drawn form spans about a third of its stage each side.
+                        const orbit = Axx.flow.nav.step === 2; // The open radial needs its whole ring and pills on screen.
+                        const insetX = Math.min(gw / 2, Math.round(orbit ? this.size / 2 + 90 : this.size * .36)), insetY = Math.min(gh / 2, Math.round(orbit ? this.size * .375 + 140 : this.size * .36));
+                        const left = Axx.clamp(geo.spaceLeft, insetX, gw - insetX), above = Axx.clamp(geo.spaceAbove, insetY, gh - insetY), scale = geo.scaleFactor || 1;
+                        if (Number.isFinite(geo.screenX)) geo.screenX += (left - geo.spaceLeft) * scale;
+                        if (Number.isFinite(geo.screenY)) geo.screenY += (above - geo.spaceAbove) * scale;
+                        geo.spaceRight += geo.spaceLeft - left; geo.spaceBelow += geo.spaceAbove - above;
+                        geo.spaceLeft = left; geo.spaceAbove = above;
+                    }
                 }
                 const g = this.geometry, size = this.size, half = size / 2;
                 // Only the expanded catalog uses compact work-area gutters.
