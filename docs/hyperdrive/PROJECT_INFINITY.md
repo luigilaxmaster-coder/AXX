@@ -222,6 +222,7 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 - Code Studio: PASS_REAL abrir proyecto, leer archivo, LSP pylsp y diagnósticos. FAIL → corregido en fuente: «Estado Git» en una carpeta sin Git devolvía 500; ahora responde 400 con «Esta carpeta no es un repositorio Git…» (llega con la próxima instalación). «Ejecutar pruebas Python» pide confirmación del propietario; no se aceptó por él.
 - NOT_TESTED: Companion físico, widgets.
 - AX Connect (21:57): la ventana de 5 h se renovó (0 %), la semanal sigue al 99 % hasta su reinicio. `escalation_capacity` deja 1 % ≤ reserva 30 % → `protected`: el uso automático queda suspendido, correcto. No se gastó el 1 % restante en una prueba; el turno real se repite tras el reinicio semanal.
+- OMNIS Autopilot: PASS_REAL en la app instalada — misión `restore-1797903540` → Space y run `mission-o2-2bb092674165`, `resumen.md` con tres frases correctas sobre AXX, completed en 280 s, 0,05 USD de Ollama Cloud.
 - Requiere al propietario: activar Gemini Live (LIVE → Configuración inicial), consentir el dictado por sesión, conectar el teléfono para Companion, esperar el reinicio semanal de AX Connect y decidir el relanzamiento del tráiler v2.
 
 ## Próxima acción exacta
