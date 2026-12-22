@@ -377,8 +377,8 @@
     },
     {
      "id": "reviewer",
-     "status": "PENDING_USER_REVIEW",
-     "reason": "Falta la revisión del propietario",
+     "status": "PASS",
+     "reason": "Propietario, 2026-12-22: «Se ve bien» (valoración general; sin puntuar por escena ni detallar movimiento o artefactos)",
      "evidence": []
     },
     {
