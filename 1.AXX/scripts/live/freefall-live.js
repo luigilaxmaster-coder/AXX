@@ -1799,7 +1799,8 @@
       if (engine && typeof engine === 'object') {
         S.native.engineStatus = engine;
         S.native.mode = engine.experience_mode || engine.mode || 'automatic';
-        S.native.effectiveMode = engine.effective_mode || 'hybrid';
+        // effective_mode is the chosen mode; admission says whether it may actually run.
+        S.native.effectiveMode = engine.native_live?.admission?.allowed === false ? 'hybrid' : engine.effective_mode || 'hybrid';
         S.native.model = engine.native_live?.admission?.model || null;
       }
       window.dispatchEvent(new CustomEvent('axx-live-preparing', { detail: { live_session_id: null, phase: 'session' } }));

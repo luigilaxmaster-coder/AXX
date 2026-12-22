@@ -79,7 +79,7 @@ INIT_SCRIPT = r"""
       features: { auto_window: true, live_context: true, magic_pen: true } }
   });
   const engine = () => ({
-    schema_version: 1, mode: 'hybrid', experience_mode: 'automatic', effective_mode: 'hybrid', label: 'Automático',
+    schema_version: 1, mode: 'hybrid', experience_mode: 'automatic', effective_mode: 'native', label: 'Automático',
     hybrid_default: true, auto_native_opt_in: false, duplex_experimental: false,
     modes: [{ id: 'automatic', label: 'Automático' }, { id: 'hybrid', label: 'Hybrid' }, { id: 'native', label: 'Native Live' }],
     native_live: { admission: { allowed: false, reason: 'HYBRID_DEFAULT' }, vault_state: 'READY',
@@ -207,6 +207,8 @@ def check(page, base):
     page.wait_for_function("() => { const b = document.querySelector('#freefall-live-launch'); return b && b.getBoundingClientRect().width > 0; }", timeout=8000)
     page.click('#freefall-live-launch')
     page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
+    # The engine is set to native but admission is refused: LIVE must not claim Native before the blocked event arrives.
+    assert page.evaluate('() => Axx.freefallLive.effectiveMode') == 'hybrid'
     assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
     page.evaluate('() => window.__ot.emitFrame(0.005)')
     page.wait_for_function("() => Axx.freefallLive.capturing && document.querySelector('#ffl-state-label').textContent === 'Escuchando'", timeout=5000)

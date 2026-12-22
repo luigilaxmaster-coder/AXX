@@ -173,7 +173,7 @@ def resume(folder, cancelled=None):
         raise ValueError('La configuración de la pasarela cambió; revísala antes de reiniciarla.')
     engine = docker_command(distribution)
     if not engine: raise ValueError('Docker o WSL no están disponibles para iniciar la pasarela.')
-    deadline = time.monotonic()+35
+    deadline = time.monotonic()+150  # a cold WSL plus the containers took about 100 s on the owner's PC
     def run(command):
         if cancelled.is_set(): raise ValueError('Inicio de pasarela cancelado.')
         process,job = spawn_managed_process(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
