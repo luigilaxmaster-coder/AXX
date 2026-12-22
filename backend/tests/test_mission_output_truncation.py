@@ -25,6 +25,7 @@ def engine(responses):
         adapter=SimpleNamespace(route=route, lock=threading.Lock(), config={'providers': []}),
         _select_healthy_cloud_provider=lambda: 'cloud', _budget_lock=threading.Lock(),
         _cloud_sem=threading.Semaphore(2), _log_event=lambda **kw: None, _daily_limit=lambda name: False,
+        _cloud_auth_rejected=MissionEngine._cloud_auth_rejected,
         _mission_controls={'m1': {'cancel': cancel, 'pause': threading.Event()}},
         ambient=SimpleNamespace(update=lambda **kw: None))
     fake._route_inference = lambda **r: MissionEngine._route_cloud(fake, **{k: v for k, v in r.items() if k in CLOUD_ARGS})
