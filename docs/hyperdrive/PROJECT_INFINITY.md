@@ -225,6 +225,11 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 - OMNIS Autopilot: PASS_REAL en la app instalada — misión `restore-1797903540` → Space y run `mission-o2-2bb092674165`, `resumen.md` con tres frases correctas sobre AXX, completed en 280 s, 0,05 USD de Ollama Cloud.
 - Requiere al propietario: activar Gemini Live (LIVE → Configuración inicial), consentir el dictado por sesión, conectar el teléfono para Companion, esperar el reinicio semanal de AX Connect y decidir el relanzamiento del tráiler v2.
 
+## EVOLVE · LIVE mínimo y modelo elegible (2026-12-22, fuente)
+
+- Índice: [PROJECT EVOLVE](PROJECT-EVOLVE.md). HUD mínimo con «Más», selector de modelo LIVE con mínimo recomendado (Ollama Cloud, API o local), elección manual sin cambio de proveedor, interrupción que cancela la respuesta en camino. UNIT + FIXTURE; instalación pendiente.
+- Incidente Magic Pen (RESTORE): una prueba capturó la pantalla real en vez del fixture y se envió a Ollama Cloud; `pen_real.py` ahora aborta si la ventana del fixture no está delante. Se informó al propietario.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
@@ -244,4 +249,4 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 
 El estado anterior íntegro se conserva en [historial al recuperar SKYLINE](PROJECT_INFINITY_HISTORY-SKYLINE-20261220.md), además del [historial OMEGA](PROJECT_INFINITY_HISTORY-20261218.md). Sus estados operativos son históricos; no sustituyen este checkpoint.
 
-[VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).
+[EVOLVE](PROJECT-EVOLVE.md) · [VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).

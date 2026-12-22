@@ -61,9 +61,9 @@
     const svg = window.Axx?.icons?.renderSvg?.(iconId, 24);
     if (el && svg) el.style.setProperty('--ffl-icon', `url("data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"'))}")`);
   }
-  const ROUND = { 'ffl-mic-toggle': 'axx:voice', 'ffl-mute-reply': 'axx:speaker', 'ffl-share-screen': 'axx:screen',
-    'ffl-interrupt': 'axx:hand', 'ffl-stop': 'axx:power' };
-  const CHIPS = { 'ffl-pause': 'axx:pause', 'ffl-takeover': 'axx:pointer', 'ffl-release-control': 'axx:pointer', 'ffl-quick-settings': 'axx:sliders',
+  // Minimal HUD: the keys you need while talking stay in view; everything else waits behind «Más».
+  const ROUND = { 'ffl-mic-toggle': 'axx:voice', 'ffl-interrupt': 'axx:hand', 'ffl-stop': 'axx:power', 'ffl-more': 'axx:more' };
+  const CHIPS = { 'ffl-mute-reply': 'axx:speaker', 'ffl-share-screen': 'axx:screen', 'ffl-pause': 'axx:pause', 'ffl-takeover': 'axx:pointer', 'ffl-release-control': 'axx:pointer', 'ffl-quick-settings': 'axx:sliders',
     'ffl-setup-open': 'axx:checklist', 'ffl-auth-center-btn': 'axx:shield', 'ffl-open-auth': 'axx:shield' };
   function dressControls(panel) {
     // Inline !important: the global finish sheen and the #panel field size are layered !important rules that would
@@ -73,6 +73,9 @@
     for (const [id, icon] of Object.entries(CHIPS)) { const el = $(id); if (el) { el.classList.add('ffl-chip-btn'); setIcon(el, icon); } }
     setIcon(panel.querySelector('.ffl-hud-mode'), 'axx:wave');
     setIcon($('ffl-text-send'), 'axx:send');
+    for (const id of ['ffl-mute-reply', 'ffl-share-screen', 'ffl-pause', 'ffl-takeover', 'ffl-quick-settings', 'ffl-setup-open', 'ffl-auth-center-btn'])
+      $(id)?.classList.add('ffl-extra');
+    panel.querySelector('.ffl-hud-mode')?.classList.add('ffl-extra');
   }
 
   function injectHud() {
@@ -101,6 +104,9 @@
     $('ffl-release-control').hidden = true;
     add('ffl-quick-settings', 'Ajustes rápidos', 'Centro de configuración LIVE');
     add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
+    const more = add('ffl-more', 'Más', 'Más opciones de LIVE');
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => more.setAttribute('aria-expanded', String(panel.classList.toggle('ffl-more-open'))));
     const composer = document.createElement('form');
     composer.id = 'ffl-text-form'; composer.className = 'ffl-text-form';
     composer.innerHTML = '<input id="ffl-text-input" type="text" maxlength="4000" autocomplete="off" placeholder="Escribe a Axx…" aria-label="Mensaje de texto para Axx LIVE"><button type="submit" id="ffl-text-send" aria-label="Enviar"><span class="ffl-sr">Enviar</span></button>';
@@ -702,11 +708,61 @@
     });
   }
 
+  // Models that can answer LIVE, read fresh each time Settings opens (subscription, API, local).
+  // The lightest one that works is recommended; any ready one can be chosen; nothing is invented.
+  async function loadLiveModels() {
+    const [rank, local, usage] = await Promise.all([
+      request('GET', '/axx-api/intelligence/ranking').catch(() => null),
+      request('GET', '/axx-api/ollama/models').catch(() => null),
+      request('GET', '/axx-api/connect/usage?provider=codex').catch(() => null)]);
+    const localUp = local?.available === true;
+    const localModels = (local?.models || []).map(m => typeof m === 'string' ? m : m?.name || m?.model).filter(Boolean);
+    const isLocal = e => e.kind === 'ollama' || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(e.connection?.base_url || '');
+    const STATES = { disabled: 'conexión desactivada', missing_key: 'falta la clave' };
+    const rows = [];
+    for (const e of rank?.entries || []) {
+      if (!e.connection?.configured || !e.model) continue;
+      const loc = isLocal(e), live = e.recommendations?.live || {};
+      const blocked = !e.availability?.ready ? (STATES[e.availability?.state] || 'no disponible')
+        : loc && !localUp ? 'Ollama local no está abierto' : live.eligible === false ? 'no declara conversación' : '';
+      const base = { connection: e.provider, kind: e.kind || (loc ? 'ollama' : 'api'), local: loc, blocked, score: Number(live.score) || 0 };
+      rows.push({ ...base, model: e.model, ms: e.performance?.avg_ms ?? null });
+      if (loc && localUp) for (const m of localModels)
+        if (!rows.some(r => r.connection === e.provider && r.model === m)) rows.push({ ...base, model: m, ms: null, score: base.score - 0.5 });
+    }
+    rows.sort((a, b) => (a.blocked ? 1 : 0) - (b.blocked ? 1 : 0) || b.score - a.score || a.model.localeCompare(b.model));
+    const windows = (usage?.windows || []).map(w => Number(w?.remaining_percent)).filter(Number.isFinite);
+    const left = windows.length ? Math.min(...windows) : null, reserve = usage?.personal_reserve_percent ?? 30;
+    state.liveModels = {
+      rows, recommended: rows.find(r => !r.blocked) || null,
+      subscription: !usage || usage.available === false ? 'sin conexión' : left !== null && left <= reserve
+        ? `protegida: queda ${left} %, tu reserva es ${reserve} %` : 'LIVE todavía no usa la suscripción; la usan Acts y Magic Pen'
+    };
+  }
+  function liveModelLabel(r) {
+    return `${r.model} · ${r.local ? 'local' : r.connection}${r.ms ? ' · ' + (r.ms / 1000).toFixed(1) + ' s' : ''}`;
+  }
+  function liveModelSection(profile) {
+    const lm = state.liveModels || { rows: [], recommended: null };
+    const prov = profile.provider || {};
+    const manual = prov.auto_model === false ? { connection: prov.connection, model: prov.manual_model } : null;
+    let current = manual ? lm.rows.findIndex(r => r.connection === manual.connection && r.model === manual.model) : -1;
+    const opts = [`<option value="auto"${manual ? '' : ' selected'}>Automático (Ollama Cloud)</option>`];
+    lm.rows.forEach((r, i) => opts.push(`<option value="${i}"${i === current ? ' selected' : ''}${r.blocked && i !== current ? ' disabled' : ''}>${esc(liveModelLabel(r))}${r === lm.recommended ? ' · mínimo recomendado' : ''}${r.blocked ? ' — ' + esc(r.blocked) : ''}</option>`));
+    if (manual && current < 0) opts.push(`<option value="keep" selected>${esc(manual.model + ' · ' + manual.connection)} — no disponible ahora</option>`);
+    opts.push(`<option value="" disabled>Suscripción de ChatGPT — ${esc(lm.subscription || 'sin lectura')}</option>`);
+    const rec = lm.recommended;
+    return `
+        <h4>Modelo que responde en LIVE</h4>
+        <label>Modelo<select id="ffl-live-model">${opts.join('')}</select></label>
+        <p class="ffl-hint">${rec ? 'Mínimo recomendado: <strong>' + esc(liveModelLabel(rec)) + '</strong>. Elige otro si quieres más calidad; LIVE usará exactamente tu elección y no cambiará de proveedor por su cuenta.' : 'No hay ningún modelo listo para conversar. Activa una conexión o abre Ollama local.'}</p>`;
+  }
+
   async function openSettings(tab) {
     ensureSettings();
     state.activeTab = TABS.some(t => t[0] === tab) ? tab : 'general';
     state.status = '';
-    await Promise.all([refreshEngine(), refreshReadiness(), loadDevices()]);
+    await Promise.all([refreshEngine(), refreshReadiness(), loadDevices(), loadLiveModels()]);
     try {
       const payload = await request('GET', '/axx-api/live/profile');
       if (payload?.profile) state.profile = payload.profile;
@@ -773,6 +829,7 @@
     if (tab === 'intelligence') {
       const routes = readiness.model_routes || {};
       return `
+        ${liveModelSection(profile)}
         <h4>Inteligencia y routing</h4>
         <div class="ffl-form-grid">
           ${selectField('engine.experience_mode', 'Modo de inteligencia', [['automatic', 'Automático'], ['hybrid', 'Hybrid'], ['native', 'Native Live']])}
@@ -786,9 +843,9 @@
           ${numberField('systemone.confidence_threshold', 'Umbral de confianza Laya', 0.1, 1, 0.01)}
         </div>
         <p class="ffl-hint">Ollama Cloud conserva el razonamiento operativo. REFLEX tiene prioridad. DeepSeek Flash ejecuta tareas; MiMo Pro resuelve razonamiento complejo. No se llama a todos los modelos.</p>
-        ${readRow('R1 / DeepSeek', routes.R1?.model || 'deepseek-v4.1-flash:1214')}
-        ${readRow('R2 / MiMo', routes.R2?.model || 'mimo-v2.6-pro')}
-        ${readRow('R3 / Visión', routes.R3?.model || 'kimi-k2.7-code')}
+        ${readRow('Rápida (R1)', routes.R1?.model || 'sin modelo verificado')}
+        ${readRow('Razonamiento (R2)', routes.R2?.model || 'sin modelo verificado')}
+        ${readRow('Visión (R3)', routes.R3?.model || 'sin modelo verificado')}
         ${readRow('Vault Gemini', engine.native_live?.vault_state || 'NO_CONFIGURADO')}
         ${readRow('Admisión Native', (engine.native_live?.admission?.reason || 'HYBRID_DEFAULT'))}
         <p class="ffl-hint">La credencial de Gemini se guarda solo en Vault desde el asistente inicial; nunca en el perfil LIVE.</p>`;
@@ -959,6 +1016,10 @@
       engine.duplex_experimental = false;
       engine.label = engine.experience_mode === 'hybrid' ? 'Hybrid' : 'Automático';
     }
+    const pick = $('ffl-live-model')?.value;
+    const row = /^\d+$/.test(pick || '') ? state.liveModels?.rows?.[Number(pick)] : null;
+    if (pick === 'auto') patch.provider = { connection: 'axx1.1', kind: 'ollama_cloud', auto_model: true, manual_model: '', selection_mode: 'automatic_live' };
+    else if (row) patch.provider = { connection: row.connection, kind: row.kind, auto_model: false, manual_model: row.model, selection_mode: 'manual' };
     // The wizard is the only place that enables/disables Laya or stores provider credentials.
     return patch;
   }

@@ -42,3 +42,7 @@ Checks run on the source:
 - Reduced motion: pulses are behind `prefers-reduced-motion:no-preference`; not captured.
 - Compact width: the existing 560 px rule still applies; not captured in this review.
 - The chat CSS hides message headers, so the Act name is visible in the composer ("Responde ARCHIVE") and to assistive tech, not as a header row.
+
+## EVOLVE E1 · minimal HUD (2026-12-22)
+
+`live-panel-after-*.png` now show the collapsed HUD (Micrófono, Interrumpir, Terminar, Más); `live-*-after-open-*.png` show «Más» opened with the secondary controls as tonal chips. Same staged state, dark and light. The first capture exposed a regression (Silenciar/Compartir kept their round-key order and squeezed the round row to 5 px); fixed by dropping those order rules, then recaptured. Checks: `test-one-touch-live-ui.py`, `test-freefall-live-ui.py`, `test-live-client-lifecycle.py` PASS; theme contrast test not rerun (only tokens already covered are used).

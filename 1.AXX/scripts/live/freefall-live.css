@@ -310,8 +310,6 @@ body[data-ui-theme=light] :is(#freefall-live-panel,#freefall-live-chip,#reader-m
 #freefall-live-panel .ffl-controls button.ffl-round:focus-visible{outline:none}
 #freefall-live-panel .ffl-controls button.ffl-round:focus-visible::before{outline:2px solid var(--accent,#c6c9ee);outline-offset:3px}
 #freefall-live-panel .ffl-controls #ffl-mic-toggle{order:1}
-#freefall-live-panel .ffl-controls #ffl-mute-reply{order:2}
-#freefall-live-panel .ffl-controls #ffl-share-screen{order:3}
 #freefall-live-panel .ffl-controls #ffl-interrupt{order:5}
 #freefall-live-panel .ffl-controls #ffl-stop{order:6}
 #freefall-live-panel .ffl-controls #ffl-interrupt::before{background:var(--ffl-fill)}
@@ -374,3 +372,14 @@ body[data-ui-theme=light] :is(#freefall-live-panel,#freefall-live-chip,#reader-m
 .speech-indicator button,#voice-pill button{min-height:28px;padding:0 12px;border:0;border-radius:999px;background:var(--ffl-tone);color:var(--ffl-ink);font-size:12px;font-weight:500}
 .speech-indicator button:hover,#voice-pill button:hover{background:var(--ffl-tone-hover)}
 @media (prefers-reduced-motion:no-preference){.speech-indicator .live-dot,#voice-pill i,#reader-mini>div #mini-reader-label::before{animation:ffl-breathe 2.4s ease-in-out infinite}}
+
+/* Minimal HUD: secondary controls wait behind «Más» (contextual ones like Salir del control manual stay visible). */
+#freefall-live-panel:not(.ffl-more-open) .ffl-controls .ffl-extra{display:none!important}
+#freefall-live-panel .ffl-controls #ffl-more{order:7}
+#freefall-live-panel.ffl-more-open .ffl-controls #ffl-more::before{background:var(--ffl-tone-press)}
+#freefall-live-panel .ffl-controls button.ffl-round{max-width:84px}
+#freefall-live-panel .ffl-controls{justify-content:center}
+@media (prefers-reduced-motion:no-preference){
+  #freefall-live-panel.ffl-more-open .ffl-controls .ffl-extra{animation:ffl-reveal .2s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes ffl-reveal{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}

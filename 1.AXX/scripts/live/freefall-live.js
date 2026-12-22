@@ -1258,6 +1258,8 @@
       try { S.reader?.stop?.(); } catch {}
     }
     sendControl('barge_in.manual', { reason: 'button' });
+    // Barge-in also drops the reply still on its way, so late text cannot restart the voice.
+    if (Axx.companion?.pending) { try { Axx.companion.cancelRequest(); } catch {} }
     setState('interrupted', 'Interrumpido. Puedes seguir hablando.');
   }
 
@@ -1623,10 +1625,13 @@
     }
     if (!Axx.companion?.send) { setDetail('No pude enviar el seguimiento al chat.'); return; }
     if (event.routing && event.routing.available !== true) {
-      setDetail('No hay un modelo operativo habilitado con las capacidades necesarias. Revisa Inteligencia en ONE TOUCH.');
+      const why = String(event.routing.reason || '').slice(0, 140);
+      setDetail(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
       return;
     }
     try {
+      // A newer spoken turn replaces one still waiting; otherwise send() would silently drop it.
+      if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
       Axx.companion._forceVoiceReplyOnce = true;
       await Axx.companion.send(text, { source: 'voice', liveRoute: event.routing });
     } catch (error) {

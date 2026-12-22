@@ -299,7 +299,7 @@ def check_main(page, base):
     page.evaluate("""() => window.__fflTest.socket.emit({type:'followup_requested',
       text:'Modelo no disponible', intent_revision:31, live_session_id:'live-test-1',
       routing:{available:false,route:'R2',model:null}})""")
-    page.wait_for_function("() => document.querySelector('#ffl-detail').textContent.includes('capacidades necesarias')")
+    page.wait_for_function("() => document.querySelector('#ffl-detail').textContent.includes('No hay un modelo listo para LIVE')")
     assert page.evaluate('() => window.__routingCalls.length') == 1
     page.evaluate("""() => {
       Axx.companion.send = window.__routingSend;

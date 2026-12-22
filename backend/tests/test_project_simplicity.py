@@ -463,7 +463,7 @@ class RankingTests(unittest.TestCase):
             config, capabilities, provider_status={'providers': [
                 {'name': 'cloud', 'state': 'ready_locally', 'has_key': True},
                 {'name': 'local', 'state': 'ready_locally'}]})
-        self.assertEqual(len(result['categories']), 8)
+        self.assertEqual(len(result['categories']), 9)
         by_name = {c['id']: c for c in result['categories']}
         self.assertEqual(by_name['magic_pen']['best']['provider'], 'cloud')
         self.assertIn('capability_table', by_name['magic_pen']['best']['evidence'])
@@ -547,7 +547,7 @@ class RankingTests(unittest.TestCase):
             code, body = srv.api.request('GET', '/axx-api/intelligence/ranking')
             self.assertEqual(code, 200, body)
             self.assertIn('categories', body)
-            self.assertEqual(len(body['categories']), 8)
+            self.assertEqual(len(body['categories']), 9)
             code, profile = srv.api.request('GET', '/axx-api/intelligence/profile')
             self.assertEqual(code, 200, profile)
             self.assertIn('connections', profile)

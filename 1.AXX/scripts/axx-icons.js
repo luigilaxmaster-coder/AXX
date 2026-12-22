@@ -43,6 +43,7 @@
     'axx:shield':      '<path d="M12 3 5 6v5.2c0 4.4 3 8.1 7 9.8 4-1.7 7-5.4 7-9.8V6Z"/><path d="m9 12 2 2 4-4"/>',
     'axx:checklist':   '<path d="M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
     'axx:wave':        '<path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/>',
+    'axx:more':        '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   };
 
   const registry = new Map(Object.entries(BUNDLED));
