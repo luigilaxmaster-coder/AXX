@@ -1960,7 +1960,8 @@
 
   async function chatAs(act, p, messages, signal, onDelta = () => {}, box = chatPresence) {
     const connect = act.intelligence?.provider_profile_ref === CONNECT;
-    const label = '〔' + act.name + '〕 ';
+    // Earlier replies carry this tag in the history, so models sometimes repeat it.
+    const tagged = text => '〔' + act.name + '〕 ' + String(text).replace(/^\s*(?:〔[^〕]*〕\s*)+/, '');
     state.actStates[act.agent_id] = 'working'; markCard(act.agent_id, 'working');
     c.sayStatus?.(act.name + ' está trabajando con ' + modelLabel(act) + '…');
     const clock = {startedAt: performance.now(), model: modelLabel(act)};
@@ -1971,7 +1972,7 @@
         selection_mode: 'manual', model: act.intelligence?.model_id || p.model},
         messages, signal, text => {
           if (!speaking) { speaking = true; firstToken = performance.now() - clock.startedAt; presence(act, 'speaking', 'responde…', box, clock); }
-          onDelta(label + text);
+          onDelta(tagged(text));
         });
       const ms = performance.now() - clock.startedAt, routed = result.route?.act || {};
       state.lastRun[act.agent_id] = {at: Date.now(), ms, ok: true, verified: !!routed.model_verified, model: routed.model || result.route?.model || act.intelligence?.model_id};
@@ -1982,7 +1983,7 @@
         pendingActVoice = act.voice;
         if (act.voice.auto_speak && !c.data?.prefs?.mutedAll) c._forceVoiceReplyOnce = true;
       }
-      return {...result, text: label + result.text};
+      return {...result, text: tagged(result.text)};
     } catch (err) {
       const ms = performance.now() - clock.startedAt;
       state.lastRun[act.agent_id] = {at: Date.now(), ms, ok: false, verified: false, model: act.intelligence?.model_id};

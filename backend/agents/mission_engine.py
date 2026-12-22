@@ -1341,6 +1341,8 @@ class AutonomousMissionEngine:
 
         app_dir = artifacts_dir / 'app'
         app_dir.mkdir(parents=True, exist_ok=True)
+        if not (list(ws.glob('materials_input*.json')) or ('material' in low and ('presupuesto' in low or 'budget' in low))):
+            return self._run_forge_files(mission_id, trace_id, goal, app_dir, handoffs, budget_state, provider_preference)
         app_file = app_dir / 'materials_app.py'
         test_file = app_dir / 'test_materials_app.py'
         test_file.write_text(_default_app_tests(), encoding='utf-8')
@@ -1393,6 +1395,43 @@ class AutonomousMissionEngine:
                 pass
         art = {'path': str(app_file), 'provenance': 'autonomous_cloud', 'model': used_model, 'repair_attempts': repair, 'auto_learned_skill': learned_skill_id, 'sandbox_controls': sb['sandbox_controls']}
         return {'ok': True, 'provenance': 'autonomous_cloud', 'artifact': art, 'handoff': build_structured_handoff(act='FORGE', objective=goal, status='completed', result='materials_app.py verified in sandbox', evidence=str(sb['sandbox_controls']), artifact_ref=str(app_file))}
+
+    def _run_forge_files(self, mission_id, trace_id, goal, app_dir, handoffs, budget_state, provider_preference) -> dict[str, Any]:
+        """Without the owner's tools permission FORGE only writes the text files the task asks for; nothing is run."""
+        from .act_tools import TEXT_TYPES, ToolError, inside
+        r = self._route_inference(
+            mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
+            primary_model=PACKS['FORGE']['primary'], fallback_model=PACKS['FORGE']['secondary'],
+            messages=[
+                {'role': 'system', 'content': 'Eres FORGE. Entrega SOLO los archivos que pide la tarea, completos y sin comentarios fuera de ellos. '
+                 'Antes de cada archivo escribe una línea exacta: === ruta/relativa.ext ===. Tipos permitidos: ' + ' '.join(TEXT_TYPES)},
+                {'role': 'user', 'content': build_compact_act_context(mission_goal=goal, act_name='FORGE', role_brief='Escribe los archivos pedidos.', upstream_handoffs=handoffs)},
+            ],
+            max_tokens=8192, temperature=0.0, budget_state=budget_state, provider_preference=provider_preference,
+        )
+        if not r.get('ok'):
+            return {'ok': False, 'provenance': 'failed', 'error': r.get('error')}
+        if r.get('finish_reason') == 'length':
+            return {'ok': False, 'provenance': 'failed', 'error': 'OUTPUT_TRUNCATED'}
+        parts = re.split(r'^===[ \t]*(\S[^\r\n]*?)[ \t]*===[ \t]*\r?$\n?', r['content'], flags=re.M)
+        files = {}
+        try:
+            for name, body in zip(parts[1::2], parts[2::2]):
+                if not name.lower().endswith(TEXT_TYPES):
+                    raise ToolError(f'Tipo de archivo no permitido: {name}')
+                fenced = re.fullmatch(r'\s*```[\w-]*\r?\n(.*?)\r?\n```\s*', body, re.S)
+                files[inside(app_dir, name, write=True)] = (fenced.group(1) if fenced else body.strip('\r\n')) + '\n'
+            if not files:
+                raise ToolError('FORGE no entregó ningún archivo. Marca «Usar herramientas» para tareas que necesiten ejecutar código.')
+        except ToolError as exc:
+            return {'ok': False, 'provenance': 'failed', 'error': str(exc)}
+        for path, text in files.items():
+            path.write_text(text, encoding='utf-8')
+        names = [p.relative_to(app_dir.resolve()).as_posix() for p in files]
+        art = {'path': str(next(iter(files))), 'files': names, 'provenance': 'autonomous_cloud', 'model': r['model'], 'executed': False}
+        return {'ok': True, 'provenance': 'autonomous_cloud', 'artifact': art, 'handoff': build_structured_handoff(
+            act='FORGE', objective=goal, status='completed', result='Archivos escritos, sin ejecutar: ' + ', '.join(names),
+            evidence='written_files', artifact_ref=art['path'])}
 
     def _run_archive_node(self, mission_id, trace_id, goal, artifacts_dir, handoffs, budget_state, ws=None) -> dict[str, Any]:
         """Persist structured decisions + isolated workspace knowledge index (deterministic-first)."""
