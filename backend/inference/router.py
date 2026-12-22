@@ -1271,6 +1271,7 @@ class Router:
             error = UpstreamError(502, message='Response message contains neither valid text content nor tool_calls'+detail+')')
             error.response_usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
             error.finish_reason = reason
+            error.answered = True
             raise error
 
         # If tool_calls present, validate each call structure
@@ -1739,7 +1740,8 @@ class Router:
                     cooldown_time = err.retry_after if err.retry_after > 0 else 60.0
                     self._cool(p, cooldown_time)
                 elif err.status in (500, 502, 503, 504):
-                    if getattr(err, 'finish_reason', None) != 'length':
+                    # An empty reply is one model's answer, not an outage: the connection's other models stay available.
+                    if not getattr(err, 'answered', False):
                         self._cool(p, 30.0)
 
                 # Check max attempts limit

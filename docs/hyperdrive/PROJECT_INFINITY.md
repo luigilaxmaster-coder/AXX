@@ -322,7 +322,7 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 |---|---|---|
 | Instalación 0.38.5 | INSTALLED | Fuente `930791d6`; hashes 4/4; Defender 4/4 sin amenazas y activo; Companion PASS; `INSTALLED_RUNTIME_STARTED`; `providers.json` idéntico |
 | Modelo mostrado en Inteligencia | PASS_REAL instalado | «axx1.1 · mimo-v2.6-flash» y «Lista · mimo-v2.6-flash» |
-| Equipo FORGE → SENTINEL | PASS_REAL instalado | Archivo exacto, 96 s, ninguna llamada a Kimi. 0,0031 USD contabilizados; 5 llamadas de SENTINEL a `mimo-v2.6-pro` quedaron sin coste informado. En esta misión FORGE no necesitó el repuesto: el cambio se comprueba con `test_syndicate_operational.py` |
+| Equipo FORGE → SENTINEL | PASS_REAL instalado | Archivo exacto, 96 s, ninguna llamada a Kimi. 0,0031 USD contabilizados; 9 intentos de SENTINEL no salieron de AXX (`upstream_attempted: false`, sin coste): una respuesta vacía pausó 30 s toda la conexión. Corregido en fuente, sin instalar: `test_h05_an_empty_reply_does_not_pause_the_connection_but_an_outage_does`. En esta misión FORGE no necesitó el repuesto: el cambio se comprueba con `test_syndicate_operational.py` |
 | Chat y ventanas con el Notch | PASS_REAL instalado | 144 en 8 s; Notas pulsable con el avatar acoplado |
 
 ## Próxima acción exacta
