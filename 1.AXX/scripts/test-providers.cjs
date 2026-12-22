@@ -283,6 +283,8 @@ const {chromium}=requirePlaywright();
     assert.equal(await page.locator('#provider-advanced').evaluate(el=>el.open),true);
     assert.deepEqual(errors,[]);
     await page.locator('#provider-kind').selectOption('ollama');
+    // After the reload «Más opciones» starts closed again.
+    await page.locator('#provider-more > summary').click();
     await page.locator('#provider-name').fill('Ollama en mi equipo');
     await page.locator('#provider-model').selectOption('__manual__');
     await page.locator('#provider-model-manual').fill('qwen3:4b');
