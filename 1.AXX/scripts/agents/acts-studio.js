@@ -169,9 +169,9 @@
 
   async function load() {
     host.setAttribute('aria-busy', 'true');
+    // A refresh after an action must not erase that action's result message, but a past load error is over once it loads.
+    const prior = !retryLoad.hidden || status.textContent === 'Cargando Acts…' ? '' : status.textContent;
     retryLoad.hidden = true;
-    // A refresh after an action must not erase that action's result message.
-    const prior = status.textContent === 'Cargando Acts…' ? '' : status.textContent;
     status.textContent = 'Cargando Acts…';
     try { await loadData(); if (status.textContent === 'Cargando Acts…') status.textContent = prior; }
     catch (error) { say('No se pudo cargar Acts. ' + (error?.message || String(error))); retryLoad.hidden = false; throw error; }
