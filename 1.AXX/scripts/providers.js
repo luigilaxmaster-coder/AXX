@@ -55,10 +55,12 @@
         #sp-auto-result:empty{display:none}
         #sp-auto-result{display:grid;gap:8px;font-size:12px;margin-top:10px;overflow-x:auto}
         .axx-auto-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-        .axx-auto-table :is(th,td){padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+        .axx-auto-table :is(th,td){padding:6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+        .axx-auto-table :is(td:first-child,td[colspan]){white-space:normal;overflow-wrap:break-word}
         .axx-auto-table th{font-weight:600;color:var(--secondary,var(--quiet));font-size:11px}
         .axx-auto-table tr[data-chosen] td{color:var(--accent);font-weight:600}
-        .axx-auto-table :is(td,th).num{text-align:right}
+        .axx-auto-table :is(td,th).num{text-align:right;white-space:nowrap}
+        .axx-auto-table td small{display:block;color:var(--secondary,var(--quiet));font-weight:400;font-size:11px}
         @media(max-width:480px){#subpanel-api .provider-fields{grid-template-columns:1fr}.axx-auto-table .opt{display:none}}
         @media(max-width:640px){#subpanel-api .model-task-controls{grid-template-columns:1fr}#subpanel-api #model-task-check{width:100%}#subpanel-api .model-task-row{align-items:stretch;flex-direction:column}#subpanel-api .model-task-row button{width:100%}}
       </style>
@@ -509,8 +511,8 @@
       const windows = (usage?.groups || []).flatMap(g => g.windows || []).map(w => w.remaining_percent).filter(Number.isFinite);
       const reserve = usage?.personal_reserve_percent ?? 30, left = windows.length ? Math.min(...windows) : null;
       const connect = !usage || usage.available === false ? 'sin conexión' : left === null ? 'sin lectura de cuota' : left <= reserve ? `protegido · ${left} % ≤ reserva ${reserve} %` : `${left} % disponible · ruta avanzada`;
-      const body = rows.slice(0, 6).map(r => `<tr${r === best ? ' data-chosen' : ''}><td>${esc(r.e.model)}</td><td class="opt">${esc(r.e.provider)}</td><td class="num">${r.score.toFixed(2)}</td><td class="num">${esc(r.e.performance?.avg_ms != null ? r.e.performance.avg_ms + ' ms' : null)}</td><td class="num opt">${pct(r.e.performance?.success_rate)}</td><td>${cost(r.e)}</td><td class="opt">${r.eligible ? esc(r.e.recommendations?.quality_cost?.evidence_kind === 'measured' ? 'medida' : 'declarada') : esc(r.e.availability?.state)}</td></tr>`).join('');
-      target.innerHTML = `<table class="axx-auto-table"><thead><tr><th>Modelo</th><th class="opt">Conexión</th><th class="num">Puntos</th><th class="num">Latencia</th><th class="num opt">Éxito</th><th>Coste</th><th class="opt">Evidencia</th></tr></thead><tbody>${body}<tr><td>AX Connect</td><td class="opt">codex</td><td class="num">—</td><td class="num">—</td><td class="num opt">—</td><td>plan</td><td class="opt">${esc(connect)}</td></tr></tbody></table>`;
+      const body = rows.slice(0, 6).map(r => `<tr${r === best ? ' data-chosen' : ''}><td>${esc(r.e.model)}<small>${esc(r.e.provider)}</small></td><td class="num">${r.score.toFixed(2)}</td><td class="num">${esc(r.e.performance?.avg_ms != null ? (r.e.performance.avg_ms / 1000).toFixed(1) + ' s' : null)}</td><td class="num opt">${pct(r.e.performance?.success_rate)}</td><td>${cost(r.e)}</td><td class="opt">${r.eligible ? esc(r.e.recommendations?.quality_cost?.evidence_kind === 'measured' ? 'medida' : 'declarada') : esc(r.e.availability?.state)}</td></tr>`).join('');
+      target.innerHTML = `<table class="axx-auto-table"><thead><tr><th>Modelo</th><th class="num">Puntos</th><th class="num">Latencia</th><th class="num opt">Éxito</th><th>Coste</th><th class="opt">Evidencia</th></tr></thead><tbody>${body}<tr><td>AX Connect<small>codex · plan</small></td><td colspan="5">${esc(connect)}</td></tr></tbody></table>`;
       if (!best) throw new Error('Ninguna conexión está lista: guarda una con clave y autoriza su cuota, o usa Ollama local.');
       const c = Axx.companion, kind = best.e.kind;
       c.data.prefs.provider = 'bridge'; c.data.prefs.model = best.e.model; c.data.prefs.apiConnection = best.e.provider;
