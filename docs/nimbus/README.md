@@ -62,3 +62,5 @@ cargo run --release --example desk -- run <informe.json> rain auto
 ```
 
 `lab` dibuja fuera de pantalla con semilla fija. `desk` usa el escritorio real durante un minuto; solo inyecta clics en una ventana suya y si nadie ha tocado el equipo en 5 s.
+
+Evidencia de aceptación: `evidence/nimbus/<commit>/acceptance-report.json`. Prueba del panel: `python 1.AXX/scripts/test-nimbus-ui.py`.

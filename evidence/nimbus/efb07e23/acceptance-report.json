@@ -1,0 +1,548 @@
+{
+ "schema_version": 1,
+ "statuses": [
+  "PASS",
+  "FAIL",
+  "BLOCKED",
+  "PENDING_USER_REVIEW",
+  "NOT_APPLICABLE"
+ ],
+ "gates": [
+  {
+   "id": "G0",
+   "name": "baseline",
+   "checks": [
+    {
+     "id": "hashes",
+     "status": "PASS",
+     "reason": "Hashes del paquete verificados con verify_pack.py",
+     "evidence": []
+    },
+    {
+     "id": "repo_state",
+     "status": "PASS",
+     "reason": "Base 9375d65c, rama aislada, sin cambios ajenos",
+     "evidence": []
+    },
+    {
+     "id": "baseline_build",
+     "status": "BLOCKED",
+     "reason": "El instalador completo exige axx-backend.exe y binarios que no están en este árbol; el host sí compila sin ellos",
+     "evidence": []
+    },
+    {
+     "id": "reference_capture",
+     "status": "BLOCKED",
+     "reason": "Solo se capturaron dos fotogramas de la tormenta del HTML de referencia; no las 20 escenas ni vídeo",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "G1",
+   "name": "native_overlay",
+   "checks": [
+    {
+     "id": "alpha_patch",
+     "status": "PASS",
+     "reason": "Color <= alfa y píxel vacío en 0 comprobados en las 20 escenas fuera de pantalla",
+     "evidence": [
+      "frames/lab.txt"
+     ]
+    },
+    {
+     "id": "click_through_100",
+     "status": "PASS",
+     "reason": "100/100 clics, 20/20 rueda y arrastre recibidos por otra ventana en 4 escenas",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "foreground_unchanged",
+     "status": "PASS",
+     "reason": "0 muestras con el foco robado",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "dpi_topology",
+     "status": "BLOCKED",
+     "reason": "Un solo monitor 1920x1080; sin segundo monitor ni cambio de DPI o rotación",
+     "evidence": []
+    },
+    {
+     "id": "no_flash",
+     "status": "BLOCKED",
+     "reason": "No se capturaron fotograma a fotograma los primeros instantes en pantalla",
+     "evidence": []
+    },
+    {
+     "id": "stop_latency",
+     "status": "PASS",
+     "reason": "p95 <= 32,5 ms en 4 escenas (límite 100 ms)",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G2",
+   "name": "runtime",
+   "checks": [
+    {
+     "id": "single_scheduler",
+     "status": "PASS",
+     "reason": "Pruebas de un solo ciclo, sin solape en 100 arranques",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "ipc_validation",
+     "status": "PASS",
+     "reason": "Ajustes desconocidos o fuera de rango y reproducir apagada se rechazan",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)",
+      "test-results/host-e2e.json"
+     ]
+    },
+    {
+     "id": "cancel_race",
+     "status": "PASS",
+     "reason": "100 ciclos inicio/parada en prueba y 80 en escritorio",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)",
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "no_web_autostart",
+     "status": "PASS",
+     "reason": "Abrir el panel no lanza nada; el horario vive en Rust",
+     "evidence": [
+      "test-results/ui-tests.txt"
+     ]
+    },
+    {
+     "id": "migration",
+     "status": "NOT_APPLICABLE",
+     "reason": "Primera versión del esquema; uno futuro se aparta sin borrarse",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "G3",
+   "name": "fluid",
+   "checks": [
+    {
+     "id": "mass_balance",
+     "status": "PASS",
+     "reason": "Error de balance del orden de 1e-15",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "geometry_volume",
+     "status": "PASS",
+     "reason": "Volumen de casquete y de cúmulos",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "two_drop",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "three_drop",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "film_transfer",
+     "status": "PASS",
+     "reason": "Una gota alimentada resbala y deja película y perlas",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "fps_invariance",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "optical_ab",
+     "status": "BLOCKED",
+     "reason": "No hay vídeo comparado a 1x y 0,25x",
+     "evidence": []
+    },
+    {
+     "id": "capture_opt_in",
+     "status": "BLOCKED",
+     "reason": "Apagada por defecto y probado; la captura real del escritorio no se activó porque exige permiso del propietario",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G4",
+   "name": "all_scenes",
+   "checks": [
+    {
+     "id": "scene_coverage",
+     "status": "PASS",
+     "reason": "20 escenas dibujadas sobre claro y oscuro",
+     "evidence": [
+      "frames/escenas-claro.jpg, frames/escenas-oscuro.jpg"
+     ]
+    },
+    {
+     "id": "motion",
+     "status": "PENDING_USER_REVIEW",
+     "reason": "El movimiento debe juzgarlo una persona",
+     "evidence": []
+    },
+    {
+     "id": "alpha",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "frames/lab.txt"
+     ]
+    },
+    {
+     "id": "combinations",
+     "status": "PASS",
+     "reason": "Mezcla propia y capa a cero sin coste",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "profiles",
+     "status": "BLOCKED",
+     "reason": "Medidos Automática y niveles sueltos; no las 20 escenas en cada calidad",
+     "evidence": []
+    },
+    {
+     "id": "reduced_motion",
+     "status": "PASS",
+     "reason": "Prueba de física; no revisado a ojo",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G5",
+   "name": "world_ux",
+   "checks": [
+    {
+     "id": "weather_fixtures",
+     "status": "PASS",
+     "reason": "Casos del paquete y consulta en vivo a Open-Meteo (Madrid)",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)",
+      "test-results/host-e2e.json"
+     ]
+    },
+    {
+     "id": "stale_offline",
+     "status": "PASS",
+     "reason": "Dato antiguo no lanza escenas; error con espera creciente",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "dst_resume",
+     "status": "BLOCKED",
+     "reason": "Eventos perdidos se agrupan (probado); sin suspensión real del equipo ni cambio de hora real",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "presets",
+     "status": "PASS",
+     "reason": "Exportar, importar y rechazar archivo ajeno",
+     "evidence": [
+      "test-results/ui-tests.txt"
+     ]
+    },
+    {
+     "id": "notch",
+     "status": "PASS",
+     "reason": "Proyección y paradas probadas; pulsación en el Notch nativo no",
+     "evidence": [
+      "test-results/ui-tests.txt"
+     ]
+    },
+    {
+     "id": "no_character",
+     "status": "PASS",
+     "reason": "Sin cambios en el avatar ni en sus estilos; guardia de diseño PASS",
+     "evidence": [
+      "python scripts/companion_contract.py"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G6",
+   "name": "performance",
+   "checks": [
+    {
+     "id": "iris_xe",
+     "status": "PASS",
+     "reason": "Iris Xe 1080p60: p95 <= 16,9 ms y p99 <= 17,0 ms en lluvia, tormenta, vórtice y tormenta dorada",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "frame_percentiles",
+     "status": "PASS",
+     "reason": "Intervalo entre fotogramas liberados por el compositor; no es PresentMon",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "idle_zero_present",
+     "status": "PASS",
+     "reason": "En reposo no existe ventana; CPU 0-0,2 % de un núcleo",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "memory",
+     "status": "PASS",
+     "reason": "66-87 MiB de memoria reservada durante la escena; identificadores estables en ciclos",
+     "evidence": [
+      "metrics/*.json"
+     ]
+    },
+    {
+     "id": "degrade",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "cargo test --release --lib (src-tauri/nimbus)"
+     ]
+    },
+    {
+     "id": "battery",
+     "status": "BLOCKED",
+     "reason": "No se midió consumo con batería",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "G7",
+   "name": "visual_review",
+   "checks": [
+    {
+     "id": "ab_videos",
+     "status": "BLOCKED",
+     "reason": "No se grabó vídeo",
+     "evidence": []
+    },
+    {
+     "id": "score_by_scene",
+     "status": "PENDING_USER_REVIEW",
+     "reason": "",
+     "evidence": []
+    },
+    {
+     "id": "reviewer",
+     "status": "PENDING_USER_REVIEW",
+     "reason": "Falta la revisión del propietario",
+     "evidence": []
+    },
+    {
+     "id": "no_artifacts",
+     "status": "PENDING_USER_REVIEW",
+     "reason": "Corregidas bandas en nubes, nieve invisible en claro y tono oliva del atardecer; falta revisión humana",
+     "evidence": [
+      "frames/escenas-claro.jpg, frames/escenas-oscuro.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G8",
+   "name": "resilience",
+   "checks": [
+    {
+     "id": "device_loss",
+     "status": "BLOCKED",
+     "reason": "Hay recuperación en código, pero no se provocó la pérdida de la GPU",
+     "evidence": []
+    },
+    {
+     "id": "hotplug",
+     "status": "BLOCKED",
+     "reason": "Sin segundo monitor",
+     "evidence": []
+    },
+    {
+     "id": "suspend_resume",
+     "status": "BLOCKED",
+     "reason": "No se suspendió el equipo del propietario",
+     "evidence": []
+    },
+    {
+     "id": "corrupt_settings",
+     "status": "PASS",
+     "reason": "Con ajustes corruptos arranca apagada y conserva el archivo aparte",
+     "evidence": [
+      "test-results/host-e2e.json"
+     ]
+    },
+    {
+     "id": "security",
+     "status": "BLOCKED",
+     "reason": "Revisado a mano: sin dependencias nuevas de terceros ni claves; no se ejecutó un escáner",
+     "evidence": []
+    },
+    {
+     "id": "regression",
+     "status": "FAIL",
+     "reason": "test-tools-interaction.cjs falla en el avatar pequeño junto a la esquina, igual en la base sin estos cambios (2 de 2). Pasan host 35, release 25, contrato 15, Archivos 8, Notch y temas. Android no se probó",
+     "evidence": []
+    },
+    {
+     "id": "soak",
+     "status": "BLOCKED",
+     "reason": "No se hizo la prueba de 2 u 8 horas",
+     "evidence": []
+    },
+    {
+     "id": "rollback",
+     "status": "PASS",
+     "reason": "Apagar destruye la ventana; comprobado en la app real. Revertir los commits no se ensayó",
+     "evidence": [
+      "test-results/host-e2e.json"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G9",
+   "name": "candidate",
+   "checks": [
+    {
+     "id": "build",
+     "status": "PASS",
+     "reason": "Candidata aislada compilada; sin backend empaquetado ni instalador",
+     "evidence": []
+    },
+    {
+     "id": "commit",
+     "status": "PASS",
+     "reason": "efb07e23ef990ef7c6b1f32a1afeb10ded26b6d0",
+     "evidence": []
+    },
+    {
+     "id": "checksums",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "test-results/host-e2e.json"
+     ]
+    },
+    {
+     "id": "evidence",
+     "status": "PASS",
+     "reason": "",
+     "evidence": []
+    },
+    {
+     "id": "license",
+     "status": "PENDING_USER_REVIEW",
+     "reason": "Open-Meteo gratuito es solo no comercial: decide el propietario",
+     "evidence": [
+      "docs/nimbus/README.md"
+     ]
+    },
+    {
+     "id": "rollback_report",
+     "status": "PASS",
+     "reason": "",
+     "evidence": [
+      "docs/nimbus/README.md"
+     ]
+    }
+   ]
+  }
+ ],
+ "all_manual_scenes": [
+  "sun",
+  "cloud",
+  "rain",
+  "storm",
+  "fog",
+  "wind",
+  "night",
+  "snow",
+  "sunset",
+  "dawn",
+  "vortex",
+  "drizzle",
+  "sunshower",
+  "goldstorm",
+  "midrain",
+  "aurora",
+  "ocean",
+  "dust",
+  "stars",
+  "custom"
+ ],
+ "targets": {
+  "iris_xe_60": {
+   "fps": 60,
+   "p95_ms_max": 20,
+   "p99_ms_max": 34,
+   "slow_fraction_max": 0.01
+  },
+  "eco_30": {
+   "fps": 30,
+   "p95_ms_max": 38,
+   "p99_ms_max": 55,
+   "slow_fraction_max": 0.01
+  },
+  "mass_relative_error_cpu_max": 0.0001,
+  "mass_relative_error_gpu_max": 0.001,
+  "volume_relative_error_max": 0.05,
+  "stop_p95_ms_max": 100,
+  "idle_cpu_increment_pp_max": 0.5,
+  "idle_presents": 0,
+  "visual_score_min": 4
+ },
+ "commit": "efb07e23ef990ef7c6b1f32a1afeb10ded26b6d0",
+ "candidate_sha256": "587acea8865ece4b3c3608929f7db93f5d7512ba1b88ee8b61770d39e806ef34",
+ "hardware": "Intel Core i7-1255U, 16 GB, Iris Xe 32.0.101.7092, 1920x1080 a 60 Hz, Windows 11 26300",
+ "note": "metrics/ se midió con el motor de 6fc58603; el commit posterior solo cambia textos del panel. frames/ se dibujó con el motor de ese mismo aspecto, antes del ajuste del regulador."
+}
