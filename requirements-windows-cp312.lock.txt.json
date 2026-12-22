@@ -488,7 +488,7 @@
     "requirements-computer-use.txt": "2763af4a055fc54bcd00143ac2054d1b0da8e7dcd6164230f0591ea53502bf77",
     "requirements-telegram.txt": "73d56327a039e0009c69505cbf52279e893cb1cb691f91053b099c110e32a9a6",
     "requirements-coding-agents.txt": "b377500855bc6ec6eec7490c87c16b80d6bc1d6b562bd8194786f12d92b0f678",
-    "requirements-axx-connect.txt": "fc4e04962afbb158f541aa2af10cd5ef12b1615cbb84c2ad7fc01c8592406a2c"
+    "requirements-axx-connect.txt": "5114db0a54da3c35efd8f6bf116575acde3bb1e1aae971ef91c19a9c951f3d7f"
   },
   "lock_sha256": "7346ca147348245efad475ba18139bfff1778ee327bdb5efab33bbc9bf95783a"
 }
