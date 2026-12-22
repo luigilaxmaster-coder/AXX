@@ -229,7 +229,7 @@ function audioManagerSandbox(withResonance = true) {
   });
 
   await check('Real product hooks call the cue engine at confirmed events only', () => {
-    const read = rel => fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    const read = rel => fs.readFileSync(path.join(__dirname, rel), 'utf8').replace(/\r\n/g, '\n');
     assert.match(read('transfer.js'), /Recibido y verificado\.'\);pulse\(\);A\.resonance\?\.cue\('transfer-complete'\)/);
     assert.match(read('notch/spaces-portal.js'), /selectSpace\(id\);\n\s+A\.resonance\?\.cue\('space-enter'\);/);
     assert.match(read('agents/acts-studio.js'), /completed: 'act-done'/);
