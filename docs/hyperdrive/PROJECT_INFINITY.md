@@ -345,3 +345,19 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 El estado anterior íntegro se conserva en [historial al recuperar SKYLINE](PROJECT_INFINITY_HISTORY-SKYLINE-20261220.md), además del [historial OMEGA](PROJECT_INFINITY_HISTORY-20261218.md). Sus estados operativos son históricos; no sustituyen este checkpoint.
 
 [EVOLVE](PROJECT-EVOLVE.md) · [VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).
+
+## RESTORE · preparado para 0.38.6 (2026-12-22)
+
+| Función | Estado | Evidencia y límite |
+|---|---|---|
+| Grabar pantalla | PASS_REAL instalado (0.38.5) | 41 fotogramas, 3,0 s, 500×234, solo mi ventana de prueba; clip borrado |
+| Gemini Native en la app | FAIL_REAL → corregido en fuente | Admitido, pero `WEBSOCKETS_UNAVAILABLE`: el paquete no estaba en el lock ni en la compilación |
+| Gemini Native desde fuente | PROVIDER_REAL | Conectó en 1,1 s, transcribió «¿Cuál es la capital de Francia?» y habló la respuesta ~1 s después; 0,002656 USD estimados. Solo audio, voz grabada |
+| Control del PC por Chat | PASS_REAL instalado (0.38.5) | Ventana de prueba propia: tarjeta aprobada, botón pulsado, archivo escrito. Una pulsación por orden; con dos ventanas de igual título se niega y ahora lo explica |
+| Dictado: reconocimiento | PASS_REAL instalado (0.38.5, micrófono simulado) | «El cardín necesita agua todos los días.» (dijo «jardín»), ASR local, `external_calls: 0`; «Colocar» lo escribió en el chat sin enviarlo |
+| Dictado: permiso con el avatar en el Notch | FAIL_REAL → corregido en fuente | Panel con `visibility: hidden` si no hay hueco junto al chat, y botón recortado (400 px para 537). `test-desktop-frontend.cjs` falla sin el arreglo |
+| Design Lab: aplicar un estilo | PASS_REAL instalado (0.38.5) | «Aurora Glass» se aplicó y se guardó; el estilo del propietario se restauró byte a byte |
+| Design Lab: deshacer tras aplicar | FAIL_REAL → corregido en fuente | Cada apertura empezaba sin historial. Prueba con y sin el arreglo |
+| Magic Pen 3D (Gemma 4) | FAIL_REAL → corregido en fuente | Falló en la etapa 4 («Extremo de conexión inexistente») por ignorar piezas de etapas previas. La misma respuesta real compone 23 piezas con el arreglo |
+| Pausa de 30 s por respuesta vacía | FAIL_REAL → corregido en fuente | `d8657375` |
+| `test-dictation-runtime.cjs` | PASS con un fallo intermitente | 1 fallo de 4 (espera de 15 s al recargar); no se investigó |

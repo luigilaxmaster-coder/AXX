@@ -1,2 +1,4 @@
 # MCP stdio transport pinned to the installed/tested official Python SDK.
 mcp==1.30.0
+# Gemini Native Live WebSocket transport (backend/live/native_live.py).
+websockets==15.0.1

@@ -289,7 +289,7 @@
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.38.5';
+    Axx.VERSION = '0.38.6';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -18833,12 +18833,14 @@ var Axx;
                     const maxYBound = g.spaceBelow - height - margin;
                     if (minYBound <= maxYBound) y = Axx.clamp(y, minYBound, maxYBound);
                     // Detached tools must not cover the main panel or avatar.
-                    // Park them when the work area is full; their state is preserved.
+                    // Satellites are parked when the work area is full. A tool the owner just opened is never hidden:
+                    // it takes the top corner that covers least (dictation asks for the microphone there).
                     if (!['panel','flow-sheet'].includes(id)) {
                         const free = (px,py) => px>=minXBound && px<=maxXBound && py>=minYBound && py<=maxYBound && !boxes.some(b => px < b.x+b.width+12 && px+width+12 > b.x && py < b.y+b.height+12 && py+height+12 > b.y);
                         const choices=[{x,y}];
                         for(const b of boxes)choices.push({x:b.x-width-12,y},{x:b.x+b.width+12,y},{x,y:b.y-height-12},{x,y:b.y+b.height+12});
-                        const place=choices.filter(p=>free(p.x,p.y)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+                        const place=choices.filter(p=>free(p.x,p.y)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0]
+                            ||(extraIds.includes(id)?[minXBound,maxXBound].map(px=>({x:px,y:minYBound,over:boxes.reduce((sum,b)=>sum+Math.max(0,Math.min(px+width,b.x+b.width)-Math.max(px,b.x)),0)})).sort((a,b)=>a.over-b.over)[0]:null);
                         document.getElementById(id).style.visibility=place?'':'hidden';
                         if(!place)return;
                         x=place.x;y=place.y;
@@ -18861,7 +18863,7 @@ var Axx;
                 }
                 for (const id of extraIds) if (this.visible(id)) {
                     const opposite = id === 'v13-dock' && (panel || this.visible('v13-pad') || this.visible('v13-settings'));
-                    panelBox(id, ['v13-dock','reader-mini'].includes(id) ? 320 : 420, id === 'reader-mini' ? 190 : id === 'v13-dock' ? 400 : 530,
+                    panelBox(id, ['v13-dock','reader-mini'].includes(id) ? 320 : 420, id === 'reader-mini' ? 190 : id === 'v13-dock' ? (this.visible('v13-permit') ? 560 : 400) : 530,
                         opposite ? (g.spaceLeft >= g.spaceRight ? 'right' : 'left') : null);
                 }
                 for (const [index, surface] of surfaces.entries()) { if (!surface.el.id) surface.el.id = 'resident-surface-' + index; panelBox(surface.el.id, 420, 530); }

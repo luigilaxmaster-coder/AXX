@@ -122,7 +122,7 @@ def resolve_connections(raw, objects):
             ep = c[key]
             _closed(ep, ('object_id', 'anchor'), ('connector_type',), name='connection endpoint')
             if ep['object_id'] not in by_id or ep['object_id'] == oid:
-                raise PlanError('Extremo de conexión inexistente o autorreferente.')
+                raise PlanError(f"Extremo de conexión inexistente o autorreferente: {name[:80]} → {str(ep['object_id'])[:20]}.")
             anchor = _vector(ep['anchor'], 'connector anchor', -20, 20)
             if 'connector_type' in ep and (not isinstance(ep['connector_type'], str) or not 1 <= len(ep['connector_type']) <= 80):
                 raise PlanError('Tipo de conector inválido.')

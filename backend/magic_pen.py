@@ -1571,7 +1571,8 @@ class MagicPenService:
                     if index >= len(saved_raw) or not isinstance(saved_raw[index], dict):
                         raise ValueError('Cached subsystem has no validated source for skill provenance.')
                     raw = copy.deepcopy(saved_raw[index])
-                    built.append(validate_subsystem(raw, design, subsystem, index, part_budget, require_bindings=True))
+                    built.append(validate_subsystem(raw, design, subsystem, index, part_budget, require_bindings=True,
+                                                    previous=[o for scene in built for o in scene['objects']]))
                     from backend.spatial.part_factory import collect_feature_calls
                     accepted_feature_calls.extend(collect_feature_calls({'scene': raw}))
                     reused = True
@@ -1588,7 +1589,8 @@ class MagicPenService:
                 predecessors_unchanged = False
                 validated_source = {}
                 def validate_and_capture(raw, i=index, subsystem_spec=subsystem):
-                    validated = validate_subsystem(raw, design, subsystem_spec, i, part_budget, require_bindings=True)
+                    validated = validate_subsystem(raw, design, subsystem_spec, i, part_budget, require_bindings=True,
+                                                   previous=[o for scene in built for o in scene['objects']])
                     validated_source['raw'] = copy.deepcopy(raw)
                     return validated
                 built.append(stage(f'part{index+1}', subsystem_contract(index, part_budget, skill_contract), context,

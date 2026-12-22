@@ -988,10 +988,15 @@ def _execute_omnis_tool(
         except Exception:
             resolved = None
         if not isinstance(resolved, dict):
+            try:  # the registry knows why: two windows with that name, no such button…
+                hint = commands.resolve(instruction, 'text', None, '')
+                reason = hint.get('message') if hint.get('match') in ('ambiguous', 'unsupported') else None
+            except Exception:
+                reason = None
             return {
                 'state': 'blocked', 'postconditions_passed': False,
                 'error': {'code': 'DESKTOP_ACTION_UNSUPPORTED',
-                          'message': 'No pude resolver esa orden de escritorio en el registro actual.',
+                          'message': str(reason or 'No pude resolver esa orden de escritorio en el registro actual.')[:300],
                           'alternative': 'Usa axx_discover_capabilities para consultar comandos ejecutables.'},
             }
         if resolved.get('match') == 'info':

@@ -761,6 +761,20 @@ class UnityLocalActionTests(unittest.TestCase):
         self.assertEqual(result['state'], 'succeeded')
         self.assertEqual(result['tool_name'], 'axx_desktop_action')
 
+    def test_an_unresolved_desktop_order_says_why_the_registry_refused_it(self):
+        from backend.connect import chat_tools
+        said = {'match': 'ambiguous', 'message': 'Hay dos ventanas llamadas Calculadora.'}
+        commands = SimpleNamespace(commands={}, resolve=lambda *_args, **_kwargs: said)
+
+        def ask():
+            return chat_tools._execute_omnis_tool(
+                'axx_desktop_action', {'instruction': 'Pulsa el botón Siete en Calculadora'}, connect=None,
+                commands=commands, policy={'conversation_id': 'u-why'}, op_id='op-why', request_id='req-why',
+                config={}, envelope={}, omnis_runtime=SimpleNamespace(permissions=None))
+        self.assertIn('dos ventanas', ask()['error']['message'])
+        said = {'match': 'none'}
+        self.assertIn('No pude resolver', ask()['error']['message'])
+
 
 class UnityWindowAndFileRegressionTests(unittest.TestCase):
     def test_uwp_host_windows_match_application_alias_and_file_find_is_deterministic(self):

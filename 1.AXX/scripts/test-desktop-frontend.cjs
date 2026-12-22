@@ -901,6 +901,37 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     });
     assert.deepEqual(dockedTool,{closed:false,open:true,after:false});
     results.push('A window opened outside the Notch while docked accepts clicks and releases them when closed');
+    const dictationPermit=await page.evaluate(async()=>{
+      const notch=Axx.notch,docked=notch.isDocked,transition=notch.isDockingOrDocked;
+      const geometry=Axx.resident.geometry;Axx.resident.geometry={workWidth:1536,workHeight:816,spaceLeft:768,spaceRight:768,spaceAbove:20,spaceBelow:796};
+      notch.isDocked=notch.isDockingOrDocked=()=>true;
+      try{
+        Axx.companion.openFeature('chat');await new Promise(r=>setTimeout(r,400));
+        Axx.companion.voiceDelegate.toggle();await new Promise(r=>setTimeout(r,600));
+        const allow=document.getElementById('v13-allow'),r=allow.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+        const out={chat:!document.getElementById('panel').hidden,visible:getComputedStyle(allow).visibility,onTop:!!document.elementFromPoint(x,y)?.closest('#v13-allow'),
+          clickable:Axx.resident.interactiveRegions().some(g=>x>=g.x&&x<g.x+g.width&&y>=g.y&&y<g.y+g.height)};
+        document.getElementById('v13-not-now').click();Axx.companion.clearExtra?.();Axx.app.closePanel();return out;
+      }finally{Axx.resident.geometry=geometry;notch.isDocked=docked;notch.isDockingOrDocked=transition;}
+    });
+    assert.deepEqual(dictationPermit,{chat:true,visible:'visible',onTop:true,clickable:true});
+    results.push('Dictation asks for the microphone in a visible, clickable panel even when the chat leaves no free space beside it');
+    const pressCard=await page.evaluate(()=>{
+      const lib=Axx.commandLibrary;
+      lib.renderOperation({operation_id:'press-card',command_id:'axx.desktop.window.invoke',state:'awaiting_approval',title:'Pulsar un control',inputs:{expected_name:'Guardar',expected_title:'Notas',window_id:7}});
+      const text=[...document.querySelectorAll('#cw-operation > p')].map(node=>node.textContent);lib.renderOperation(null);return text;
+    });
+    assert(pressCard.includes('Pulsar «Guardar» en la ventana «Notas»'),JSON.stringify(pressCard));
+    results.push('The approval card says in plain words which button it will press and in which window');
+    const styleUndo=await page.evaluate(()=>{
+      const prefs=Axx.prefs,edit=change=>{const id=prefs.beginTransaction();change();prefs.commitTransaction(id);};
+      const before=prefs.get('appearance.accent');
+      edit(()=>prefs.set('appearance.accent','#123456'));const applied=prefs.get('appearance.accent');
+      edit(()=>prefs.undo());
+      return {applied,restored:prefs.get('appearance.accent')===before};
+    });
+    assert.deepEqual(styleUndo,{applied:'#123456',restored:true});
+    results.push('A style already applied in Design Lab can still be undone after the editor is opened again');
     const glVisibility=await page.evaluate(()=>{
       const host=document.createElement('div'),canvas=document.createElement('canvas');host.style.cssText='position:fixed;left:20px;top:20px;width:160px;height:160px';canvas.style.cssText='width:160px;height:160px';host.append(canvas);document.body.append(host);
       if(!canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})){host.remove();return {available:false};}
