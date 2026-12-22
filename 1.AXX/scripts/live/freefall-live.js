@@ -2040,9 +2040,18 @@
     hookReader();
     // Hotkey verificado sin conflictos con Alt+Shift+A/V/D/L/N,
     // Ctrl+Alt+Space, Ctrl+Alt+Shift+V ni Escape:
-    // Ctrl + Alt + L alterna AXX LIVE; Ctrl + Alt + I interrumpe.
+    // Ctrl + Alt + L alterna AXX LIVE; Ctrl + Alt + I interrumpe; Esc dos veces (en 0,7 s) termina LIVE.
+    let lastEscape = 0;
     document.addEventListener('keydown', event => {
       if (event.repeat || event.isComposing) return;
+      if (event.key === 'Escape' && S.active && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        // A single Esc keeps its usual meaning (close Magic Pen, clear search); fields and dialogs keep both presses.
+        const busy = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '') || event.target?.isContentEditable
+          || document.querySelector('.ffl-dialog:not([hidden]), #freefall-auth-center:not([hidden])') || Axx.magicPen?.isOpen?.();
+        const t = now();
+        if (!busy && t - lastEscape < 700) { lastEscape = 0; event.preventDefault(); void stop('escape_twice'); return; }
+        lastEscape = busy ? 0 : t;
+      }
       if (event.ctrlKey && event.altKey && !event.metaKey && !event.shiftKey && event.code === 'KeyL') {
         event.preventDefault();
         void toggle();

@@ -329,8 +329,20 @@ def check_main(page, base):
     assert starts and starts[-1]['body'].get('resume_session_id') == 'live-test-1', starts[-1] if starts else None
     page.keyboard.press('Control+Alt+KeyI')
     page.wait_for_function('() => window.__fflTest.controls.filter(c => c.type === "barge_in.manual").length >= 2')
-    page.evaluate('() => Axx.freefallLive.stop()')
+    # Esc twice ends LIVE; a single Esc, or Esc while typing in a field, does not.
+    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(900)
+    page.keyboard.press('Escape')
+    assert page.evaluate('() => Axx.freefallLive.active')
+    page.evaluate("() => { const f = document.createElement('input'); f.id = 'esc-probe'; document.body.append(f); f.focus(); }")
+    page.keyboard.press('Escape'); page.keyboard.press('Escape')
+    assert page.evaluate('() => Axx.freefallLive.active')
+    page.evaluate("() => document.getElementById('esc-probe').remove()")
+    page.wait_for_timeout(900)
+    page.keyboard.press('Escape'); page.keyboard.press('Escape')
     page.wait_for_function('() => !Axx.freefallLive.active')
+    assert any(r['path'] == '/axx-api/live/session/stop' and r['body'].get('reason') == 'escape_twice' for r in page.evaluate('() => window.__fflTest.requests'))
     # Real companion.send, disconnected global chat, inert inference only.
     routed = page.evaluate("""async () => {
       const c=Axx.companion, keys=['provider','model','apiConnection','voiceModel','selection_mode'];
