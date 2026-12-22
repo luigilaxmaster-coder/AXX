@@ -997,7 +997,7 @@
       const emblem = createEl('span', 'notch-command-mark');
       emblem.append(icon(kindGlyph(p.kind), 16));
       const left = createEl('div', 'notch-activity-copy');
-      left.append(createEl('div', 'notch-eyebrow', { text: ({ timer: 'TIEMPO', media: 'REPRODUCCIÓN', agent: 'AGENTE', space: 'SPACE', voice: 'VOZ', transfer: 'TRANSFERENCIA', chat: 'CONVERSACIÓN', devpulse: 'DESARROLLO' })[p.kind] || 'ACTIVIDAD' }));
+      left.append(createEl('div', 'notch-eyebrow', { text: ({ timer: 'TIEMPO', media: 'REPRODUCCIÓN', agent: 'AGENTE', space: 'SPACE', voice: 'VOZ', transfer: 'TRANSFERENCIA', chat: 'CONVERSACIÓN', devpulse: 'DESARROLLO', atmosphere: 'ATMÓSFERA' })[p.kind] || 'ACTIVIDAD' }));
       left.append(
         createEl('div', (p.kind === 'timer' ? 'notch-timer-value' : 'notch-title-md') + (shielded ? ' notch-privacy-shield' : ''), {
           text: shielded ? 'Contenido oculto por privacidad' : p.kind === 'timer' ? (p.metric || p.title) : p.title

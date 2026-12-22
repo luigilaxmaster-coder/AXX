@@ -175,6 +175,9 @@ def source_inventory(root: Path) -> set[Path]:
                      p.suffix in (".ps1", ".py", ".rs", ".json", ".bin", ".txt", ".zip") and
                      not {"tests", "__pycache__"}.intersection(p.relative_to(root).parts) and
                      not p.name.startswith("test_"))
+    nimbus = root / "src-tauri/nimbus"
+    paths.update(p for p in (nimbus / "Cargo.toml", nimbus / "build.rs") if p.is_file())
+    paths.update(p for p in (nimbus / "src").rglob("*") if p.is_file())
     return {p.resolve() for p in paths}
 
 

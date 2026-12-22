@@ -361,6 +361,30 @@
     };
   }
 
+  function collectAtmosphereProjection(Axx, now) {
+    const s = Axx?.atmosphere?.status;
+    if (!s || !['preparing', 'playing', 'recovering', 'pending', 'suspended', 'faulted'].includes(s.state)) return null;
+    const playing = ['preparing', 'playing', 'recovering'].includes(s.state);
+    return {
+      id: 'atmosphere:' + (s.generation || 0),
+      sessionId: 'atmosphere',
+      source: 'atmosphere',
+      sourceEpoch: 'native',
+      revision: Number(s.generation) || 0,
+      status: s.state === 'faulted' ? 'failed' : playing ? 'running' : 'pending',
+      kind: 'atmosphere',
+      supportedLevels: ['L1', 'L2', 'L3', 'L4'],
+      title: 'Atmósfera' + (s.scene && playing ? ' · ' + Axx.atmosphere.sceneTitle(s.scene) : ''),
+      subtitle: s.error || (playing ? 'Tus clics la atraviesan' : 'En espera: ' + (s.reason || 'preparando')),
+      privacy: 'public',
+      updatedAt: now,
+      actions: [
+        { capabilityId: 'atmosphere.stop', label: 'Detener', available: s.state !== 'faulted', requiresApproval: false },
+        { capabilityId: 'atmosphere.open', label: 'Ajustes', available: true, requiresApproval: false }
+      ]
+    };
+  }
+
   function collectRecallData(Axx) {
     const threads = [];
     const chats = Axx?.chatWorkspace?.chats || Axx?.chatWorkspace?.items || [];
@@ -486,7 +510,8 @@
       collectSentinelProjection(Axx, now),
       collectChatProjection(Axx, now),
       collectMediaProjection(Axx, now),
-      collectTransferProjection(Axx, now)
+      collectTransferProjection(Axx, now),
+      collectAtmosphereProjection(Axx, now)
     ].filter(Boolean);
 
     return {
@@ -514,6 +539,7 @@
     collectChatProjection,
     collectScreenProjection,
     collectTransferProjection,
+    collectAtmosphereProjection,
     collectRecallData,
     collectAllProjections
   };

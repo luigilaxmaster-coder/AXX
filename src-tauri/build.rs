@@ -17,6 +17,8 @@ fn main() {
     println!("cargo:rerun-if-changed=../1.AXX/Axx.html");
     println!("cargo:rerun-if-changed=../1.AXX/scripts/sentinel.js");
     println!("cargo:rerun-if-changed=../1.AXX/scripts/sentinel.css");
+    println!("cargo:rerun-if-changed=../1.AXX/scripts/nimbus.js");
+    println!("cargo:rerun-if-changed=../1.AXX/scripts/nimbus.css");
     watch_dir(Path::new("../1.AXX/scripts/notch"));
     tauri_build::build()
 }
