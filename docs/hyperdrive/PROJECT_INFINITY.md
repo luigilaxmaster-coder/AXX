@@ -210,6 +210,13 @@ Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_win
 
 Las correcciones «en fuente» llegan a la app con la próxima compilación e instalación verificadas.
 
+### INSTALLED · 0.37.1 @f607379f (2026-12-21 21:18)
+
+- Build: árbol limpio, 4 hashes coinciden; Defender activo, 5 escaneos sin amenazas, 0 detecciones; Companion PASS; `install-verified-windows.ps1` exit 0, installed-files PASS.
+- PASS_REAL en la app instalada: LIVE Hybrid «abre la calculadora» → `axx.desktop.open_app` succeeded, postcondición verificada y Calculadora abierta; Chat «Abre la calculadora de Windows.» → abierta (5.6 s); «Traductor de Axx» traduce con la conexión solo-chat (9.2 s).
+- Gemini Native: la clave ya está en Vault (conexión axx55); bloqueo real `NATIVE_DISABLED` en el perfil. Se activa en LIVE → Configuración inicial (decisión y presupuesto del propietario).
+- Sondas: otra aplicación también escucha en 9333; las sondas pasaron al puerto 9341.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
