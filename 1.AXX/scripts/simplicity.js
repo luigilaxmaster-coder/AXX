@@ -111,6 +111,7 @@
       <section class="sp-glass sp-steps">
         <p class="sp-section-label">Inteligencia</p>
         <div id="sp-intelligence-body"></div>
+        <div id="sp-auto-result" aria-live="polite"></div>
         <p class="sp-section-label" style="margin-top:4px">Asistencia</p>
         <div id="sp-assistance-body"></div>
         <div id="sp-consent-body"></div>
@@ -398,6 +399,7 @@
           <div class="sp-field"><span>Estado de la conexión</span>
             <div class="sp-actions">
               <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista · ' + (current.model || '') : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
+              <button type="button" class="sp-btn" data-sp-action="auto-best">Elegir el mejor</button>
               <button type="button" class="sp-btn" data-sp-action="open-providers">Configurar / reconectar</button>
             </div>
           </div>
@@ -734,6 +736,17 @@
       if (target.dataset.ollamaRange) { state.ollamaRange = target.dataset.ollamaRange; renderOllama(); return; }
       const action = target.dataset.spAction;
       if (action === 'open-providers') { openProvidersPanel(); return; }
+      if (action === 'auto-best') {
+        // Same evidence ranking as the API panel; the winner also becomes the primary provider, as if chosen in the list.
+        target.disabled = true; setFeedback('Comparando conexiones disponibles…');
+        try {
+          const best = await Axx.autoSelectModel($('sp-auto-result'));
+          state.primaryProvider = best.provider;
+          await saveProfile({ primary_provider: best.provider, primary_model: best.model }, `Elegido ${best.model} · ${best.provider}`);
+        } catch (error) { setFeedback(error?.message || String(error), 'bad'); }
+        finally { target.disabled = false; }
+        return;
+      }
       if (action === 'open-chat') { Axx.companion?.openChat?.(); return; }
       if (action === 'retry') { state.error = ''; void refreshOverview({ quiet: false }); return; }
       if (action === 'finish-onboarding') { await saveProfile({ onboarding_completed: true }); return; }

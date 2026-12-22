@@ -52,12 +52,14 @@
         #subpanel-api .provider-more-body{display:grid;gap:12px;padding-top:12px}
         #subpanel-api #provider-auto-result:empty{display:none}
         #subpanel-api #provider-auto-result{grid-column:1/-1;display:grid;gap:8px;font-size:12px}
-        #subpanel-api .auto-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-        #subpanel-api .auto-table :is(th,td){padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-        #subpanel-api .auto-table th{font-weight:600;color:var(--secondary,var(--quiet));font-size:11px}
-        #subpanel-api .auto-table tr[data-chosen] td{color:var(--accent);font-weight:600}
-        #subpanel-api .auto-table td.num{text-align:right}
-        @media(max-width:480px){#subpanel-api .provider-fields{grid-template-columns:1fr}#subpanel-api .auto-table .opt{display:none}}
+        #sp-auto-result:empty{display:none}
+        #sp-auto-result{display:grid;gap:8px;font-size:12px;margin-top:10px;overflow-x:auto}
+        .axx-auto-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+        .axx-auto-table :is(th,td){padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+        .axx-auto-table th{font-weight:600;color:var(--secondary,var(--quiet));font-size:11px}
+        .axx-auto-table tr[data-chosen] td{color:var(--accent);font-weight:600}
+        .axx-auto-table :is(td,th).num{text-align:right}
+        @media(max-width:480px){#subpanel-api .provider-fields{grid-template-columns:1fr}.axx-auto-table .opt{display:none}}
         @media(max-width:640px){#subpanel-api .model-task-controls{grid-template-columns:1fr}#subpanel-api #model-task-check{width:100%}#subpanel-api .model-task-row{align-items:stretch;flex-direction:column}#subpanel-api .model-task-row button{width:100%}}
       </style>
       <div class="ai-section-head"><span>03</span><div><h3>Modelos por API</h3></div></div>
@@ -491,7 +493,7 @@
     // Picks the best ready connection from the evidence ranking (measured latency, success, Model Arena, cost).
     // Only enabled connections that are free or have owner-authorized quota are eligible; AX Connect is shown with
     // its live reserve state but stays the advanced route, never chosen automatically for everyday work.
-    const autoSelect = async () => {
+    Axx.autoSelectModel = async (target = $('provider-auto-result')) => {
       status('Comparando conexiones disponibles…');
       const [rank, usage] = await Promise.all([
         Axx.backendRequest('GET', '/axx-api/intelligence/ranking'),
@@ -508,7 +510,7 @@
       const reserve = usage?.personal_reserve_percent ?? 30, left = windows.length ? Math.min(...windows) : null;
       const connect = !usage || usage.available === false ? 'sin conexión' : left === null ? 'sin lectura de cuota' : left <= reserve ? `protegido · ${left} % ≤ reserva ${reserve} %` : `${left} % disponible · ruta avanzada`;
       const body = rows.slice(0, 6).map(r => `<tr${r === best ? ' data-chosen' : ''}><td>${esc(r.e.model)}</td><td class="opt">${esc(r.e.provider)}</td><td class="num">${r.score.toFixed(2)}</td><td class="num">${esc(r.e.performance?.avg_ms != null ? r.e.performance.avg_ms + ' ms' : null)}</td><td class="num opt">${pct(r.e.performance?.success_rate)}</td><td>${cost(r.e)}</td><td class="opt">${r.eligible ? esc(r.e.recommendations?.quality_cost?.evidence_kind === 'measured' ? 'medida' : 'declarada') : esc(r.e.availability?.state)}</td></tr>`).join('');
-      $('provider-auto-result').innerHTML = `<table class="auto-table"><thead><tr><th>Modelo</th><th class="opt">Conexión</th><th class="num">Puntos</th><th class="num">Latencia</th><th class="num opt">Éxito</th><th>Coste</th><th class="opt">Evidencia</th></tr></thead><tbody>${body}<tr><td>AX Connect</td><td class="opt">codex</td><td class="num">—</td><td class="num">—</td><td class="num opt">—</td><td>plan</td><td class="opt">${esc(connect)}</td></tr></tbody></table>`;
+      target.innerHTML = `<table class="axx-auto-table"><thead><tr><th>Modelo</th><th class="opt">Conexión</th><th class="num">Puntos</th><th class="num">Latencia</th><th class="num opt">Éxito</th><th>Coste</th><th class="opt">Evidencia</th></tr></thead><tbody>${body}<tr><td>AX Connect</td><td class="opt">codex</td><td class="num">—</td><td class="num">—</td><td class="num opt">—</td><td>plan</td><td class="opt">${esc(connect)}</td></tr></tbody></table>`;
       if (!best) throw new Error('Ninguna conexión está lista: guarda una con clave y autoriza su cuota, o usa Ollama local.');
       const c = Axx.companion, kind = best.e.kind;
       c.data.prefs.provider = 'bridge'; c.data.prefs.model = best.e.model; c.data.prefs.apiConnection = best.e.provider;
@@ -516,8 +518,9 @@
       c.data.prefs.ai_mode = kind === 'ollama' ? 'local' : 'api';
       $('ai-provider').value = 'bridge'; c.save(); await c.connect();
       status(`Elegido ${best.e.model} (${best.e.provider}) · ${best.reason}`);
+      return {provider: best.e.provider, model: best.e.model, reason: best.reason};
     };
-    $('provider-auto').onclick = () => action(autoSelect);
+    $('provider-auto').onclick = () => action(() => Axx.autoSelectModel());
     $('provider-save').onclick = () => action(saveProvider, true);
     $('provider-refresh').onclick = () => action(refresh);
     const showKeyless = result => {
