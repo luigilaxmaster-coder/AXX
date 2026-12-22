@@ -529,6 +529,15 @@ class RankingTests(unittest.TestCase):
         finally:
             srv.close(); echo.shutdown(); echo.server_close(); tmp.cleanup()
 
+    def test_monthly_limit_429_says_it_is_account_wide_without_the_account_name(self):
+        from backend.simplicity import natural_error_message
+        message, _ = natural_error_message({'error': {
+            'code': 'UPSTREAM_TEMPORARY', 'upstream_http_status': 429, 'stage_telemetry': {'provider': 'axx1.1'},
+            'message': 'HTTP 429: {"error":{"message":"you (someone) have reached your monthly usage limit, upgrade"}}'}})
+        self.assertIn('límite de uso mensual', message)
+        self.assertIn('todas sus conexiones', message)
+        self.assertNotIn('someone', message)
+
     def test_provider_429_is_reported_instead_of_the_cooldown_it_causes(self):
         from backend.tests.test_acts_inference import _Server, provider
         import http.server, threading, tempfile

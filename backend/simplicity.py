@@ -290,6 +290,9 @@ def natural_error_message(result: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         where = (error.get('stage_telemetry') or {}).get('provider') if isinstance(error.get('stage_telemetry'), dict) else None
         reason = (f"El proveedor limitó las peticiones de «{where}» (HTTP 429): su cuota o ritmo está agotado por ahora. Inténtalo más tarde o elige otra conexión en Ajustes → Inteligencia."
                   if where else 'El proveedor limitó las peticiones (HTTP 429): su cuota o ritmo está agotado por ahora.')
+        if re.search(r'monthly usage limit', original, re.I):  # account-wide: another connection on it fails too
+            reason = ('Tu cuenta del proveedor alcanzó su límite de uso mensual (HTTP 429); afecta a todas sus conexiones. '
+                      'Espera su reinicio, amplía el plan o elige otro proveedor en Ajustes → Inteligencia.')
     if not reason:
         reason = ERROR_MESSAGES.get(code) or ERROR_GENERIC.get(code) or (
             original if original and not original.startswith(('Upstream HTTP', 'No eligible provider')) else
