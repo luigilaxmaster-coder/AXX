@@ -244,7 +244,7 @@ Las correcciones «en fuente» llegan a la app con la próxima compilación e in
 | Acts, equipos, OMNIS, supervisor, Nexus, gobernador, HYPERDRIVE, estado ambiental | PASS_REAL instalado (lectura) | 13 Acts, 11 equipos, 19 Spaces, 1 misión Autopilot; todos los endpoints responden 200; el estado ambiental incluye el nuevo campo `cursors` |
 | Cursores de Acts sobre el escritorio | BLOCKED | Requiere una acción real aprobada por el propietario y un proveedor con cuota |
 
-Para recuperar Chat hoy sin gasto: elegir en Ajustes → Inteligencia otra conexión Ollama Cloud que responda (p. ej. «AXX Ultra Geometry»), o esperar a que Ollama levante el límite de `axx1.1`. AXX no cambia de proveedor solo.
+Sonda `/axx-api/providers/probe` (22-12): `axx1.1`/deepseek-v4.1-flash, `axx1.1`/gemma4:31b y «AXX Ultra Geometry»/gemma4:31b responden igual: HTTP 429 «reached your monthly usage limit». Es el límite mensual de la cuenta de Ollama Cloud, no de una conexión ni de AXX: cambiar a otra conexión Ollama no lo resuelve. Vías del propietario: esperar el reinicio mensual de Ollama, ampliar su plan (compra, decisión suya), esperar el reinicio semanal de AX Connect (26-12) o autorizar Gemini (`axx55`, clave en Vault) con su presupuesto. AXX no cambia de proveedor ni compra solo.
 
 ## Próxima acción exacta
 
