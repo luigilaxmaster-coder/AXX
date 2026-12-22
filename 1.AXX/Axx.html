@@ -5199,6 +5199,13 @@ var Axx;
             work.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
         });
     };
+    /** The backend may answer with another authorized provider; say which one and why. */
+    Axx.routeSwitchNotice = route => {
+        if (route?.fallback_used !== true) return '';
+        const label = (provider, model) => [provider, model].filter(Boolean).join(' · ');
+        const reason = ({ UPSTREAM_AUTH: 'rechazó la clave', DEADLINE_EXCEEDED: 'tardó demasiado', UPSTREAM_TEMPORARY: 'falló o alcanzó su límite' })[route.fallback_candidates_tried?.[0]?.code] || 'no está disponible para esta solicitud';
+        return 'Respondió ' + (label(route.provider, route.model) || 'otra conexión') + ' porque ' + (label(route.requested_provider, route.requested_model) || 'la conexión elegida') + ' ' + reason + '.';
+    };
     class BrainClient {
         connected = false;
         inferenceVerified = false;
@@ -5408,13 +5415,9 @@ var Axx;
                             this.lastRoute.live_context = data.axx_live_context;
                             Axx.sentinel?.received(data.axx_live_context);
                         }
-                        let finalText = text;
-                        if (this.lastRoute.cooldown_notice) {
-                            finalText = '⚡ *[Aviso: ' + this.lastRoute.cooldown_notice + ']*\n\n' + finalText;
-                        }
-                        onDelta(finalText);
+                        onDelta(text);
                         this.inferenceVerified = true;
-                        return { text: finalText, reason, route: this.lastRoute, toolReceipt: data.axx_tool_receipt };
+                        return { text, reason, route: this.lastRoute, toolReceipt: data.axx_tool_receipt };
                     }
                     finally { ctrl.signal.removeEventListener('abort', cancelNative); }
                 }
@@ -7910,7 +7913,9 @@ var Axx;
                 if (result.route?.model)
                     response.model = String(result.route.model).slice(0, 200);
                 response.status = result.reason === 'length' ? 'interrupted' : 'complete';
-                this.sayStatus(result.reason === 'length' ? 'El proveedor alcanzó su límite de salida. Respuesta parcial.' : 'Respuesta completada por ' + response.model + '.');
+                const switched = Axx.routeSwitchNotice(result.route);
+                this.sayStatus([switched, result.reason === 'length' ? 'El proveedor alcanzó su límite de salida. Respuesta parcial.' : switched ? '' : 'Respuesta completada por ' + response.model + '.'].filter(Boolean).join(' '));
+                if (switched) this.app.toast(switched);
                 if (result.route)
                     document.getElementById('desktop-route-metrics').textContent = JSON.stringify(result.route, null, 2);
                 if (response.status === 'complete')
