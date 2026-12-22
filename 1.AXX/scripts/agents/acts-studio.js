@@ -2001,8 +2001,11 @@
     document.body.append(liveDock);
     return liveDock;
   }
+  let ambientInFlight = false;
   async function pollAmbientRuntime() {
-    if (document.hidden || Axx.designLabPreview) return;
+    // One poll at a time: a slow backend or native call must not pile up a request every 450 ms.
+    if (document.hidden || Axx.designLabPreview || ambientInFlight) return;
+    ambientInFlight = true;
     try {
       const snap = await api('GET', 'ambient/state');
       if (!snap || (Number(snap.state_revision || 0) < Number(ambientSnapshot.state_revision || 0) && snap.state === ambientSnapshot.state)) return;
@@ -2058,7 +2061,7 @@
         lastPollWasIdle = nextIdle;
         scheduleAmbientPoll();
       }
-    } catch {}
+    } catch {} finally { ambientInFlight = false; }
   }
   // Time-delta damped spring for spatial Act avatar motion; stops RAF completely when settled or reducedMotion.
   let springRaf = 0, springState = {x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, lastTs: 0};
