@@ -316,6 +316,15 @@ Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Ni
 | Modelo mostrado en Inteligencia | FAIL_REAL → corregido en fuente (0.38.5) | «Proveedor principal» mostraba deepseek mientras se usaba `mimo-v2.6-flash` |
 | Dos pruebas UIA que fallaban | Corregidas | Ejecutan el camino de reserva que describen (`AXX_UIA_RESIDENT_POOL=0`), sin cambiar lo que exigen |
 
+## RESTORE · 0.38.5 instalada (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Instalación 0.38.5 | INSTALLED | Fuente `930791d6`; hashes 4/4; Defender 4/4 sin amenazas y activo; Companion PASS; `INSTALLED_RUNTIME_STARTED`; `providers.json` idéntico |
+| Modelo mostrado en Inteligencia | PASS_REAL instalado | «axx1.1 · mimo-v2.6-flash» y «Lista · mimo-v2.6-flash» |
+| Equipo FORGE → SENTINEL | PASS_REAL instalado | Archivo exacto, 96 s, ninguna llamada a Kimi. 0,0031 USD contabilizados; 5 llamadas de SENTINEL a `mimo-v2.6-pro` quedaron sin coste informado. En esta misión FORGE no necesitó el repuesto: el cambio se comprueba con `test_syndicate_operational.py` |
+| Chat y ventanas con el Notch | PASS_REAL instalado | 144 en 8 s; Notas pulsable con el avatar acoplado |
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
