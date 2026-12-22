@@ -130,6 +130,17 @@ INIT_SCRIPT = r"""
       request: async (method, path, body) => {
         window.__ot.requests.push({ method, path, body });
         if (method === 'GET' && path === '/axx-api/live/profile') return { profile: profile() };
+        if (path === '/axx-api/intelligence/ranking') return { entries: [
+          { provider: 'cloud-a', kind: 'ollama_cloud', model: 'fast-model', connection: { configured: true, base_url: 'https://ollama.com/v1' },
+            availability: { ready: true }, performance: { avg_ms: 1700 }, recommendations: { live: { eligible: true, score: 2.3 } } },
+          { provider: 'api-b', kind: 'anthropic', model: 'big-model', connection: { configured: true, base_url: 'https://api.example.test' },
+            availability: { ready: true }, performance: { avg_ms: 9000 }, recommendations: { live: { eligible: true, score: 1.0 } } },
+          { provider: 'ollama-local', kind: null, model: 'small-local', connection: { configured: true, base_url: 'http://127.0.0.1:11434/v1' },
+            availability: { ready: true }, performance: {}, recommendations: { live: { eligible: true, score: 2.5 } } },
+          { provider: 'off-c', kind: 'gemini', model: 'off-model', connection: { configured: true }, availability: { ready: false, state: 'missing_key' },
+            performance: {}, recommendations: { live: { eligible: false, score: 0 } } }] };
+        if (path === '/axx-api/ollama/models') return { available: false, models: [], message: 'Ollama no disponible' };
+        if (path.startsWith('/axx-api/connect/usage')) return { available: true, personal_reserve_percent: 30, windows: [{ remaining_percent: 1 }] };
         if (method === 'POST' && path === '/axx-api/live/profile') {
           if (body?.patch?.engine) Object.assign(profile(), { engine: { ...profile().engine, ...body.patch.engine } });
           return { profile: profile(), backup_created: true, session_applied: { applied: Boolean(body?.live_session_id), native_started: false, native_stopped: false, history_preserved: true } };
@@ -200,6 +211,13 @@ def check(page, base):
     page.evaluate('() => window.__ot.emitFrame(0.005)')
     page.wait_for_function("() => Axx.freefallLive.capturing && document.querySelector('#ffl-state-label').textContent === 'Escuchando'", timeout=5000)
     assert page.evaluate("() => document.body.dataset.axxLiveState") == 'listening'
+
+    # Minimal HUD: secondary controls wait behind «Más» until asked for.
+    assert page.locator('#ffl-mic-toggle').is_visible() and page.locator('#ffl-stop').is_visible()
+    assert not page.locator('#ffl-share-screen').is_visible() and not page.locator('#ffl-quick-settings').is_visible()
+    page.click('#ffl-more')
+    assert page.locator('#ffl-more').get_attribute('aria-expanded') == 'true'
+    assert page.locator('#ffl-share-screen').is_visible() and page.locator('#ffl-quick-settings').is_visible()
 
     # HUD mode selection applies to the same live session.
     page.select_option('#ffl-hud-mode', 'hybrid')
@@ -327,6 +345,17 @@ def check(page, base):
         page.wait_for_function("() => document.getElementById('ffl-settings-body').innerText.trim().length > 20")
     page.click('[data-settings-tab="economy"]')
     assert 'Google Developer Program' in page.locator('#ffl-settings-body').inner_text()
+    # LIVE model: lightest ready model recommended, closed local and missing key shown honestly, choice saved as-is.
+    page.click('[data-settings-tab="intelligence"]')
+    body = page.locator('#ffl-settings-body').inner_text()
+    assert 'Mínimo recomendado: fast-model' in body, body[:400]
+    options = page.evaluate("() => [...document.querySelectorAll('#ffl-live-model option')].map(o => [o.textContent, o.disabled])")
+    assert any('small-local' in t and 'Ollama local no está abierto' in t and d for t, d in options), options
+    assert any('off-model' in t and 'falta la clave' in t and d for t, d in options), options
+    assert any('ChatGPT' in t and 'queda 1 %' in t and d for t, d in options), options
+    page.select_option('#ffl-live-model', label=next(t for t, d in options if t.startswith('big-model')))
+    page.click('#ffl-settings-save')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/profile' && r.body?.patch?.provider?.manual_model === 'big-model' && r.body.patch.provider.connection === 'api-b' && r.body.patch.provider.auto_model === false)")
     page.click('[data-settings-tab="diagnostics"]')
     page.click('#ffl-repair-btn')
     page.wait_for_function("() => window.__ot.repairCalls >= 1")

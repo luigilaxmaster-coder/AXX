@@ -2389,6 +2389,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     'generation': {'temperature': 0.1, 'max_tokens': 1024}
                 }
                 result = self.adapter.route(envelope)
+                if route.get('provider_name') and 'TASK_UNSUPPORTED' in str((result.get('error') or {}).get('message')):
+                    # The owner chose this connection for the text; a chat-only connection translates as a chat turn, like the other engine.
+                    result = self.adapter.route({**envelope, 'task': 'chat'})
                 if not result.get('ok'):
                     code = result.get('error', {}).get('code')
                     status = 409 if code == 'BUSY' else 400 if code == 'INVALID_REQUEST' else 499 if code == 'CANCELLED' else 502

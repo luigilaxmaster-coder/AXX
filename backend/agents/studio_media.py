@@ -173,7 +173,7 @@ def _browser(pw, width, height, scale=1):
     return browser, browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=scale, locale='es-ES')
 
 
-def _serve(page, folders, api=None):
+def _serve(page, folders, api=None, missing=None):
     """Answer every request from local folders (or the demo backend); nothing reaches the network."""
     def handle(route):
         url = urlsplit(route.request.url)
@@ -187,12 +187,16 @@ def _serve(page, folders, api=None):
                 if folder in target.parents and target.is_file():
                     kind = {'.js': 'application/javascript', '.mjs': 'application/javascript'}.get(target.suffix, mimetypes.guess_type(target.name)[0])
                     return route.fulfill(status=200, body=target.read_bytes(), content_type=kind or 'application/octet-stream')
+        if missing is not None and url.path not in missing:
+            missing.append(url.path)
         return route.fulfill(status=404, body='')
     page.route('**/*', handle)
 
 
-def _shot(session):
-    return base64.b64decode(session.send('Page.captureScreenshot', {'format': 'jpeg', 'quality': 94, 'optimizeForSpeed': True})['data'])
+def _shot(session, width=0, height=0, scale=1):
+    # Without an explicit clip this command ignores the page's device scale and returns a low resolution frame.
+    clip = {'clip': {'x': 0, 'y': 0, 'width': width, 'height': height, 'scale': scale}} if scale != 1 else {}
+    return base64.b64decode(session.send('Page.captureScreenshot', {'format': 'jpeg', 'quality': 94, 'optimizeForSpeed': True, **clip})['data'])
 
 
 def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: False):
@@ -205,13 +209,13 @@ def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: Fals
         folders.append(('/axx/', product_root(ws)))
     except RuntimeError:
         pass
-    problems = []
+    problems, missing = [], []
     try:
         with sync_playwright() as pw:
             browser, page = _browser(pw, width, height)
             try:
                 page.on('pageerror', lambda e: problems.append(str(e)[:300]))
-                _serve(page, folders)
+                _serve(page, folders, missing=missing)
                 page.goto(f'{ORIGIN}/ws/{source.relative_to(ws).as_posix()}', wait_until='load', timeout=60000)
                 page.evaluate('document.fonts.ready')
                 if not page.evaluate("typeof window.seek === 'function'"):
@@ -228,6 +232,12 @@ def render_html(source: Path, out: Path, ws: Path, call, *, stopped=lambda: Fals
                 browser.close()
     except Error as exc:
         raise RuntimeError('Render: ' + str(exc)[:600]) from None
+    missing = [m for m in missing if not m.endswith('/favicon.ico')]
+    if missing:  # an image that never loaded leaves an empty frame that looks finished
+        page_dir = '/ws/' + source.parent.relative_to(ws).as_posix().strip('.').strip('/')
+        raise RuntimeError(f'La página pidió archivos que no existen: {", ".join(missing[:5])}. La página está en {page_dir.rstrip("/")}/; '
+                           'una ruta relativa parte de ahí. Usa rutas que empiecen por /ws/ (los archivos del espacio, por ejemplo '
+                           '/ws/formas/axx/000.png) o ../ desde la carpeta de la página.')
     return {'path': out.name, 'frames': video.frames, 'page_errors': problems[:5]}
 
 
@@ -318,6 +328,7 @@ BRIDGE = """window.__TAURI__ = { event: { listen: async () => () => {} }, core: 
 def _open_axx(page, root, demo):
     page.on('dialog', lambda d: d.accept())  # a throwaway copy: first-use questions must not close the section being recorded
     page.add_init_script(BRIDGE)
+    page.add_init_script("try { localStorage.setItem('axx.voice.read.explicit', 'false'); } catch {}")  # the reading panel would cover the answer
     _serve(page, [('/', root)], demo.answer)
     page.goto(ORIGIN + '/Axx.html', wait_until='load', timeout=90000)
     page.wait_for_function('window.Axx && Axx.FEATURES && Axx.actAvatar', timeout=60000)
@@ -360,6 +371,10 @@ def act_forms(folder: Path, ws: Path, call, *, stopped=lambda: False):
     return {'folder': folder.name, 'made': made, 'size': size, 'files': pattern}
 
 
+KEYS = {**{k.lower(): k for k in ('Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown',
+                                'ArrowLeft', 'ArrowRight')}, 'up': 'ArrowUp', 'down': 'ArrowDown', 'left': 'ArrowLeft', 'right': 'ArrowRight', 'esc': 'Escape'}
+
+
 def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
     """Record the real interface being used, one exact frame at a time, with demonstration data."""
     from playwright.sync_api import Error, sync_playwright
@@ -387,7 +402,7 @@ def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
                                 raise RuntimeError('La captura supera 90 segundos.')
                             page.clock.run_for(max(1, round(dt)))
                             page.evaluate(ADVANCE, dt)
-                            video.add(_shot(session))
+                            video.add(_shot(session, round(width / scale), round(height / scale), scale))
                     for step in steps:
                         (action, value), at = next(iter(step.items())), round(video.frames / fps, 2)
                         if action == 'wait':
@@ -408,8 +423,14 @@ def capture_axx(out: Path, ws: Path, call, *, stopped=lambda: False, chat=None):
                                 page.keyboard.type(letter)
                                 roll(.05)
                         elif action == 'key':
-                            page.keyboard.press(str(value)[:30])
+                            name = str(value)[:30].replace('_', '').replace(' ', '').lower()
+                            page.keyboard.press(KEYS.get(name, str(value)[:30]))
                             roll(.3)
+                        elif action == 'scroll':
+                            page.mouse.move(width / scale / 2, height / scale / 2)
+                            for _ in range(15):
+                                page.mouse.wheel(0, number(step, 'scroll', 300, -5000, 5000) / 15)
+                                roll(1 / fps)
                         else:
                             raise ValueError(f'Paso desconocido: {action}')
                         done.append({'at': at, 'step': step})

@@ -28,6 +28,8 @@ class DesktopCommandTests(unittest.TestCase):
             ('abre YouTube', 'axx.desktop.open_url', {'url': 'https://www.youtube.com/'}),
             ('¿Puedes abrir YouTube por favor?', 'axx.desktop.open_url', {'url': 'https://www.youtube.com/'}),
             ('Axx, abre la calculadora', 'axx.desktop.open_app', {'app': 'calculator'}),
+            ('Abre la calculadora de Windows.', 'axx.desktop.open_app', {'app': 'calculator'}),
+            ('abre el bloc de notas en mi PC', 'axx.desktop.open_app', {'app': 'notepad'}),
             ('abre https://example.com/AbC?q=Hola', 'axx.desktop.open_url', {'url': 'https://example.com/AbC?q=Hola'}),
             ('busca gatos y perros en YouTube', 'axx.desktop.search', {'query': 'gatos y perros', 'engine': 'youtube'}),
             ('busca en Google clima La Paz', 'axx.desktop.search', {'query': 'clima La Paz', 'engine': 'google'}),

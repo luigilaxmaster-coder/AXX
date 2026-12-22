@@ -525,7 +525,7 @@
     S.ui.provisional.textContent = S.transcript.provisional ? (S.transcript.stable ? ' ' : '') + S.transcript.provisional : '';
     const idleHint = idleDetailText();
     S.ui.detail.textContent = S.detail || (active ? '' : idleHint);
-    S.ui.chip.hidden = !active;
+    S.ui.chip.hidden = !active || !S.ui.panel.hidden;  // the chip reopens a hidden panel; with the panel open it only repeated its status
     S.ui.chip.dataset.state = state;
     S.ui.chipText.textContent = `AXX LIVE · ${label}`;
     S.ui.interrupt.hidden = !active;
@@ -534,11 +534,9 @@
     S.ui.openAuth.hidden = !(active && /autoriz|permiso|observa|perfil|acepta/i.test(S.detail || ''));
     if (S.ui.authBtn) {
       const activeProfile = S.activePolicyProfile;
-      S.ui.authBtn.textContent = activeProfile
-        ? `Perfil · ${activeProfile.preset} ${activeProfile.initiative}`
-        : 'Autorizaciones';
+      S.ui.authBtn.textContent = 'Permisos';  // preset codes like P6 I2 stay in the tooltip, not the everyday label
       S.ui.authBtn.title = activeProfile
-        ? `${activeProfile.name}: perfil aceptado por el propietario`
+        ? `${activeProfile.name} (${activeProfile.preset} ${activeProfile.initiative}): perfil aceptado por el propietario`
         : 'Centro de autorizaciones P0–P6';
     }
     S.ui.meter.style.width = `${Math.round(clamp(S.local.meter, 0, 1) * 100)}%`;
@@ -1260,6 +1258,8 @@
       try { S.reader?.stop?.(); } catch {}
     }
     sendControl('barge_in.manual', { reason: 'button' });
+    // Barge-in also drops the reply still on its way, so late text cannot restart the voice.
+    if (Axx.companion?.pending) { try { Axx.companion.cancelRequest(); } catch {} }
     setState('interrupted', 'Interrumpido. Puedes seguir hablando.');
   }
 
@@ -1631,10 +1631,13 @@
     const manualConnect = prefs?.provider === 'chatgpt' && prefs.selection_mode === 'manual'
       && typeof prefs.model === 'string' && prefs.model.trim().length > 0;
     if (!manualConnect && event.routing && event.routing.available !== true) {
-      setDetail('No hay un modelo operativo habilitado con las capacidades necesarias. Revisa Inteligencia en ONE TOUCH.');
+      const why = String(event.routing.reason || '').slice(0, 140);
+      setDetail(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
       return;
     }
     try {
+      // A newer spoken turn replaces one still waiting; otherwise send() would silently drop it.
+      if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
       Axx.companion._forceVoiceReplyOnce = true;
       await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
     } catch (error) {
@@ -2043,9 +2046,18 @@
     hookReader();
     // Hotkey verificado sin conflictos con Alt+Shift+A/V/D/L/N,
     // Ctrl+Alt+Space, Ctrl+Alt+Shift+V ni Escape:
-    // Ctrl + Alt + L alterna AXX LIVE; Ctrl + Alt + I interrumpe.
+    // Ctrl + Alt + L alterna AXX LIVE; Ctrl + Alt + I interrumpe; Esc dos veces (en 0,7 s) termina LIVE.
+    let lastEscape = 0;
     document.addEventListener('keydown', event => {
       if (event.repeat || event.isComposing) return;
+      if (event.key === 'Escape' && S.active && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        // A single Esc keeps its usual meaning (close Magic Pen, clear search); fields and dialogs keep both presses.
+        const busy = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '') || event.target?.isContentEditable
+          || document.querySelector('.ffl-dialog:not([hidden]), #freefall-auth-center:not([hidden])') || Axx.magicPen?.isOpen?.();
+        const t = now();
+        if (!busy && t - lastEscape < 700) { lastEscape = 0; event.preventDefault(); void stop('escape_twice'); return; }
+        lastEscape = busy ? 0 : t;
+      }
       if (event.ctrlKey && event.altKey && !event.metaKey && !event.shiftKey && event.code === 'KeyL') {
         event.preventDefault();
         void toggle();

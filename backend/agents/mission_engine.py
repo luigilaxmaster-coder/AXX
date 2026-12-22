@@ -79,6 +79,16 @@ def _extract_json_object(raw: str) -> dict[str, Any]:
     return json.loads(txt[start:end + 1])
 
 
+def _with_owner(nodes: list[dict[str, Any]], owner: str) -> list[dict[str, Any]]:
+    """A plan that forgets the Space owner gets the owner's closing check instead of failing the whole mission."""
+    if not nodes or any(n['act'] == owner for n in nodes):
+        return nodes
+    used = {d for n in nodes for d in n.get('depends_on') or []}
+    return [*nodes, {'task_id': 'cierre-' + owner.lower(), 'act': owner,
+                     'goal': 'Comprueba que los entregables de las demás tareas existen y responden al encargo; escribe un resumen de entrega.',
+                     'depends_on': [n['task_id'] for n in nodes if n['task_id'] not in used]}]
+
+
 def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: str) -> list[dict[str, Any]]:
     """Merge only equivalent operations, preserving distinct work by the same Act."""
     ordered: list[dict[str, Any]] = []
@@ -120,12 +130,36 @@ def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: st
                 resolved = acts[key.lower()][0]
             if resolved in valid_ids and resolved != n['task_id'] and resolved not in deps:
                 deps.append(resolved)
-        if n['act'] == 'SENTINEL':
-            for other in ordered:
-                if other['act'] in ('FORGE', 'PRISM', 'LEDGER', 'SCOUT', 'CHRONOS', 'MUSE', 'PULSE') and other['task_id'] not in deps:
-                    deps.append(other['task_id'])
         n['depends_on'] = deps
+    by_id = {n['task_id']: n for n in ordered}
+
+    def waits_for(start: str, target: str) -> bool:
+        seen, stack = set(), [start]
+        while stack:
+            tid = stack.pop()
+            if tid == target:
+                return True
+            if tid not in seen:
+                seen.add(tid)
+                stack.extend(by_id[tid]['depends_on'])
+        return False
+    for n in ordered:
+        if n['act'] == 'SENTINEL':  # a review waits for the work it reviews, never for fixes that wait for this review
+            for other in ordered:
+                if other['act'] in ('FORGE', 'PRISM', 'LEDGER', 'SCOUT', 'CHRONOS', 'MUSE', 'PULSE') and other['task_id'] not in n['depends_on'] \
+                        and not waits_for(other['task_id'], n['task_id']):
+                    n['depends_on'].append(other['task_id'])
     return ordered
+
+
+def _unschedulable(nodes: list[dict[str, Any]], done: set[str] = frozenset()) -> set[str]:
+    """Task ids that can never start because their dependencies form a cycle or are missing."""
+    finished, left = set(done), {n['task_id']: set(n['depends_on']) for n in nodes}
+    while ready := [t for t, deps in left.items() if deps <= finished]:
+        finished.update(ready)
+        for t in ready:
+            left.pop(t)
+    return set(left)
 
 
 TOOL_MISSION_CALLS = 600   # owner-started Space missions with tools: many short turns per Act
@@ -413,7 +447,7 @@ class AutonomousMissionEngine:
         if fallback_model and fallback_model != primary_model:
             models.append(fallback_model)
 
-        last_err = ''
+        last_err, truncated = '', 0
         for idx, model_id in enumerate(models):
             # Conservative planning estimate using the configured unit estimates.
             # Provider usage remains authoritative when it is available.
@@ -496,6 +530,9 @@ class AutonomousMissionEngine:
                 }
             error = res.get('error') or {}
             last_err = str(error.get('code') or error.get('message') or 'empty_content') if isinstance(error, dict) else str(error)
+            reason = (error.get('finish_reason') if isinstance(error, dict) else None) or res.get('finish_reason')
+            if reason == 'length' or 'finish_reason=length' in str(error.get('message') if isinstance(error, dict) else ''):
+                truncated += 1
             if last_err == 'NO_PROVIDER_AVAILABLE' and self._daily_limit(provider_name):
                 last_err = 'DAILY_LIMIT'
             if not provider_name_override and self._cloud_auth_rejected(res):
@@ -509,6 +546,10 @@ class AutonomousMissionEngine:
                 break
             if last_err in ('BUSY', 'CANCELLED', 'DEADLINE_EXCEEDED', 'DAILY_LIMIT'):
                 break
+        if truncated == idx + 1:
+            # Every model used its whole output budget without an answer: the same request would only
+            # repeat the same paid truncation, so it is reported instead of being waited out and retried.
+            last_err = 'OUTPUT_TRUNCATED'
         return {'ok': False, 'error': last_err, 'fallback_used': idx > 0}
 
     def _route_ax_connect(
@@ -1076,6 +1117,7 @@ class AutonomousMissionEngine:
 
             nodes = _normalize_task_graph_nodes(plan_obj['nodes'], instruction)
             if space_context:
+                nodes = _with_owner(nodes, space_context['owner_act_id'])
                 allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
                 if not nodes or any(n['act'] not in allowed for n in nodes) or not any(
                         n['act'] == space_context['owner_act_id'] for n in nodes):
@@ -1278,6 +1320,8 @@ class AutonomousMissionEngine:
                 allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
                 if not fixes or len(fixes) > 16 or any(n['act'] not in allowed for n in fixes) or {n['task_id'] for n in fixes} & {n['task_id'] for n in nodes}:
                     raise ValueError('invalid repair graph')
+                if stuck := _unschedulable(fixes):
+                    raise ValueError(f'dependency cycle: {sorted(stuck)}')
             except ValueError as exc:
                 self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.repair_failed',
                                 provenance='failed', verification_status='CONTRADICTED', details={'round': round_no, 'error': str(exc)[:200]})

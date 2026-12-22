@@ -7584,7 +7584,10 @@ var Axx;
             const meta = document.createElement('div');
             meta.className = 'message-meta';
             const label = document.createElement('span'), source = document.createElement('span');
-            label.textContent = m.role === 'user' ? 'TÚ' : m.role === 'notice' ? 'ACTIVIDAD' : 'AXX';
+            // An Act reply starts with its speaker tag (〔ARCHIVE〕); show the speaker in the header, not inside the answer.
+            const speaker = m.role === 'assistant' && (String(m.text || '').match(/^〔([^〔〕\n]{1,40})〕[ \t]*\n?/) || null);
+            const single = speaker && !String(m.text).slice(speaker[0].length).includes('〔');
+            label.textContent = m.role === 'user' ? 'TÚ' : m.role === 'notice' ? 'ACTIVIDAD' : single ? speaker[1].split(' · ')[0].toUpperCase() : 'AXX';
             source.className = 'message-source';
             source.textContent = m.role === 'user' ? '' : m.source === 'local' ? 'HERRAMIENTA LOCAL' : m.source === 'model' ? (m.model || this.data.prefs.model || 'MODELO') : m.source === 'error' ? 'NO COMPLETADO' : 'ACONTECIMIENTO REAL';
             meta.append(label, source);
@@ -7592,7 +7595,7 @@ var Axx;
             text.className = 'message-body';
             if (m.role === 'assistant' && m.status !== 'pending' && m.text) {
                 text.classList.add('formatted');
-                this.formatMessage(text, m.text);
+                this.formatMessage(text, single ? m.text.slice(speaker[0].length) : m.text);
             } else text.textContent = m.text || 'Esperando al modelo…';
             row.append(meta, text);
             if (m.status === 'interrupted') {
@@ -7913,8 +7916,9 @@ var Axx;
                 if (result.route?.model)
                     response.model = String(result.route.model).slice(0, 200);
                 response.status = result.reason === 'length' ? 'interrupted' : 'complete';
+                // The model already shows in the message header; only a provider switch or a cut answer needs a line.
                 const switched = Axx.routeSwitchNotice(result.route);
-                this.sayStatus([switched, result.reason === 'length' ? 'El proveedor alcanzó su límite de salida. Respuesta parcial.' : switched ? '' : 'Respuesta completada por ' + response.model + '.'].filter(Boolean).join(' '));
+                this.sayStatus([switched, result.reason === 'length' ? 'El proveedor alcanzó su límite de salida. Respuesta parcial.' : ''].filter(Boolean).join(' '));
                 if (switched) this.app.toast(switched);
                 if (result.route)
                     document.getElementById('desktop-route-metrics').textContent = JSON.stringify(result.route, null, 2);
@@ -10520,11 +10524,11 @@ var Axx;
         updateReader() {
             const r = this.reader, text = r.chunks[r.index] || '', active = ['starting', 'speaking', 'paused'].includes(r.state);
             sx('reader-mini').hidden = !active;
-            const stateNames = { empty: 'Pega o carga un texto.', ready: 'Texto preparado. Pulsa Reproducir.', starting: 'Solicitando la voz del sistema…', speaking: 'Leyendo · ' + (r.hasBoundary ? 'resaltado por palabra.' : 'resaltado por fragmento.'), paused: 'En pausa. Continuar retoma la última palabra o el fragmento actual.', ended: 'Lectura terminada.', error: 'La voz no pudo continuar. El texto se conserva.' };
+            const stateNames = { empty: 'Pega o carga un texto.', ready: 'Texto preparado. Pulsa Reproducir.', starting: r.current?.engine === 'moss-onnx' ? 'Preparando tu voz de Axx… la primera lectura tarda unos segundos.' : 'Solicitando la voz del sistema…', speaking: 'Leyendo · ' + (r.hasBoundary ? 'resaltado por palabra.' : 'resaltado por fragmento.'), paused: 'En pausa. Continuar retoma la última palabra o el fragmento actual.', ended: 'Lectura terminada.', error: 'La voz no pudo continuar. El texto se conserva.' };
             sx('reader-state').textContent = stateNames[r.state];
             sx('reader-title').textContent = r.title;
             sx('reader-progress').textContent = r.chunks.length ? `${r.index + 1} / ${r.chunks.length}` : '0 / 0';
-            sx('mini-reader-label').textContent = r.state === 'paused' ? 'LECTURA / EN PAUSA' : 'LECTURA / AXX';
+            sx('mini-reader-label').textContent = r.state === 'paused' ? 'Lectura en pausa' : 'AXX está leyendo';
             sx('mini-reader-progress').textContent = sx('reader-progress').textContent;
             sx('mini-reader-text').textContent = text;
             sx('mini-reader-pause').textContent = r.state === 'paused' ? 'Continuar' : 'Pausar';

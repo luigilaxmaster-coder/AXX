@@ -89,7 +89,7 @@ def _valid_result(task, message, expected):
 
 def _platform(provider):
     kind = provider.get('kind', '')
-    if kind in ('gemini','groq','openrouter','nvidia'):
+    if kind in ('gemini','groq','openrouter','nvidia','huggingface'):
         return kind
     if urllib.parse.urlsplit(provider.get('base_url','')).hostname == 'integrate.api.nvidia.com':
         return 'nvidia'

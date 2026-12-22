@@ -181,6 +181,55 @@ Nada de esta sección está instalado: la aplicación instalada sigue siendo 0.3
 
 Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_windows_automation.py` y `test_provider_capability::test_act_inference_has_its_own_response_contract_and_no_tools`.
 
+## INSTALLED · 0.37.1 @7332fef6 (2026-12-21 18:41)
+
+- Build receipt `build/release-current/build-result.json`: source 7332fef6, clean tree, 4 artifact hashes match; companion validation exit 0.
+- Defender real-time protection on; MpCmdRun custom scan of installer, Axx.exe, `dist/axx-backend` and dictation worker: no threats; no exclusions, 0 detections in the last hour.
+- `install-verified-windows.ps1`: `INSTALLED_RUNTIME_STARTED`, installer exit 0, installed-files PASS (Axx.exe differs from the release exe only by Tauri's 3-byte NSIS marker, as in earlier installs).
+- PASS_REAL after install: Chat request through the installed backend, Ollama Cloud `deepseek-v4.1-flash`, answer «Tokio» in 5.8 s. Other functions not re-tested after this install: NOT_TESTED.
+- Acts (cloud-only) produced the first 30 s trailer cut (`build/genesis-entrega/AXX-primer-corte-v1.mp4`, sha256 73c8805057f9…); four defects recorded by ATLAS in the same folder.
+- Fixed while running the Acts: forgotten Space owner gets a closing task; a model stuck on one error hands over; folder listings, key names and scrolling in recordings; renders fail when a page image is missing.
+
+### Matriz posinstalación (app instalada en modo prueba, CDP 9333, micrófono simulado con voz Piper)
+
+| Función | Estado | Evidencia / causa |
+|---|---|---|
+| Chat · Ollama Cloud | PASS_REAL | «Tokio», 5.8 s, deepseek-v4.1-flash |
+| AX Connect · sesión y catálogo | PASS_REAL | autenticado, 9 modelos reales, runtime 0.178.0 |
+| AX Connect · turno | BLOCKED | cuota del plan: ventana de 5 h al 100 %, semanal al 99 %; AXX no usa créditos alternativos |
+| Magic Pen · AX Connect | BLOCKED | misma cuota |
+| Magic Pen · Ollama Cloud (AXX Ultra Geometry, gemma4:31b) | PASS_REAL | captura real; título y tres piezas leídos en 8.8 s; elección guardada del propietario intacta |
+| LIVE · Hybrid (pregunta) | PASS_REAL | ASR local → «La capital de Francia es París», voz MOSS; barge-in cancela la tarea anterior |
+| LIVE · orden de escritorio | FAIL → corregido en fuente | «La autorización cambió antes del despacho»: una receta reutilizada aportaba la memoria de otra conversación y la comprobación de despacho exigía también la propia; `CommandService` ahora la incluye (y la sigue verificando vigente) al validar |
+| Chat · «Abre la calculadora de Windows.» | FAIL → corregido en fuente | el reconocedor no quitaba «de Windows»/«en mi PC» del nombre |
+| LIVE · Native (Gemini) | BLOCKED | sin autorización del propietario para usar la clave |
+| Herramientas locales (cronómetro, calculadora, texto, notas, tareas, imágenes, archivos, alcance, temporizador) | PASS_REAL | sonda `tools_real` |
+| Traductor «Traductor de Axx» | FAIL → corregido en fuente | conexión solo-chat devolvía TASK_UNSUPPORTED; ahora traduce como turno de chat |
+| Lector (voz MOSS) | PARTIAL → texto corregido | arranque en frío ~20 s mostraba «Solicitando la voz del sistema…»; en caliente 7.2 s |
+| Acts / Spaces / TaskGraph | PASS_REAL | misión `mission-o2-8932f1a2c3df` produjo el primer corte del tráiler con Ollama Cloud |
+
+Las correcciones «en fuente» llegan a la app con la próxima compilación e instalación verificadas.
+
+### INSTALLED · 0.37.1 @f607379f (2026-12-21 21:18)
+
+- Build: árbol limpio, 4 hashes coinciden; Defender activo, 5 escaneos sin amenazas, 0 detecciones; Companion PASS; `install-verified-windows.ps1` exit 0, installed-files PASS.
+- PASS_REAL en la app instalada: LIVE Hybrid «abre la calculadora» → `axx.desktop.open_app` succeeded, postcondición verificada y Calculadora abierta; Chat «Abre la calculadora de Windows.» → abierta (5.6 s); «Traductor de Axx» traduce con la conexión solo-chat (9.2 s).
+- Gemini Native: la clave ya está en Vault (conexión axx55); bloqueo real `NATIVE_DISABLED` en el perfil. Se activa en LIVE → Configuración inicial (decisión y presupuesto del propietario).
+- Sondas: otra aplicación también escucha en 9333; las sondas pasaron al puerto 9341.
+- Catálogo, 48 accesos abiertos uno a uno en la app instalada: 43 muestran su vista real con contenido y sin llamadas fallidas ni errores de consola. Los otros 5 no son vistas por diseño: «Enfocar ahora» arrancó un temporizador real de 25 min (cancelado tras la prueba), «Tour» inicia el recorrido guiado, «Estudio 3D» cambia al modo estudio (restaurado a presencia), Magic Pen es la capa de escritorio (PASS_REAL arriba) y Música vive en el dock/Notch: detecta la sesión de audio real y el Notch ofrece «Pausar» (PASS_REAL).
+- REFLEX: PASS_REAL — «abre la calculadora» por voz se resolvió por `engine: reflex`, ruta R0, sin modelo.
+- Dictado: BLOCKED por diseño — el panel de revisión exige marcar «Permitir dictado en esta sesión» (consentimiento del propietario); no se marcó por él.
+- Code Studio: PASS_REAL abrir proyecto, leer archivo, LSP pylsp y diagnósticos. FAIL → corregido en fuente: «Estado Git» en una carpeta sin Git devolvía 500; ahora responde 400 con «Esta carpeta no es un repositorio Git…» (llega con la próxima instalación). «Ejecutar pruebas Python» pide confirmación del propietario; no se aceptó por él.
+- NOT_TESTED: Companion físico, widgets.
+- AX Connect (21:57): la ventana de 5 h se renovó (0 %), la semanal sigue al 99 % hasta su reinicio. `escalation_capacity` deja 1 % ≤ reserva 30 % → `protected`: el uso automático queda suspendido, correcto. No se gastó el 1 % restante en una prueba; el turno real se repite tras el reinicio semanal.
+- OMNIS Autopilot: PASS_REAL en la app instalada — misión `restore-1797903540` → Space y run `mission-o2-2bb092674165`, `resumen.md` con tres frases correctas sobre AXX, completed en 280 s, 0,05 USD de Ollama Cloud.
+- Requiere al propietario: activar Gemini Live (LIVE → Configuración inicial), consentir el dictado por sesión, conectar el teléfono para Companion, esperar el reinicio semanal de AX Connect y decidir el relanzamiento del tráiler v2.
+
+## EVOLVE · LIVE mínimo y modelo elegible (2026-12-22, fuente)
+
+- Índice: [PROJECT EVOLVE](PROJECT-EVOLVE.md). HUD mínimo con «Más», selector de modelo LIVE con mínimo recomendado (Ollama Cloud, API o local), elección manual sin cambio de proveedor, interrupción que cancela la respuesta en camino. UNIT + FIXTURE; instalación pendiente.
+- Incidente Magic Pen (RESTORE): una prueba capturó la pantalla real en vez del fixture y se envió a Ollama Cloud; `pen_real.py` ahora aborta si la ventana del fixture no está delante. Se informó al propietario.
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
@@ -200,4 +249,4 @@ Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_win
 
 El estado anterior íntegro se conserva en [historial al recuperar SKYLINE](PROJECT_INFINITY_HISTORY-SKYLINE-20261220.md), además del [historial OMEGA](PROJECT_INFINITY_HISTORY-20261218.md). Sus estados operativos son históricos; no sustituyen este checkpoint.
 
-[VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).
+[EVOLVE](PROJECT-EVOLVE.md) · [VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).

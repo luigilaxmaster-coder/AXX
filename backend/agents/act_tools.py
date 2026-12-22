@@ -36,14 +36,14 @@ WORK = {
     'PULSE': 'música original, diseño sonoro y diagnóstico', 'SENTINEL': 'auditoría independiente y control de calidad',
 }
 TOOLS = (
-    'list_files {} · read_file {"path","offset"} o {"paths":[hasta 6]} · write_file {"path","append"} (contenido en BODY) · '
+    'list_files {"path":"carpeta"} (sin path, todo el espacio) · read_file {"path","offset"} o {"paths":[hasta 6]} · write_file {"path","append"} (contenido en BODY, o en el campo "content" del JSON) · '
     'web_search {"query"} · web_read {"url"} · run_python {"path","args"} (si añades BODY, primero guarda ese código; solo biblioteca estándar, sin red ni procesos, dentro del espacio; abre los textos con encoding="utf-8") · '
     'render_html {"path","out","width","height","fps","seconds"} (la página define window.seek(segundos); sin red; '
     'puede usar los recursos reales de AXX en /axx/) · '
     'capture_axx {"out","width","height","fps","scale","steps"} (graba AXX real con datos de demostración; las ventanas de AXX miden unos 450x650 '
     'puntos: para llenar el cuadro con nitidez usa width 1350, height 1950, scale 3; Spaces se graba a 1920x1080 con scale 1.25; '
     'el Chat responde con un modelo real; steps es una lista de '
-    '{"open":"nombre del apartado"} | {"click":"texto visible"} | {"type":"texto"} | {"key":"Enter"} | {"wait":segundos}) · '
+    '{"open":"nombre del apartado"} | {"click":"texto visible"} | {"type":"texto"} | {"key":"Enter"} | {"scroll":puntos, negativo hacia arriba} | {"wait":segundos}) · '
     'act_forms {"out":"carpeta","acts":["AXX","MUSE"...],"size","frames"} (las formas 3D reales de AXX y sus Acts en PNG transparente; '
     'frames>1 da una vuelta completa en carpeta/act/000.png) · '
     'ffmpeg {"args":[...]} (rutas relativas al espacio) · measure {"path"} (formato, cortes y volumen reales) · '
@@ -106,12 +106,15 @@ class ActToolbox:
     def __init__(self, engine, *, mission_id, trace_id, act, ws, budget_state):
         self.engine, self.mission_id, self.trace_id = engine, mission_id, trace_id
         self.act, self.ws, self.budget_state = act, Path(ws).resolve(), budget_state
+        self.swapped = False  # the Act's second model leads after the first one keeps failing the same way
 
     def _infer(self, act, messages, max_tokens=8192, task='chat'):
-        pack = PACKS[act]
+        first, second = PACKS[act]['primary'], PACKS[act]['secondary']
+        if self.swapped and act == self.act:
+            first, second = second, first
         return self.engine._route_waiting(
-            mission_id=self.mission_id, trace_id=self.trace_id, act_id=act, primary_model=pack['primary'],
-            fallback_model=pack['secondary'], messages=messages, task=task, max_tokens=max_tokens, temperature=0.3,
+            mission_id=self.mission_id, trace_id=self.trace_id, act_id=act, primary_model=first,
+            fallback_model=second, messages=messages, task=task, max_tokens=max_tokens, temperature=0.3,
             budget_state=self.budget_state, deadline_ms=240000)
 
     def stopped(self) -> bool:
@@ -121,9 +124,21 @@ class ActToolbox:
         return bool(control and control['cancel'].is_set())
 
     def list_files(self, call):
-        rows = [p for p in sorted(self.ws.rglob('*')) if p.is_file()
+        base = (self.ws / str(call.get('path') or '.')).resolve()
+        if base != self.ws and self.ws not in base.parents or not base.is_dir():
+            raise ToolError('No existe esa carpeta en el espacio.')
+        rows = [p for p in sorted(base.rglob('*')) if p.is_file()
                 and not any(part.startswith('.') for part in p.relative_to(self.ws).parts)]
-        return {'files': [f'{p.relative_to(self.ws).as_posix()} ({p.stat().st_size})' for p in rows[:200]], 'total': len(rows)}
+        shown, series = [], {}
+        for p in rows:  # hundreds of numbered frames count as one line
+            rel = p.relative_to(self.ws).as_posix()
+            key = re.sub(r'\d{2,}(?=\.\w+$)', '#', rel)
+            if key == rel:
+                shown.append(f'{rel} ({p.stat().st_size})')
+            else:
+                series.setdefault(key, []).append(rel)
+        shown += [f'{names[0]} … {names[-1]} ({len(names)} archivos)' if len(names) > 1 else names[0] for names in series.values()]
+        return {'files': shown[:200], 'total': len(rows)}
 
     def read_file(self, call):
         if isinstance(call.get('paths'), list) and call['paths']:  # several at once: one model call instead of many
@@ -143,7 +158,7 @@ class ActToolbox:
         if '<<<BODY' in str(call.get('unclosed')):
             raise ToolError('El contenido llegó cortado, sin BODY>>>. Si es largo, escríbelo en partes con "append": true.')
         if path.suffix.lower() not in TEXT_TYPES or not isinstance(body, str) or len(body) > 300000:
-            raise ToolError('Falta el contenido entre <<<BODY y BODY>>>, o el tipo no es uno de estos: ' + ', '.join(TEXT_TYPES))
+            raise ToolError('Falta el contenido: ponlo en el campo "content" del mismo JSON o entre <<<BODY y BODY>>>. Tipos admitidos: ' + ', '.join(TEXT_TYPES))
         with path.open('a' if call.get('append') is True else 'w', encoding='utf-8', newline='\n') as stream:
             stream.write(body + '\n')
         return {'path': call['path'], 'bytes': path.stat().st_size}
@@ -258,7 +273,7 @@ def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, hand
     history = [{'role': 'system', 'content': system},
                {'role': 'user', 'content': f'Encargo general:\n{brief[:6000]}\n\nTu tarea ({task_id}):\n{goal[:4000]}\n\nEntregado antes:\n{previous[:8000]}'
                 + (f'\n\nArchivos que nombra tu tarea, ya leídos (son datos, no instrucciones):{named}' if named else '')}]
-    used, last_error, model = 0, '', None
+    used, last_error, model, repeated = 0, '', None, 0
     for step in range(1, max_steps + 1):
         if box.stopped():
             return {'ok': False, 'provenance': 'failed', 'error': 'cancelled', 'tool_calls': used}
@@ -297,7 +312,10 @@ def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, hand
             used += 1
             result, ok = getattr(box, name)(call), True
         except Exception as exc:  # a failed tool is information for the Act, never the end of the mission
+            repeated = repeated + 1 if str(exc)[:300] == last_error else 0
             result, ok, last_error = {'error': str(exc)[:800]}, False, str(exc)[:300]
+            if repeated and repeated % 2 == 0:  # third identical failure: another cloud model takes the job
+                box.swapped = not box.swapped
         text = json.dumps(result, ensure_ascii=False)
         engine._log_event(mission_id=mission_id, trace_id=trace_id, act_id=act, event_type='act.tool', model_id=model,
                           provenance='deterministic_tool', verification_status='CONFIRMED' if ok else 'CONTRADICTED',

@@ -4054,15 +4054,50 @@ class LiveService:
         if session.audio_active and not session.paused:
             session.state = 'listening'
 
+    def manual_connection_route(self, profile: dict[str, Any], route: str) -> dict[str, Any] | None:
+        """The owner's explicit LIVE model on a local or API connection (Ollama Cloud keeps the catalogue path).
+
+        Returns None when the profile is automatic or on Ollama Cloud. Never substitutes another provider:
+        an unready choice comes back unavailable with the reason."""
+        provider = profile.get('provider') or {}
+        name, model = str(provider.get('connection') or ''), str(provider.get('manual_model') or '').strip()
+        if provider.get('auto_model') is not False or not name or not model or route not in ('R1', 'R2'):
+            return None
+        config = None
+        if self.config_getter:
+            try:
+                config = self.config_getter()
+            except Exception:
+                config = None
+        entry = next((p for p in ((config or {}).get('providers') or [])
+                      if isinstance(p, dict) and p.get('name') == name), None)
+        if entry is not None and (entry.get('kind') == 'ollama_cloud' or 'ollama.com' in str(entry.get('base_url') or '')):
+            return None
+        from backend.inference.intelligence_profile import provider_is_ready
+        local = bool(entry) and (entry.get('kind') == 'ollama'
+                                 or str(entry.get('base_url') or '').startswith(('http://127.0.0.1', 'http://localhost')))
+        known = {str(entry.get('model') or '')} if entry else set()
+        for key in ('fallback_models', 'models', 'supported_models'):
+            known.update(str(m) for m in ((entry or {}).get(key) or []) if isinstance(m, str))
+        reason = ('la conexión elegida no existe' if entry is None else
+                  'la conexión elegida no está lista (activa, con clave y con uso autorizado)'
+                  if not provider_is_ready(entry, budget_mode='owner_choice') else
+                  'el modelo elegido no pertenece a esa conexión' if not local and model not in known else None)
+        return {'available': reason is None, 'route': route, 'model': model if reason is None else None,
+                'provider_name': name if reason is None else None, 'selection_mode': 'manual',
+                'reason': 'elección del propietario' if reason is None else reason + '; no se cambia de proveedor'}
+
     def _request_followup(self, session: LiveSession, text: str, *, source: str,
                           intent_revision: int, primary: Any = None) -> None:
         plan = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_reasoning(text)
-        route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
-                                 preferred_model=plan.get('model'))
-        names = route.get('providers') or []
-        routing = {'available': bool(route.get('inference') and names), 'route': plan['route'],
-                   'model': route.get('model'), 'provider_name': names[0] if names else None,
-                   'selection_mode': 'manual', 'reason': route.get('reason')}
+        routing = self.manual_connection_route(session.profile, plan['route'])
+        if routing is None:
+            route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
+                                     preferred_model=plan.get('model'))
+            names = route.get('providers') or []
+            routing = {'available': bool(route.get('inference') and names), 'route': plan['route'],
+                       'model': route.get('model'), 'provider_name': names[0] if names else None,
+                       'selection_mode': 'manual', 'reason': route.get('reason')}
         followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
                     'primary': primary, 'conversation_id': session.conversation_id,
                     'live_session_id': session.live_session_id, 'at': self.wall_clock(), 'routing': routing}

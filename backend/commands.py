@@ -1470,10 +1470,15 @@ class CommandService:
                                 raise ValueError('COMMAND_ADMISSION_CHANGED')
                             if durable.get('conversation_id') is not None:
                                 from .agents.context import validate
+                                scope, dependencies = durable.get('memory_scope'), durable.get('memory_dependencies', [])
+                                # Stored dependencies name other memories only; the binding check also needs the
+                                # command's own (still re-checked as current), else a reused recipe is refused.
+                                if isinstance(scope, dict) and scope not in dependencies:
+                                    dependencies = [*dependencies, scope]
                                 validate(db, durable['conversation_id'], {
-                                    'memory_scope': durable.get('memory_scope'),
+                                    'memory_scope': scope,
                                     'memory_context_id': durable.get('memory_context_id'),
-                                    'memory_dependencies': durable.get('memory_dependencies', [])})
+                                    'memory_dependencies': dependencies})
                             _validate_admission(db)
 
                         mode_args.update(_task_owner=owner, _validate_admission=admit)

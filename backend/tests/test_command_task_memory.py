@@ -46,6 +46,15 @@ class CommandTaskMemoryTests(unittest.TestCase):
         self.assertEqual(replay['memory_scope'], first['memory_scope'])
         self.assertEqual(self.commands.get('first')['memory_scope'], first['memory_scope'])
 
+    def test_a_conversation_command_depends_on_its_own_memory_so_dispatch_admission_accepts_it(self):
+        # A reused recipe adds another conversation's scope; the owner must still be there (voice «abre la calculadora»).
+        other = {'task_id': 'b', 'generation': 0}
+        command = self.commands.prepare('axx.system.telemetry', {}, conversation_id='a', _memory_dependencies=[other])
+        self.assertEqual(command['memory_dependencies'], [other])
+        result = self.commands.execute(command['operation_id'], approved=True, _validate_admission=lambda db: None)
+        self.assertNotEqual((result.get('error') or {}).get('message'), 'La autorización cambió antes del despacho.')
+        self.assertEqual(result['state'], 'succeeded')
+
     def test_missing_or_old_reference_rejected_new_reference_admitted_and_b_unchanged(self):
         old = task_memory.snapshot(self.db, 'a')
         self.forget()

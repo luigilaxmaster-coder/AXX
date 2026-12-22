@@ -240,6 +240,7 @@ RANKING_CATEGORIES = (
     ('planning', 'Mejor para planificación', ('plan',), ()),
     ('fast', 'Mejor para tareas rápidas', (), ()),
     ('quality_cost', 'Mejor relación calidad/coste', (), ()),
+    ('live', 'Mínimo recomendado para LIVE', ('chat',), ()),
 )
 MAX_RANKING_ENTRIES = 60
 
@@ -500,6 +501,19 @@ def intelligence_ranking(config: Dict[str, Any], capabilities: Optional[Dict[str
                 reasons.append('conexión lista; sin latencia medida')
             if entry['kind'] == 'ollama':
                 score += 0.2; reasons.append('modelo local directo')
+        elif category == 'live':
+            # The lightest model that already answers well: conversational, fast when measured, tools a plus.
+            ok = _task_declared(entry, 'chat')
+            if not ok:
+                reasons.append('chat no declarado')
+            if perf.get('avg_ms') is not None:
+                score += max(0.0, 3000.0 - float(perf['avg_ms'])) / 1000.0
+                reasons.append(f"latencia media medida {perf['avg_ms']} ms ({perf.get('samples', 0)} muestras)")
+                evidence.append('router_attempt_window')
+            if declared.get('tools'):
+                score += 1.0; reasons.append('herramientas declaradas')
+            if entry['cost'].get('free_confirmed') or entry['kind'] == 'ollama':
+                score += 0.5; reasons.append('gratuito o local')
         elif category == 'quality_cost':
             ok = bool(entry['availability']['ready'])
             if arena_row:
