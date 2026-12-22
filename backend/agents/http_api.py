@@ -174,6 +174,7 @@ class EvolutionHttpRuntime:
         self.team_lock = threading.RLock()
         self.interrupt_lock = threading.Lock()
         self.interrupt_generation = 0
+        self._closed = False
         self.team_cancellations = {}
         with self.registry._connect() as db:
             with db:
@@ -696,6 +697,8 @@ class EvolutionHttpRuntime:
             return {'teams': len(pending), 'computer': runner.cancel_all() if runner else 0}
 
     def close(self) -> None:
+        if self._closed:  # server_close() and the service shutdown loop both close it
+            return
         self.interrupt_active_runs()
         try:
             self.clipboard_listener.stop()
@@ -730,6 +733,7 @@ class EvolutionHttpRuntime:
             close_fn = getattr(svc, 'close', None)
             if callable(close_fn):
                 close_fn()
+        self._closed = True
 
 
 ACT_CODE_ROUTES = {
