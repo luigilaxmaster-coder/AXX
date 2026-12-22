@@ -10,7 +10,7 @@ fn main() {
     println!("{} init {:?}", gpu.adapter, started.elapsed());
     let bg = std::env::var("NIMBUS_BG").ok().map(|p| picture(&gpu, w, h, &std::fs::read(p).unwrap()).unwrap());
     let seed = std::env::var("NIMBUS_SEED").map_or(7, |s| s.parse().unwrap());
-    let edges = [Edge { id: 77, x0: w as f32 * 0.16, x1: w as f32 * 0.46, y: h as f32 * 0.62, origin: w as f32 * 0.16 }];
+    let edges = if std::env::var("NIMBUS_EDGES").as_deref() == Ok("0") { vec![] } else { vec![Edge { id: 77, x0: w as f32 * 0.16, x1: w as f32 * 0.46, y: h as f32 * 0.62, origin: w as f32 * 0.16 }] };
     for arg in &a[3..] {
         let (id, times) = arg.split_once(':').unwrap_or((arg, "11"));
         let mut times: Vec<f32> = times.split(',').map(|t| t.parse().unwrap()).collect();
