@@ -1,0 +1,10 @@
+HTTP 200 125 ms 9 conexiones
+ELEGIDO gemma4:31b                         AXX Ultra Geometry     ollama_cloud pts=2.50 lat=3414.7 ok=1.0 ready_locally
+        claude-sonnet-5-5                  axx1                   anthropic    pts=2.50 lat=13473.3 ok=1.0 ready_locally
+        qwen2.5:3b                         ollama-local           None         pts=2.50 lat=2140.0 ok=0.0 ready_locally
+        gemma4:31b                         axxx3                  ollama_cloud pts=2.49 lat=1629.8 ok=0.9949 ready_locally
+        claude-sonnet-5-5                  axx44                  anthropic    pts=2.48 lat=6119.3 ok=0.9848 ready_locally
+        deepseek-v4.1-flash:1214           axx1.1                 ollama_cloud pts=2.44 lat=1687.5 ok=0.9444 ready_locally
+        gemini-3.6-flash                   axx55                  gemini       pts=1.50 lat=1296.5 ok=0.5 ready_locally
+        openrouter/free                    openrouter-free        None         pts=2.50 lat=None ok=None missing_key
+AX Connect 200 restante 1 reserva 30

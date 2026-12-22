@@ -45,69 +45,73 @@
         #subpanel-api .provider-fields .setting{min-width:0;display:grid;gap:6px;border:0;padding:0}
         #subpanel-api .provider-fields .setting:has(#provider-url),#subpanel-api .provider-fields .setting:has(#provider-key){grid-column:1/-1}
         #subpanel-api .provider-fields :is(input,select){width:100%;min-width:0}
-        @media(max-width:480px){#subpanel-api .provider-fields{grid-template-columns:1fr}}
+        #subpanel-api .provider-model-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px}
+        #subpanel-api .provider-model-row .setting{border:0;padding:0;display:grid;gap:6px;min-width:0}
+        #subpanel-api #provider-more{border-top:1px solid var(--line);padding-top:12px}
+        #subpanel-api #provider-more>summary{cursor:pointer;font-size:13px;color:var(--secondary,var(--quiet))}
+        #subpanel-api .provider-more-body{display:grid;gap:12px;padding-top:12px}
+        #subpanel-api #provider-auto-result:empty{display:none}
+        #subpanel-api #provider-auto-result{grid-column:1/-1;display:grid;gap:8px;font-size:12px}
+        #subpanel-api .auto-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+        #subpanel-api .auto-table :is(th,td){padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+        #subpanel-api .auto-table th{font-weight:600;color:var(--secondary,var(--quiet));font-size:11px}
+        #subpanel-api .auto-table tr[data-chosen] td{color:var(--accent);font-weight:600}
+        #subpanel-api .auto-table td.num{text-align:right}
+        @media(max-width:480px){#subpanel-api .provider-fields{grid-template-columns:1fr}#subpanel-api .auto-table .opt{display:none}}
         @media(max-width:640px){#subpanel-api .model-task-controls{grid-template-columns:1fr}#subpanel-api #model-task-check{width:100%}#subpanel-api .model-task-row{align-items:stretch;flex-direction:column}#subpanel-api .model-task-row button{width:100%}}
       </style>
-      <div class="ai-section-head"><span>03</span><div><h3>Modelos por API</h3><p>Conecta, elige un modelo y comprueba una respuesta.</p></div></div>
+      <div class="ai-section-head"><span>03</span><div><h3>Modelos por API</h3></div></div>
       <section class="provider-overview" aria-label="Estado del modelo seleccionado">
         <div class="provider-overview-summary"><strong id="provider-active-model">Sin modelo seleccionado</strong><p id="provider-active-route" class="micro-copy"></p></div>
         <span id="provider-active-state" role="status">Sin comprobar</span>
-        <div class="quick-row"><button id="provider-probe" type="button">Probar respuesta</button></div>
+        <div class="quick-row"><button class="primary" id="provider-auto" type="button">Elegir el mejor</button><button id="provider-probe" type="button">Probar respuesta</button></div>
+        <div id="provider-auto-result" role="status" aria-live="polite"></div>
         <p id="provider-probe-result" role="status" aria-live="polite"></p>
         <p id="provider-spend-summary" class="micro-copy" style="grid-column:1/-1"></p>
       </section>
       <section class="setup-card ai-local-card">
-      <label class="setting">Selección de modelos<select id="provider-selection-mode"><option value="automatic_free">Automático gratis · Sin claves</option><option value="manual">Manual · conexión seleccionada</option></select></label>
-      <p class="micro-copy">Axx prueba rutas gratuitas. Si ninguna responde, te lo indica y conserva la tarea.</p>
-      <button id="keyless-refresh" type="button">Comprobar rutas disponibles</button><p id="keyless-status" role="status"></p>
-      <p class="micro-copy">Las rutas sin clave usan servicios públicos externos. Kilo indica que registra peticiones y respuestas para entrenamiento.</p>
+      <label class="setting">Selección<select id="provider-selection-mode"><option value="automatic_free">Automática gratis</option><option value="manual">Manual</option></select></label>
+      <button id="keyless-refresh" type="button">Comprobar rutas gratis</button><p id="keyless-status" role="status"></p>
+      <p class="micro-copy">Las rutas gratis usan servicios públicos; Kilo guarda peticiones para entrenamiento.</p>
       </section>
       <details id="model-task-fit"><summary>Modelo según la tarea</summary><div class="model-task-body">
-        <p class="micro-copy model-task-intro">Voz y visión se eligen por separado. Las demás tareas usan el router automático o el modelo principal.</p>
-        <div class="model-task-controls"><label class="setting">Tarea<select id="model-task-kind"><option value="chat">Conversar</option><option value="voice">Responder por voz</option><option value="vision">Analizar imágenes</option><option value="plan">Planificar</option><option value="code">Código</option><option value="writing">Redactar</option><option value="translation">Traducir</option><option value="grounding">Control visual de Agent-S</option></select></label>
+                <div class="model-task-controls"><label class="setting">Tarea<select id="model-task-kind"><option value="chat">Conversar</option><option value="voice">Responder por voz</option><option value="vision">Analizar imágenes</option><option value="plan">Planificar</option><option value="code">Código</option><option value="writing">Redactar</option><option value="translation">Traducir</option><option value="grounding">Control visual de Agent-S</option></select></label>
         <button id="model-task-check" type="button">Ver opciones</button></div><div id="model-task-options" role="status"></div>
-        <p class="micro-copy">Ruta disponible no significa calidad o velocidad comprobadas.</p></div>
+        </div>
       </details>
-      <details id="model-candidates-panel"><summary>Candidatos iniciales y evaluación</summary>
-        <p class="micro-copy">Los nombres propuestos se resuelven contra el catálogo efectivo. Una prueba usa una petición gratuita con datos de ejemplo; no ejecuta los comandos o código generados. Si pasa, se actualiza su preferencia para esa tarea.</p>
+      <details id="model-candidates-panel"><summary>Evaluar candidatos</summary>
+        <p class="micro-copy">Las pruebas usan una petición gratuita y no ejecutan el código generado.</p>
         <button id="model-candidates-refresh" type="button">Actualizar catálogo de candidatos</button><div id="model-candidates-list"></div>
         <p id="model-candidates-status" role="status"></p>
       </details>
-      <details class="ai-advanced" id="provider-advanced" open><summary>Conexión y modelo</summary><div class="ai-advanced-body">
-      <p class="micro-copy">1. Elige el proveedor y su dirección. 2. Consulta o escribe el ID del modelo. 3. Guarda y prueba la respuesta.</p>
+      <details class="ai-advanced" id="provider-advanced" open><summary>Conectar proveedor</summary><div class="ai-advanced-body">
       <div class="provider-fields">
-      <label class="setting">Conexiones guardadas<select id="provider-saved"><option value="">Nueva conexión</option></select></label>
-      <label class="setting">Plataforma<select id="provider-kind">
-        <option value="freellmapi">FreeLLMAPI · gateway de modelos</option>
-        <option value="ollama">Ollama local (modelos instalados)</option><option value="ollama_cloud">Ollama Cloud (con clave de API)</option><option value="compat">LM Studio</option>
-        <option value="groq">Groq</option><option value="anthropic">Claude · Anthropic</option>
-        <option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option>
-        <option value="gemini">Google Gemini</option><option value="custom">Otra API compatible</option>
+      <label class="setting">Conexión<select id="provider-saved"><option value="">Nueva conexión</option></select></label>
+      <label class="setting">Proveedor<select id="provider-kind">
+        <option value="ollama_cloud">Ollama Cloud</option><option value="ollama">Ollama local</option>
+        <option value="nvidia">NVIDIA NIM</option><option value="huggingface">Hugging Face</option>
+        <option value="openrouter">OpenRouter</option><option value="groq">Groq</option>
+        <option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option>
+        <option value="compat">LM Studio</option><option value="freellmapi">FreeLLMAPI</option><option value="custom">Otra API compatible</option>
       </select></label>
-      <label class="setting">Nombre de la conexión<input class="field" id="provider-name" maxlength="80" placeholder="Por ejemplo: Ollama escritorio" /></label>
-      <label class="setting">URL o IP del servidor<input class="field" id="provider-url" spellcheck="false" placeholder="http://192.168.1.50:11434/v1" /></label>
-      <label class="setting" id="provider-protocol-row" hidden>Protocolo<select id="provider-protocol"><option value="openai">Compatible con OpenAI</option><option value="anthropic">Anthropic Messages</option></select></label>
-      <label class="setting">Clave de API personal<input class="field" id="provider-key" type="password" autocomplete="off" spellcheck="false" placeholder="Vacío conserva la clave guardada" /></label>
+      <label class="setting">Clave de API<input class="field" id="provider-key" type="password" autocomplete="off" spellcheck="false" placeholder="Vacío conserva la guardada" /></label>
       </div>
-      <details id="gateway-controls"><summary>FreeLLMAPI: conexión y perfiles</summary>
-        <p class="micro-copy">Axx puede administrar la instalación local fijada o conectarse a una instancia externa por su URL. Solo cierra los procesos que inició.</p>
-        <div class="quick-row"><button id="gateway-start" type="button">Iniciar gateway local</button><button id="gateway-status" type="button">Comprobar conexión</button><button id="gateway-stop" type="button">Detener gateway de Axx</button></div>
-        <label class="setting">Sesión del panel externo (opcional)<input id="gateway-dashboard" class="field" type="password" autocomplete="off" placeholder="No se necesita con el gateway administrado"></label>
-        <label class="setting">Conexión gratuita de Axx para añadir al gateway<select id="gateway-import-source"></select></label><button id="gateway-import" type="button">Añadir esta conexión al gateway</button>
-        <button id="gateway-inspect" type="button">Consultar miembros y perfiles</button><div id="gateway-members"></div>
-        <p class="micro-copy">Marca solo las cuentas y modelos que no pueden consumir saldo. Axx comprueba miembros, capacidades y cuota antes de cada uso automático.</p>
-        <button id="gateway-profiles" type="button">Crear y guardar perfiles con los miembros marcados</button><p id="gateway-result" role="status"></p>
-      </details>
-      <div class="quick-row"><button id="provider-discover" type="button">Consultar modelos</button></div>
-      <label class="setting">Modelo disponible<select id="provider-model"><option value="">Pulsa Consultar modelos</option></select></label>
-      <label class="setting" id="provider-manual-row" hidden>ID del modelo (no es una clave)<input class="field" id="provider-model-manual" maxlength="200" placeholder="Ejemplo: qwen3:4b" /></label>
+      <div class="provider-model-row"><label class="setting">Modelo<select id="provider-model"><option value="">Consulta los modelos</option></select></label><button id="provider-discover" type="button">Consultar modelos</button></div>
+      <label class="setting" id="provider-manual-row" hidden>ID del modelo<input class="field" id="provider-model-manual" maxlength="200" placeholder="Ejemplo: qwen3:4b" /></label>
       <p id="provider-catalog-status" class="micro-copy" role="status"></p>
-      <label class="setting"><span><input id="provider-enabled" type="checkbox" checked /> Habilitar esta conexión</span></label>
-      <label class="setting"><span><input id="provider-billing" type="checkbox" /> Autorizar el uso de mi cuota o saldo en este proveedor</span></label>
+      <label class="setting"><span><input id="provider-billing" type="checkbox" /> Autorizar uso de mi cuota o saldo</span></label>
+      <div class="quick-row provider-actions"><button class="primary" id="provider-save" type="button">Guardar y usar</button><button id="provider-refresh" type="button">Actualizar</button></div>
+      <p id="provider-status" class="tool-feedback" role="status"></p>
+      <details id="provider-more"><summary>Más opciones</summary><div class="provider-more-body">
+      <div class="provider-fields">
+      <label class="setting">Nombre<input class="field" id="provider-name" maxlength="80" placeholder="Se rellena solo" /></label>
+      <label class="setting">URL del servidor<input class="field" id="provider-url" spellcheck="false" placeholder="http://192.168.1.50:11434/v1" /></label>
+      <label class="setting" id="provider-protocol-row" hidden>Protocolo<select id="provider-protocol"><option value="openai">Compatible con OpenAI</option><option value="anthropic">Anthropic Messages</option></select></label>
+      </div>
+      <label class="setting"><span><input id="provider-enabled" type="checkbox" checked /> Conexión habilitada</span></label>
       <label class="setting">Modalidad de consumo<select id="provider-budget-mode"><option value="fixed_budget">Fixed Budget (tope interno)</option><option value="pay_as_you_go">Pay As You Go (sin límite interno)</option><option value="free_only">Free Only (solo gratuitos)</option><option value="subscription">Subscription (cuota incluida)</option></select></label>
       <label class="setting">Especialización<select id="provider-specialization"><option value="general">General</option><option value="magic_pen">Magic Pen Ultra Fidelity</option></select></label>
-      <label class="setting"><span><input id="provider-sensitive" type="checkbox" /> Permitir contenido sensible en esta conexión</span></label>
-      <p class="micro-copy">Este permiso no autoriza observar ni capturar fuentes. Cada fuente necesita sus propios destinos y permisos; el envío de contexto sigue sujeto a su disponibilidad.</p>
+      <label class="setting"><span><input id="provider-sensitive" type="checkbox" /> Permitir contenido sensible</span></label>
       <details><summary>Aptitud para Automático · gratuito</summary>
         <label class="setting">Coste de esta ruta<select id="provider-cost"><option value="unknown">Sin verificar</option><option value="direct_local">Modelo local directo</option><option value="free_tier">Cuota gratuita sin cobro posterior</option><option value="paid">De pago</option></select></label>
         <label class="setting">Conexión<select id="provider-route"><option value="unknown">Sin verificar</option><option value="direct">Directa al proveedor</option><option value="proxy">Intermediario / proxy</option></select></label>
@@ -117,17 +121,25 @@
         <label class="setting">Capacidades<select id="provider-capabilities" multiple size="3"><option value="text">Texto</option><option value="vision">Visión</option><option value="tools">Llamadas a herramientas</option></select></label>
         <label class="setting">Tareas aptas<select id="provider-tasks" multiple size="8"><option value="chat">Conversación</option><option value="plan">Planes nuevos</option><option value="parameters">Interpretar parámetros</option><option value="repair">Reparar planes</option><option value="vision">Visión</option><option value="code">Código</option><option value="writing">Redacción</option><option value="translation">Traducción</option></select></label>
         <label class="setting">Prioridad inicial (0 mejor, 100 menor)<input id="provider-priority" type="number" min="0" max="100" value="50"></label>
-        <p class="micro-copy">Declara únicamente capacidades y tareas que hayas comprobado. La prioridad se ajusta con resultados de Axx; una respuesta HTTP correcta no demuestra que la tarea haya funcionado. Un proxy local también puede cobrar.</p>
       </details>
-      <p class="micro-copy">Las APIs pueden cobrar por uso. Guardar o consultar el catálogo no envía mensajes. Las claves se protegen en este usuario de Windows.</p>
-      <div class="quick-row provider-actions"><button class="primary" id="provider-save" type="button">Guardar y seleccionar</button><button id="provider-refresh" type="button">Actualizar conexiones</button></div>
-      <p id="provider-status" class="tool-feedback" role="status"></p></div></details>`;
+      <details id="gateway-controls"><summary>FreeLLMAPI: conexión y perfiles</summary>
+        <p class="micro-copy">Axx puede administrar la instalación local fijada o conectarse a una instancia externa por su URL. Solo cierra los procesos que inició.</p>
+        <div class="quick-row"><button id="gateway-start" type="button">Iniciar gateway local</button><button id="gateway-status" type="button">Comprobar conexión</button><button id="gateway-stop" type="button">Detener gateway de Axx</button></div>
+        <label class="setting">Sesión del panel externo (opcional)<input id="gateway-dashboard" class="field" type="password" autocomplete="off" placeholder="No se necesita con el gateway administrado"></label>
+        <label class="setting">Conexión gratuita de Axx para añadir al gateway<select id="gateway-import-source"></select></label><button id="gateway-import" type="button">Añadir esta conexión al gateway</button>
+        <button id="gateway-inspect" type="button">Consultar miembros y perfiles</button><div id="gateway-members"></div>
+        <p class="micro-copy">Marca solo las cuentas y modelos que no pueden consumir saldo. Axx comprueba miembros, capacidades y cuota antes de cada uso automático.</p>
+        <button id="gateway-profiles" type="button">Crear y guardar perfiles con los miembros marcados</button><p id="gateway-result" role="status"></p>
+      </details>
+      <p class="micro-copy">Las APIs pueden cobrar por uso. Las claves se guardan protegidas en tu usuario de Windows.</p>
+      </div></details></div></details>`;
     panel.querySelector('.provider-overview').after($('provider-advanced'));
     const presets = {
       ollama: 'http://127.0.0.1:11434/v1', compat: 'http://127.0.0.1:1234/v1',
       ollama_cloud: 'https://ollama.com/v1',
       groq: 'https://api.groq.com/openai/v1', anthropic: 'https://api.anthropic.com/v1',
       openrouter: 'https://openrouter.ai/api/v1', openai: 'https://api.openai.com/v1',
+      nvidia: 'https://integrate.api.nvidia.com/v1', huggingface: 'https://router.huggingface.co/v1',
       gemini: 'https://generativelanguage.googleapis.com/v1beta/openai', custom: '', freellmapi: ''
     };
     let entries = [], busy = false;
@@ -383,34 +395,20 @@
       const isVisionKind = ['anthropic', 'gemini'].includes(kindVal);
       for (const option of $('provider-capabilities').options) option.selected = option.value === 'text' || (isVisionKind && option.value === 'vision');
       for (const option of $('provider-tasks').options) option.selected = option.value === 'chat';
-      if (kindVal === 'gemini') {
-        $('provider-model').replaceChildren(
-          new Option('gemini-2.0-flash (Recomendado rápido / visión)', 'gemini-2.0-flash'),
-          new Option('gemini-1.5-pro (Máxima precisión / 3D complejo)', 'gemini-1.5-pro'),
-          new Option('gemini-1.5-flash (Balanceado)', 'gemini-1.5-flash'),
-          new Option('Escribir ID manualmente…', '__manual__')
-        );
-        $('provider-model').value = 'gemini-2.0-flash';
-      } else if (kindVal === 'openai') {
-        $('provider-model').replaceChildren(
-          new Option('gpt-4o (Visión y razonamiento 3D)', 'gpt-4o'),
-          new Option('gpt-4o-mini (Rápido)', 'gpt-4o-mini'),
-          new Option('Escribir ID manualmente…', '__manual__')
-        );
-        $('provider-model').value = 'gpt-4o';
-      } else {
-        $('provider-model').replaceChildren(new Option('Pulsa Consultar modelos', ''), new Option('Escribir ID manualmente…', '__manual__'));
-      }
+      // The model list comes only from the provider's real catalog; never preselect a guessed ID.
+      $('provider-model').replaceChildren(new Option('Consulta los modelos', ''), new Option('Escribir ID manualmente…', '__manual__'));
+      if (!$('provider-name').value.trim() || $('provider-name').dataset.auto) { $('provider-name').value = kindVal; $('provider-name').dataset.auto = '1'; }
       $('provider-manual-row').hidden = true; $('provider-model-manual').value = '';
       $('provider-key').placeholder = kindVal === 'gemini' ? 'Pega tu clave de Google AI Studio (AIzaSy...)' : kindVal === 'ollama' ? 'No hace falta para Ollama local' : 'Pega tu clave o deja vacío para conservar la guardada';
       $('provider-catalog-status').textContent = $('provider-kind').value === 'ollama_cloud' ? 'Modelos de la nube de Ollama. No necesitas descargarlos.' : $('provider-kind').value === 'ollama' ? 'Aquí aparecen solo los modelos instalados en este servidor.' : '';
     };
     $('provider-kind').onchange = platform;
+    $('provider-name').addEventListener('input', () => delete $('provider-name').dataset.auto);
     // Used by the Magic Pen ranking: fills the form so the owner only pastes their own key and presses Save. It never saves, reads or sends a key.
     Axx.prefillConnection = spec => {
       if (!spec || typeof spec.kind !== 'string' || !Object.hasOwn(presets, spec.kind) || typeof spec.model !== 'string' || !spec.model || spec.model.length > 200) return false;
       $('provider-saved').value = ''; $('provider-kind').value = spec.kind; platform();
-      $('provider-name').value = String(spec.name || '').slice(0, 80);
+      if (spec.name) { $('provider-name').value = String(spec.name).slice(0, 80); delete $('provider-name').dataset.auto; }
       $('provider-model').replaceChildren(new Option(spec.model, spec.model), new Option('Escribir ID manualmente…', '__manual__')); $('provider-model').value = spec.model;
       const wanted = (base) => [base, ...(spec.vision === true ? ['vision'] : [])];
       for (const option of $('provider-capabilities').options) option.selected = wanted('text').includes(option.value);
@@ -422,7 +420,7 @@
       const p = entries.find(p => p.name === $('provider-saved').value);
       if (!p) { $('provider-name').value = ''; platform(); return; }
       $('provider-kind').value = p.kind || 'custom'; platform();
-      $('provider-name').value = p.name; $('provider-url').value = p.base_url;
+      $('provider-name').value = p.name; delete $('provider-name').dataset.auto; $('provider-url').value = p.base_url;
       $('provider-model').add(new Option(p.model, p.model), 1); $('provider-model').value = p.model;
       $('provider-protocol').value = p.protocol || 'openai'; $('provider-billing').checked = !!p.billing_allowed;
       $('provider-budget-mode').value = p.budget_mode || (p.free_confirmed ? 'free_only' : 'fixed_budget');
@@ -490,6 +488,36 @@
       if (!selected) { c.brain.reset(); c.data.prefs.model = data.model; c.save(); c.syncProvider(); }
       status(selected ? 'Modelo seleccionado. Envía una pregunta para comprobar una respuesta real.' : 'Conexión guardada. Revisa la clave, la habilitación y la autorización de cuota antes de usarla.');
     };
+    // Picks the best ready connection from the evidence ranking (measured latency, success, Model Arena, cost).
+    // Only enabled connections that are free or have owner-authorized quota are eligible; AX Connect is shown with
+    // its live reserve state but stays the advanced route, never chosen automatically for everyday work.
+    const autoSelect = async () => {
+      status('Comparando conexiones disponibles…');
+      const [rank, usage] = await Promise.all([
+        Axx.backendRequest('GET', '/axx-api/intelligence/ranking'),
+        Axx.backendRequest('GET', '/axx-api/connect/usage?provider=codex').catch(() => null)]);
+      const rows = (rank.entries || []).filter(e => e.connection?.configured).map(e => {
+        const q = e.recommendations?.quality_cost || {}, chat = e.recommendations?.conversation || {};
+        return {e, eligible: !!(q.eligible && chat.eligible), score: (q.score || 0) + (chat.score || 0), reason: q.reason || chat.reason || ''};
+      }).sort((a, b) => (b.eligible - a.eligible) || (b.score - a.score) || ((b.e.performance?.success_rate ?? 0.5) - (a.e.performance?.success_rate ?? 0.5)) || ((a.e.performance?.avg_ms ?? 1e9) - (b.e.performance?.avg_ms ?? 1e9)));
+      const best = rows.find(r => r.eligible);
+      const esc = v => String(v ?? '—').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+      const pct = v => typeof v === 'number' ? Math.round(v * 100) + ' %' : '—';
+      const cost = e => e.kind === 'ollama' ? 'local' : e.cost?.free_confirmed ? 'gratis' : e.cost?.billing_allowed ? 'autorizado' : 'sin autorizar';
+      const windows = (usage?.groups || []).flatMap(g => g.windows || []).map(w => w.remaining_percent).filter(Number.isFinite);
+      const reserve = usage?.personal_reserve_percent ?? 30, left = windows.length ? Math.min(...windows) : null;
+      const connect = !usage || usage.available === false ? 'sin conexión' : left === null ? 'sin lectura de cuota' : left <= reserve ? `protegido · ${left} % ≤ reserva ${reserve} %` : `${left} % disponible · ruta avanzada`;
+      const body = rows.slice(0, 6).map(r => `<tr${r === best ? ' data-chosen' : ''}><td>${esc(r.e.model)}</td><td class="opt">${esc(r.e.provider)}</td><td class="num">${r.score.toFixed(2)}</td><td class="num">${esc(r.e.performance?.avg_ms != null ? r.e.performance.avg_ms + ' ms' : null)}</td><td class="num opt">${pct(r.e.performance?.success_rate)}</td><td>${cost(r.e)}</td><td class="opt">${r.eligible ? esc(r.e.recommendations?.quality_cost?.evidence_kind === 'measured' ? 'medida' : 'declarada') : esc(r.e.availability?.state)}</td></tr>`).join('');
+      $('provider-auto-result').innerHTML = `<table class="auto-table"><thead><tr><th>Modelo</th><th class="opt">Conexión</th><th class="num">Puntos</th><th class="num">Latencia</th><th class="num opt">Éxito</th><th>Coste</th><th class="opt">Evidencia</th></tr></thead><tbody>${body}<tr><td>AX Connect</td><td class="opt">codex</td><td class="num">—</td><td class="num">—</td><td class="num opt">—</td><td>plan</td><td class="opt">${esc(connect)}</td></tr></tbody></table>`;
+      if (!best) throw new Error('Ninguna conexión está lista: guarda una con clave y autoriza su cuota, o usa Ollama local.');
+      const c = Axx.companion, kind = best.e.kind;
+      c.data.prefs.provider = 'bridge'; c.data.prefs.model = best.e.model; c.data.prefs.apiConnection = best.e.provider;
+      c.data.prefs.selection_mode = 'manual'; $('provider-selection-mode').value = 'manual';
+      c.data.prefs.ai_mode = kind === 'ollama' ? 'local' : 'api';
+      $('ai-provider').value = 'bridge'; c.save(); await c.connect();
+      status(`Elegido ${best.e.model} (${best.e.provider}) · ${best.reason}`);
+    };
+    $('provider-auto').onclick = () => action(autoSelect);
     $('provider-save').onclick = () => action(saveProvider, true);
     $('provider-refresh').onclick = () => action(refresh);
     const showKeyless = result => {
