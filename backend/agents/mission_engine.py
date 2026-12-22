@@ -27,6 +27,7 @@ from backend.actions.hyperdrive_contract import build_action_spec, validate_acti
 from backend.actions.native_capture import capture_window_fast
 from backend.actions.smart_pointing import resolve_semantic_target
 from backend.actions.verification_engine import VERDICT_CONFIRMED, VERDICT_CONTRADICTED, VerificationEngine
+from backend.simplicity import mission_error_message
 from backend.spatial.cad_contracts import execute_cad_geometry_task, validate_geometry_task
 
 from .code_sandbox import run_sandboxed_python
@@ -214,9 +215,10 @@ class AutonomousMissionEngine:
         self._mission_controls: dict[str, dict[str, Any]] = {}
         self._space_policies: dict[str, dict[str, Any]] = {}
         self._conn: sqlite3.Connection | None = None
-        self._healthy_cloud_provider: str | None = None
+        # Identity includes the key, so renewing it lifts the block without a restart.
+        self._healthy_cloud_provider: tuple[str, str] | None = None
         self._cloud_probe_lock = threading.Lock()
-        self._blocked_cloud_providers: set[str] = set()
+        self._blocked_cloud_providers: set[tuple[str, str]] = set()
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -326,24 +328,42 @@ class AutonomousMissionEngine:
         with self._cloud_probe_lock:
             return self._select_healthy_cloud_provider_locked()
 
+    @staticmethod
+    def _cloud_identity(provider: dict[str, Any]) -> tuple[str, str]:
+        key = os.environ.get(provider.get('api_key_env') or '', '').strip()
+        return str(provider.get('name')), hashlib.sha256(key.encode()).hexdigest() if key else ''
+
+    @staticmethod
+    def _cloud_auth_rejected(result: dict[str, Any]) -> bool:
+        error = result.get('error')
+        code, nested = (error.get('code'), error.get('upstream_http_status')) if isinstance(error, dict) else (error, None)
+        return code == 'UPSTREAM_AUTH' or bool({result.get('upstream_http_status'), nested} & {401, 403})
+
+    def _cloud_connections(self) -> list[dict[str, Any]]:
+        with self.adapter.lock:
+            return [dict(p) for p in self.adapter.config.get('providers', [])
+                    if p.get('enabled') and p.get('kind') == 'ollama_cloud']
+
+    def _block_cloud_provider(self, name: str) -> None:
+        with self._cloud_probe_lock:
+            self._blocked_cloud_providers.update(
+                self._cloud_identity(p) for p in self._cloud_connections() if p.get('name') == name)
+            self._healthy_cloud_provider = None
+
     def _select_healthy_cloud_provider_locked(self) -> str | None:
         if self.adapter is None:
             return None
-        if self._healthy_cloud_provider:
-            return self._healthy_cloud_provider
-        with self.adapter.lock:
-            providers = list(self.adapter.config.get('providers', []))
-        cloud_candidates = [
-            p for p in providers
-            if p.get('enabled') and p.get('kind') == 'ollama_cloud'
-            and p.get('name') not in self._blocked_cloud_providers
-        ]
+        connections = self._cloud_connections()
+        if self._healthy_cloud_provider in [self._cloud_identity(p) for p in connections]:
+            return self._healthy_cloud_provider[0]
+        self._healthy_cloud_provider = None
+        cloud_candidates = [p for p in connections if self._cloud_identity(p) not in self._blocked_cloud_providers]
         # Prefer named primary profile first ('axx 11') and probe once per provider name (401 circuit breaker).
         cloud_candidates.sort(key=lambda p: (0 if '11' in str(p.get('name')) else 1, str(p.get('name'))))
         for p in cloud_candidates:
             name = p['name']
-            key_env = p.get('api_key_env')
-            if not key_env or not os.environ.get(key_env, '').strip():
+            identity = self._cloud_identity(p)
+            if not identity[1]:
                 continue
             res = self.adapter.route({
                 'request_id': f'probe-{uuid.uuid4().hex[:8]}',
@@ -358,11 +378,10 @@ class AutonomousMissionEngine:
                 'deadline_ms': 15000,
             })
             if res.get('ok'):
-                self._healthy_cloud_provider = name
+                self._healthy_cloud_provider = identity
                 return name
-            status = res.get('upstream_http_status') or (401 if '401' in str(res.get('error', '')) else None)
-            if status in (401, 403):
-                self._blocked_cloud_providers.add(name)
+            if self._cloud_auth_rejected(res):
+                self._blocked_cloud_providers.add(identity)
         return None
 
     def _route_cloud(
@@ -479,6 +498,15 @@ class AutonomousMissionEngine:
             last_err = str(error.get('code') or error.get('message') or 'empty_content') if isinstance(error, dict) else str(error)
             if last_err == 'NO_PROVIDER_AVAILABLE' and self._daily_limit(provider_name):
                 last_err = 'DAILY_LIMIT'
+            if not provider_name_override and self._cloud_auth_rejected(res):
+                # Another connection of the same authorized service may still have a valid key.
+                self._block_cloud_provider(provider_name)
+                if self._select_healthy_cloud_provider():
+                    return self._route_cloud(
+                        mission_id=mission_id, trace_id=trace_id, act_id=act_id, primary_model=primary_model,
+                        fallback_model=fallback_model, messages=messages, task=task, max_tokens=max_tokens,
+                        temperature=temperature, budget_state=budget_state, deadline_ms=deadline_ms)
+                break
             if last_err in ('BUSY', 'CANCELLED', 'DEADLINE_EXCEEDED', 'DAILY_LIMIT'):
                 break
         return {'ok': False, 'error': last_err, 'fallback_used': idx > 0}
@@ -1774,6 +1802,11 @@ class AutonomousMissionEngine:
                 events = [dict(e) for e in conn.execute('SELECT * FROM autonomous_mission_events WHERE mission_id=? ORDER BY seq ASC', (mission_id,)).fetchall()]
                 for e in events:
                     e['details'] = json.loads(e.pop('details_json', '{}'))
+                result = json.loads(row['result_json'])
+                for node in (result.get('node_results') or {}).values() if isinstance(result, dict) else ():
+                    message = mission_error_message(node.get('error')) if isinstance(node, dict) else ''
+                    if message:
+                        node['error_message'] = message
                 return {
                     'mission_id': row['mission_id'],
                     'trace_id': row['trace_id'],
@@ -1784,7 +1817,7 @@ class AutonomousMissionEngine:
                     'team': json.loads(row['team_json']),
                     'task_graph': json.loads(row['task_graph_json']),
                     'artifacts': json.loads(row['artifacts_json']),
-                    'result': json.loads(row['result_json']),
+                    'result': result,
                     'created_at': float(row['created_at']),
                     'finished_at': float(row['finished_at']) if row['finished_at'] is not None else None,
                     'events': events,

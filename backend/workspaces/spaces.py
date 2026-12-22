@@ -356,7 +356,8 @@ class SpacesService:
                     run['instruction'] = str(mission.get('instruction') or '')[:4000]
                     run['result'] = mission.get('result') if isinstance(mission.get('result'), (dict, list, str, type(None))) else None
                     artifacts = mission.get('artifacts')
-                    run['artifacts'] = artifacts[:20] if isinstance(artifacts, list) else []
+                    run['artifacts'] = (artifacts if isinstance(artifacts, list) else
+                                        self._delivered_files(artifacts, mission.get('workspace_root')))[:20]
                     run['created_at'] = mission.get('created_at')
                     run['finished_at'] = mission.get('finished_at')
                     team = mission.get('team')
@@ -513,6 +514,33 @@ class SpacesService:
                     space['revision'] += 1
                     self._save(space)
                 self._event(sid, 'mission.finished', {'mission_id': row['mission_id'], 'status': status})
+
+    @staticmethod
+    def _delivered_files(artifacts, root):
+        """Files each Act really left in its Space, from the engine's {act: artifact} record."""
+        if not isinstance(artifacts, dict) or not root:
+            return []
+        root, found = Path(root).resolve(), {}
+        def visit(act, value):
+            if isinstance(value, dict):
+                value = value.values()
+            if isinstance(value, str):
+                if not value or len(value) > 1000 or '\n' in value:
+                    return
+                try:
+                    path = (root / value).resolve()
+                    if path.is_relative_to(root) and path.is_file():
+                        name = path.relative_to(root).as_posix()
+                        found.setdefault(name, {'name': name, 'act_id': act})
+                except (OSError, ValueError):
+                    return
+            elif not isinstance(value, (int, float, type(None))):
+                for item in value:
+                    visit(act, item)
+        for act, value in artifacts.items():
+            if str(act).upper() in ACTS:  # the engine's own plan is not a deliverable
+                visit(str(act).upper(), value)
+        return list(found.values())
 
     def run(self, sid, body, *, budget_usd=None):
         if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal', 'tools'}
