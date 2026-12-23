@@ -52,6 +52,9 @@ class GatewayFixture:
                 if data:
                     self.wfile.write(data)
 
+            def do_GET(self):  # AnythingMCP's readiness probe
+                self.send_response(200 if self.path == '/health' else 404); self.send_header('Content-Length', '0'); self.end_headers()
+
             def do_POST(self):
                 if self.path != '/mcp/server':
                     self.send_json(404)

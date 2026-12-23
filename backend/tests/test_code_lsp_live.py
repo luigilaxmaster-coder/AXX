@@ -28,6 +28,11 @@ class LiveLspTests(unittest.TestCase):
         self.srv.close()
         self.tmp.cleanup()
 
+    def test_git_status_on_a_folder_without_git_explains_instead_of_failing(self):
+        code, body = self.srv.api.request('GET', '/axx-api/code/v1/git/status?project_id=proj')
+        self.assertEqual(code, 400, body)
+        self.assertIn('no es un repositorio Git', body['error']['message'])
+
     def test_concurrent_cold_requests_share_one_process(self):
         self.lsp.commands['pyright-langserver'] = FIXTURE
         with ThreadPoolExecutor(max_workers=4) as pool:

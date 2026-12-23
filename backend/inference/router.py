@@ -125,6 +125,24 @@ def effective_output_tokens(request: dict, provider: dict, *, automatic: bool) -
     return min(limits)
 
 
+def reasoning_headroom(request: dict, payload: dict, provider: dict) -> int | None:
+    """Larger output budget for one retry when a reasoning model spent a task target on thinking.
+
+    Only an adaptive target (no caller ``max_tokens``) is raised, never above any configured
+    ceiling. Returns None when there is nothing to raise.
+    """
+    current = payload.get('max_tokens')
+    if 'max_tokens' in request or type(current) is not int or current <= 0:
+        return None
+    ceilings = [value for key in ('max_output_tokens', 'model_max_output_tokens', 'global_max_output_tokens')
+                if type(value := provider.get(key)) is int and value > 0]
+    ceiling = min(ceilings) if ceilings else (8192 if provider.get('kind') == 'ollama_cloud' else None)
+    if ceiling is None:
+        return None
+    raised = min(ceiling, max(current * 4, 4096))
+    return raised if raised > current else None
+
+
 # Custom Exceptions with normalized error codes
 class RouterError(Exception):
     code = 'PROCESS_FAILURE'
@@ -1253,6 +1271,7 @@ class Router:
             error = UpstreamError(502, message='Response message contains neither valid text content nor tool_calls'+detail+')')
             error.response_usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
             error.finish_reason = reason
+            error.answered = True
             raise error
 
         # If tool_calls present, validate each call structure
@@ -1638,7 +1657,26 @@ class Router:
                                 'downstream_confirmed': False})
                     transport_options['response_observer'] = received_headers
                 resp = self.transport(p, payload, timeout=call_timeout, **transport_options)
-                validated_resp = self._validate_response_message(resp)
+                try:
+                    validated_resp = self._validate_response_message(resp)
+                except UpstreamError as empty:
+                    # A reasoning model can spend a small adaptive target (vision 512, tools 256)
+                    # entirely on thinking and return no text. Retry this provider once with room,
+                    # as a separately admitted and counted attempt; otherwise fail as before.
+                    roomier = reasoning_headroom(request, payload, p) if getattr(empty, 'finish_reason', None) == 'length' else None
+                    remaining = deadline_time - time.monotonic()
+                    if roomier is None or remaining <= 1 or attempt_budget_used + attempt_cost > attempt_limit:
+                        raise
+                    if source_profile_ids is not None:
+                        source_attempt_guard(profile_id(p))
+                    if not self._reserve(p, is_probe=is_probe):
+                        raise
+                    attempts += 1
+                    attempt_budget_used += attempt_cost
+                    accounting.update(upstream_attempts=attempts, attempt_budget_used=attempt_budget_used)
+                    payload['max_tokens'] = roomier
+                    resp = self.transport(p, payload, timeout=min(call_timeout, remaining), **transport_options)
+                    validated_resp = self._validate_response_message(resp)
                 if structured and _local_choice(p, request):
                     message = validated_resp['choices'][0]['message']
                     options = request['output_schema']['properties']['choice']['enum']
@@ -1702,7 +1740,8 @@ class Router:
                     cooldown_time = err.retry_after if err.retry_after > 0 else 60.0
                     self._cool(p, cooldown_time)
                 elif err.status in (500, 502, 503, 504):
-                    if getattr(err, 'finish_reason', None) != 'length':
+                    # An empty reply is one model's answer, not an outage: the connection's other models stay available.
+                    if not getattr(err, 'answered', False):
                         self._cool(p, 30.0)
 
                 # Check max attempts limit

@@ -20,20 +20,57 @@ spec.loader.exec_module(setup)
 NETWORK = {'listen_host': '172.16.5.1', 'allowed_peer': '172.16.5.10'}
 
 
+def healthy(status):
+    from unittest.mock import MagicMock
+    opener=MagicMock();opener.open.return_value.__enter__.return_value.status=status
+    return patch.object(native_gateway.urllib.request,'build_opener',return_value=opener)
+
+
 class GatewayRecoveryTests(unittest.TestCase):
     def test_online_gateway_does_not_start_a_service(self):
         config=dict(NETWORK,gateway_url='http://127.0.0.1:4000/mcp/owned')
-        with patch.object(native_gateway,'verify_wsl_network'), patch.object(native_gateway.socket,'create_connection'), \
+        with patch.object(native_gateway,'verify_wsl_network'), healthy(200), \
                 patch.object(native_gateway.importlib.util,'spec_from_file_location') as load:
             self.assertFalse(native_gateway.ensure_gateway(config,Path('unused'),None))
             load.assert_not_called()
+
+    def test_forwarded_port_without_a_ready_gateway_is_not_available(self):
+        # WSL accepts the connection and drops it while the containers are still starting.
+        import socket, threading
+        from unittest.mock import Mock
+        listener=socket.create_server(('127.0.0.1',0));self.addCleanup(listener.close)
+        def drop():
+            while True:
+                try: listener.accept()[0].close()
+                except OSError: return
+        threading.Thread(target=drop,daemon=True).start()
+        config=dict(NETWORK,gateway_url=f'http://127.0.0.1:{listener.getsockname()[1]}/mcp/owned')
+        module=SimpleNamespace(resume=Mock(side_effect=ValueError('arrancando')));spec=SimpleNamespace(loader=SimpleNamespace(exec_module=Mock()))
+        with patch.object(native_gateway,'verify_wsl_network'), \
+                patch.object(native_gateway.importlib.util,'spec_from_file_location',return_value=spec), \
+                patch.object(native_gateway.importlib.util,'module_from_spec',return_value=module):
+            with self.assertRaisesRegex(native_gateway.GatewayUnavailable,'arrancando'):
+                native_gateway.ensure_gateway(config,Path('owned'),None)
+            module.resume.assert_called_once()
+
+    def test_cancelled_order_does_not_wait_for_the_start_up_wake(self):
+        import threading, time
+        from backend.mcp_host.native_bridge import NativeMcpBridge
+        bridge=NativeMcpBridge();cancelled=threading.Event();held=threading.Event();free=threading.Event();ran=[]
+        def wake():
+            with bridge.lock: held.set();free.wait(20)
+        thread=threading.Thread(target=wake);thread.start();self.assertTrue(held.wait(5))
+        threading.Timer(.3,cancelled.set).start();started=time.monotonic()
+        try: result=bridge.execute('desktop_open_app',lambda:ran.append(1),cancelled,'op')
+        finally: free.set();thread.join(5);bridge.close()
+        self.assertLess(time.monotonic()-started,5);self.assertFalse(result.success);self.assertTrue(result.evidence['cancelled']);self.assertEqual(ran,[])
 
     def test_offline_gateway_resumes_saved_stack_and_revalidates_network(self):
         config=dict(NETWORK,gateway_url='http://127.0.0.1:4000/mcp/owned')
         from unittest.mock import Mock
         module=SimpleNamespace(resume=Mock());spec=SimpleNamespace(loader=SimpleNamespace(exec_module=Mock()))
         with patch.object(native_gateway,'verify_wsl_network',side_effect=[ValueError('offline'),None]) as verify, \
-                patch.object(native_gateway.socket,'create_connection'), \
+                healthy(200), \
                 patch.object(native_gateway.importlib.util,'spec_from_file_location',return_value=spec), \
                 patch.object(native_gateway.importlib.util,'module_from_spec',return_value=module):
             self.assertTrue(native_gateway.ensure_gateway(config,Path('owned'),None))

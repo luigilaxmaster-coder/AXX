@@ -280,15 +280,15 @@ class NativeLiveMeter:
             raise
         _LIVE_METERS[self._owner_token] = self
 
-    def _unknown_reservations(self) -> int:
+    def _unknown_reservations(self) -> list[str]:
         """Pre-spend owner evidence survives even failure of the error-latch write.
 
         No timeout expires debt. Missing identity (including old-schema holds),
         dead/closed owners and unavailable identity probes require reconciliation.
         """
         from backend.workspaces.coordination import record_owner_alive
-        unknown = 0
-        for row in self._db.execute("SELECT owner_token,owner_identity FROM axx_native_live_reservations WHERE state='held'"):
+        unknown = []
+        for row in self._db.execute("SELECT reservation_id,owner_token,owner_identity FROM axx_native_live_reservations WHERE state='held'"):
             try:
                 identity = json.loads(row['owner_identity'])
                 if identity.get('pid') == os.getpid():
@@ -304,7 +304,8 @@ class NativeLiveMeter:
                              and record_owner_alive({'identity': identity}))
             except Exception:
                 alive = False
-            unknown += not alive
+            if not alive:
+                unknown.append(row['reservation_id'])
         return unknown
 
     @property
@@ -374,6 +375,39 @@ class NativeLiveMeter:
         except Exception:
             self.mark_unavailable()
             return {'allowed': False, 'reason': 'METER_UNAVAILABLE'}
+
+    def charge_unresolved(self) -> dict[str, Any]:
+        """Explicit owner reconciliation: an unresolved hold is booked as fully spent.
+
+        The provider may have charged up to the session cap, so the whole hold counts
+        against today's limit. Holds of a session that is still running are untouched.
+        """
+        with self._lock:
+            if self._meter_closed:
+                return {'ok': False, 'charged': 0, 'charged_usd': 0.0, 'available': False}
+            now, total = self.clock(), 0.0
+            try:
+                self._db.rollback()
+                self._db.execute('BEGIN IMMEDIATE')
+                unknown = self._unknown_reservations()
+                for identity in unknown:
+                    row = self._db.execute('SELECT * FROM axx_native_live_reservations WHERE reservation_id=?',
+                                           (identity,)).fetchone()
+                    cost = round(max(0.0, row['reserved_usd'] - row['consumed_usd']), 6)
+                    self._db.execute("""INSERT INTO axx_native_live_usage
+                        (live_session_id, at, model, event, estimated_cost_usd) VALUES (?,?,?,?,?)""",
+                        (row['live_session_id'], now, 'unknown', 'owner_reconciled_full_hold', cost))
+                    self._db.execute("""UPDATE axx_native_live_reservations
+                        SET state='settled', consumed_usd=reserved_usd WHERE reservation_id=?""", (identity,))
+                    total += cost
+                self._db.execute('UPDATE axx_native_live_accounting SET failed=0 WHERE id=1')
+                self._db.commit()
+            except Exception:
+                self.mark_unavailable()
+                raise
+            self._available = True
+            return {'ok': self.available, 'charged': len(unknown), 'charged_usd': round(total, 6),
+                    'available': self.available}
 
     def _finish_reservation(self, reservation_id: str, *, unused: bool) -> None:
         try:
@@ -482,7 +516,7 @@ class NativeLiveMeter:
                 held = self._db.execute('''SELECT COALESCE(SUM(MAX(reserved_usd-consumed_usd,0)),0)
                     FROM axx_native_live_reservations WHERE state='held' ''').fetchone()[0]
                 holds = self._db.execute("SELECT COUNT(*) FROM axx_native_live_reservations WHERE state='held'").fetchone()[0]
-                unknown = self._unknown_reservations()
+                unknown = len(self._unknown_reservations())
         except Exception:
             self.mark_unavailable()
             raise

@@ -130,7 +130,7 @@ def subsystem_contract(index: int, budget: int, skill_contract: str = ''):
 ETAPA DE CONSTRUCCIÓN DE UN SUBSISTEMA: devuelve SOLO
 {{"objects":[…],"component_bindings":{{"nombre exacto del componente":["oID"]}},"geometry_library":{{…}},"simulation":{{…}},"constraints":[…],"connections":[…]}}.
 component_bindings es obligatorio: incluye cada nombre de `components` del subsistema, enlazado a IDs que existan tras compilar los skills. No enlaces por semejanza textual ni omitas requisitos. geometry_library, simulation, constraints y connections son opcionales. No devuelvas steps ni otra escena.
-Las restricciones y conexiones de esta etapa solo pueden referir piezas del subsistema actual. Sus IDs deben ser únicos en todo el ensamblaje: usa el prefijo a{index+1}- para cada ID. Declara conexiones entre subsistemas en la etapa posterior de coordinación. Un anclaje o ruta declarada no certifica contacto ni funcionamiento físico.
+Las restricciones de esta etapa solo pueden referir piezas del subsistema actual. Una conexión recorre una pieza de este subsistema (object_id) y sus extremos pueden ser piezas de este subsistema o de las ya construidas. Sus IDs deben ser únicos en todo el ensamblaje: usa el prefijo a{index+1}- para cada ID. Las conexiones con piezas aún no construidas se declaran en la etapa posterior de coordinación. Un anclaje o ruta declarada no certifica contacto ni funcionamiento físico.
 Construye únicamente el subsistema asignado, con sus componentes y detalles, en
 las coordenadas GLOBALES del diseño compartido. Máximo {budget} objetos semánticos;
 los IDs deben estar entre o{low} y o{high}. Conserva ese rango sin reutilizar IDs de
@@ -148,7 +148,7 @@ apariencia en una afirmación de propiedades físicas certificadas.
 ''' + skill_contract
 
 
-def validate_subsystem(raw, design, subsystem, index, budget, *, require_bindings=False):
+def validate_subsystem(raw, design, subsystem, index, budget, *, require_bindings=False, previous=()):
     _closed(raw, ('objects',), ('component_bindings', 'geometry_library', 'simulation', 'constraints', 'connections'), name='subsystem build')
     bindings = raw.get('component_bindings')
     if bindings is None and not require_bindings:
@@ -166,6 +166,13 @@ def validate_subsystem(raw, design, subsystem, index, budget, *, require_binding
     # Validate/expand reusable geometry now so libraries from independent stages
     # cannot accidentally share or overwrite identifiers.
     scene_data = {k: copy.deepcopy(v) for k, v in raw.items() if k != 'component_bindings'}
+    # A pipe between subsystems ends on a part built in an earlier stage: route those against both sets.
+    connections, earlier = raw.get('connections'), {o['id'] for o in previous}
+    crossing = isinstance(connections, list) and any(
+        isinstance(c, dict) and any(isinstance(c.get(k), dict) and str(c[k].get('object_id')) in earlier for k in ('from', 'to'))
+        for c in connections)
+    if crossing:
+        del scene_data['connections']
     scene = {'fidelity': 'conceptual', 'profile': 'balanced', 'style': 'studio', **scene_data}
     from backend.spatial.visual_intelligence import normalize_authored_shapes
     normalize_authored_shapes(scene)
@@ -183,6 +190,17 @@ def validate_subsystem(raw, design, subsystem, index, budget, *, require_binding
         obj['group'] = subsystem['name'][:80]
         obj['assembly_path'] = [subsystem['name'], *obj.get('assembly_path', [])][:5]
     available = {o['id'] for o in validated['objects']}
+    if crossing:
+        from backend.spatial.connection_routing import resolve_connections
+        from backend.spatial.visual_intelligence import validate_geometry
+        validated['connections'], routed = resolve_connections(connections, [*validated['objects'], *previous])
+        carriers = {c['object_id'] for c in validated['connections']}
+        if not carriers <= available:
+            raise PlanError('Una conexión solo puede recorrer una pieza del subsistema actual.')
+        validated['objects'] = routed[:len(validated['objects'])]
+        for obj in validated['objects']:
+            if obj['id'] in carriers:
+                obj['geometry'], _ = validate_geometry(obj['geometry'])
     checked_bindings = {}
     for component, object_ids in bindings.items():
         if not isinstance(object_ids, list) or not 1 <= len(object_ids) <= 32 or any(oid not in available for oid in object_ids):

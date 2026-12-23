@@ -118,8 +118,9 @@ class Omega2AutonomyTests(unittest.TestCase):
             rt = EvolutionHttpRuntime(db_path=db, storage_dir=Path(tmp) / 'evo', inference_adapter=ad)
             res = rt.missions.start_mission(instruction='Crea app budget, CAD 6 piezas y audita', workspace_root=ws, allow_skill_reuse=False)
             self.assertEqual(res['status'], 'completed', res['result'])
-            self.assertIn('kimi-k2.7-code', tr.models_seen)
-            self.assertIn('deepseek-v4.1-flash', tr.models_seen)
+            self.assertIn('mimo-v2.6-pro', tr.models_seen)
+            self.assertIn('mimo-v2.6-flash', tr.models_seen)
+            self.assertNotIn('kimi-k2.7-code', tr.models_seen)
             self.assertEqual(res['artifacts']['forge']['provenance'], 'autonomous_cloud')
             self.assertEqual(res['artifacts']['prism']['provenance'], 'autonomous_cloud')
 

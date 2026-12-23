@@ -250,7 +250,7 @@
 <label class="toggle"><span>Conservar conversación en este navegador</span><input checked="" id="keep-history" type="checkbox"/></label>
 <label class="toggle"><span>Enviar el dictado al terminar</span><input id="voice-autosend" type="checkbox"/></label>
 </section>
-<section class="panel-view" hidden="" id="view-sound"><div class="sound-consent-row"><strong id="sound-consent-status">Sonidos no autorizados</strong><button id="sound-enable-settings">Activar sonidos</button><button id="sound-off-settings">Silenciar efectos</button></div><p class="panel-description">Señales cortas de vidrio oscuro. En reposo, silencio.</p><label class="setting">Perfil<select id="sound-profile"><option value="silent">Silencioso</option><option selected="" value="discreet">Discreto</option><option value="expressive">Expresivo</option></select></label><label class="range-label">Volumen de efectos<output id="sound-volume-label">30%</output><input id="sound-volume" max="100" min="0" type="range" value="30"/></label><label class="toggle"><span>Sonidos de interfaz</span><input checked="" id="sound-ui" type="checkbox"/></label><label class="toggle"><span>Señales de estado</span><input checked="" id="sound-state" type="checkbox"/></label><label class="toggle"><span>Avisos de finalización</span><input checked="" id="sound-notification" type="checkbox"/></label><label class="toggle"><span>Silenciar toda la salida, incluida la voz</span><input id="sound-all-muted" type="checkbox"/></label><div class="section-title">ESCUCHAR MUESTRAS</div><div class="sound-previews" id="sound-previews"></div><p class="micro-copy">Se atenúan con la voz y se silencian al capturar.</p><div class="section-title">MEZCLA POR CATEGORÍA</div><div id="category-volumes"></div><button class="wide-button" id="sound-restore">Restaurar mezcla discreta</button></section>
+<section class="panel-view" hidden="" id="view-sound"><div class="sound-consent-row"><strong id="sound-consent-status">Sonidos no autorizados</strong><button id="sound-enable-settings">Activar sonidos</button><button id="sound-off-settings">Silenciar efectos</button></div><p class="panel-description">Señales cortas de vidrio oscuro. En reposo, silencio.</p><label class="setting">Perfil<select id="sound-profile"><option value="silent">Silencioso</option><option selected="" value="discreet">Discreto</option><option value="expressive">Expresivo</option></select></label><label class="setting">Identidad sonora<select id="sound-palette"><option selected="" value="obsidian">Obsidiana</option><option value="crystal">Cristal</option><option value="soft">Zen suave</option><option value="tactile">Táctil mínimo</option></select></label><label class="range-label">Volumen de efectos<output id="sound-volume-label">30%</output><input id="sound-volume" max="100" min="0" type="range" value="30"/></label><label class="toggle"><span>Sonidos de interfaz</span><input checked="" id="sound-ui" type="checkbox"/></label><label class="toggle"><span>Señales de estado</span><input checked="" id="sound-state" type="checkbox"/></label><label class="toggle"><span>Avisos de finalización</span><input checked="" id="sound-notification" type="checkbox"/></label><label class="toggle"><span>Silenciar toda la salida, incluida la voz</span><input id="sound-all-muted" type="checkbox"/></label><div class="section-title">ESCUCHAR MUESTRAS</div><div class="sound-previews" id="sound-previews"></div><p class="micro-copy">Se atenúan con la voz y se silencian al capturar.</p><div class="section-title">MEZCLA POR CATEGORÍA</div><div id="category-volumes"></div><button class="wide-button" id="sound-restore">Restaurar mezcla discreta</button></section>
 <section class="panel-view" hidden="" id="view-inbox"><p class="panel-description">Avisos de esta sesión. Nunca interrumpen.</p><div class="activity-list" id="activity-list"></div><button class="wide-button" id="mark-read">Marcar avisos como leídos</button></section>
 <section class="panel-view" hidden="" id="view-experience">
 <div class="experience-lead"><span class="experience-overline">DE UN GESTO A UN RESULTADO</span><p>La misma acción mueve el cuerpo,<br/>actualiza el dock y permite una señal.</p></div>
@@ -289,7 +289,7 @@
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.37.2';
+    Axx.VERSION = '0.38.6';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -729,7 +729,7 @@ var Axx;
         const v = p[s];
         return [s, { baseForm: Axx.STATE_FORM[s], entryDuration: ['transform', 'thinking'].includes(s) ? .85 : .45, exitDuration: .35, deformationAmplitude: v[1], flowSpeed: v[0], twist: v[2], damping: 16, breathing: s === 'focus' ? .006 : .016, dropletCount: ['idle', 'notification', 'success'].includes(s) ? 3 : 0, lightResponse: s === 'success' ? 1.18 : 1, audioReactivity: ['listening', 'speaking'].includes(s) ? 1 : 0, reducedMotionVariant: s === 'idle' ? 'subtle' : 'still' }];
     }));
-    function emptyCompanion() { return { version: 4, prefs: { follow: false, mode: 'companion', dockPinned: false, sound: 'discreet', volume: .3, mutedAll: false, soundCategories: { ui: true, state: true, notification: true }, voiceRead: false, voiceAutoSend: false, voiceFillers: false, voicePhrases: true, loadingSound: false, keepHistory: true, provider: 'bridge', selection_mode: 'automatic_free', endpoint: 'http://127.0.0.1:11434', model: '', voiceModel: '', visionConnection: '', visionModel: '', personalityStyle: 'natural', personalityNotes: '', voiceLanguage: 'auto' }, messages: [], todos: [], draft: '', noteDraft: { title: '', text: '' } }; }
+    function emptyCompanion() { return { version: 4, prefs: { follow: false, mode: 'companion', dockPinned: false, sound: 'discreet', soundPalette: 'obsidian', volume: .3, mutedAll: false, soundCategories: { ui: true, state: true, notification: true }, voiceRead: false, voiceAutoSend: false, voiceFillers: false, voicePhrases: true, loadingSound: false, keepHistory: true, provider: 'bridge', selection_mode: 'automatic_free', endpoint: 'http://127.0.0.1:11434', model: '', voiceModel: '', visionConnection: '', visionModel: '', personalityStyle: 'natural', personalityNotes: '', voiceLanguage: 'auto' }, messages: [], todos: [], draft: '', noteDraft: { title: '', text: '' } }; }
     Axx.emptyCompanion = emptyCompanion;
     function localEndpoint(raw) { const u = new URL(raw); if (!['http:', 'https:'].includes(u.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) || u.username || u.password || u.search || u.hash || u.pathname !== '/')
         throw new Error('Utiliza solo un servidor local: http://127.0.0.1:11434 o http://localhost:1234.'); return u.origin; }
@@ -752,6 +752,8 @@ var Axx;
                         d.prefs.soundCategories[key] = p.soundCategories[key];
             if (['silent', 'discreet', 'expressive'].includes(p.sound))
                 d.prefs.sound = p.sound;
+            if (['obsidian', 'crystal', 'soft', 'tactile'].includes(p.soundPalette))
+                d.prefs.soundPalette = p.soundPalette;
             if (p.mode === 'studio')
                 d.prefs.mode = 'studio';
             if (typeof p.volume === 'number' && Number.isFinite(p.volume))
@@ -3592,7 +3594,8 @@ var Axx;
         configure(settings) { this.settings = { ...settings }; if (settings.reducedMotion || settings.staticMode)
             this.transition.reset(this.form); this.motion.configure({ enabled: this.moving(), intensity: this.studio.intensity, style: this.settings.motionStyle }); this.resize(); }
         resize() {
-            const r = this.canvas.getBoundingClientRect();
+            // Layout size, not the painted rect: dock/undock animations scale the stage while this runs.
+            const r = { width: this.canvas.offsetWidth, height: this.canvas.offsetHeight };
             const base = this.settings.quality === 'eco' ? 380 : this.settings.quality === 'high' ? 740 : 550;
             const max = this.reaching ? Math.min(980, base * 1.7) : base;
             const ratio = Math.min(window.devicePixelRatio || 1, max * this.adaptive / Math.max(r.width, r.height, 1));
@@ -4330,6 +4333,11 @@ var Axx;
         serial = 0;
         played = [];
         categories = { ui: true, state: true, notification: true };
+        palette = 'obsidian';
+        idleTimer = null;
+        autoSuspended = false;
+        idleSuspendMs = 30000;
+        prewarmed = '';
         get enabled() { return this.consent; }
         setConsent(value) { this.consent = value; if (!value)
             this.stopEffects(); this.applyGains(); }
@@ -4344,6 +4352,7 @@ var Axx;
                 this.voice = this.ctx.createGain();
                 this.voice.connect(this.ctx.destination);
                 this.cache.clear();
+                this.prewarmed = '';
                 for (const key of ['ui', 'state', 'notification']) {
                     const bus = this.ctx.createGain();
                     bus.connect(this.master);
@@ -4354,10 +4363,10 @@ var Axx;
             return this.ctx;
         }
         voiceOutput() { this.context(); return this.voice; }
-        async unlock() { const ctx = this.context(); if (ctx.state === 'suspended')
+        async unlock() { const ctx = this.context(); this.autoSuspended = false; if (ctx.state === 'suspended')
             await ctx.resume(); if (ctx.state !== 'running')
-            throw new Error('El audio está suspendido. Pulsa Activar sonidos para reintentarlo.'); }
-        configure(prefs) { this.volume = prefs.volume; this.profile = prefs.sound; this.allMuted = prefs.mutedAll; this.categories = { ...prefs.soundCategories }; if (this.profile === 'silent' || this.allMuted)
+            throw new Error('El audio está suspendido. Pulsa Activar sonidos para reintentarlo.'); this.prewarm(); }
+        configure(prefs) { this.volume = prefs.volume; this.profile = prefs.sound; this.allMuted = prefs.mutedAll; this.categories = { ...prefs.soundCategories }; this.setPalette(prefs.soundPalette); if (this.profile === 'silent' || this.allMuted)
             this.stopEffects(); this.applyGains(); }
         muteAll(value) { this.allMuted = value; if (value)
             this.stopEffects(); this.applyGains(); }
@@ -4380,10 +4389,40 @@ var Axx;
         catch { } this.active.delete(id); }
         stopEffects() { for (const id of this.active.keys())
             this.stopSignal(id); this.gate.clear(); }
-        buffer(name) { const cached = this.cache.get(name); if (cached)
-            return cached; const pcm = Axx.synthesizeSignal(name, this.ctx.sampleRate), buffer = this.ctx.createBuffer(1, pcm.length, this.ctx.sampleRate); buffer.copyToChannel(pcm, 0); this.cache.set(name, buffer); return buffer; }
-        async preview(name, channel = 'state') { await this.unlock(); return this.play(name, channel, undefined, true); }
-        play(name, channel = 'state', eventId, preview = false) {
+        /** Resonance presets change material only; buffers are rendered once per palette and reused. */
+        setPalette(value) { const next = Axx.resonance?.paletteName(value) ?? 'obsidian'; if (next === this.palette)
+            return; this.palette = next; this.cache.clear(); if (this.consent && this.ctx?.state === 'running')
+            this.prewarm(); }
+        /** Renders the most frequent interface cues in idle time so a first tap never waits on synthesis. */
+        prewarm() { if (this.prewarmed === this.palette || !Axx.resonance || typeof requestIdleCallback !== 'function')
+            return; const palette = this.palette, names = ['click', 'dock1', 'dock2', 'dock3', 'back', 'notch-open', 'notch-close', 'call']; this.prewarmed = palette; const step = () => { const name = names.shift(); if (!name || palette !== this.palette || !this.ctx || this.ctx.state === 'closed')
+            return; this.buffer(name, palette); if (names.length)
+            requestIdleCallback(step, { timeout: 2000 }); }; requestIdleCallback(step, { timeout: 2000 }); }
+        buffer(name, palette = this.palette) { const key = palette + ':' + name, cached = this.cache.get(key); if (cached) {
+            this.cache.delete(key);
+            this.cache.set(key, cached);
+            return cached;
+        } let buffer; if (Axx.resonance)
+            buffer = Axx.resonance.buffer(this.ctx, name, palette);
+        else {
+            const pcm = Axx.synthesizeSignal(name, this.ctx.sampleRate);
+            buffer = this.ctx.createBuffer(1, pcm.length, this.ctx.sampleRate);
+            buffer.copyToChannel(pcm, 0);
+        } this.cache.set(key, buffer); while (this.cache.size > 48)
+            this.cache.delete(this.cache.keys().next().value); return buffer; }
+        /** Idle cost: release the audio device after a quiet period; the next cue resumes it. */
+        scheduleIdleSuspend() { clearTimeout(this.idleTimer); this.idleTimer = setTimeout(() => { this.idleTimer = null; const ctx = this.ctx; if (!ctx || ctx.state !== 'running' || this.active.size || this.duck || this.capture)
+            return this.active.size || this.duck || this.capture ? this.scheduleIdleSuspend() : undefined; this.autoSuspended = true; void ctx.suspend().catch(() => { this.autoSuspended = false; }); }, this.idleSuspendMs); }
+        async preview(name, channel = 'state', palette) { await this.unlock(); return this.play(name, channel, undefined, true, palette); }
+        play(name, channel = 'state', eventId, preview = false, palette) {
+            if (this.autoSuspended && this.ctx?.state === 'suspended' && Axx.SIGNALS[name] && (this.consent || preview) && !this.allMuted && this.profile !== 'silent' && !this.capture && this.categories[channel] && !document.hidden) {
+                const ctx = this.ctx;
+                void ctx.resume().then(() => { if (this.ctx === ctx && ctx.state === 'running') {
+                    this.autoSuspended = false;
+                    this.play(name, channel, eventId, preview, palette);
+                } }).catch(() => { });
+                return true;
+            }
             if (!Axx.SIGNALS[name] || (!this.consent && !preview) || !this.ctx || this.ctx.state !== 'running' || this.allMuted || this.profile === 'silent' || this.capture || !this.categories[channel] || document.hidden)
                 return false;
             const now = this.ctx.currentTime;
@@ -4397,13 +4436,14 @@ var Axx;
                 this.stopSignal(permission.evicted);
             this.last.set(name, now);
             const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-            source.buffer = this.buffer(name);
+            source.buffer = this.buffer(name, Axx.resonance && palette ? Axx.resonance.paletteName(palette) : this.palette);
             source.connect(gain);
             gain.connect(this.buses[channel]);
             gain.gain.setValueAtTime(1, now);
             this.active.set(id, { id, source, gain, end: now + duration });
             source.onended = () => { source.disconnect(); gain.disconnect(); this.active.delete(id); };
             source.start(now);
+            this.scheduleIdleSuspend();
             this.played.push({ id, name, channel, at: Date.now() });
             if (this.played.length > 100)
                 this.played.shift();
@@ -4411,7 +4451,7 @@ var Axx;
         }
         diagnostics() {
             const now = this.ctx?.currentTime ?? 0;
-            return { context: this.ctx?.state ?? 'not-started', effects: [...this.active.values()].filter(x => x.end > now).length, profile: this.profile, allMuted: this.allMuted, consent: this.consent, buffers: this.cache.size, played: this.played.slice() };
+            return { context: this.ctx?.state ?? 'not-started', effects: [...this.active.values()].filter(x => x.end > now).length, profile: this.profile, palette: this.palette, autoSuspended: this.autoSuspended, allMuted: this.allMuted, consent: this.consent, buffers: this.cache.size, played: this.played.slice() };
         }
     }
     Axx.AudioManager = AudioManager;
@@ -5259,6 +5299,10 @@ var Axx;
                         return this.models;
                     }
                     eligibleBridgeModels = new Set(providers.filter(provider => provider?.state === 'ready_locally' && typeof provider.model === 'string' && (!p.apiConnection || provider.name === p.apiConnection)).map(provider => provider.model));
+                    // The owner's choice in Inteligencia can differ from the model the connection was saved with.
+                    const owned = metadata.details?.owner_model;
+                    if (owned?.model && providers.some(provider => provider.name === owned.provider && provider.state === 'ready_locally') && (!p.apiConnection || owned.provider === p.apiConnection))
+                        eligibleBridgeModels.add(owned.model);
                     this.localRealtimeModels = new Set(Array.isArray(metadata.details?.realtime_local_models) ? metadata.details.realtime_local_models.filter(model => typeof model === 'string') : []);
                     const data = await Axx.backendRequest('GET', '/axx-api/models', null, ctrl.signal);
                     response = { ok: true, json: async () => data };
@@ -6981,6 +7025,8 @@ var Axx;
             node('keep-history').onchange = () => { this.data.prefs.keepHistory = node('keep-history').checked; this.save(); };
             node('voice-autosend').onchange = () => { this.data.prefs.voiceAutoSend = node('voice-autosend').checked; this.save(); };
             node('sound-profile').onchange = () => { this.data.prefs.sound = node('sound-profile').value; this.syncPreferences(); this.save(); };
+            node('sound-palette').onchange = () => { this.data.prefs.soundPalette = Axx.resonance?.paletteName(node('sound-palette').value) ?? 'obsidian'; this.audio.configure(this.data.prefs); this.save(); if (this.audio.enabled)
+                void this.audio.preview('success', 'notification').catch(() => { }); };
             node('sound-volume').oninput = () => { this.data.prefs.volume = Number(node('sound-volume').value) / 100; this.audio.configure(this.data.prefs); node('sound-volume-label').textContent = Math.round(this.data.prefs.volume * 100) + '%'; this.save(); };
             for (const c of ['ui', 'state', 'notification'])
                 node('sound-' + c).onchange = () => { this.data.prefs.soundCategories[c] = node('sound-' + c).checked; this.audio.configure(this.data.prefs); this.save(); };
@@ -7322,7 +7368,7 @@ var Axx;
             }
             this.pointer.known = true;
         }
-        hide() { this.stopDictation(); this.stopSpeech(); this.app.setVisible(false); this.dock.close(); this.renderDock(); }
+        hide() { this.stopDictation(); this.stopSpeech(); this.emit('sleep'); this.app.setVisible(false); this.dock.close(); this.renderDock(); }
         openChat(reposition = true) {
             if(Axx.quickReply?.active){Axx.quickReply.show();return;}
             this.app.setVisible(true);
@@ -7584,7 +7630,10 @@ var Axx;
             const meta = document.createElement('div');
             meta.className = 'message-meta';
             const label = document.createElement('span'), source = document.createElement('span');
-            label.textContent = m.role === 'user' ? 'TÚ' : m.role === 'notice' ? 'ACTIVIDAD' : 'AXX';
+            // An Act reply starts with its speaker tag (〔ARCHIVE〕); show the speaker in the header, not inside the answer.
+            const speaker = m.role === 'assistant' && (String(m.text || '').match(/^〔([^〔〕\n]{1,40})〕[ \t]*\n?/) || null);
+            const single = speaker && !String(m.text).slice(speaker[0].length).includes('〔');
+            label.textContent = m.role === 'user' ? 'TÚ' : m.role === 'notice' ? 'ACTIVIDAD' : single ? speaker[1].split(' · ')[0].toUpperCase() : 'AXX';
             source.className = 'message-source';
             source.textContent = m.role === 'user' ? '' : m.source === 'local' ? 'HERRAMIENTA LOCAL' : m.source === 'model' ? (m.model || this.data.prefs.model || 'MODELO') : m.source === 'error' ? 'NO COMPLETADO' : 'ACONTECIMIENTO REAL';
             meta.append(label, source);
@@ -7592,7 +7641,7 @@ var Axx;
             text.className = 'message-body';
             if (m.role === 'assistant' && m.status !== 'pending' && m.text) {
                 text.classList.add('formatted');
-                this.formatMessage(text, m.text);
+                this.formatMessage(text, single ? m.text.slice(speaker[0].length) : m.text);
             } else text.textContent = m.text || 'Esperando al modelo…';
             row.append(meta, text);
             if (m.status === 'interrupted') {
@@ -7913,8 +7962,9 @@ var Axx;
                 if (result.route?.model)
                     response.model = String(result.route.model).slice(0, 200);
                 response.status = result.reason === 'length' ? 'interrupted' : 'complete';
+                // The model already shows in the message header; only a provider switch or a cut answer needs a line.
                 const switched = Axx.routeSwitchNotice(result.route);
-                this.sayStatus([switched, result.reason === 'length' ? 'El proveedor alcanzó su límite de salida. Respuesta parcial.' : switched ? '' : 'Respuesta completada por ' + response.model + '.'].filter(Boolean).join(' '));
+                this.sayStatus([switched, result.reason === 'length' ? 'El proveedor alcanzó su límite de salida. Respuesta parcial.' : ''].filter(Boolean).join(' '));
                 if (switched) this.app.toast(switched);
                 if (result.route)
                     document.getElementById('desktop-route-metrics').textContent = JSON.stringify(result.route, null, 2);
@@ -8220,6 +8270,7 @@ var Axx;
             node('keep-history').checked = p.keepHistory;
             node('voice-autosend').checked = p.voiceAutoSend;
             node('sound-profile').value = p.sound;
+            node('sound-palette').value = p.soundPalette || 'obsidian';
             node('sound-volume').value = String(Math.round(p.volume * 100));
             node('sound-volume-label').textContent = Math.round(p.volume * 100) + '%';
             
@@ -8584,9 +8635,9 @@ var Axx;
                 return;
             }
             const sound = type === 'timer-completed' ? 'success' : type === 'cancelled' ? 'cancel' : type;
-            const channel = type.startsWith('dock') || ['back', 'pin', 'click', 'settle'].includes(type) ? 'ui' : type === 'timer-completed' || type === 'notification' ? 'notification' : 'state';
+            const channel = Axx.SIGNALS?.[sound]?.channel || (type.startsWith('dock') || ['back', 'pin', 'click', 'settle'].includes(type) ? 'ui' : type === 'timer-completed' || type === 'notification' ? 'notification' : 'state');
             if (Date.now() - event.at < 600 && !(channel === 'ui' && this.quietNavigation))
-                this.audio.play(sound, channel, event.id);
+                this.audio.play(sound, channel, event.id, false, event.detail?.palette);
             if (channel === 'ui' || type === 'call')
                 this.app.renderer.interact();
             if (origin === 'demo')
@@ -10520,11 +10571,11 @@ var Axx;
         updateReader() {
             const r = this.reader, text = r.chunks[r.index] || '', active = ['starting', 'speaking', 'paused'].includes(r.state);
             sx('reader-mini').hidden = !active;
-            const stateNames = { empty: 'Pega o carga un texto.', ready: 'Texto preparado. Pulsa Reproducir.', starting: 'Solicitando la voz del sistema…', speaking: 'Leyendo · ' + (r.hasBoundary ? 'resaltado por palabra.' : 'resaltado por fragmento.'), paused: 'En pausa. Continuar retoma la última palabra o el fragmento actual.', ended: 'Lectura terminada.', error: 'La voz no pudo continuar. El texto se conserva.' };
+            const stateNames = { empty: 'Pega o carga un texto.', ready: 'Texto preparado. Pulsa Reproducir.', starting: r.current?.engine === 'moss-onnx' ? 'Preparando tu voz de Axx… la primera lectura tarda unos segundos.' : 'Solicitando la voz del sistema…', speaking: 'Leyendo · ' + (r.hasBoundary ? 'resaltado por palabra.' : 'resaltado por fragmento.'), paused: 'En pausa. Continuar retoma la última palabra o el fragmento actual.', ended: 'Lectura terminada.', error: 'La voz no pudo continuar. El texto se conserva.' };
             sx('reader-state').textContent = stateNames[r.state];
             sx('reader-title').textContent = r.title;
             sx('reader-progress').textContent = r.chunks.length ? `${r.index + 1} / ${r.chunks.length}` : '0 / 0';
-            sx('mini-reader-label').textContent = r.state === 'paused' ? 'LECTURA / EN PAUSA' : 'LECTURA / AXX';
+            sx('mini-reader-label').textContent = r.state === 'paused' ? 'Lectura en pausa' : 'AXX está leyendo';
             sx('mini-reader-progress').textContent = sx('reader-progress').textContent;
             sx('mini-reader-text').textContent = text;
             sx('mini-reader-pause').textContent = r.state === 'paused' ? 'Continuar' : 'Pausar';
@@ -11614,6 +11665,7 @@ var Axx;
         rotate: '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(55 12 12)"/>',
         lab: '<path d="M9 2h6m-5 0v7L3 20q-1 2 2 2h14q3 0 2-2L14 9V2M7 15h10"/>',
         dots: '<circle cx="8" cy="5" r="1"/><circle cx="16" cy="5" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="8" cy="19" r="1"/><circle cx="16" cy="19" r="1"/>',
+        cloud: '<path d="M7 16a4 4 0 0 1 .6-8 5.5 5.5 0 0 1 10.3 1.6A3.3 3.3 0 0 1 17.5 16ZM8 19v2M12 19v2M16 19v2"/>',
         chat: '<path d="M21 11a8 8 0 0 1-8 8H7l-5 3 1.5-6A8 8 0 1 1 21 11Z"/>',
         mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>',
         note: '<path d="M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9Z M14 2v7h7M7 13h10M7 17h7"/>',
@@ -11631,15 +11683,15 @@ var Axx;
         undo: '<path d="M3 10h12a6 6 0 0 1 0 12M3 10l6-6M3 10l6 6"/>', image: '<rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="2"/><path d="m2 17 5-4 5 4 4-5 6 5"/>'
     };
     function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || ICONS.sparkle) + '</svg>'; }
-    const LABELS = { acts: 'Acts', codestudio: 'Code Studio', transfer: 'Archivos', computeruse: 'Computer Use · Controlar PC', converter: 'Convertidor', magicpen: 'Magic Pen', music: 'Música', screen: 'Grabar pantalla', layout11: 'Ajustar espacio', chat: 'Chat', dictation: 'Dictar', reader: 'Leer', voices: 'Voces de Axx', translation: 'Traducir', notes: 'Notas', timer: 'Temporizador', todos: 'Tareas', calculator: 'Calcular', stopwatch: 'Cronómetro', textstudio: 'Editar texto', images: 'Imágenes', reach: 'Archivos y apps', files: 'Huella de archivo', organic: 'Cuadernos', appearance: 'Apariencia', morphui: 'Modos y materia', studio: 'Girar en 3D', focus: 'Concentración', focusNow: 'Enfocar 25 min', transcript: 'Transcribir / vídeo', ai: 'Conectar IA', personalize: 'Personalizar AXX', sound: 'Sonidos', settings: 'Datos y sistema', inbox: 'Actividad', help: 'Ayuda', roadmap: 'Próximamente', experience: 'Probar Axx', lab: 'Animaciones', audio: 'Audio reactivo', tour: 'Cómo se abre' };
-    const TOOL_ICONS = { acts: 'dots', codestudio: 'code', transfer: 'file', computeruse: 'screen', converter: 'file', magicpen: 'pen', music: 'music', screen: 'screen', layout11: 'app', chat: 'chat', dictation: 'mic', reader: 'read', voices: 'read', translation: 'translate', notes: 'note', timer: 'timer', todos: 'task', calculator: 'calculator', stopwatch: 'timer', textstudio: 'edit', images: 'image', reach: 'file', files: 'hash', organic: 'book', ai: 'sparkle', sound: 'read', settings: 'settings', morphui: 'cube', transcript: 'waveform', appearance: 'palette', studio: 'rotate', focus: 'focus', focusNow: 'focus', inbox: 'activity', help: 'help', roadmap: 'route', experience: 'play', lab: 'lab', audio: 'waveform', tour: 'route' };
+    const LABELS = { atmosphere: 'Atmósfera', acts: 'Acts', codestudio: 'Code Studio', transfer: 'Archivos', computeruse: 'Computer Use · Controlar PC', converter: 'Convertidor', magicpen: 'Magic Pen', music: 'Música', screen: 'Grabar pantalla', layout11: 'Ajustar espacio', chat: 'Chat', dictation: 'Dictar', reader: 'Leer', voices: 'Voces de Axx', translation: 'Traducir', notes: 'Notas', timer: 'Temporizador', todos: 'Tareas', calculator: 'Calcular', stopwatch: 'Cronómetro', textstudio: 'Editar texto', images: 'Imágenes', reach: 'Archivos y apps', files: 'Huella de archivo', organic: 'Cuadernos', appearance: 'Apariencia', morphui: 'Modos y materia', studio: 'Girar en 3D', focus: 'Concentración', focusNow: 'Enfocar 25 min', transcript: 'Transcribir / vídeo', ai: 'Conectar IA', personalize: 'Personalizar AXX', sound: 'Sonidos', settings: 'Datos y sistema', inbox: 'Actividad', help: 'Ayuda', roadmap: 'Próximamente', experience: 'Probar Axx', lab: 'Animaciones', audio: 'Audio reactivo', tour: 'Cómo se abre' };
+    const TOOL_ICONS = { atmosphere: 'cloud', acts: 'dots', codestudio: 'code', transfer: 'file', computeruse: 'screen', converter: 'file', magicpen: 'pen', music: 'music', screen: 'screen', layout11: 'app', chat: 'chat', dictation: 'mic', reader: 'read', voices: 'read', translation: 'translate', notes: 'note', timer: 'timer', todos: 'task', calculator: 'calculator', stopwatch: 'timer', textstudio: 'edit', images: 'image', reach: 'file', files: 'hash', organic: 'book', ai: 'sparkle', sound: 'read', settings: 'settings', morphui: 'cube', transcript: 'waveform', appearance: 'palette', studio: 'rotate', focus: 'focus', focusNow: 'focus', inbox: 'activity', help: 'help', roadmap: 'route', experience: 'play', lab: 'lab', audio: 'waveform', tour: 'route' };
     const GROUPS = {
         all: { label: 'Todo', icon: 'dots', ids: [] },
         create: { label: 'Crear', icon: 'note', ids: ['acts', 'codestudio', 'magicpen', 'converter', 'chat', 'dictation', 'screen', 'notes', 'organic', 'textstudio', 'images'] },
         work: { label: 'Organizar', icon: 'timer', ids: ['transfer','commands','applications','timer', 'todos', 'focus', 'focusNow', 'calculator', 'stopwatch', 'reach', 'files'] },
-        assist: { label: 'Asistencia', icon: 'sparkle', ids: ['computeruse','personalize','music', 'reader', 'voices', 'layout11', 'translation', 'transcript', 'ai', 'morphui', 'studio', 'appearance', 'sound', 'agent', 'learn', 'mcp', 'telegram', 'settings', 'audio', 'lab', 'inbox', 'help', 'roadmap', 'experience', 'tour'] }
+        assist: { label: 'Asistencia', icon: 'sparkle', ids: ['computeruse','personalize','atmosphere','music', 'reader', 'voices', 'layout11', 'translation', 'transcript', 'ai', 'morphui', 'studio', 'appearance', 'sound', 'agent', 'learn', 'mcp', 'telegram', 'settings', 'audio', 'lab', 'inbox', 'help', 'roadmap', 'experience', 'tour'] }
     };
-    const CATALOG_DESKTOP_ONLY = ['acts', 'codestudio', 'magicpen', 'converter', 'commands', 'mcp', 'applications', 'telegram', 'computeruse', 'transfer'];
+    const CATALOG_DESKTOP_ONLY = ['acts', 'codestudio', 'magicpen', 'converter', 'commands', 'mcp', 'applications', 'telegram', 'computeruse', 'transfer', 'atmosphere'];
     // Bind views to the existing activation overview, never another capability registry.
     const CATALOG_CAPABILITY = { acts: 'core_nexus', codestudio: 'code_studio', magicpen: 'magic_pen_solvers',
         converter: 'creative_studio', commands: 'local_automation', applications: 'local_automation',
@@ -11664,7 +11716,7 @@ var Axx;
         focusNow: 'enfocar 25 minutos enfoque', ai: 'inteligencia asistencia conectar ia', computeruse: 'controlar pc asistencia ordenador',
         personalize: 'personalizar aXX apariencia ajustes', translation: 'traducir texto idioma', transcript: 'transcribir subtítulos vídeo audio',
         reader: 'leer voz alta lector', voices: 'voces voz', todos: 'tareas lista pendientes', timer: 'temporizador cuenta atrás',
-        stopwatch: 'cronómetro vueltas', converter: 'convertidor pdf png jpeg', mcp: 'conexiones mcp servidores', telegram: 'mensajería telegram'
+        stopwatch: 'cronómetro vueltas', converter: 'convertidor pdf png jpeg', mcp: 'conexiones mcp servidores', atmosphere: 'clima lluvia nieve tormenta escenas escritorio', telegram: 'mensajería telegram'
     };
     function catalogAvailability(feature) {
         const result = (state, message = '') => ({ state, message, requirement: String(feature.availability || '') });
@@ -18694,8 +18746,10 @@ var Axx;
         }
         schedule() { if (this.pendingLayout) return; this.pendingLayout = true; setTimeout(() => { this.pendingLayout = false; void this.layout(); }, 0); }
         visible(id) { const n = document.getElementById(id); return n && !n.hidden && n.getClientRects().length > 0; }
+        // Windows opened while docked by anything but the Notch (tray Settings, voice, chat) still need placing and clicks.
+        toolOpen() { return ['panel', 'reach-tray', 'ink-review', 'v13-dock', 'v13-settings', 'v13-pad', 'reader-mini', 'reach-preview'].some(id => this.visible(id)); }
         async layout() {
-            if (Axx.notch?.isDockingOrDocked?.() && !Axx.notch?.getState?.().stageOpen) {
+            if (Axx.notch?.isDockingOrDocked?.() && !Axx.notch?.getState?.().stageOpen && !this.toolOpen()) {
                 await Axx.app.updateHitMap();
                 return;
             }
@@ -18712,6 +18766,15 @@ var Axx;
                     const geo = this.geometry, gw = geo.workWidth || 1920, gh = geo.workHeight || 1080;
                     geo.spaceLeft ??= geo.anchorX ?? gw / 2; geo.spaceRight ??= gw - geo.spaceLeft;
                     geo.spaceAbove ??= geo.anchorY ?? gh / 2; geo.spaceBelow ??= gh - geo.spaceAbove;
+                    if (!Axx.notch?.isDockingOrDocked?.()) { // A resting body stays whole: the drawn form spans about a third of its stage each side.
+                        const orbit = Axx.flow.nav.step === 2; // The open radial needs its whole ring and pills on screen.
+                        const insetX = Math.min(gw / 2, Math.round(orbit ? this.size / 2 + 90 : this.size * .36)), insetY = Math.min(gh / 2, Math.round(orbit ? this.size * .375 + 140 : this.size * .36));
+                        const left = Axx.clamp(geo.spaceLeft, insetX, gw - insetX), above = Axx.clamp(geo.spaceAbove, insetY, gh - insetY), scale = geo.scaleFactor || 1;
+                        if (Number.isFinite(geo.screenX)) geo.screenX += (left - geo.spaceLeft) * scale;
+                        if (Number.isFinite(geo.screenY)) geo.screenY += (above - geo.spaceAbove) * scale;
+                        geo.spaceRight += geo.spaceLeft - left; geo.spaceBelow += geo.spaceAbove - above;
+                        geo.spaceLeft = left; geo.spaceAbove = above;
+                    }
                 }
                 const g = this.geometry, size = this.size, half = size / 2;
                 // Only the expanded catalog uses compact work-area gutters.
@@ -18770,12 +18833,14 @@ var Axx;
                     const maxYBound = g.spaceBelow - height - margin;
                     if (minYBound <= maxYBound) y = Axx.clamp(y, minYBound, maxYBound);
                     // Detached tools must not cover the main panel or avatar.
-                    // Park them when the work area is full; their state is preserved.
+                    // Satellites are parked when the work area is full. A tool the owner just opened is never hidden:
+                    // it takes the top corner that covers least (dictation asks for the microphone there).
                     if (!['panel','flow-sheet'].includes(id)) {
                         const free = (px,py) => px>=minXBound && px<=maxXBound && py>=minYBound && py<=maxYBound && !boxes.some(b => px < b.x+b.width+12 && px+width+12 > b.x && py < b.y+b.height+12 && py+height+12 > b.y);
                         const choices=[{x,y}];
                         for(const b of boxes)choices.push({x:b.x-width-12,y},{x:b.x+b.width+12,y},{x,y:b.y-height-12},{x,y:b.y+b.height+12});
-                        const place=choices.filter(p=>free(p.x,p.y)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+                        const place=choices.filter(p=>free(p.x,p.y)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0]
+                            ||(extraIds.includes(id)?[minXBound,maxXBound].map(px=>({x:px,y:minYBound,over:boxes.reduce((sum,b)=>sum+Math.max(0,Math.min(px+width,b.x+b.width)-Math.max(px,b.x)),0)})).sort((a,b)=>a.over-b.over)[0]:null);
                         document.getElementById(id).style.visibility=place?'':'hidden';
                         if(!place)return;
                         x=place.x;y=place.y;
@@ -18798,7 +18863,7 @@ var Axx;
                 }
                 for (const id of extraIds) if (this.visible(id)) {
                     const opposite = id === 'v13-dock' && (panel || this.visible('v13-pad') || this.visible('v13-settings'));
-                    panelBox(id, ['v13-dock','reader-mini'].includes(id) ? 320 : 420, id === 'reader-mini' ? 190 : id === 'v13-dock' ? 400 : 530,
+                    panelBox(id, ['v13-dock','reader-mini'].includes(id) ? 320 : 420, id === 'reader-mini' ? 190 : id === 'v13-dock' ? (this.visible('v13-permit') ? 560 : 400) : 530,
                         opposite ? (g.spaceLeft >= g.spaceRight ? 'right' : 'left') : null);
                 }
                 for (const [index, surface] of surfaces.entries()) { if (!surface.el.id) surface.el.id = 'resident-surface-' + index; panelBox(surface.el.id, 420, 530); }
@@ -18862,7 +18927,7 @@ var Axx;
                 regions.push(...(Axx.notch.interactiveRegions?.() || []));
                 // Docked Notch owns the compact strip, but explicit modal tools
                 // such as Magic Pen still need their own native hit regions.
-                if (!Axx.notch.getState?.().stageOpen && !Axx.magicPen?.active) return regions;
+                if (!Axx.notch.getState?.().stageOpen && !Axx.magicPen?.active && !this.toolOpen()) return regions;
             }
             for (const n of document.querySelectorAll('#quick-actions,#quick-compose,#quick-reply,#anticipation-card,#mp-canvas,#mp-toolbar,#mp-more-panel,#mp-widget,#mp-spatial-stage .mp-stage-viewport,#panel,#dock-shell,#flow-sheet,#flow-pill,#flow-fan>button,#flow-all,#reach-tray,#reach-preview,#ink-review,#v13-dock,#v13-settings,#v13-pad,#reader-mini,.organic-satellite,dialog[open],button,input,textarea,select,summary,.resident-resize-handle')) {
                 if (!Axx.app.machine.visible && n.id !== 'restore') continue;
@@ -19117,4 +19182,4 @@ var Axx;
     });
 })(Axx || (Axx = {}));
 </script><script src="scripts/graphics-resource-manager.js"></script><script src="scripts/adaptive-performance-engine.js"></script><script src="scripts/voice-audio.js"></script><script src="scripts/native-speech-stream.js"></script><script src="scripts/native-voice.js"></script><script src="scripts/voice-phrases.js"></script><script src="scripts/voice-conversation.js"></script><script src="scripts/command-library.js"></script><script src="scripts/skill-library.js"></script><script src="scripts/window-content.js"></script><script src="scripts/prompt-contracts.js"></script><script src="scripts/axx-connect.js"></script><script src="scripts/mcp-connections.js"></script><script src="scripts/application-catalog.js"></script><script src="scripts/model-profile.js"></script><script src="scripts/providers.js"></script><script src="scripts/simplicity.js"></script><script src="scripts/native-music.js"></script><script src="scripts/rhythm-egg.js"></script><script src="scripts/native-capture.js"></script><script src="scripts/magic-pen.js"></script><script src="scripts/converter.js"></script><script src="scripts/chat-workspace.js"></script><script src="scripts/chat-workspace-design.js"></script><script src="scripts/mobile-gateway.js"></script><script src="scripts/telegram-panel.js"></script>
-<script src="scripts/remote-voice.js"></script><script src="scripts/ambient-audio.js"></script><script src="scripts/remote-control.js"></script><script src="scripts/mobile-work-approval.js"></script><script src="scripts/avatar-remote.js"></script><script src="scripts/interface-theme.js"></script><script src="scripts/vendor/quickliquid.bundle.js"></script><script src="scripts/axx-materials.js"></script><script src="scripts/axx-motion.js"></script><script src="scripts/axx-appearance.js"></script><script src="scripts/axx-prefs.js"></script><script src="scripts/axx-icons.js"></script><script src="scripts/axx-radial-designer.js"></script><script src="scripts/axx-button-studio.js"></script><script src="scripts/axx-motion-studio.js"></script><script src="scripts/axx-contextual-profiles.js"></script><script src="scripts/axx-live-ui-bridge.js"></script><script src="scripts/agent-profile.js"></script><script src="scripts/chat-live.js"></script><script src="scripts/live/freefall-live.js"></script><script src="scripts/live/one-touch-live.js"></script><script src="scripts/capability-workshop.js"></script><script src="scripts/computer-use.js"></script><script src="scripts/sentinel.js"></script><script src="scripts/quick-reply.js"></script><script src="scripts/anticipation.js"></script><script src="scripts/transfer.js"></script><script src="scripts/dictation-engine.js"></script><script src="scripts/optical-glass.js"></script><script src="scripts/phase7-ui.js"></script><script src="scripts/magic-pen/scene-history.js"></script><script src="scripts/magic-pen/diagram-editor.js"></script><script src="scripts/magic-pen/cad-editor.js"></script><script src="scripts/magic-pen/timeline-editor.js"></script><script src="scripts/magic-pen/asset-browser.js"></script><script src="scripts/agents/agent-designer.js"></script><script src="scripts/agents/agent-roster.js"></script><script src="scripts/agents/agent-timeline.js"></script><script src="scripts/agents/team-chat.js"></script><script src="scripts/agents/work-approvals.js"></script><script src="scripts/code-studio/code-workspace.js"></script><script src="scripts/code-studio/code-editor.js"></script><script src="scripts/code-studio/code-diff.js"></script><script src="scripts/code-studio/git-panel.js"></script><script src="scripts/code-studio/problems-panel.js"></script><script src="scripts/code-studio/terminal-panel.js"></script><script src="scripts/workspaces/workspace-switcher.js"></script><script src="scripts/workspaces/virtual-cursors.js"></script><script src="scripts/workspaces/browser-stage.js"></script><script src="scripts/workspaces/window-stage.js"></script><script src="scripts/workspaces/vm-stage.js"></script><script src="scripts/evolution-theme.js"></script><script src="scripts/evolution3-runtime.js"></script><script src="scripts/code-studio/code-ui.js"></script><script src="scripts/agents/act-avatar.js"></script><script src="scripts/agents/acts-studio.js"></script><script src="scripts/notch/notch-state.js"></script><script src="scripts/notch/notch-layout.js"></script><script src="scripts/notch/notch-motion.js"></script><script src="scripts/notch/notch-snapshot.js"></script><script src="scripts/notch/notch-projections.js"></script><script src="scripts/notch/agent-widgets.js"></script><script src="scripts/notch/notch-chat.js"></script><script src="scripts/notch/music-lyrics.js"></script><script src="scripts/notch/notch-subscriptions.js"></script><script src="scripts/notch/spaces-portal.js"></script><script src="scripts/spaces/spaces-studio.js"></script><script src="scripts/notch/notch-ui.js"></script><script src="scripts/notch/notch-coordinator.js"></script><script src="scripts/evolution-center.js"></script></body></html>
+<script src="scripts/remote-voice.js"></script><script src="scripts/ambient-audio.js"></script><script src="scripts/remote-control.js"></script><script src="scripts/mobile-work-approval.js"></script><script src="scripts/avatar-remote.js"></script><script src="scripts/interface-theme.js"></script><script src="scripts/vendor/quickliquid.bundle.js"></script><script src="scripts/axx-materials.js"></script><script src="scripts/axx-motion.js"></script><script src="scripts/axx-appearance.js"></script><script src="scripts/axx-prefs.js"></script><script src="scripts/axx-resonance.js"></script><script src="scripts/axx-icons.js"></script><script src="scripts/axx-radial-designer.js"></script><script src="scripts/axx-button-studio.js"></script><script src="scripts/axx-motion-studio.js"></script><script src="scripts/axx-contextual-profiles.js"></script><script src="scripts/axx-live-ui-bridge.js"></script><script src="scripts/agent-profile.js"></script><script src="scripts/chat-live.js"></script><script src="scripts/live/freefall-live.js"></script><script src="scripts/live/one-touch-live.js"></script><script src="scripts/capability-workshop.js"></script><script src="scripts/computer-use.js"></script><script src="scripts/sentinel.js"></script><script src="scripts/quick-reply.js"></script><script src="scripts/anticipation.js"></script><script src="scripts/transfer.js"></script><script src="scripts/nimbus.js"></script><script src="scripts/dictation-engine.js"></script><script src="scripts/optical-glass.js"></script><script src="scripts/phase7-ui.js"></script><script src="scripts/magic-pen/scene-history.js"></script><script src="scripts/magic-pen/diagram-editor.js"></script><script src="scripts/magic-pen/cad-editor.js"></script><script src="scripts/magic-pen/timeline-editor.js"></script><script src="scripts/magic-pen/asset-browser.js"></script><script src="scripts/agents/agent-designer.js"></script><script src="scripts/agents/agent-roster.js"></script><script src="scripts/agents/agent-timeline.js"></script><script src="scripts/agents/team-chat.js"></script><script src="scripts/agents/work-approvals.js"></script><script src="scripts/code-studio/code-workspace.js"></script><script src="scripts/code-studio/code-editor.js"></script><script src="scripts/code-studio/code-diff.js"></script><script src="scripts/code-studio/git-panel.js"></script><script src="scripts/code-studio/problems-panel.js"></script><script src="scripts/code-studio/terminal-panel.js"></script><script src="scripts/workspaces/workspace-switcher.js"></script><script src="scripts/workspaces/virtual-cursors.js"></script><script src="scripts/workspaces/browser-stage.js"></script><script src="scripts/workspaces/window-stage.js"></script><script src="scripts/workspaces/vm-stage.js"></script><script src="scripts/evolution-theme.js"></script><script src="scripts/evolution3-runtime.js"></script><script src="scripts/code-studio/code-ui.js"></script><script src="scripts/agents/act-avatar.js"></script><script src="scripts/agents/acts-studio.js"></script><script src="scripts/notch/notch-state.js"></script><script src="scripts/notch/notch-layout.js"></script><script src="scripts/notch/notch-motion.js"></script><script src="scripts/notch/notch-snapshot.js"></script><script src="scripts/notch/notch-projections.js"></script><script src="scripts/notch/agent-widgets.js"></script><script src="scripts/notch/notch-chat.js"></script><script src="scripts/notch/music-lyrics.js"></script><script src="scripts/notch/notch-subscriptions.js"></script><script src="scripts/notch/spaces-portal.js"></script><script src="scripts/spaces/spaces-studio.js"></script><script src="scripts/live/dive.js"></script><script src="scripts/notch/notch-ui.js"></script><script src="scripts/notch/notch-coordinator.js"></script><script src="scripts/evolution-center.js"></script></body></html>

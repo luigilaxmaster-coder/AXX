@@ -339,6 +339,8 @@ def resolve_desktop(text, source, context=None):
     if opening:
         target = opening[1].strip()
         name = re.sub(r'^(?:(?:la|el|mi)\s+)?(?:aplicacion|app|programa)(?:\s+de)?\s+|^(?:mi|la|el)\s+', '', plain(target).rstrip('.!?'))
+        # «la calculadora de Windows», «el bloc de notas en mi PC»: where it lives is not part of the name.
+        name = re.sub(r'\s+(?:de|en|del)\s+(?:(?:mi|el|la)\s+)?(?:windows|sistema|pc|computadora|ordenador|equipo)$', '', name)
         name = plain(target_name(name, source))
         if name == 'yotube': name = 'youtube'
         if name in ('spotify','chatgpt'):
@@ -584,8 +586,9 @@ def open_target(kind, inputs, cancelled=None, control=None):
         hwnd=int(inputs['window_id'],16); pid=inputs['pid']
         focus_window(hwnd,pid,control=control)
         output=invoke_control(hwnd,pid,inputs['control_id'],inputs['expected_title'],inputs['expected_name'],cancelled=control)
+        where={k:output[k] for k in ('x','y') if type(output.get(k)) is int}  # pressed control centre, for the visible cursor
         return {'success':True,'output':{'button_sent':True,'effect_verified':False,'button':inputs['expected_name'],
-                                         'window':inputs['expected_title']},
+                                         'window':inputs['expected_title'],**where},
                 'evidence':{'verification':output['verification'],'accepted':True,'window_id':hwnd,'pid':pid,
                             'control_id':inputs['control_id']}}
     elif kind == 'first_video_pointer':

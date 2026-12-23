@@ -158,6 +158,29 @@ class VirtualCursorTelemetryService:
             self.cursor_frames.append(frame)
             return dict(frame)
 
+    def recent_host(self, window_ms: int = 6000, limit: int = 8) -> list[dict[str, Any]]:
+        """Latest real frame per agent on the owner's desktop (Space guest frames excluded), newest first.
+
+        Feeds the click-through desktop overlay; ``state`` is ``working`` while the action runs and ``verified``
+        once its postconditions passed. Nothing older than ``window_ms`` is returned."""
+        cutoff = int(time.time() * 1000) - max(0, int(window_ms))
+        latest: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            for f in reversed(self.cursor_frames):
+                if f['ts_ms'] < cutoff:
+                    break
+                if f['workspace_id'].startswith('space:') or f['agent_id'] in latest:
+                    continue
+                if f['surface_type'] not in ('desktop', 'screen', 'window'):
+                    continue
+                latest[f['agent_id']] = {
+                    'agent_id': f['agent_id'], 'x': f['x'], 'y': f['y'], 'surface_type': f['surface_type'],
+                    'action': f['action_state'], 'state': 'working' if f['event_type'] == 'tool.progress' else 'verified',
+                    'seq': f['seq'], 'ts_ms': f['ts_ms'], 'event_id': f['correlating_event_id']}
+                if len(latest) >= limit:
+                    break
+        return list(latest.values())
+
     def poll(self, since_seq: int | None = 0, limit: int = 64) -> dict[str, Any]:
         """Return frames after ``since_seq`` bounded by ``limit``; advancing next_seq acknowledges delivery."""
         if since_seq is None:

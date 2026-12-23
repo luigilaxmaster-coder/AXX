@@ -30,6 +30,10 @@ class ProviderSettingsTests(unittest.TestCase):
     def test_ip_normalization_and_invalid_endpoints(self):
         self.assertEqual(settings.endpoint('192.168.1.20:11434', 'ollama'), 'http://192.168.1.20:11434/v1')
         self.assertEqual(settings.endpoint('http://[::1]:11434', 'ollama'), 'http://[::1]:11434/v1')
+        # NVIDIA NIM and the Hugging Face router are OpenAI-compatible cloud presets over HTTPS.
+        self.assertEqual(settings.endpoint('', 'nvidia'), 'https://integrate.api.nvidia.com/v1')
+        self.assertEqual(settings.endpoint('', 'huggingface'), 'https://router.huggingface.co/v1')
+        self.assertEqual({settings.PRESETS[k][1] for k in ('nvidia', 'huggingface')}, {'openai'})
         for url in ['http://example.com', 'http://169.254.169.254', 'https://key@example.com', 'https://example.com?key=x']:
             with self.assertRaises(ValueError): settings.endpoint(url, 'custom')
 

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "description": "Idealized closed-system merge oracle in arbitrary consistent units; not simulator outputs.",
+  "cases": [
+    {
+      "id": "two_equal",
+      "drops": [
+        {
+          "m": 8,
+          "x": 0,
+          "y": 0,
+          "vx": 2,
+          "vy": 0
+        },
+        {
+          "m": 8,
+          "x": 4,
+          "y": 0,
+          "vx": -2,
+          "vy": 0
+        }
+      ],
+      "expected": {
+        "m": 16,
+        "x": 2,
+        "y": 0,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "id": "three_unequal",
+      "drops": [
+        {
+          "m": 1,
+          "x": 0,
+          "y": 0,
+          "vx": 3,
+          "vy": 1
+        },
+        {
+          "m": 2,
+          "x": 3,
+          "y": 3,
+          "vx": 0,
+          "vy": 1
+        },
+        {
+          "m": 3,
+          "x": 6,
+          "y": 0,
+          "vx": -1,
+          "vy": 1
+        }
+      ],
+      "expected": {
+        "m": 6,
+        "x": 4,
+        "y": 1,
+        "vx": 0,
+        "vy": 1
+      }
+    },
+    {
+      "id": "film_ledger",
+      "ledger": {
+        "initial": 100,
+        "spawn": 20,
+        "drops": 85,
+        "necks": 5,
+        "film": 10,
+        "splash": 3,
+        "evap": 7,
+        "drain": 8,
+        "removed": 2
+      },
+      "expected_error": 0
+    }
+  ]
+}

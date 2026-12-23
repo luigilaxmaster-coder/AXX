@@ -106,7 +106,7 @@ class IntelligenceProfileTests(unittest.TestCase):
             self.assertEqual(len(applied['updated']), 12)
             atlas = reg.get_profile('syndicate-atlas')
             self.assertEqual(atlas['intelligence']['provider_profile_ref'], 'axx-11')
-            self.assertTrue(str(atlas['intelligence']['model_id']).startswith('deepseek-v4.1-flash'))
+            self.assertTrue(str(atlas['intelligence']['model_id']).startswith('mimo-v2.6-flash'))
             # Explicit override keeps its own provider/model.
             forge = reg.get_profile('syndicate-forge')
             reg.update_profile('syndicate-forge', {'intelligence': {
@@ -463,7 +463,7 @@ class RankingTests(unittest.TestCase):
             config, capabilities, provider_status={'providers': [
                 {'name': 'cloud', 'state': 'ready_locally', 'has_key': True},
                 {'name': 'local', 'state': 'ready_locally'}]})
-        self.assertEqual(len(result['categories']), 8)
+        self.assertEqual(len(result['categories']), 9)
         by_name = {c['id']: c for c in result['categories']}
         self.assertEqual(by_name['magic_pen']['best']['provider'], 'cloud')
         self.assertIn('capability_table', by_name['magic_pen']['best']['evidence'])
@@ -529,6 +529,55 @@ class RankingTests(unittest.TestCase):
         finally:
             srv.close(); echo.shutdown(); echo.server_close(); tmp.cleanup()
 
+    def test_monthly_limit_429_says_it_is_account_wide_without_the_account_name(self):
+        from backend.simplicity import natural_error_message
+        message, _ = natural_error_message({'error': {
+            'code': 'UPSTREAM_TEMPORARY', 'upstream_http_status': 429, 'stage_telemetry': {'provider': 'axx1.1'},
+            'message': 'HTTP 429: {"error":{"message":"you (someone) have reached your monthly usage limit, upgrade"}}'}})
+        self.assertIn('límite de uso mensual', message)
+        self.assertIn('todas sus conexiones', message)
+        self.assertNotIn('someone', message)
+
+    def test_provider_429_is_reported_instead_of_the_cooldown_it_causes(self):
+        from backend.tests.test_acts_inference import _Server, provider
+        import http.server, threading, tempfile
+
+        class _RateLimited(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                body = b'{"error":{"message":"rate limited"}}'
+                self.send_response(429); self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        limited = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _RateLimited)
+        threading.Thread(target=limited.serve_forever, daemon=True).start()
+        tmp = tempfile.TemporaryDirectory()
+        base = f'http://127.0.0.1:{limited.server_port}/v1'
+        a, b = provider('cloud-a', base, 'model-alpha'), provider('cloud-b', base, 'model-beta')
+        for item in (a, b):  # two connections on one account: the 429 cools both
+            item.update(auth_optional=True, tasks=['chat'], quota_scope_id='one-account')
+        srv = _Server(Path(tmp.name), [a, b])
+        try:
+            api = srv.api
+            code, profile = api.request('POST', '/axx-api/intelligence/profile', {
+                'preference': 'balanced', 'primary_provider': 'cloud-a', 'primary_model': 'model-alpha',
+                'allowed_providers': ['cloud-a', 'cloud-b']})
+            self.assertEqual(code, 200, profile)
+            code, failed = api.request('POST', '/axx-api/chat', {
+                'messages': [{'role': 'user', 'content': 'Hola'}], 'provider': 'bridge',
+                'provider_name': 'cloud-a', 'model': 'model-alpha', 'selection_mode': 'manual',
+                'conversation_id': 'conv-429', 'request_id': 'req-429', 'allow_fallback': True})
+            self.assertNotEqual(code, 200, failed)
+            self.assertEqual(failed['error']['code'], 'UPSTREAM_TEMPORARY', failed)
+            self.assertIn('HTTP 429', failed['error']['message'])
+            self.assertIn('cloud-a', failed['error']['message'])
+            self.assertNotIn('cooldown', failed['error']['message'])
+        finally:
+            srv.close(); limited.shutdown(); limited.server_close(); tmp.cleanup()
+
     def test_http_ranking_accepts_boolean_refresh_and_never_returns_400(self):
         from backend.tests.test_acts_inference import _Server, provider, _EchoModel
         import http.server, threading, tempfile
@@ -547,7 +596,7 @@ class RankingTests(unittest.TestCase):
             code, body = srv.api.request('GET', '/axx-api/intelligence/ranking')
             self.assertEqual(code, 200, body)
             self.assertIn('categories', body)
-            self.assertEqual(len(body['categories']), 8)
+            self.assertEqual(len(body['categories']), 9)
             code, profile = srv.api.request('GET', '/axx-api/intelligence/profile')
             self.assertEqual(code, 200, profile)
             self.assertIn('connections', profile)
@@ -711,6 +760,20 @@ class UnityLocalActionTests(unittest.TestCase):
         self.assertNotIn('connect_id', recorded.get('policy') or {})
         self.assertEqual(result['state'], 'succeeded')
         self.assertEqual(result['tool_name'], 'axx_desktop_action')
+
+    def test_an_unresolved_desktop_order_says_why_the_registry_refused_it(self):
+        from backend.connect import chat_tools
+        said = {'match': 'ambiguous', 'message': 'Hay dos ventanas llamadas Calculadora.'}
+        commands = SimpleNamespace(commands={}, resolve=lambda *_args, **_kwargs: said)
+
+        def ask():
+            return chat_tools._execute_omnis_tool(
+                'axx_desktop_action', {'instruction': 'Pulsa el botón Siete en Calculadora'}, connect=None,
+                commands=commands, policy={'conversation_id': 'u-why'}, op_id='op-why', request_id='req-why',
+                config={}, envelope={}, omnis_runtime=SimpleNamespace(permissions=None))
+        self.assertIn('dos ventanas', ask()['error']['message'])
+        said = {'match': 'none'}
+        self.assertIn('No pude resolver', ask()['error']['message'])
 
 
 class UnityWindowAndFileRegressionTests(unittest.TestCase):

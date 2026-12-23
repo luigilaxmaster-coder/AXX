@@ -186,6 +186,18 @@ class HardenedRouterTests(unittest.TestCase):
         res = r.chat({'messages': [{'role': 'user', 'content': 'hello'}]})
         self.assertEqual(res['axx_router']['provider'], 'prov-b')
 
+    def test_h05_an_empty_reply_does_not_pause_the_connection_but_an_outage_does(self):
+        ask = {'messages': [{'role': 'user', 'content': 'hello'}]}
+        r = self.make_router()
+        self.responses['prov-a'] = {'choices': [{'message': {'role': 'assistant', 'content': ''}, 'finish_reason': 'stop'}]}
+        r.chat(ask)
+        del self.responses['prov-a']
+        self.assertEqual(r.chat(ask)['axx_router']['provider'], 'prov-a')
+        self.responses['prov-a'] = UpstreamError(502)
+        r.chat(ask)
+        del self.responses['prov-a']
+        self.assertEqual(r.chat(ask)['axx_router']['provider'], 'prov-b')
+
     # === H06: Exigir enabled: true y rechazar REPLACE_* ===
     def test_h06_template_models_rejected_at_config(self):
         with self.assertRaises(ValueError):

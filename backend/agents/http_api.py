@@ -1180,8 +1180,13 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/code/v1/git/status':
             root = self.rt.code_projects.get_project_root(query.get('project_id', [''])[0])
-            self.handler._send_json(200, {'dirty_files': self.rt.code_git.detect_dirty_files(root),
-                                         'head': self.rt.code_git.get_head_commit(root)})
+            try:
+                dirty, head = self.rt.code_git.detect_dirty_files(root), self.rt.code_git.get_head_commit(root)
+            except RuntimeError as exc:
+                if 'not a git repository' not in str(exc):
+                    raise
+                raise ValueError('Esta carpeta no es un repositorio Git. Abre un proyecto Git o inicialízalo con «git init».') from exc
+            self.handler._send_json(200, {'dirty_files': dirty, 'head': head})
             return True
         if path == '/axx-api/code/v1/lsp/status':
             self.handler._send_json(200, self.rt.code_lsp.probe_available_servers())
@@ -1426,7 +1431,13 @@ class EvolutionHTTP:
             self.handler._send_json(200, {'archive': self.rt.genesis_evolution.get_map_elites_archive(exp_id)})
             return True
         if path == '/axx-api/agents/v1/ambient/state':
-            self.handler._send_json(200, self.rt.ambient.snapshot())
+            snap = self.rt.ambient.snapshot()
+            cursors = getattr(self.rt, 'cursors', None)
+            try:
+                snap['cursors'] = cursors.recent_host() if cursors is not None else []  # real frames only (I-10)
+            except Exception:
+                snap['cursors'] = []  # the overlay is optional; ambient state must keep answering
+            self.handler._send_json(200, snap)
             return True
         if path == '/axx-api/agents/v1/missions/live':
             self.handler._send_json(200, self.rt.ambient.snapshot())

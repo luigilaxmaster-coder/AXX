@@ -400,7 +400,7 @@
 
   function beginTransaction() {
     if (transaction) return transaction.id;
-    transaction = { id: `prefs-edit-${Date.now().toString(36)}`, draft: clone(store), undoStack: [], redoStack: [], dirty: false };
+    transaction = { id: `prefs-edit-${Date.now().toString(36)}`, draft: clone(store), undoStack: clone(undoStack), redoStack: [], dirty: false };
     emit('*', transaction.draft);
     return transaction.id;
   }

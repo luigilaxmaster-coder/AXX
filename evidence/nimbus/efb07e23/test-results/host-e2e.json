@@ -1,0 +1,66 @@
+{
+ "exe_sha256": "587acea8865ece4b3c3608929f7db93f5d7512ba1b88ee8b61770d39e806ef34",
+ "default": {
+  "enabled": false,
+  "capture_desktop": false,
+  "audio": false,
+  "voice": false,
+  "flashes": false,
+  "history_opt_in": false
+ },
+ "windows_idle": [
+  [
+   "Tauri Window",
+   135004472
+  ],
+  [
+   "Tao Thread Event Target",
+   134742176
+  ]
+ ],
+ "play_while_disabled": "rejected: Page.evaluate: Activa Atmósfera para reproducir una escena",
+ "play_seconds": 0.55,
+ "overlay": [
+  [
+   "AxxNimbusOverlay",
+   136839336
+  ],
+  [
+   "Tauri Window",
+   262424
+  ]
+ ],
+ "ui_event": "En pantalla · Lluvia",
+ "notch": "Atmósfera · Lluvia",
+ "stats": {
+  "phase": "develop",
+  "tier": "ligera",
+  "adapter": "Intel(R) Iris(R) Xe Graphics",
+  "refraction": false,
+  "seconds": 8.100048,
+  "frames": 486,
+  "p50_ms": 16.6616,
+  "p95_ms": 16.7666,
+  "p99_ms": 16.8963,
+  "late": 0,
+  "repeated": 0,
+  "gpu_ms": 16.386965,
+  "cpu_ms": 1.2885755,
+  "memory_mib": 36,
+  "drops": 304
+ },
+ "stop_to_idle_ms_with_ipc_polling": 265,
+ "windows_after_stop_equal_idle": true,
+ "weather": {
+  "seconds": 0.47,
+  "age_minutes": 10.0,
+  "code": 3,
+  "temperature_c": 8.1,
+  "timezone": "Europe/Madrid",
+  "hours": 12,
+  "scene": "dawn",
+  "stale": false
+ },
+ "weather_ui": "Madrid, España · 8 °C · cubierto · humedad 77 % · viento 5 km/h · dato de las 08:30 (hora local)",
+ "auto_scene": "dawn"
+}

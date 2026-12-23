@@ -1,0 +1,37 @@
+{
+  "level": "TRANSPORT (real runtime, real app-server calls; no turn, no quota used)",
+  "platform": "linux",
+  "elapsed_s": 0.01,
+  "verified_versions": [
+    "0.178.0",
+    "0.160.0"
+  ],
+  "runtime": {
+    "available": false,
+    "version": null,
+    "verified_versions": [
+      "0.178.0",
+      "0.160.0"
+    ],
+    "experimental": true
+  },
+  "state": "disconnected",
+  "authenticated": false,
+  "account": null,
+  "catalog_state": "unavailable",
+  "catalog_size": 0,
+  "models": [],
+  "default_model": null,
+  "selected_model": "gpt-6.1-sol",
+  "selected_model_in_catalog": false,
+  "catalog_error": {
+    "code": "VERSION_MISMATCH",
+    "message": "Axx Connect admite codex-cli 0.178.0, 0.160.0. Instala @openai/codex@0.178.0."
+  },
+  "error": {
+    "code": "VERSION_MISMATCH",
+    "message": "Axx Connect admite codex-cli 0.178.0, 0.160.0. Instala @openai/codex@0.178.0."
+  },
+  "diagnostic": "La versión instalada de Codex no está verificada con Axx Connect (admitidas: 0.178.0, 0.160.0). Instala una con: npm install -g @openai/codex@0.178.0 (o define AXX_CODEX_PATH con un codex.exe verificado).",
+  "result": "FAIL"
+}

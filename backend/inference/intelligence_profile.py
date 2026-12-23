@@ -39,13 +39,12 @@ FAST_MODEL_ORDER = (
     'minimax-m3.1-flash', *LOCAL_PREFERRED_MODELS,
 )
 MAX_MODEL_ORDER = (
-    'mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4-pro:0813', 'glm-5.4',
-    'kimi-k2.7-code', 'deepseek-v4.1-flash', 'glm-5.3-flash',
-    'minimax-m3.1-flash', 'mimo-v2.6-flash', *LOCAL_PREFERRED_MODELS,
+    'mimo-v2.6-pro', 'deepseek-v4.1-flash', 'glm-5.3-flash', 'minimax-m3.1-flash', 'mimo-v2.6-flash',
+    'kimi-k2.7-code', 'deepseek-v4-pro:0813', 'glm-5.4', 'kimi-k3.1-pro', *LOCAL_PREFERRED_MODELS,
 )
 BALANCED_MODEL_ORDER = (*CLOUD_PREFERRED_MODELS, *LOCAL_PREFERRED_MODELS)
 # Lowest cost first: local/free routes, then the light cloud tiers. Never a paid pro tier ahead of them.
-ECONOMY_MODEL_ORDER = (*LOCAL_PREFERRED_MODELS, 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash', 'minimax-m3.1-flash')
+ECONOMY_MODEL_ORDER = (*LOCAL_PREFERRED_MODELS, 'mimo-v2.6-flash', 'glm-5.3-flash', 'minimax-m3.1-flash', 'mimo-v2.6-pro', 'deepseek-v4.1-flash')
 COMPLEX_TASKS = frozenset({'plan', 'code', 'repair', 'reasoning', 'analysis', 'vision', 'parameters', 'architecture'})
 MODEL_ORDERS = {'fast': FAST_MODEL_ORDER, 'max': MAX_MODEL_ORDER, 'economy': ECONOMY_MODEL_ORDER}
 

@@ -1,0 +1,41 @@
+{
+  "level": "TRANSPORT (real runtime, real app-server calls; no turn, no quota used)",
+  "platform": "linux",
+  "elapsed_s": 0.15,
+  "verified_versions": [
+    "0.178.0",
+    "0.160.0"
+  ],
+  "runtime": {
+    "available": true,
+    "version": "0.160.0",
+    "verified_versions": [
+      "0.178.0",
+      "0.160.0"
+    ],
+    "experimental": true,
+    "transport": "stdio"
+  },
+  "state": "disconnected",
+  "authenticated": false,
+  "account": null,
+  "catalog_state": "fresh",
+  "catalog_size": 8,
+  "models": [
+    "gpt-6.1-sol",
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna",
+    "gpt-5.5"
+  ],
+  "default_model": "gpt-6.1-sol",
+  "selected_model": "gpt-6.1-sol",
+  "selected_model_in_catalog": true,
+  "catalog_error": null,
+  "error": null,
+  "diagnostic": "Inicia sesión en Codex con ChatGPT; no se permite API de pago.",
+  "result": "PASS"
+}

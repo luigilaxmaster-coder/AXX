@@ -165,8 +165,10 @@ pub fn ambient_perimeter_hide(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+// async: a sync command runs on the main thread, and building the perimeter webview there
+// deadlocks the event loop on Windows, which stalls every IPC call while a mission is active.
 #[tauri::command]
-pub fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Result<bool, String> {
+pub async fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Result<bool, String> {
     let parsed: AmbientPayload = serde_json::from_str(&state_json).map_err(|e| e.to_string())?;
     let state_name = parsed.state.as_deref().unwrap_or("idle");
     let mode_name = parsed.visual_mode.as_deref().unwrap_or("ambient");

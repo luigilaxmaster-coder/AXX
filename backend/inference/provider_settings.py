@@ -47,6 +47,8 @@ PRESETS = {
     'openrouter': ('https://openrouter.ai/api/v1', 'openai'),
     'openai': ('https://api.openai.com/v1', 'openai'),
     'gemini': ('https://generativelanguage.googleapis.com/v1beta/openai', 'openai'),
+    'nvidia': ('https://integrate.api.nvidia.com/v1', 'openai'),
+    'huggingface': ('https://router.huggingface.co/v1', 'openai'),
     'custom': ('', 'openai'),
 }
 

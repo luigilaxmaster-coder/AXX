@@ -102,6 +102,10 @@
       "version": "0.2.189",
       "sha256": "8ac25a2a7499955abb89e5efd7e06489fd3ea71f9b4854dcb719dacf5ddc17c6"
     },
+    "websockets": {
+      "version": "15.0.1",
+      "sha256": "fcd5cf9e305d7b8338754470cf69cf81f420459dbae8a3b40cee57417f4614a7"
+    },
     "aiohttp": {
       "version": "3.14.5",
       "sha256": "2cc38a4f2b516bef1714e690df87a0e043faf1a7693c82d860091684453d5111"
@@ -484,7 +488,7 @@
     "requirements-computer-use.txt": "2763af4a055fc54bcd00143ac2054d1b0da8e7dcd6164230f0591ea53502bf77",
     "requirements-telegram.txt": "73d56327a039e0009c69505cbf52279e893cb1cb691f91053b099c110e32a9a6",
     "requirements-coding-agents.txt": "b377500855bc6ec6eec7490c87c16b80d6bc1d6b562bd8194786f12d92b0f678",
-    "requirements-axx-connect.txt": "6c56f8ec61f12ef922992108019271b75253b4eb758944d9d5689f794fb04fbe"
+    "requirements-axx-connect.txt": "5114db0a54da3c35efd8f6bf116575acde3bb1e1aae971ef91c19a9c951f3d7f"
   },
-  "lock_sha256": "da1b912676c0205bc84be635495cd948d7ded3ea92c775bca28cef65937e8329"
+  "lock_sha256": "7346ca147348245efad475ba18139bfff1778ee327bdb5efab33bbc9bf95783a"
 }

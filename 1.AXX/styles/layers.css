@@ -12,6 +12,7 @@
 @import url("../scripts/interface-theme.css") layer(axx.base);
 @import url("../scripts/chat-workspace.css") layer(axx.legacy);
 @import url("../scripts/transfer.css") layer(axx.legacy);
+@import url("../scripts/nimbus.css") layer(axx.legacy);
 @import url("../scripts/phase7-ui.css") layer(axx.legacy);
 @import url("../scripts/notch/notch.css") layer(axx.legacy);
 @import url("legacy-tail.css") layer(axx.legacy);

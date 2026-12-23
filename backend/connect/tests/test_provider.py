@@ -1469,3 +1469,28 @@ class CatalogAndVersionTests(unittest.TestCase):
                 with self.assertRaises(ProviderError) as cm:
                     module.select_codex()
                 self.assertEqual(cm.exception.code, 'VERSION_MISMATCH')
+
+
+class CatalogDiagnosticTests(unittest.TestCase):
+    """PROJECT RESTORE RC-001/RC-003: no invented default and a start failure that says why."""
+    setUp = CatalogAndVersionTests.setUp
+    tearDown = CatalogAndVersionTests.tearDown
+
+    def test_no_default_in_catalog_reports_none_instead_of_an_invented_model(self):
+        self.pages = {None: {'data': [{'id': 'a', 'model': 'gpt-new'}], 'nextCursor': None}}
+        self.assertIsNone(self.provider.status()['default_model'])
+
+    def test_runtime_start_failure_carries_catalog_state_and_next_step(self):
+        def missing():
+            raise ProviderError('RUNTIME_MISSING', 'no runtime')
+        self.provider._spawn = missing
+        status = self.provider.status()
+        self.assertEqual((status['state'], status['catalog_state'], status['default_model']), ('disconnected', 'unavailable', None))
+        self.assertEqual(status['error']['code'], 'RUNTIME_MISSING')
+        self.assertIn('AXX_CODEX_PATH', status['diagnostic'])
+
+    def test_unverified_version_names_the_install_command(self):
+        def mismatch():
+            raise ProviderError('VERSION_MISMATCH', 'unverified')
+        self.provider._spawn = mismatch
+        self.assertIn('npm install -g @openai/codex@', self.provider.status()['diagnostic'])

@@ -80,6 +80,26 @@ class SubsystemConnectionsTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             validate_design(source)
 
+    def test_a_later_subsystem_can_connect_to_parts_already_built(self):
+        first = validate_subsystem(circuit(), self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        pipe = {**circuit()['objects'][2], 'id': 'o102'}
+        raw = {'objects': [box('o101', [0, -1, 0]), pipe], 'component_bindings': {'Soporte': ['o101', 'o102']},
+               'connections': [{'id': 'a2-pipe', 'object_id': 'o102', 'kind': 'tube', 'radius': .03,
+                                'from': {'object_id': 'o1', 'anchor': [0, 0, 0]},
+                                'to': {'object_id': 'o101', 'anchor': [0, 0, 0]}}]}
+        args = (self.design, self.design['subsystems'][1], 1, 24)
+        with self.assertRaisesRegex(PlanError, 'a2-pipe → o1'):
+            validate_subsystem(raw, *args, require_bindings=True)
+        second = validate_subsystem(raw, *args, require_bindings=True, previous=first['objects'])
+        self.assertEqual([o['id'] for o in second['objects']], ['o101', 'o102'])
+        plan = compose_assembly(self.design, [first, second])
+        self.assertEqual([c['id'] for c in plan['scene']['connections']], ['a1-wire', 'a2-pipe'])
+        path = next(o for o in plan['scene']['objects'] if o['id'] == 'o102')['geometry']['path']
+        self.assertEqual((path[0], path[-1]), ([0, 0, 0], [0, -1, 0]))
+        raw['connections'][0]['object_id'] = 'o3'  # another stage's part cannot be rerouted
+        with self.assertRaisesRegex(PlanError, 'subsistema actual'):
+            validate_subsystem(raw, *args, require_bindings=True, previous=first['objects'])
+
     def test_unknown_endpoints_and_repeated_ids_fail(self):
         bad = circuit()
         bad['connections'][0]['to']['object_id'] = 'o101'

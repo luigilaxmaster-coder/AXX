@@ -169,9 +169,9 @@
 
   async function load() {
     host.setAttribute('aria-busy', 'true');
+    // A refresh after an action must not erase that action's result message, but a past load error is over once it loads.
+    const prior = !retryLoad.hidden || status.textContent === 'Cargando Acts…' ? '' : status.textContent;
     retryLoad.hidden = true;
-    // A refresh after an action must not erase that action's result message.
-    const prior = status.textContent === 'Cargando Acts…' ? '' : status.textContent;
     status.textContent = 'Cargando Acts…';
     try { await loadData(); if (status.textContent === 'Cargando Acts…') status.textContent = prior; }
     catch (error) { say('No se pudo cargar Acts. ' + (error?.message || String(error))); retryLoad.hidden = false; throw error; }
@@ -255,7 +255,12 @@
   function specSheet(act) {
     const body = el('div', {className: 'axx-acts-spec-body'});
     const box = el('details', {className: 'axx-acts-spec'}, el('summary', {textContent: 'Ficha técnica'}), body);
-    box.addEventListener('toggle', () => { if (box.open) void fillSpec(act, body).catch(e => body.replaceChildren(el('p', {textContent: e.message}))); });
+    box.addEventListener('toggle', () => {
+      // Remember the open sheet so a re-render of the card list (new turn, ambient update) does not close it.
+      (state.openSpecs ||= new Set())[box.open ? 'add' : 'delete'](act.agent_id);
+      if (box.open) void fillSpec(act, body).catch(e => body.replaceChildren(el('p', {textContent: e.message})));
+    });
+    if (state.openSpecs?.has(act.agent_id)) box.open = true;
     return box;
   }
   async function fillSpec(act, body) {
@@ -1494,7 +1499,12 @@
     if (!box) return;
     clearTimeout(presenceTimers.get(box)); clearInterval(presenceClocks.get(box));
     if (!act) { box.hidden = true; AV?.hide(box.firstChild); return; }
+    const previous = box.hidden ? '' : box.dataset.state;
     box.hidden = false; box.dataset.state = st;
+    if (previous !== st) {
+      const cue = {working: previous === 'planning' ? '' : 'act-start', planning: previous === 'working' ? '' : 'act-start', completed: 'act-done', failed: 'act-failed', awaiting_approval: 'act-approval'}[st];
+      if (cue) Axx.resonance?.cue(cue);
+    }
     const metaLine = el('small', {className: 'axx-act-presence-meta'});
     box.lastChild.replaceChildren(el('strong', {textContent: act.name}), ' ', el('span', {textContent: text || STATE_LABEL[st] || st}), metaLine);
     if (meta?.startedAt) {
@@ -1754,7 +1764,7 @@
       pendingActVoice = null;
       if(reader)reader.nextTurnVoiceProfile=av?Object.freeze({voiceURI:av.tts_profile_id||reader.voiceURI,
         rate:Number(av.speed)||reader.rate,lang:av.language||reader.lang}):null;
-      return origRead(text);
+      return origRead(author ? String(text).slice(author[0].length).trimStart() : text);  // the tag picks the voice; it is not read aloud
     };
   }
 
@@ -1950,7 +1960,8 @@
 
   async function chatAs(act, p, messages, signal, onDelta = () => {}, box = chatPresence) {
     const connect = act.intelligence?.provider_profile_ref === CONNECT;
-    const label = '〔' + act.name + '〕 ';
+    // Earlier replies carry this tag in the history, so models sometimes repeat it.
+    const tagged = text => '〔' + act.name + '〕 ' + String(text).replace(/^\s*(?:〔[^〕]*〕\s*)+/, '');
     state.actStates[act.agent_id] = 'working'; markCard(act.agent_id, 'working');
     c.sayStatus?.(act.name + ' está trabajando con ' + modelLabel(act) + '…');
     const clock = {startedAt: performance.now(), model: modelLabel(act)};
@@ -1961,7 +1972,7 @@
         selection_mode: 'manual', model: act.intelligence?.model_id || p.model},
         messages, signal, text => {
           if (!speaking) { speaking = true; firstToken = performance.now() - clock.startedAt; presence(act, 'speaking', 'responde…', box, clock); }
-          onDelta(label + text);
+          onDelta(tagged(text));
         });
       const ms = performance.now() - clock.startedAt, routed = result.route?.act || {};
       state.lastRun[act.agent_id] = {at: Date.now(), ms, ok: true, verified: !!routed.model_verified, model: routed.model || result.route?.model || act.intelligence?.model_id};
@@ -1972,7 +1983,7 @@
         pendingActVoice = act.voice;
         if (act.voice.auto_speak && !c.data?.prefs?.mutedAll) c._forceVoiceReplyOnce = true;
       }
-      return {...result, text: label + result.text};
+      return {...result, text: tagged(result.text)};
     } catch (err) {
       const ms = performance.now() - clock.startedAt;
       state.lastRun[act.agent_id] = {at: Date.now(), ms, ok: false, verified: false, model: act.intelligence?.model_id};
@@ -2001,14 +2012,19 @@
     document.body.append(liveDock);
     return liveDock;
   }
+  let ambientInFlight = false;
   async function pollAmbientRuntime() {
-    if (document.hidden || Axx.designLabPreview) return;
+    // One poll at a time: a slow backend or native call must not pile up a request every 450 ms.
+    if (document.hidden || Axx.designLabPreview || ambientInFlight) return;
+    ambientInFlight = true;
     try {
       const snap = await api('GET', 'ambient/state');
       if (!snap || (Number(snap.state_revision || 0) < Number(ambientSnapshot.state_revision || 0) && snap.state === ambientSnapshot.state)) return;
       ambientSnapshot = snap;
       if (window.__TAURI__?.core?.invoke) {
-        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(snap)}).catch(() => {});
+        // Real cursors keep the click-through overlay up even when no mission glow is shown ('cursor' state).
+        const cursorsOnly = Array.isArray(snap.cursors) && snap.cursors.length && (!snap.state || snap.state === 'idle');
+        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(cursorsOnly ? {...snap, state: 'cursor'} : snap)}).catch(() => {});
       }
       const mode = snap.visual_mode || 'ambient';
       const dock = ensureLiveDock();
@@ -2053,12 +2069,12 @@
           if (state.actStates[aid] !== (it.state || 'working')) { state.actStates[aid] = it.state || 'working'; markCard(aid, state.actStates[aid]); }
         }
       }
-      const nextIdle = !snap.state || snap.state === 'idle';
+      const nextIdle = (!snap.state || snap.state === 'idle') && !(Array.isArray(snap.cursors) && snap.cursors.length);
       if (nextIdle !== lastPollWasIdle) {
         lastPollWasIdle = nextIdle;
         scheduleAmbientPoll();
       }
-    } catch {}
+    } catch {} finally { ambientInFlight = false; }
   }
   // Time-delta damped spring for spatial Act avatar motion; stops RAF completely when settled or reducedMotion.
   let springRaf = 0, springState = {x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, lastTs: 0};

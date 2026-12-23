@@ -111,6 +111,7 @@
       <section class="sp-glass sp-steps">
         <p class="sp-section-label">Inteligencia</p>
         <div id="sp-intelligence-body"></div>
+        <div id="sp-auto-result" aria-live="polite"></div>
         <p class="sp-section-label" style="margin-top:4px">Asistencia</p>
         <div id="sp-assistance-body"></div>
         <div id="sp-consent-body"></div>
@@ -382,8 +383,11 @@
       const p = profileData();
       const conns = connections();
       const current = conns.find(c => c.name === state.primaryProvider) || readyConnections()[0] || null;
+      // The owner's chosen model can differ from the one the connection was saved with.
+      const eff = p.effective_primary || {};
+      const modelOf = c => (c.name === eff.provider_name && eff.model) || c.model || '';
       const options = ['<option value="">Selecciona una conexión</option>', ...conns.map(c =>
-        `<option value="${esc(c.name)}"${c.name === state.primaryProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(c.model || '')}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
+        `<option value="${esc(c.name)}"${c.name === state.primaryProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(modelOf(c))}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
       const ready = readyConnections();
       const allowedChecked = state.allowed.length ? new Set(state.allowed) : new Set(ready.map(c => c.name));
       const labels = [{ id: 'auto', label: 'Automático', desc: 'Elige el modelo según la tarea.' },
@@ -397,7 +401,8 @@
           <label class="sp-field"><span>Proveedor principal</span><select id="sp-primary-provider">${options}</select></label>
           <div class="sp-field"><span>Estado de la conexión</span>
             <div class="sp-actions">
-              <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista · ' + (current.model || '') : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
+              <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista · ' + modelOf(current) : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
+              <button type="button" class="sp-btn" data-sp-action="auto-best">Elegir el mejor</button>
               <button type="button" class="sp-btn" data-sp-action="open-providers">Configurar / reconectar</button>
             </div>
           </div>
@@ -734,6 +739,17 @@
       if (target.dataset.ollamaRange) { state.ollamaRange = target.dataset.ollamaRange; renderOllama(); return; }
       const action = target.dataset.spAction;
       if (action === 'open-providers') { openProvidersPanel(); return; }
+      if (action === 'auto-best') {
+        // Same evidence ranking as the API panel; the winner also becomes the primary provider, as if chosen in the list.
+        target.disabled = true; setFeedback('Comparando conexiones disponibles…');
+        try {
+          const best = await Axx.autoSelectModel($('sp-auto-result'));
+          state.primaryProvider = best.provider;
+          await saveProfile({ primary_provider: best.provider, primary_model: best.model }, `Elegido ${best.model} · ${best.provider}`);
+        } catch (error) { setFeedback(error?.message || String(error), 'bad'); }
+        finally { target.disabled = false; }
+        return;
+      }
       if (action === 'open-chat') { Axx.companion?.openChat?.(); return; }
       if (action === 'retry') { state.error = ''; void refreshOverview({ quiet: false }); return; }
       if (action === 'finish-onboarding') { await saveProfile({ onboarding_completed: true }); return; }

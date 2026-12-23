@@ -73,6 +73,8 @@ Allow the supported visual settings at their appropriate scopes: icon, color, ge
 
 At compact widths, keep every registered surface and existing Design Lab control reachable, including recipes, icon loading/import/export, comparison, history, and apply/cancel. Scrollable library and inspector regions are valid; functional controls must not disappear through responsive `display:none`. Keep the live canvas and inspector in distinct regions with independent scrolling. Show accessible component names in the inspector and retain stable selectors as metadata.
 
+Voice surfaces (AXX LIVE panel, reading card, speaking pill, chat while AXX speaks) follow one pattern: a single translucent card, the words first, round tonal transport keys with short labels (Micrófono, Silenciar respuesta, Compartir ventana, Interrumpir, Terminar), and quiet tonal chips for everything else. Icons come from `Axx.icons` as CSS masks so runtime label text stays untouched. Technical identifiers (preset codes, model names, Auto Window, Live Context) live in tooltips or advanced settings, not in everyday labels. Review: `docs/recovery/evidence-live-look/README.md`.
+
 Preserve all current features, action IDs, data, settings, API routes and payload meanings, avatar behavior, and Companion compatibility. `/v1` remains backward compatible. Do not disguise unavailable, sample, or estimated data as live product state.
 
 ## 5. Materials, layout, and accessibility

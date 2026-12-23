@@ -75,6 +75,24 @@ def test_finish_needs_real_files_and_errors_return_to_the_act(tmp_path, monkeypa
     assert ['No existe el archivo' in told[0], 'JSON' in told[1], 'sale del espacio' in told[2]] == [True] * 3
 
 
+def test_a_model_stuck_on_the_same_error_hands_over_and_folders_are_listed(tmp_path, monkeypatch):
+    stuck = {'tool': 'write_file', 'path': 'a.md'}
+    e = engine(tmp_path, {'FORGE': [stuck, stuck, stuck, {'tool': 'write_file', 'path': 'a.md', 'content': 'hola'},
+                                    {'tool': 'finish', 'summary': 'x', 'files': ['a.md']}]}, monkeypatch)
+    models, route = [], e.adapter.route
+    monkeypatch.setattr(e.adapter, 'route', lambda envelope, **k: (models.append(envelope['model']), route(envelope, **k))[1])
+    ws = tmp_path / 'ws'
+    for i in range(12):
+        (ws / 'formas').mkdir(parents=True, exist_ok=True); (ws / 'formas' / f'{i:03d}.png').write_bytes(b'x')
+    out = act_tools.run_act(e, act='FORGE', mission_id='m', trace_id='t', task_id='1', goal='g', brief='b', ws=ws,
+                            handoffs=[], budget_state={'limit_usd': 5, 'spent_usd': 0, 'reserved_usd': 0, 'max_calls': 9, 'calls': 0})
+    assert out['ok'] and models[:3] == [models[0]] * 3 and models[3] != models[0]
+    box = act_tools.ActToolbox(e, mission_id='m', trace_id='t', act='FORGE', ws=ws, budget_state={})
+    assert box.list_files({'path': 'formas'}) == {'files': ['formas/000.png … formas/011.png (12 archivos)'], 'total': 12}
+    with pytest.raises(act_tools.ToolError):
+        box.list_files({'path': '..'})
+
+
 @pytest.mark.parametrize('name', ['../x.md', 'C:/x.md', '.oculto/x.md', '', '/etc/x', 'a/../../x'])
 def test_paths_stay_in_the_space(tmp_path, name):
     with pytest.raises(act_tools.ToolError):
@@ -170,3 +188,16 @@ def test_sandbox_keeps_accents_in_files_and_output(tmp_path):
     (tmp_path / 'g.md').write_text('canción', encoding='utf-8')
     r = act_tools.run_sandboxed_python(tmp_path / 'a.py', workspace_root=tmp_path)
     assert r['stdout'].strip() == 'ñandú · — canción', r
+
+
+def test_a_render_with_a_missing_image_fails_and_names_the_right_path(tmp_path):
+    pytest.importorskip('playwright')
+    (tmp_path / 'formas').mkdir(); (tmp_path / 'planos').mkdir()
+    (tmp_path / 'formas' / 'a.png').write_bytes(b'x')
+    page = '<img id=i src="{}"><script>window.seek = t => 0</script>'
+    (tmp_path / 'planos' / 'mal.html').write_text(page.format('formas/a.png'), encoding='utf-8')
+    with pytest.raises(RuntimeError, match='/ws/planos/formas/a.png'):
+        studio_media.render_html(tmp_path / 'planos' / 'mal.html', tmp_path / 'mal.mp4', tmp_path, {'seconds': .1, 'width': 320, 'height': 240})
+    (tmp_path / 'planos' / 'bien.html').write_text(page.format('/ws/formas/a.png'), encoding='utf-8')
+    assert studio_media.render_html(tmp_path / 'planos' / 'bien.html', tmp_path / 'bien.mp4', tmp_path,
+                                    {'seconds': .1, 'width': 320, 'height': 240})['frames'] == 3

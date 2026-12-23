@@ -181,6 +181,150 @@ Nada de esta sección está instalado: la aplicación instalada sigue siendo 0.3
 
 Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_windows_automation.py` y `test_provider_capability::test_act_inference_has_its_own_response_contract_and_no_tools`.
 
+## INSTALLED · 0.37.1 @7332fef6 (2026-12-21 18:41)
+
+- Build receipt `build/release-current/build-result.json`: source 7332fef6, clean tree, 4 artifact hashes match; companion validation exit 0.
+- Defender real-time protection on; MpCmdRun custom scan of installer, Axx.exe, `dist/axx-backend` and dictation worker: no threats; no exclusions, 0 detections in the last hour.
+- `install-verified-windows.ps1`: `INSTALLED_RUNTIME_STARTED`, installer exit 0, installed-files PASS (Axx.exe differs from the release exe only by Tauri's 3-byte NSIS marker, as in earlier installs).
+- PASS_REAL after install: Chat request through the installed backend, Ollama Cloud `deepseek-v4.1-flash`, answer «Tokio» in 5.8 s. Other functions not re-tested after this install: NOT_TESTED.
+- Acts (cloud-only) produced the first 30 s trailer cut (`build/genesis-entrega/AXX-primer-corte-v1.mp4`, sha256 73c8805057f9…); four defects recorded by ATLAS in the same folder.
+- Fixed while running the Acts: forgotten Space owner gets a closing task; a model stuck on one error hands over; folder listings, key names and scrolling in recordings; renders fail when a page image is missing.
+
+### Matriz posinstalación (app instalada en modo prueba, CDP 9333, micrófono simulado con voz Piper)
+
+| Función | Estado | Evidencia / causa |
+|---|---|---|
+| Chat · Ollama Cloud | PASS_REAL | «Tokio», 5.8 s, deepseek-v4.1-flash |
+| AX Connect · sesión y catálogo | PASS_REAL | autenticado, 9 modelos reales, runtime 0.178.0 |
+| AX Connect · turno | BLOCKED | cuota del plan: ventana de 5 h al 100 %, semanal al 99 %; AXX no usa créditos alternativos |
+| Magic Pen · AX Connect | BLOCKED | misma cuota |
+| Magic Pen · Ollama Cloud (AXX Ultra Geometry, gemma4:31b) | PASS_REAL | captura real; título y tres piezas leídos en 8.8 s; elección guardada del propietario intacta |
+| LIVE · Hybrid (pregunta) | PASS_REAL | ASR local → «La capital de Francia es París», voz MOSS; barge-in cancela la tarea anterior |
+| LIVE · orden de escritorio | FAIL → corregido en fuente | «La autorización cambió antes del despacho»: una receta reutilizada aportaba la memoria de otra conversación y la comprobación de despacho exigía también la propia; `CommandService` ahora la incluye (y la sigue verificando vigente) al validar |
+| Chat · «Abre la calculadora de Windows.» | FAIL → corregido en fuente | el reconocedor no quitaba «de Windows»/«en mi PC» del nombre |
+| LIVE · Native (Gemini) | BLOCKED | sin autorización del propietario para usar la clave |
+| Herramientas locales (cronómetro, calculadora, texto, notas, tareas, imágenes, archivos, alcance, temporizador) | PASS_REAL | sonda `tools_real` |
+| Traductor «Traductor de Axx» | FAIL → corregido en fuente | conexión solo-chat devolvía TASK_UNSUPPORTED; ahora traduce como turno de chat |
+| Lector (voz MOSS) | PARTIAL → texto corregido | arranque en frío ~20 s mostraba «Solicitando la voz del sistema…»; en caliente 7.2 s |
+| Acts / Spaces / TaskGraph | PASS_REAL | misión `mission-o2-8932f1a2c3df` produjo el primer corte del tráiler con Ollama Cloud |
+
+Las correcciones «en fuente» llegan a la app con la próxima compilación e instalación verificadas.
+
+### INSTALLED · 0.37.1 @f607379f (2026-12-21 21:18)
+
+- Build: árbol limpio, 4 hashes coinciden; Defender activo, 5 escaneos sin amenazas, 0 detecciones; Companion PASS; `install-verified-windows.ps1` exit 0, installed-files PASS.
+- PASS_REAL en la app instalada: LIVE Hybrid «abre la calculadora» → `axx.desktop.open_app` succeeded, postcondición verificada y Calculadora abierta; Chat «Abre la calculadora de Windows.» → abierta (5.6 s); «Traductor de Axx» traduce con la conexión solo-chat (9.2 s).
+- Gemini Native: la clave ya está en Vault (conexión axx55); bloqueo real `NATIVE_DISABLED` en el perfil. Se activa en LIVE → Configuración inicial (decisión y presupuesto del propietario).
+- Sondas: otra aplicación también escucha en 9333; las sondas pasaron al puerto 9341.
+- Catálogo, 48 accesos abiertos uno a uno en la app instalada: 43 muestran su vista real con contenido y sin llamadas fallidas ni errores de consola. Los otros 5 no son vistas por diseño: «Enfocar ahora» arrancó un temporizador real de 25 min (cancelado tras la prueba), «Tour» inicia el recorrido guiado, «Estudio 3D» cambia al modo estudio (restaurado a presencia), Magic Pen es la capa de escritorio (PASS_REAL arriba) y Música vive en el dock/Notch: detecta la sesión de audio real y el Notch ofrece «Pausar» (PASS_REAL).
+- REFLEX: PASS_REAL — «abre la calculadora» por voz se resolvió por `engine: reflex`, ruta R0, sin modelo.
+- Dictado: BLOCKED por diseño — el panel de revisión exige marcar «Permitir dictado en esta sesión» (consentimiento del propietario); no se marcó por él.
+- Code Studio: PASS_REAL abrir proyecto, leer archivo, LSP pylsp y diagnósticos. FAIL → corregido en fuente: «Estado Git» en una carpeta sin Git devolvía 500; ahora responde 400 con «Esta carpeta no es un repositorio Git…» (llega con la próxima instalación). «Ejecutar pruebas Python» pide confirmación del propietario; no se aceptó por él.
+- NOT_TESTED: Companion físico, widgets.
+- AX Connect (21:57): la ventana de 5 h se renovó (0 %), la semanal sigue al 99 % hasta su reinicio. `escalation_capacity` deja 1 % ≤ reserva 30 % → `protected`: el uso automático queda suspendido, correcto. No se gastó el 1 % restante en una prueba; el turno real se repite tras el reinicio semanal.
+- OMNIS Autopilot: PASS_REAL en la app instalada — misión `restore-1797903540` → Space y run `mission-o2-2bb092674165`, `resumen.md` con tres frases correctas sobre AXX, completed en 280 s, 0,05 USD de Ollama Cloud.
+- Requiere al propietario: activar Gemini Live (LIVE → Configuración inicial), consentir el dictado por sesión, conectar el teléfono para Companion, esperar el reinicio semanal de AX Connect y decidir el relanzamiento del tráiler v2.
+
+## EVOLVE · LIVE mínimo y modelo elegible (2026-12-22, fuente)
+
+- Índice: [PROJECT EVOLVE](PROJECT-EVOLVE.md). HUD mínimo con «Más», selector de modelo LIVE con mínimo recomendado (Ollama Cloud, API o local), elección manual sin cambio de proveedor, interrupción que cancela la respuesta en camino. UNIT + FIXTURE; instalación pendiente.
+- Incidente Magic Pen (RESTORE): una prueba capturó la pantalla real en vez del fixture y se envió a Ollama Cloud; `pen_real.py` ahora aborta si la ventana del fixture no está delante. Se informó al propietario.
+
+## RESTORE · re-prueba en la app instalada 3be48b81 (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| AX Connect: sesión, catálogo, ejecutor | PASS_REAL instalado | ChatGPT Plus autenticado; `catalog_state: fresh` con 9 modelos reales del runtime (por defecto gpt-6.3-astra); ejecutor conectado; sin diagnóstico |
+| AX Connect: inferencia | BLOCKED (reserva) | Ventana semanal al 1 % (reinicio 26-12 20:55); la reserva del 30 % la protege. `ordinaryUsageAllowed=true` es el dato de OpenAI, no la decisión de AXX |
+| Chat y LIVE por Ollama Cloud `axx1.1` | BLOCKED_EXTERNAL | Ollama Cloud responde HTTP 429 (8 intentos hoy de 1000; sin enfriamiento propio vigente). Es el límite mensual de la cuenta: «AXX Ultra Geometry» también responde 429 (sonda, abajo) |
+| Mensaje de error del 429 | FAIL_REAL en 3be48b81 → PASS_REAL instalado en `645dda7a` | Se mostraba «cuota, cooldown o límite de intentos» del candidato siguiente en vez del 429 real. Ahora: «El proveedor limitó las peticiones de «axx1.1» (HTTP 429)…». Prueba de regresión falla sin el cambio y pasa con él; 99 pruebas de chat/router/Acts pasan. En la app instalada, un chat real muestra «Tu cuenta del proveedor alcanzó su límite de uso mensual (HTTP 429); afecta a todas sus conexiones…» |
+| LIVE HUD, «Más», selector de modelo, Esc×2 | PASS_REAL instalado | [evidence-evolve](../recovery/evidence-evolve/README.md) |
+| Catálogo, 48 accesos (regresión sobre 3be48b81) | PASS_REAL instalado | 41 abren su vista real con contenido, sin llamadas 5xx/fallidas ni errores de consola. 7 no son vistas por diseño: Alcance abre su bandeja (comprobada: «Todo, a tu alcance», pestañas, añadir archivos), Dictado su panel de consentimiento, el Tour el recorrido; Enfocar, Estudio 3D, Magic Pen y Música no se abrieron por tener efectos (sus PASS_REAL de 0.37.1@f607379f siguen vigentes) |
+| Spaces: ciclo de vida (regresión sobre 3be48b81) | PASS_REAL instalado | «RESTORE regresión 22-12» (LIGHT, ATLAS): READY→PAUSED→READY→SUSPENDED→READY→ARCHIVED, revisión 1→6 releída; reanudar un archivado se rechaza (400) |
+| Acts, equipos, OMNIS, supervisor, Nexus, gobernador, HYPERDRIVE, estado ambiental | PASS_REAL instalado (lectura) | 13 Acts, 11 equipos, 19 Spaces, 1 misión Autopilot; todos los endpoints responden 200; el estado ambiental incluye el nuevo campo `cursors` |
+| Cursores de Acts sobre el escritorio | BLOCKED | Requiere una acción real aprobada por el propietario y un proveedor con cuota |
+| Instalación `645dda7a` (0.37.1, sin publicar) | INSTALLED | Árbol limpio; hashes 4/4; Defender 4/4 sin amenazas, protección activa, 0 detecciones en 24 h; Companion PASS. Primer intento: salida 1 porque la sonda de pruebas reinició AXX durante la verificación. Segundo: archivos PASS e `INSTALLED_RUNTIME_STARTED`; `axx-backend.exe` coincide con la compilación (`ea871a83…`). El código de salida del segundo no se recogió: la consola que lo lanzó sigue esperando |
+| REFLEX por voz sin cuota de proveedor (`645dda7a`) | PASS_REAL instalado | Micrófono simulado, «abre la calculadora» → ruta R0 sin modelo, `foreground_verified`, 6,2 s, respuesta hablada |
+| LIVE: reabrir el micrófono | PASS_REAL instalado (micrófono simulado) | Pista cortada → «Abrir micrófono» → misma sesión y orden siguiente entendida. Micrófono físico: NOT_TESTED |
+| Órdenes sobre Windows justo después de abrir AXX | FAIL_REAL en `645dda7a` → corregido en fuente | Tres órdenes seguidas fallaron durante ~45 s. WSL abre el puerto 4000 mucho antes de que la pasarela pueda atender (16:08:35 frente a 16:09:56 UTC) y AXX lo tomaba por lista. Ahora exige `/health` 200, espera hasta 150 s (antes 35 s; arranque frío medido ~100 s) y una orden cancelada no queda bloqueada. Arranque frío real con la fuente corregida: 24,9 s y `/health` 200. Sin instalar |
+| LIVE dice «Te escucho por Native Live» con Native desactivado | FAIL_REAL en `645dda7a` → corregido en fuente | Al reabrir el micrófono se mostraba el modo elegido sin mirar la admisión (`allowed: false`). `test-one-touch-live-ui.py` falla sin el cambio. Sin instalar |
+| Cronómetro, calculadora, texto, imágenes, ventanas abiertas, alcance, lector (`645dda7a`) | PASS_REAL instalado | «Ventanas abiertas» sale vacío si se pide con la pasarela aún arrancando (fila anterior); con ella lista, 8 ventanas. Temporizador: NOT_TESTED en esta instalación |
+
+Sonda `/axx-api/providers/probe` (22-12): `axx1.1`/deepseek-v4.1-flash, `axx1.1`/gemma4:31b y «AXX Ultra Geometry»/gemma4:31b responden igual: HTTP 429 «reached your monthly usage limit». Es el límite mensual de la cuenta de Ollama Cloud, no de una conexión ni de AXX: cambiar a otra conexión Ollama no lo resuelve. Vías del propietario: esperar el reinicio mensual de Ollama, ampliar su plan (compra, decisión suya), esperar el reinicio semanal de AX Connect (26-12) o autorizar Gemini (`axx55`, clave en Vault) con su presupuesto. AXX no cambia de proveedor ni compra solo.
+
+## RESTORE · versión unida 0.38.2 instalada (2026-12-22)
+
+Une las ramas de RESTORE, Resonance, Sentinel, Microsoft, vídeos, Atmósfera/Nimbus y la edición de vídeo de Codex. Fuente `6832c50f`, subida a `claude/axx-vertex` y `codex/axx-skyline-final`; compilada desde `50e8bdca` (después solo cambian dos pruebas).
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Suite de backend | 3.979 pasan, 14 fallan | 5 por pruebas desfasadas (corregidas), 4 por carga (pasan solas), 5 ya fallaban en `3b725948`: 3 de `test_windows_automation`, 2 de `test_ui_core_closures_real` |
+| Instalación 0.38.2 | INSTALLED | Hashes 4/4; Defender 4/4 sin amenazas, protección activa, 0 detecciones en 24 h; Companion PASS; `providers.json` idéntico |
+| Órdenes sobre Windows justo después de abrir AXX | PASS_REAL instalado | WSL parado 80 s: 14,1 s, 3,8 s y 1,3 s; antes fallaban tres seguidas |
+| Chat | PASS_REAL instalado | Respuesta correcta en 11,1 s con mimo-v2.6-flash configurado |
+| LIVE por voz (micrófono simulado) | PASS_REAL instalado | Orden por R0 verificada y pregunta por R1 respondida y hablada. Al reabrir el micrófono dice «Hybrid: Native Live no está disponible» y conserva la sesión. Micrófono físico: NOT_TESTED |
+| Acts en Spaces con herramientas | PASS_REAL instalado | FORGE creó `notas.md` exacto en 15 s, 3 llamadas a mimo-v2.6-pro, 0,0008 USD estimados |
+| Acts en Spaces sin herramientas | FAIL_REAL en 0.38.2 → corregido en fuente (0.38.3) | FORGE generaba `materials_app.py` para cualquier encargo y reintentaba con Kimi (0,0135 USD). `test_forge_without_tools.py` |
+| Nombre del Act duplicado en el chat | FAIL_REAL en 0.38.2 → corregido en fuente (0.38.3) | El modelo repetía la etiqueta que ve en el historial |
+| Atmósfera | PASS_REAL instalado (abre) | Panel con sus escenas, sin errores. No se lanzó ninguna escena sobre el escritorio |
+| Avatar al desacoplar el Notch | PASS_REAL instalado | Tres ciclos acoplar/desacoplar por la API de la app: entero y nítido |
+| Magic Pen | PARTIAL | Abre sin errores; no se repitió un dibujo real en esta versión |
+| Varias ventanas con el mismo título | Decisión de diseño | `51e63f14` (18-12) trae al frente la primera ventana para que «abre Chrome» funcione con varias abiertas. `test_ambiguous_background_windows_are_not_focused` describe la regla anterior y sigue fallando; no se ha cambiado |
+
+## RESTORE · 0.38.3 instalada y teléfono 0.2.37 (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Instalación 0.38.3 | INSTALLED | Fuente `d449c66b`; hashes 4/4; Defender 4/4 sin amenazas y activo; Companion PASS; `INSTALLED_RUNTIME_STARTED` |
+| Acts en Spaces sin herramientas | PASS_REAL instalado | FORGE creó el archivo pedido: 15 s, 1 llamada, 0,00009 USD |
+| Ollama Cloud (Chat) | PASS_REAL instalado | «17 por 23» → 391; ruta registrada `axx1.1` / `mimo-v2.6-flash`; 17,8 s hasta ver la respuesta, 4,6 s de ellos en el modelo |
+| REFLEX por voz (micrófono simulado) | PASS_REAL instalado | «abre la calculadora» → R0, sin modelo, `action_verified` en 8,3 s |
+| Hybrid por voz (micrófono simulado) | PASS_REAL instalado | «capital de Francia» → R1 con `mimo-v2.6-flash`, respuesta hablada. Texto de la respuesta: no registrado por la sonda |
+| Gemini Native | NOT_TESTED | `NATIVE_DISABLED`; lo activa el propietario porque gasta presupuesto |
+| AX Connect: sesión y catálogo | PASS_REAL instalado | Autenticado, ejecutor listo, 9 modelos |
+| AX Connect: Acts y uso automático | BLOCKED (reserva) | 1 % semanal hasta el 26-12, reserva del 30 % |
+| Magic Pen: explicación y diagrama 2D | PASS_REAL instalado | Ventana de prueba propia; leyó «Circuito de riego 4827» y sus tres piezas (13 s) y dibujó un diagrama de 3 pasos (33 s). Salió por AX Connect `gpt-6.1-sol`, elegido a mano en Magic Pen: la reserva solo frena a los Acts, así que estas dos pruebas gastaron cuota semanal del propietario. 3D: NOT_TESTED |
+| Catálogo, 50 accesos | PASS_REAL instalado (apertura) | 43 abren su vista sin errores. Alcance, Dictado y Música abren su panel; Magic Pen arriba; Enfocar arrancó y se canceló; Estudio 3D cambia de modo; «Las tres aperturas» muestra su tarjeta 1 / 3 |
+| Acts Studio: «No se pudo cargar Acts» | FAIL_REAL → corregido en fuente (0.38.4) | Error falso: la carga del arranque fallaba y las siguientes, correctas, volvían a mostrar ese texto. `test-spaces-acts-ui.cjs` |
+| Temporizador | PASS_REAL instalado | 3 s: `running` → `completed`, con aviso |
+| «Conectar IA» y traductor con proveedor propio | FAIL_REAL → corregido en fuente (0.38.4) | Rechazaba `mimo-v2.6-flash`: el servidor solo anunciaba el modelo guardado en la conexión, no el elegido en Inteligencia. `test_the_owners_chosen_model_is_announced` |
+| Ventanas abiertas con el avatar en el Notch | FAIL_REAL → corregido en fuente (0.38.4) | Ajustes desde la bandeja, voz o chat: la ventana se veía pero los clics la atravesaban. Arreglo probado en vivo en la app; `test-desktop-frontend.cjs` falla sin él |
+| Teléfono (Samsung A21s) | PHYSICAL (instalación) | 0.2.37 (58) sobre la 0.2.36, datos conservados, «Sincronizado». Chat, voz y widgets en el teléfono: NOT_TESTED |
+| Consumo de Ollama | Revisado | Las 446 llamadas de «AXX Ultra Geometry» del 22-12 son sobre todo de la misión FORJA (23:41–00:27), anterior al cambio a modelos baratos. Últimas 24 llamadas: ninguna a Kimi |
+
+## RESTORE · 0.38.4 instalada (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Instalación 0.38.4 | INSTALLED | Fuente `ae53b3f2`; hashes 4/4; Defender 4/4 sin amenazas y activo, 0 detecciones en 24 h; Companion PASS; `INSTALLED_RUNTIME_STARTED`; `providers.json` idéntico |
+| Ventanas abiertas con el avatar en el Notch | PASS_REAL instalado | Notas y Alcance colocadas y con zona pulsable; al cerrarlas queda solo la del Notch. Zona comprobada en la app, sin clic físico de ratón |
+| «Conectar IA» y traductor con proveedor propio | PASS_REAL instalado | Conecta; «El tanque azul está vacío.» → «The blue tank is empty.» con `mimo-v2.6-flash` |
+| Acts Studio sin error falso | PASS_REAL instalado | 14 tarjetas, sin mensaje de error tras abrir AXX |
+| Ctrl+Alt+Espacio | BLOCKED_EXTERNAL | Otro programa tiene la tecla (Windows 1409); AXX lo avisa y usa Alt+Mayús+A |
+
+### Pruebas adicionales sobre la 0.38.4 instalada
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Radial | PASS_REAL instalado | Chat, Archivos, Conectar IA, Todas las herramientas y Herramientas abren su destino |
+| Design Lab | PASS_REAL instalado (apertura) | Abre con vista real y cierra sin cambiar preferencias. Aplicar un estilo: NOT_TESTED |
+| Grabar pantalla, Espacio orgánico | PARTIAL | Vista y controles sin errores; no se grabó ni se creó un cuaderno |
+| TaskGraph con dos Acts | PASS_REAL instalado | ATLAS planificó FORGE → SENTINEL (`depends_on`); archivo exacto y revisión «APROBADO»; 42 s, 0,0038 USD |
+| OMNIS, supervisor, estado ambiental | PASS_REAL instalado (lectura) | HTTP 200 con datos |
+| Computer Use: leer, escribir y pulsar | PASS nativo desde fuente | Ventana de prueba propia: `uia_value_readback`, botón pulsado y archivo escrito; un control inventado se rechaza. Por la app instalada exige aprobar la tarjeta: BLOCKED (propietario) |
+| Repuesto de FORGE | FAIL_REAL → corregido en fuente (0.38.5) | Una respuesta vacía de MiMo Pro llamaba a Kimi; ahora `deepseek-v4.1-flash` |
+| Modelo mostrado en Inteligencia | FAIL_REAL → corregido en fuente (0.38.5) | «Proveedor principal» mostraba deepseek mientras se usaba `mimo-v2.6-flash` |
+| Dos pruebas UIA que fallaban | Corregidas | Ejecutan el camino de reserva que describen (`AXX_UIA_RESIDENT_POOL=0`), sin cambiar lo que exigen |
+
+## RESTORE · 0.38.5 instalada (2026-12-22)
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Instalación 0.38.5 | INSTALLED | Fuente `930791d6`; hashes 4/4; Defender 4/4 sin amenazas y activo; Companion PASS; `INSTALLED_RUNTIME_STARTED`; `providers.json` idéntico |
+| Modelo mostrado en Inteligencia | PASS_REAL instalado | «axx1.1 · mimo-v2.6-flash» y «Lista · mimo-v2.6-flash» |
+| Equipo FORGE → SENTINEL | PASS_REAL instalado | Archivo exacto, 96 s, ninguna llamada a Kimi. 0,0031 USD contabilizados; 9 intentos de SENTINEL no salieron de AXX (`upstream_attempted: false`, sin coste): una respuesta vacía pausó 30 s toda la conexión. Corregido en fuente, sin instalar: `test_h05_an_empty_reply_does_not_pause_the_connection_but_an_outage_does`. En esta misión FORGE no necesitó el repuesto: el cambio se comprueba con `test_syndicate_operational.py` |
+| Chat y ventanas con el Notch | PASS_REAL instalado | 144 en 8 s; Notas pulsable con el avatar acoplado |
+
 ## Próxima acción exacta
 
 1. Companion: **PASS, 268 pruebas + 1 SKIP** (16 + 155 + 90 + 8) sobre los inputs de `178de2de`; recibo en `build/companion-validation.json` (copia en `build/skyline/companion-178de2de.json`). Validación física: recibo aparte, no ejecutada. Regenerar solo si cambia un input del contrato. Regenerado sobre fae63a3f: **PASS** (16 + 155 + 90 + 8, 1 SKIP). De 298 entradas solo `backend/actions/uia_worker.ps1` difiere del commit, por la diferencia de finales de línea ya conocida. Validación física de Companion: no ejecutada.
@@ -200,4 +344,22 @@ Fallos previos no causados por este cambio: 3 en `backend/actions/tests/test_win
 
 El estado anterior íntegro se conserva en [historial al recuperar SKYLINE](PROJECT_INFINITY_HISTORY-SKYLINE-20261220.md), además del [historial OMEGA](PROJECT_INFINITY_HISTORY-20261218.md). Sus estados operativos son históricos; no sustituyen este checkpoint.
 
-[VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).
+[EVOLVE](PROJECT-EVOLVE.md) · [VERTEX](PROJECT-VERTEX.md) · [APEX](PROJECT-APEX.md) · [APEX II](PROJECT-APEX-PHASE-II.md) · [PRESENCE](PROJECT_PRESENCE.md) · [FF01–FF30](FREEFALL-PARITY.md) · [R01–R89](PRESENCE-ACCEPTANCE.csv) · [aceptación](FINAL-ACCEPTANCE-PROCEDURE.md) · [SENTINEL](../security/SENTINEL-CODEX-HANDOFF.md) · [expediente Defender](../security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md).
+
+## RESTORE · preparado para 0.38.6 (2026-12-22)
+
+| Función | Estado | Evidencia y límite |
+|---|---|---|
+| Grabar pantalla | PASS_REAL instalado (0.38.5) | 41 fotogramas, 3,0 s, 500×234, solo mi ventana de prueba; clip borrado |
+| Gemini Native en la app | FAIL_REAL → corregido en fuente | Admitido, pero `WEBSOCKETS_UNAVAILABLE`: el paquete no estaba en el lock ni en la compilación |
+| Gemini bloqueado tras un corte | FAIL_REAL → corregido en fuente | El intento fallido dejó 0,50 USD apartados; al reiniciar, `METER_UNAVAILABLE` sin forma de cerrarlo. Se mantiene el bloqueo ante la duda y se añade una acción del propietario que cuenta la reserva entera como gastada |
+| Tope diario de Gemini | INSTALLED (ajuste) | 20 USD al día por orden del propietario; 0,50 USD por sesión |
+| Gemini Native desde fuente | PROVIDER_REAL | Conectó en 1,1 s, transcribió «¿Cuál es la capital de Francia?» y habló la respuesta ~1 s después; 0,002656 USD estimados. Solo audio, voz grabada |
+| Control del PC por Chat | PASS_REAL instalado (0.38.5) | Ventana de prueba propia: tarjeta aprobada, botón pulsado, archivo escrito. Una pulsación por orden; con dos ventanas de igual título se niega y ahora lo explica |
+| Dictado: reconocimiento | PASS_REAL instalado (0.38.5, micrófono simulado) | «El cardín necesita agua todos los días.» (dijo «jardín»), ASR local, `external_calls: 0`; «Colocar» lo escribió en el chat sin enviarlo |
+| Dictado: permiso con el avatar en el Notch | FAIL_REAL → corregido en fuente | Panel con `visibility: hidden` si no hay hueco junto al chat, y botón recortado (400 px para 537). `test-desktop-frontend.cjs` falla sin el arreglo |
+| Design Lab: aplicar un estilo | PASS_REAL instalado (0.38.5) | «Aurora Glass» se aplicó y se guardó; el estilo del propietario se restauró byte a byte |
+| Design Lab: deshacer tras aplicar | FAIL_REAL → corregido en fuente | Cada apertura empezaba sin historial. Prueba con y sin el arreglo |
+| Magic Pen 3D (Gemma 4) | FAIL_REAL → corregido en fuente | Falló en la etapa 4 («Extremo de conexión inexistente») por ignorar piezas de etapas previas. La misma respuesta real compone 23 piezas con el arreglo |
+| Pausa de 30 s por respuesta vacía | FAIL_REAL → corregido en fuente | `d8657375` |
+| `test-dictation-runtime.cjs` | PASS con un fallo intermitente | 1 fallo de 4 (espera de 15 s al recargar); no se investigó |

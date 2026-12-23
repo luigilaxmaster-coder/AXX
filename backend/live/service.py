@@ -64,7 +64,7 @@ def default_profile() -> dict[str, Any]:
             'R1': {'name': 'Rápida', 'candidate': 'deepseek-v4.1-flash:1214', 'model': '', 'inference': True},
             'R2': {'name': 'Razonamiento', 'candidate': 'mimo-v2.6-pro', 'model': '', 'inference': True},
             'R3': {'name': 'Visión y herramientas',
-                   'candidates': ['kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b'],
+                   'candidates': ['gemma4:31b', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'kimi-k2.7-code'],
                    'model': '', 'inference': True},
         },
         'features': {'auto_window': True, 'live_context': True, 'computer_use': True,
@@ -644,6 +644,10 @@ class LiveService:
                 self.systemone = None
             return {'profile': updated, 'updated_at': now, 'backup_created': True, 'revision': hashlib.sha256(json.dumps(updated, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]}
 
+    def settle_native_budget(self) -> dict[str, Any]:
+        """Owner-only: book unresolved Native holds as spent so Native can be admitted again."""
+        return self.native_meter.charge_unresolved()
+
     def restore_profile(self) -> dict[str, Any]:
         with self._lock:
             current = self.load_profile()
@@ -788,10 +792,10 @@ class LiveService:
                 'R1': {'name': 'Rápida', 'inference': True, 'candidate': 'deepseek-v4.1-flash:1214',
                        **pick((selected_models['R1'], 'deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash'))},
                 'R2': {'name': 'Razonamiento', 'inference': True, 'candidate': 'mimo-v2.6-pro',
-                       **pick((selected_models['R2'], 'mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4.1-flash:1214'))},
+                       **pick((selected_models['R2'], 'mimo-v2.6-pro', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash'))},
                 'R3': {'name': 'Visión y herramientas', 'inference': True,
-                       'candidates': ['kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b'],
-                       **pick((selected_models['R3'], 'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b', 'deepseek-v4.1-flash:1214'))},
+                       'candidates': ['gemma4:31b', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'kimi-k2.7-code'],
+                       **pick((selected_models['R3'], 'gemma4:31b', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'deepseek-v4.1-flash:1214', 'kimi-k2.7-code'))},
             },
             'manual_selection_preserved': True, 'ax_connect_reserve_percent': 30,
             'auto_purchase_credits': False,
@@ -1969,7 +1973,7 @@ class LiveService:
                         + (f"diario Native ${budget['native_live']['meter']['daily']['estimated_cost_usd']:.4f} (estimado)"
                            if budget['native_live']['meter']['available'] else 'medidor Native no disponible; Native bloqueado')),
              'remediation': None if budget['native_live']['meter']['available'] else
-                            'Revisa el almacenamiento y reconcilia el uso estimado antes de reactivar Native.'},
+                            'Una sesión de Gemini se cortó sin confirmar su gasto. Da ese gasto por hecho para volver a usar Gemini.'},
         ]
         issues = [{'id': c['id'], 'label': c['label'], 'status': c['status'], 'remediation': c['remediation']}
                   for c in components if c['status'] in ('NEEDS_ACTION', 'UNAVAILABLE', 'CLIENT_CHECK_REQUIRED', 'DEGRADED')
@@ -4054,15 +4058,50 @@ class LiveService:
         if session.audio_active and not session.paused:
             session.state = 'listening'
 
+    def manual_connection_route(self, profile: dict[str, Any], route: str) -> dict[str, Any] | None:
+        """The owner's explicit LIVE model on a local or API connection (Ollama Cloud keeps the catalogue path).
+
+        Returns None when the profile is automatic or on Ollama Cloud. Never substitutes another provider:
+        an unready choice comes back unavailable with the reason."""
+        provider = profile.get('provider') or {}
+        name, model = str(provider.get('connection') or ''), str(provider.get('manual_model') or '').strip()
+        if provider.get('auto_model') is not False or not name or not model or route not in ('R1', 'R2'):
+            return None
+        config = None
+        if self.config_getter:
+            try:
+                config = self.config_getter()
+            except Exception:
+                config = None
+        entry = next((p for p in ((config or {}).get('providers') or [])
+                      if isinstance(p, dict) and p.get('name') == name), None)
+        if entry is not None and (entry.get('kind') == 'ollama_cloud' or 'ollama.com' in str(entry.get('base_url') or '')):
+            return None
+        from backend.inference.intelligence_profile import provider_is_ready
+        local = bool(entry) and (entry.get('kind') == 'ollama'
+                                 or str(entry.get('base_url') or '').startswith(('http://127.0.0.1', 'http://localhost')))
+        known = {str(entry.get('model') or '')} if entry else set()
+        for key in ('fallback_models', 'models', 'supported_models'):
+            known.update(str(m) for m in ((entry or {}).get(key) or []) if isinstance(m, str))
+        reason = ('la conexión elegida no existe' if entry is None else
+                  'la conexión elegida no está lista (activa, con clave y con uso autorizado)'
+                  if not provider_is_ready(entry, budget_mode='owner_choice') else
+                  'el modelo elegido no pertenece a esa conexión' if not local and model not in known else None)
+        return {'available': reason is None, 'route': route, 'model': model if reason is None else None,
+                'provider_name': name if reason is None else None, 'selection_mode': 'manual',
+                'reason': 'elección del propietario' if reason is None else reason + '; no se cambia de proveedor'}
+
     def _request_followup(self, session: LiveSession, text: str, *, source: str,
                           intent_revision: int, primary: Any = None) -> None:
         plan = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_reasoning(text)
-        route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
-                                 preferred_model=plan.get('model'))
-        names = route.get('providers') or []
-        routing = {'available': bool(route.get('inference') and names), 'route': plan['route'],
-                   'model': route.get('model'), 'provider_name': names[0] if names else None,
-                   'selection_mode': 'manual', 'reason': route.get('reason')}
+        routing = self.manual_connection_route(session.profile, plan['route'])
+        if routing is None:
+            route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
+                                     preferred_model=plan.get('model'))
+            names = route.get('providers') or []
+            routing = {'available': bool(route.get('inference') and names), 'route': plan['route'],
+                       'model': route.get('model'), 'provider_name': names[0] if names else None,
+                       'selection_mode': 'manual', 'reason': route.get('reason')}
         followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
                     'primary': primary, 'conversation_id': session.conversation_id,
                     'live_session_id': session.live_session_id, 'at': self.wall_clock(), 'routing': routing}

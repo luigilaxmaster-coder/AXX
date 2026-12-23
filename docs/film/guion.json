@@ -1,0 +1,744 @@
+{
+ "01-axx": {
+  "titulo": "Axx",
+  "voz": [
+   [
+    "a",
+    "Hay algo despierto en tu escritorio.",
+    "calma",
+    0.7
+   ],
+   [
+    "b",
+    "No es otra ventana.",
+    "",
+    4.35
+   ],
+   [
+    "c",
+    "Soy Axx.",
+    "calma",
+    7.0
+   ],
+   [
+    "d",
+    "Señala, y te lo explico.",
+    "",
+    9.35
+   ],
+   [
+    "e",
+    "Habla, y lo escribo.",
+    "",
+    12.95
+   ],
+   [
+    "f",
+    "Pídeme ayuda, y traigo a mi equipo.",
+    "emocion",
+    16.75
+   ],
+   [
+    "g",
+    "Cambio de forma. Nunca de dueño.",
+    "calma",
+    21.6
+   ],
+   [
+    "h",
+    "Tú decides. Yo me encargo.",
+    "",
+    26.5
+   ]
+  ]
+ },
+ "02-magic-pen": {
+  "titulo": "Magic Pen",
+  "voz": [
+   [
+    "a",
+    "Hay preguntas que no se escriben.",
+    "calma",
+    1.0
+   ],
+   [
+    "b",
+    "Se señalan.",
+    "calma",
+    4.0
+   ],
+   [
+    "c",
+    "Rodea lo que no entiendes.",
+    "",
+    6.4
+   ],
+   [
+    "d",
+    "Yo miro justo ahí.",
+    "",
+    10.9
+   ],
+   [
+    "e",
+    "Y te lo explico, al lado de tu dibujo.",
+    "",
+    14.0
+   ],
+   [
+    "f",
+    "Magic Pen. Pregunta con la mano.",
+    "calma",
+    20.0
+   ]
+  ]
+ },
+ "03-voz": {
+  "titulo": "Voz",
+  "voz": [
+   [
+    "a",
+    "Una idea dura muy poco.",
+    "calma",
+    0.9
+   ],
+   [
+    "b",
+    "Dila.",
+    "",
+    4.05
+   ],
+   [
+    "c",
+    "Yo la escribo. Tú la revisas.",
+    "",
+    6.3
+   ],
+   [
+    "d",
+    "Te leo en voz alta.",
+    "",
+    11.2
+   ],
+   [
+    "e",
+    "Traduzco. Subtitulo.",
+    "",
+    15.2
+   ],
+   [
+    "f",
+    "Y esta voz que escuchas, es la mía.",
+    "calma",
+    19.9
+   ]
+  ]
+ },
+ "04-acts": {
+  "titulo": "Acts",
+  "voz": [
+   [
+    "a",
+    "Puedo hacerlo solo.",
+    "calma",
+    0.9
+   ],
+   [
+    "b",
+    "Pero prefiero un equipo.",
+    "",
+    3.55
+   ],
+   [
+    "c",
+    "Cada Act tiene su modelo, su voz y sus permisos.",
+    "",
+    6.8
+   ],
+   [
+    "d",
+    "Uno escribe. Otro diseña. Otro lo pone a prueba.",
+    "",
+    12.15
+   ],
+   [
+    "f",
+    "También puedo mover el ratón por ti.",
+    "",
+    18.1
+   ],
+   [
+    "g",
+    "Pero antes, te pregunto.",
+    "calma",
+    20.8
+   ],
+   [
+    "e",
+    "Nada se integra, hasta que tú lo apruebas.",
+    "calma",
+    24.4
+   ]
+  ]
+ },
+ "05-tuyo": {
+  "titulo": "Tuyo",
+  "voz": [
+   [
+    "a",
+    "Veinticinco minutos. Solo tuyos.",
+    "calma",
+    0.8
+   ],
+   [
+    "b",
+    "Una nota. Una lista. Una cuenta.",
+    "",
+    5.4
+   ],
+   [
+    "c",
+    "Lo convierto. Lo limpio. Lo grabo.",
+    "",
+    10.3
+   ],
+   [
+    "d",
+    "Vivo en el borde de tu pantalla.",
+    "",
+    14.7
+   ],
+   [
+    "e",
+    "Y si te levantas, voy contigo.",
+    "",
+    19.7
+   ],
+   [
+    "f",
+    "Veinticuatro formas. Nueve paletas. Una sola presencia.",
+    "",
+    24.5
+   ],
+   [
+    "g",
+    "Hazme tuyo.",
+    "calma",
+    31.9
+   ]
+  ]
+ },
+ "06-un-dia": {
+  "titulo": "Un día con Axx",
+  "voz": [
+   [
+    "a",
+    "Empieza el día.",
+    "calma",
+    1.3
+   ],
+   [
+    "b",
+    "Hablas. Y queda escrito.",
+    "",
+    5.0
+   ],
+   [
+    "c",
+    "Señalas. Y lo entiendes.",
+    "",
+    10.0
+   ],
+   [
+    "d",
+    "Conviertes. Traduces. Escuchas.",
+    "",
+    15.0
+   ],
+   [
+    "e",
+    "El equipo trabaja. Tú apruebas.",
+    "",
+    20.2
+   ],
+   [
+    "f",
+    "Sales. Y sigo contigo.",
+    "calma",
+    25.4
+   ],
+   [
+    "g",
+    "Más de cuarenta funciones. Una sola presencia.",
+    "",
+    30.6
+   ],
+   [
+    "h",
+    "Se llama Axx.",
+    "calma",
+    38.4
+   ],
+   [
+    "i",
+    "Y es tuyo.",
+    "calma",
+    40.6
+   ]
+  ]
+ },
+ "07-despertar": {
+  "titulo": "Despertar",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "es",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "Hubo un tiempo en que las máquinas esperaban órdenes.",
+    "",
+    1
+   ],
+   [
+    "b",
+    "Todo estaba oscuro. Todo estaba callado.",
+    "",
+    5.5
+   ],
+   [
+    "c",
+    "Hasta que una aprendió a escuchar.",
+    "",
+    10.8
+   ],
+   [
+    "d",
+    "Aprendió a leer contigo, y a trabajar contigo.",
+    "",
+    15.2
+   ],
+   [
+    "e",
+    "Esta noche, tu escritorio despierta.",
+    "",
+    22
+   ]
+  ]
+ },
+ "08-abismo": {
+  "titulo": "Abismo",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "es",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "Aquí abajo no llega la luz.",
+    "",
+    1.6
+   ],
+   [
+    "b",
+    "Aquí terminan las ideas que nadie recuerda.",
+    "",
+    5.8
+   ],
+   [
+    "c",
+    "Una nota. Un archivo. Una frase.",
+    "",
+    9.8
+   ],
+   [
+    "d",
+    "Entonces bajo hasta el fondo, y las encuentro.",
+    "",
+    15.3
+   ],
+   [
+    "e",
+    "Y te las leo, en voz alta.",
+    "",
+    20.2
+   ],
+   [
+    "f",
+    "Porque nada se pierde del todo.",
+    "",
+    24.9
+   ]
+  ]
+ },
+ "09-lluvia": {
+  "titulo": "Lluvia",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "es",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "La ciudad nunca se calla.",
+    "",
+    1.2
+   ],
+   [
+    "b",
+    "Cada aviso, cada mensaje, cada ruido.",
+    "",
+    4.3
+   ],
+   [
+    "c",
+    "Todos quieren una parte de tu tiempo.",
+    "",
+    8.8
+   ],
+   [
+    "d",
+    "Yo te devuelvo veinticinco minutos de calma.",
+    "",
+    13.4
+   ],
+   [
+    "e",
+    "Ahora cierra los ojos, y respira.",
+    "",
+    18.2
+   ],
+   [
+    "f",
+    "El resto puede esperar.",
+    "",
+    22.4
+   ]
+  ]
+ },
+ "10-forja": {
+  "titulo": "Forja",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "es",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "Todo lo grande empieza en el fuego.",
+    "",
+    1
+   ],
+   [
+    "b",
+    "Escribes una línea, y saltan las chispas.",
+    "",
+    4.8
+   ],
+   [
+    "c",
+    "El metal se convierte, se limpia y toma forma.",
+    "",
+    9.4
+   ],
+   [
+    "d",
+    "Un golpe, y después otro golpe.",
+    "",
+    14.1
+   ],
+   [
+    "e",
+    "Hasta que deja de ser una idea.",
+    "",
+    17
+   ],
+   [
+    "f",
+    "Y empieza a ser tuya.",
+    "",
+    22
+   ]
+  ]
+ },
+ "11-la-puerta": {
+  "titulo": "La puerta",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "es",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "En medio del desierto, hay una puerta.",
+    "",
+    1.2
+   ],
+   [
+    "b",
+    "Muchos pasan sin pedir permiso.",
+    "",
+    5.5
+   ],
+   [
+    "c",
+    "Yo no soy así.",
+    "",
+    9.8
+   ],
+   [
+    "d",
+    "Yo llamo. Y espero.",
+    "",
+    14.2
+   ],
+   [
+    "e",
+    "Porque cada permiso lleva tu nombre.",
+    "",
+    18.7
+   ],
+   [
+    "f",
+    "La llave siempre es tuya.",
+    "",
+    22.9
+   ]
+  ]
+ },
+ "12-the-signal": {
+  "titulo": "The Signal",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "en",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "Somewhere in the dark, someone is speaking.",
+    "",
+    1.3
+   ],
+   [
+    "b",
+    "Most machines only hear noise.",
+    "",
+    6.2
+   ],
+   [
+    "c",
+    "I hear you.",
+    "",
+    9.9
+   ],
+   [
+    "d",
+    "Every word, written down.",
+    "",
+    13.4
+   ],
+   [
+    "e",
+    "Every page, read out loud.",
+    "",
+    18.2
+   ],
+   [
+    "f",
+    "Go ahead. I am listening.",
+    "",
+    23
+   ]
+  ]
+ },
+ "13-the-first-question": {
+  "titulo": "The First Question",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "en",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "The first question was never written.",
+    "",
+    1.6
+   ],
+   [
+    "b",
+    "It was drawn, by hand, on a wall.",
+    "",
+    5.25
+   ],
+   [
+    "c",
+    "Thousands of years later, nothing has changed.",
+    "",
+    10.2
+   ],
+   [
+    "d",
+    "Circle what you do not understand.",
+    "",
+    15.4
+   ],
+   [
+    "e",
+    "I will look right there.",
+    "",
+    18
+   ],
+   [
+    "f",
+    "And the wall will answer.",
+    "",
+    21.6
+   ]
+  ]
+ },
+ "14-the-crew": {
+  "titulo": "The Crew",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "en",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "Every great job needs a crew.",
+    "",
+    0.6
+   ],
+   [
+    "b",
+    "The first one writes the plan.",
+    "",
+    5.5
+   ],
+   [
+    "c",
+    "The second one designs the way in.",
+    "",
+    9
+   ],
+   [
+    "d",
+    "And the third one tries to break it.",
+    "",
+    13.4
+   ],
+   [
+    "e",
+    "But nobody moves, until you say the word.",
+    "",
+    17.9
+   ],
+   [
+    "f",
+    "This is your crew.",
+    "",
+    23.6
+   ]
+  ]
+ },
+ "15-twenty-four": {
+  "titulo": "Twenty-Four",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "en",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "People ask me what I look like.",
+    "",
+    1.2
+   ],
+   [
+    "b",
+    "That depends on the day.",
+    "",
+    5.2
+   ],
+   [
+    "c",
+    "Some days, I am a star.",
+    "",
+    8.5
+   ],
+   [
+    "d",
+    "Some days, I am all heart.",
+    "",
+    12.2
+   ],
+   [
+    "e",
+    "Twenty four shapes, and nine different palettes.",
+    "",
+    17
+   ],
+   [
+    "f",
+    "Only one of me.",
+    "",
+    24.9
+   ]
+  ]
+ },
+ "16-anywhere": {
+  "titulo": "Anywhere",
+  "narrador": {
+   "voz": "moss:axx-dante",
+   "idioma": "en",
+   "tono": 0.95
+  },
+  "voz": [
+   [
+    "a",
+    "You left your desk an hour ago.",
+    "",
+    1.2
+   ],
+   [
+    "b",
+    "The work is still there.",
+    "",
+    5.5
+   ],
+   [
+    "c",
+    "But tonight, the road is all yours.",
+    "",
+    9.1
+   ],
+   [
+    "d",
+    "So I came with you.",
+    "",
+    13.6
+   ],
+   [
+    "e",
+    "Your computer, in the palm of your hand.",
+    "",
+    17.4
+   ],
+   [
+    "f",
+    "Enjoy the road. I will be here.",
+    "",
+    22
+   ]
+  ]
+ }
+}

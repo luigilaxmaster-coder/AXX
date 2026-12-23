@@ -209,6 +209,23 @@ class DurableNativeAccountingTests(unittest.TestCase):
         self.assertFalse(reopened.available)
         self.assertEqual(self.reserve(reopened, 'new-process', amount=.5, cap=2)['reason'], 'METER_UNAVAILABLE')
 
+    def test_owner_can_book_an_unresolved_hold_as_spent_and_use_native_again(self):
+        meter = self.meter()
+        self.reserve(meter, 'lost', amount=.5, cap=2)
+        meter._db.execute("""UPDATE axx_native_live_reservations SET owner_identity=? WHERE reservation_id='lost' """,
+                          ('{"pid":99999999,"create_time":1.0}',))
+        meter._db.commit()
+        reopened = self.meter()
+        self.assertFalse(reopened.available)
+        self.assertEqual(reopened.charge_unresolved(), {'ok': True, 'charged': 1, 'charged_usd': .5, 'available': True})
+        self.assertEqual(reopened.daily_usage()['estimated_cost_usd'], .5)
+        self.assertEqual(reopened.daily_usage()['reserved_usd'], 0)
+        self.assertEqual(self.reserve(reopened, 'next', amount=.5, cap=.9)['reason'], 'DAILY_BUDGET_EXCEEDED')
+        self.assertTrue(self.reserve(reopened, 'next', amount=.5, cap=2)['allowed'])
+        # The running session keeps its own hold: nothing left to charge.
+        self.assertEqual(reopened.charge_unresolved()['charged'], 0)
+        self.assertEqual(reopened.daily_usage()['reserved_usd'], .5)
+
     def test_settlement_releases_only_hold_and_is_idempotent(self):
         meter = self.meter()
         self.reserve(meter, 'one')

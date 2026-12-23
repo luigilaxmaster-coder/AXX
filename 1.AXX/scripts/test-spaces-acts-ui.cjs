@@ -98,7 +98,8 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
    await page.evaluate(()=>window.__uiFailure=true);await page.evaluate(()=>Axx.acts.load().catch(()=>{}));
    assert.equal(await page.locator('.axx-acts-studio').getAttribute('aria-busy'),'false');
    assert.equal(await page.getByRole('button',{name:'Reintentar carga',exact:true}).count(),1);
-   await page.evaluate(()=>window.__uiFailure=false);
+   await page.evaluate(()=>{window.__uiFailure=false});await page.evaluate(()=>Axx.acts.load());
+   assert.doesNotMatch(await page.locator('.axx-acts-studio').innerText(),/No se pudo cargar Acts/,'a load that succeeds clears the previous load error');
    // Smart Intake: a dropped file is listed, can be prepared as a mission and added through the verified intake.
    await page.evaluate(()=>{window.__intake=[];const prev=Axx.backendRequest;Axx.backendRequest=async(m,p,b)=>{if(p.endsWith('/resources')){window.__intake.push([p,b.path]);return{resource:{resource_id:'r1',preview:{kind:'metadata'}},space:{revision:2}};}return prev(m,p,b);};
      const host=document.querySelector('.axx-space-portal').parentElement;Axx.spacesPortal.render(host,[{name:'informe.pdf',path:'C:/ensayo/informe.pdf'}]);});

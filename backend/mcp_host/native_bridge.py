@@ -158,8 +158,11 @@ class NativeMcpBridge:
         from backend.actions.tools import ToolResult
         if tool_name not in NATIVE_TOOLS: raise ValueError('Primitiva no permitida por la fachada nativa')
         item = None
+        # The start-up wake holds this lock for as long as WSL takes; a cancelled order must not wait for it.
+        while not self.lock.acquire(timeout=.1):
+            if cancelled.is_set(): return ToolResult(False, error='Cancelado antes de MCP', evidence={'cancelled': True})
         try:
-            with self.lock:
+            try:
                 if self.active and not self.active['finished'].is_set():
                     return ToolResult(False, error='La operación nativa anterior aún no terminó', evidence={'effect_uncertain': False})
                 if cancelled.is_set(): return ToolResult(False, error='Cancelado antes de MCP', evidence={'cancelled': True})
@@ -173,6 +176,7 @@ class NativeMcpBridge:
                         'started': False, 'done': False, 'finished': threading.Event()}
                 self.active = item
                 self.state = 'running'
+            finally: self.lock.release()
             reply = self.transport.request('tools/call', cancelled,
                 name=GATEWAY_TOOL if self.gateway else 'axx_native_execute', arguments={'ticket': item['ticket']})
             if self.gateway:
@@ -200,7 +204,8 @@ class NativeMcpBridge:
             was_cancelled = cancelled.is_set()
             cancelled.set()
             self.state = 'error'
-            return ToolResult(False, error=str(exc) if isinstance(exc,GatewayUnavailable) else 'La conexión de control del PC falló antes de confirmar el resultado (' + type(exc).__name__ + ').',
+            return ToolResult(False, error='Cancelado antes de ejecutarse en Windows.' if was_cancelled and not (item and item['started'])
+                              else str(exc) if isinstance(exc,GatewayUnavailable) else 'La conexión de control del PC falló antes de confirmar el resultado (' + type(exc).__name__ + ').',
                               evidence={'effect_uncertain': bool(item and item['started']), 'cancelled': was_cancelled,
                                         'native_started': bool(item and item['started']),
                                         'transport': 'anythingmcp_streamable_http' if self.gateway or self.configuration_error else 'mcp_streamable_http',

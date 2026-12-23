@@ -49,8 +49,8 @@ class UnifiedPolicyTests(unittest.TestCase):
     def test_vision_route_uses_r3(self):
         decision = self.policy.decide_task('¿Qué hay en pantalla?', needs_vision=True)
         self.assertEqual(decision['route'], 'R3')
-        self.assertEqual(decision['model'], 'kimi-k2.7-code')
-        self.assertEqual(decision['models_called'], ['kimi-k2.7-code'])
+        self.assertEqual(decision['model'], 'gemma4:31b')
+        self.assertEqual(decision['models_called'], ['gemma4:31b'])
 
     def test_systemone_review_or_clarify_avoids_generative_call(self):
         for label in ('review', 'clarify', 'do_not_act'):
@@ -219,6 +219,56 @@ class ReasonerBridgeTests(unittest.TestCase):
             'resume esto', decision, {})
         self.assertFalse(denied['ok'])
         self.assertEqual(denied['error'], 'NO_PROVIDER_AVAILABLE')
+
+
+class ScriptedAdapter(FakeAdapter):
+    def __init__(self, responses, **kwargs):
+        super().__init__(**kwargs)
+        self.responses = list(responses)
+
+    def route(self, envelope, **kwargs):
+        self.calls.append((envelope, kwargs))
+        return self.responses.pop(0)
+
+
+EXHAUSTED = {'ok': False, 'error': {'code': 'NO_PROVIDER_AVAILABLE', 'finish_reason': 'length',
+             'message': 'Response message contains neither valid text content nor tool_calls (finish_reason=length)'}}
+ANSWER = {'ok': True, 'message': {'role': 'assistant', 'content': 'Plan listo.'},
+          'usage': {'input_tokens': 50, 'output_tokens': 1800}}
+
+
+class ReasonerLengthRetryTests(unittest.TestCase):
+    def setUp(self):
+        self.policy = UnifiedIntelligencePolicy()
+
+    def test_r2_thinking_exhaustion_retries_once_with_bounded_budget(self):
+        adapter = ScriptedAdapter([EXHAUSTED, ANSWER])
+        result = make_adapter_reasoner(adapter, self.policy)('planifica', self.policy.decide_task('x', task='plan'), {})
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['text'], 'Plan listo.')
+        self.assertEqual([c[0]['generation']['max_tokens'] for c in adapter.calls], [512, 4096])
+        self.assertEqual(result['length_retry'], {'from_max_tokens': 512, 'to_max_tokens': 4096})
+        self.assertTrue(all(c[1]['budget_context']['subsystem'] == 'live_native' for c in adapter.calls))
+
+    def test_retry_happens_at_most_once(self):
+        adapter = ScriptedAdapter([EXHAUSTED, EXHAUSTED])
+        result = make_adapter_reasoner(adapter, self.policy)('planifica', self.policy.decide_task('x', task='plan'), {})
+        self.assertFalse(result['ok'])
+        self.assertEqual(len(adapter.calls), 2)
+
+    def test_other_failures_do_not_retry(self):
+        denied = {'ok': False, 'error': {'code': 'POLICY_BLOCKED', 'message': 'HTTP 402'}}
+        adapter = ScriptedAdapter([denied])
+        result = make_adapter_reasoner(adapter, self.policy)('planifica', self.policy.decide_task('x', task='plan'), {})
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['error'], 'POLICY_BLOCKED')
+        self.assertEqual(len(adapter.calls), 1)
+
+    def test_fast_route_uses_smaller_retry_budget(self):
+        adapter = ScriptedAdapter([EXHAUSTED, ANSWER])
+        result = make_adapter_reasoner(adapter, self.policy)('resume esto', self.policy.decide_task('resume esto'), {})
+        self.assertTrue(result['ok'])
+        self.assertEqual([c[0]['generation']['max_tokens'] for c in adapter.calls], [384, 2048])
 
 
 if __name__ == '__main__':

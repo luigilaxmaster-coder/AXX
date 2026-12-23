@@ -103,6 +103,9 @@ const {chromium}=requirePlaywright();
     assert.equal(await page.locator('#provider-advanced').evaluate(el=>el.open),true);
     await page.locator('#provider-kind').selectOption('groq');
     assert.equal(await page.locator('#provider-url').inputValue(),'https://api.groq.com/openai/v1');
+    // Name, URL, route and sensitivity live under «Más opciones» since the simpler API panel; open it like a user would.
+    await page.locator('#provider-more > summary').click();
+    assert.equal(await page.locator('#provider-more').evaluate(el=>el.open),true);
     await page.locator('#provider-name').fill('My Groq');
     await page.locator('#provider-key').fill('FIXTURE-ONLY-KEY');
     await page.locator('#provider-discover').click();
@@ -280,6 +283,8 @@ const {chromium}=requirePlaywright();
     assert.equal(await page.locator('#provider-advanced').evaluate(el=>el.open),true);
     assert.deepEqual(errors,[]);
     await page.locator('#provider-kind').selectOption('ollama');
+    // After the reload «Más opciones» starts closed again.
+    await page.locator('#provider-more > summary').click();
     await page.locator('#provider-name').fill('Ollama en mi equipo');
     await page.locator('#provider-model').selectOption('__manual__');
     await page.locator('#provider-model-manual').fill('qwen3:4b');

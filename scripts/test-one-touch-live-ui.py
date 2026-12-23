@@ -79,7 +79,7 @@ INIT_SCRIPT = r"""
       features: { auto_window: true, live_context: true, magic_pen: true } }
   });
   const engine = () => ({
-    schema_version: 1, mode: 'hybrid', experience_mode: 'automatic', effective_mode: 'hybrid', label: 'Automático',
+    schema_version: 1, mode: 'hybrid', experience_mode: 'automatic', effective_mode: 'native', label: 'Automático',
     hybrid_default: true, auto_native_opt_in: false, duplex_experimental: false,
     modes: [{ id: 'automatic', label: 'Automático' }, { id: 'hybrid', label: 'Hybrid' }, { id: 'native', label: 'Native Live' }],
     native_live: { admission: { allowed: false, reason: 'HYBRID_DEFAULT' }, vault_state: 'READY',
@@ -93,7 +93,8 @@ INIT_SCRIPT = r"""
     components: [
       { id: 'microphone', label: 'Micrófono', status: 'READY', detail: 'Micrófono de prueba', remediation: null },
       { id: 'ollama_cloud', label: 'Ollama Cloud', status: 'READY', detail: 'Conexión operativa', remediation: null },
-      { id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', detail: 'Créditos GDP: unverified', remediation: 'Verifica créditos GDP.' }
+      { id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', detail: 'Créditos GDP: unverified', remediation: 'Verifica créditos GDP.' },
+      { id: 'budget', label: 'Presupuesto', status: window.__ot.settled ? 'READY' : 'NEEDS_ACTION', detail: 'medidor Native', remediation: window.__ot.settled ? null : 'Gasto sin confirmar.' }
     ],
     issues: [{ id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', remediation: 'Verifica créditos GDP.' }],
     model_routes: { R1: { model: 'deepseek-v4.1-flash:1214' }, R2: { model: 'mimo-v2.6-pro' }, R3: { model: 'kimi-k2.7-code' } },
@@ -130,6 +131,17 @@ INIT_SCRIPT = r"""
       request: async (method, path, body) => {
         window.__ot.requests.push({ method, path, body });
         if (method === 'GET' && path === '/axx-api/live/profile') return { profile: profile() };
+        if (path === '/axx-api/intelligence/ranking') return { entries: [
+          { provider: 'cloud-a', kind: 'ollama_cloud', model: 'fast-model', connection: { configured: true, base_url: 'https://ollama.com/v1' },
+            availability: { ready: true }, performance: { avg_ms: 1700 }, recommendations: { live: { eligible: true, score: 2.3 } } },
+          { provider: 'api-b', kind: 'anthropic', model: 'big-model', connection: { configured: true, base_url: 'https://api.example.test' },
+            availability: { ready: true }, performance: { avg_ms: 9000 }, recommendations: { live: { eligible: true, score: 1.0 } } },
+          { provider: 'ollama-local', kind: null, model: 'small-local', connection: { configured: true, base_url: 'http://127.0.0.1:11434/v1' },
+            availability: { ready: true }, performance: {}, recommendations: { live: { eligible: true, score: 2.5 } } },
+          { provider: 'off-c', kind: 'gemini', model: 'off-model', connection: { configured: true }, availability: { ready: false, state: 'missing_key' },
+            performance: {}, recommendations: { live: { eligible: false, score: 0 } } }] };
+        if (path === '/axx-api/ollama/models') return { available: false, models: [], message: 'Ollama no disponible' };
+        if (path.startsWith('/axx-api/connect/usage')) return { available: true, personal_reserve_percent: 30, windows: [{ remaining_percent: 1 }] };
         if (method === 'POST' && path === '/axx-api/live/profile') {
           if (body?.patch?.engine) Object.assign(profile(), { engine: { ...profile().engine, ...body.patch.engine } });
           return { profile: profile(), backup_created: true, session_applied: { applied: Boolean(body?.live_session_id), native_started: false, native_stopped: false, history_preserved: true } };
@@ -149,6 +161,7 @@ INIT_SCRIPT = r"""
           if (body?.step === 3) window.__ot.setupCompleted = true;
           return { ok: true, step: body?.step, accepted: Object.keys(body?.data || {}), warnings: [], setup_status: setup() };
         }
+        if (path === '/axx-api/live/budget/settle') { window.__ot.settled = true; return { ok: true, charged: 1, charged_usd: 0.5, available: true }; }
         if (path === '/axx-api/live/setup/gemini') return { ok: true, connection: 'gemini', storage: 'vault_dpapi', verified: false, billing_verified: false };
         if (path === '/axx-api/live/engine/mode') {
           return { profile: profile(), session_applied: { applied: true, native_started: body?.mode === 'native', native_stopped: false, history_preserved: true } };
@@ -196,10 +209,19 @@ def check(page, base):
     page.wait_for_function("() => { const b = document.querySelector('#freefall-live-launch'); return b && b.getBoundingClientRect().width > 0; }", timeout=8000)
     page.click('#freefall-live-launch')
     page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
+    # The engine is set to native but admission is refused: LIVE must not claim Native before the blocked event arrives.
+    assert page.evaluate('() => Axx.freefallLive.effectiveMode') == 'hybrid'
     assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
     page.evaluate('() => window.__ot.emitFrame(0.005)')
     page.wait_for_function("() => Axx.freefallLive.capturing && document.querySelector('#ffl-state-label').textContent === 'Escuchando'", timeout=5000)
     assert page.evaluate("() => document.body.dataset.axxLiveState") == 'listening'
+
+    # Minimal HUD: secondary controls wait behind «Más» until asked for.
+    assert page.locator('#ffl-mic-toggle').is_visible() and page.locator('#ffl-stop').is_visible()
+    assert not page.locator('#ffl-share-screen').is_visible() and not page.locator('#ffl-quick-settings').is_visible()
+    page.click('#ffl-more')
+    assert page.locator('#ffl-more').get_attribute('aria-expanded') == 'true'
+    assert page.locator('#ffl-share-screen').is_visible() and page.locator('#ffl-quick-settings').is_visible()
 
     # HUD mode selection applies to the same live session.
     page.select_option('#ffl-hud-mode', 'hybrid')
@@ -327,7 +349,22 @@ def check(page, base):
         page.wait_for_function("() => document.getElementById('ffl-settings-body').innerText.trim().length > 20")
     page.click('[data-settings-tab="economy"]')
     assert 'Google Developer Program' in page.locator('#ffl-settings-body').inner_text()
+    # LIVE model: lightest ready model recommended, closed local and missing key shown honestly, choice saved as-is.
+    page.click('[data-settings-tab="intelligence"]')
+    body = page.locator('#ffl-settings-body').inner_text()
+    assert 'Mínimo recomendado: fast-model' in body, body[:400]
+    options = page.evaluate("() => [...document.querySelectorAll('#ffl-live-model option')].map(o => [o.textContent, o.disabled])")
+    assert any('small-local' in t and 'Ollama local no está abierto' in t and d for t, d in options), options
+    assert any('off-model' in t and 'falta la clave' in t and d for t, d in options), options
+    assert any('ChatGPT' in t and 'queda 1 %' in t and d for t, d in options), options
+    page.select_option('#ffl-live-model', label=next(t for t, d in options if t.startswith('big-model')))
+    page.click('#ffl-settings-save')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/profile' && r.body?.patch?.provider?.manual_model === 'big-model' && r.body.patch.provider.connection === 'api-b' && r.body.patch.provider.auto_model === false)")
     page.click('[data-settings-tab="diagnostics"]')
+    # An unconfirmed Gemini charge blocks Native; the owner closes it from here and the button goes away.
+    page.click('[data-settings-action="settle-budget"]')
+    page.wait_for_function("() => document.getElementById('ffl-settings-status').innerText.includes('$0.50')")
+    assert page.locator('[data-settings-action="settle-budget"]').count() == 0
     page.click('#ffl-repair-btn')
     page.wait_for_function("() => window.__ot.repairCalls >= 1")
     page.wait_for_function("() => document.getElementById('ffl-repair-results') && document.getElementById('ffl-repair-results').innerText.includes('asr_worker')")
@@ -345,6 +382,15 @@ def check(page, base):
     page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
     assert page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length") == starts_before
     assert page.evaluate("() => Axx.freefallLive.capturing") is False
+    # A dead microphone reopens from the Micrófono key by resuming the same session, not by a restart.
+    assert page.evaluate("() => Axx.freefallLive._state.stream") is None  # a resumed socket does not reopen capture by itself
+    starts_before = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length")
+    page.click('#ffl-mic-toggle')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/session/stop' && r.body?.reason === 'mic_reopen')")
+    page.wait_for_function(f"() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').length > {starts_before}")
+    reopen = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/session/start').pop().body")
+    assert reopen.get('resume_session_id') == 'live-ot-1', reopen
+    page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
     page.evaluate("() => Axx.freefallLive.stop()")
     page.wait_for_function("() => !Axx.freefallLive.active")
     assert page.evaluate("() => document.body.dataset.axxLiveState") == 'idle'

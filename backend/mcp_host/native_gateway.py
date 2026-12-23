@@ -7,6 +7,7 @@ import re
 import socket
 import sys
 from urllib.parse import urlsplit
+import urllib.request
 
 
 CONFIG_NAME = 'native-gateway.dpapi'
@@ -20,8 +21,11 @@ class GatewayUnavailable(ValueError):
 def ensure_gateway(config, state_dir, cancelled):
     def available():
         verify_wsl_network(config)
+        # WSL forwards the port long before the gateway inside can answer; only /health proves it is ready.
         url = urlsplit(config['gateway_url'])
-        with socket.create_connection((url.hostname,url.port),timeout=.5): pass
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f'http://{url.hostname}:{url.port}/health',timeout=2) as response:
+            if response.status != 200: raise ValueError('La pasarela aún no está lista.')
     try:
         available()
         return False
