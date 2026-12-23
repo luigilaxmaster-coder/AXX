@@ -660,10 +660,10 @@
       holdControlLocally();
       setState(snapshot.control.state === 'manual' ? 'paused' : 'needs_attention',
         snapshot.control.state === 'manual'
-          ? 'Control manual. No se reanudarán acciones ni captura automáticamente.'
+          ? 'Tienes el control: AXX no escucha ni actúa. Pulsa «Abrir micrófono» para volver a hablar.'
           : 'Entrada local detenida. La detención del escritorio requiere comprobación.');
     } else {
-      setState('idle', 'Control manual finalizado. No se han reanudado acciones, micrófono ni pantalla.');
+      setState('idle', 'Control manual finalizado. Pulsa «Abrir micrófono» para volver a hablar.');
     }
     return true;
   }
@@ -1739,7 +1739,7 @@
       S.session = ticket.session || { live_session_id: sid };
       S.active = true;
       // Only transport is recovered. No capture, queued text, tools or Native start is replayed.
-      setState(ticket.session?.state === 'paused' ? 'paused' : 'idle', 'Canal recuperado. Puedes escribir; termina e inicia LIVE para abrir el micrófono de nuevo.');
+      setState(ticket.session?.state === 'paused' ? 'paused' : 'idle', 'Canal recuperado. Pulsa «Abrir micrófono» para volver a hablar.');
       render();
     } catch {
       if (epoch !== S.lifecycle) return;
@@ -1821,7 +1821,9 @@
       if (activeProfile && typeof activeProfile.profile_id === 'string' && /^P[0-6]$/.test(activeProfile.preset || '')) {
         const effective = authCenter?.effective || {};
         const wantsPersistent = activeProfile.limits?.duration === 'until_revoked';
-        const alreadyApplied = effective.active === true
+        // «Tomar control» pauses the grant. Pressing LIVE again is the owner's decision to hand it back under the accepted profile.
+        const heldGrant = effective.paused === true && !options.reconnect;
+        const alreadyApplied = effective.active === true && !heldGrant
           && effective.level === activeProfile.preset
           && effective.profile_id === activeProfile.profile_id
           && (!wantsPersistent || effective.persistent === true)
@@ -1832,7 +1834,7 @@
           let applied = false;
           // Compatible operational grants renew without another owner dialog
           // while the accepted profile and its revision stay unchanged.
-          try {
+          if (!heldGrant) try {
             const renewed = await request('POST', '/axx-api/authorization/renew', {
               conversation_id: cid, profile_id: activeProfile.profile_id
             });
@@ -1968,6 +1970,8 @@
     if (reason !== 'socket_closed' && reason !== 'start_failed') resetReconnect();
     const ws = S.ws;
     const oldSession = S.sessionId;
+    // A session under manual control refuses microphone and orders for good: the owner's next start must not resume it.
+    const held = S.localControlHold || S.session?.manual_mode === true;
     stopTTS({ notifyBackend: false, reason });
     S.active = false;
     S.starting = false;
@@ -1991,8 +1995,8 @@
     if (stopBackend && oldSession) {
       try { await request('POST', '/axx-api/live/session/stop', { live_session_id: oldSession, reason }); } catch {}
     }
-    if (keepSessionId) S.lastSessionId = oldSession;
-    else if (oldSession) S.lastSessionId = oldSession;
+    if (held && !keepSessionId) S.lastSessionId = null;
+    else if (keepSessionId || oldSession) S.lastSessionId = oldSession;
     S.sessionId = null;
     S.session = null;
     S.localControlHold = false;

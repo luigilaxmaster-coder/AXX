@@ -46,6 +46,7 @@ def main():
               };
             }''')
             starts = page.evaluate('() => __ot.requests.filter(r=>r.path.endsWith("/session/start")).length')
+            page.click('#ffl-more')  # the key lives behind «Más» since the minimal HUD
             page.click('#ffl-takeover')
             page.wait_for_function('() => Axx.freefallLive._state.session.control?.state === "manual" && !Axx.oneTouchLive.state.controlPending')
             assert page.evaluate('() => __manual.stops>0 && Axx.freefallLive._state.stream===null && !Axx.freefallLive.capturing')
@@ -90,6 +91,23 @@ def main():
             page.wait_for_function('() => !Axx.oneTouchLive.state.controlPending')
             assert page.evaluate('() => !Axx.freefallLive.active && Axx.freefallLive._state.session === null && !Axx.freefallLive._state.localControlHold')
             checks.append('stop_rejects_late_takeover_response')
+            # Pressing LIVE after a takeover gives a session that listens: no resume of the held one, and the paused grant is authorized again.
+            page.evaluate('''() => {
+              const t=__axxLiveTransport, original=t.request;
+              t.request=async(m,p,b)=>{
+                if(p.startsWith('/axx-api/authorization/center')) return {profiles:[],active_profile:{profile_id:'pol-1',name:'Personal',preset:'P4',limits:{duration:'until_revoked'}},
+                  effective:{active:true,paused:true,persistent:true,level:'P4',profile_id:'pol-1'}};
+                if(p.startsWith('/axx-api/authorization/')) (window.__auth=window.__auth||[]).push(p);
+                return original(m,p,b);
+              };
+            }''')
+            page.evaluate('() => { void Axx.freefallLive.toggle(); }')
+            page.wait_for_function('() => Axx.freefallLive.active && Axx.freefallLive._state.stream')
+            body = page.evaluate('() => __ot.requests.filter(r=>r.path.endsWith("/session/start")).pop().body')
+            assert 'resume_session_id' not in body, body
+            assert page.evaluate('() => __auth') == ['/axx-api/authorization/authorize']
+            assert page.evaluate('() => {const n=__ot.frames.length;__ot.emitFrame(.1);return __ot.frames.length===n+1;}')
+            checks.append('live_after_takeover_starts_clean_and_listens')
             assert not errors, errors
             OUT.parent.mkdir(parents=True, exist_ok=True)
             paths = ['1.AXX/scripts/live/freefall-live.js', '1.AXX/scripts/live/one-touch-live.js',

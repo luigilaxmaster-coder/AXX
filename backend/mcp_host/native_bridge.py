@@ -55,11 +55,13 @@ class NativeMcpBridge:
                 'endpoint': self.gateway['gateway_url'] if self.gateway else None}
 
     def warm(self):
-        """Wake the owner's own gateway early: WSL sleeps while Axx is closed, and the first action paid 20-35 s or failed."""
+        """Wake the owner's own gateway and open the connection early: WSL sleeps while Axx is closed, and the first action paid for both."""
         with self.lock:
             if not self.gateway or self.closed: return False
-            try: return ensure_gateway(self.gateway, self.state_dir, self.warming)
-            except ValueError: return False  # the first real action retries and reports it
+            try:
+                self._start(self.warming)
+                return True
+            except (ValueError, OSError): return False  # the first real action retries and reports it
 
     def _start(self, cancelled):
         if self.configuration_error:

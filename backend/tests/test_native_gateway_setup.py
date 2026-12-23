@@ -86,6 +86,8 @@ class GatewayRecoveryTests(unittest.TestCase):
             self.assertFalse(bridge.warm())  # no gateway configured: nothing is started
             resume.assert_not_called()
             bridge.gateway = {'gateway_url': 'http://127.0.0.1:4000/mcp/x'}
+            with patch.object(bridge, '_start') as start:
+                self.assertTrue(bridge.warm()); start.assert_called_once_with(bridge.warming)  # the connection too, not only the gateway
             entered = threading.Event()
             def slow(_config, _state, cancelled):
                 entered.set()

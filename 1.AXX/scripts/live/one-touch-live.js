@@ -204,6 +204,7 @@
     const track = st.stream?.getAudioTracks?.()[0];
     if (!track || track.readyState === 'ended') {
       // Reopen through the existing resume path: same session and context, verified actions are not repeated.
+      // After «Tomar control» there is no session to resume, so this starts a clean one.
       detail('Volviendo a abrir el micrófono…');
       void (async () => { try { await live()?.stop?.('mic_reopen'); await live()?.start?.({ resume: true }); } catch {} syncHud(); })();
       return;
@@ -240,6 +241,7 @@
     const text = String(input?.value || '').trim();
     if (!st || !st.active || !activeSessionId()) { detail('Inicia LIVE para escribir a Axx.'); return; }
     if (!text) return;
+    if (st.localControlHold || st.session?.manual_mode === true) { detail('Tienes el control: AXX no actúa. Pulsa «Abrir micrófono» para devolvérselo y vuelve a enviar.'); return; }
     const sid = activeSessionId();
     const send = $('ffl-text-send');
     if (send?.disabled) return;

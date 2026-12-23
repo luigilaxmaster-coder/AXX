@@ -582,6 +582,8 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
     low = re.sub(r'\s+', ' ', low).strip()
     low = re.sub(r'^(?:oye|hey|hola|ok|escucha)[,\s]+(?=axx\b)', '', low)
     low = re.sub(r'^axx[,\s]+', '', low)
+    # The local recognizer writes «abre la» as «a ver la» through a laptop microphone; only a bare known app counts, before «a ver» is dropped as a filler.
+    low = re.sub(r'^(?:a\s+ver|haber)\s+(?:(?:la|el)\s+)?(excel|word|chrome|spotify|calculadora|notepad|configuracion)\s*$', r'abre \1', low).strip()
     # ASR dominicano sin puntuación: quita muletillas, cortesías y coletillas
     # antes de interpretar la orden; nunca convierte una pregunta con '?' en orden.
     fillers = (

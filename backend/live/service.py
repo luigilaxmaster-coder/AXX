@@ -2121,6 +2121,9 @@ class LiveService:
             stopped = True
         if new_effective != 'hybrid' and audio_active:
             started = self.start_native_session(live_session_id)
+        elif audio_active:
+            # Leaving Gemini mid-session: the first local phrase must not wait for a cold recognizer.
+            threading.Thread(target=self._warm_asr, name='axx-live-asr-warm', daemon=True).start()
         applied = {'applied': True, 'live_session_id': live_session_id,
                    'previous_effective_mode': old_effective, 'effective_mode': new_effective,
                    'native_stopped': stopped,
@@ -3796,6 +3799,12 @@ class LiveService:
                 is_early = bool(self.early_transcript_reuse
                                 and request_id == utterance.get('early_request_id'))
                 if is_early:
+                    if (not text and utterance.get('early_valid') and session.final_pending
+                            and session.utterance is utterance and not session.vad.speaking):
+                        # Room noise: this same audio already gave no words, so a second full decode only delays the owner's next order.
+                        session.final_pending = False
+                        self._process_final(session, utterance, '', asr_ms, first_voice_at)
+                        return
                     if text and utterance.get('early_valid'):
                         utterance['early_text'] = text
                         utterance['early_asr_ms'] = asr_ms

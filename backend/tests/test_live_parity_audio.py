@@ -137,6 +137,44 @@ class EarlyTranscriptReuseTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_noise_without_words_is_decoded_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class NoiseASR(FakeASR):
+                def __init__(self):
+                    super().__init__(partials=[], final='')
+                    self.release, self.entered, self.partial_calls = threading.Event(), threading.Event(), 0
+                def transcribe(self, body):
+                    rid = str(body.get('request_id') or '')
+                    self.calls.append(rid)
+                    if rid.startswith('live-p-'):
+                        self.partial_calls += 1
+                        if self.partial_calls >= 2:
+                            self.entered.set()
+                            self.release.wait(5)
+                    return {'text': '', 'timings_ms': {}}
+            asr = NoiseASR()
+            svc, broker, events, actions, clock = make_service(tmp, asr=asr)
+            try:
+                sid = create_attached(svc, events)
+                seq, tms = feed_sequence(svc, sid, clock, silence=16)
+                seq, tms = feed_sequence(svc, sid, clock, start_seq=seq, start_ms=tms, speech=8)
+                wait_for(lambda: any(e['type'] == 'transcript_partial' for e in events), message='initial partial missing')
+                seq, tms = feed_sequence(svc, sid, clock, start_seq=seq, start_ms=tms, tail_silence=8)
+                self.assertTrue(asr.entered.wait(3), 'early ASR did not start')
+                feed_sequence(svc, sid, clock, start_seq=seq, start_ms=tms, tail_silence=10)
+                time.sleep(0.05)
+                asr.release.set()
+                wait_for(lambda: any(e['type'] == 'listening_resumed' for e in events), message='listening not resumed')
+                self.assertFalse(any(rid.startswith('live-f-') for rid in asr.calls), asr.calls)
+                self.assertEqual(actions, [])
+            finally:
+                svc.close()
+
+    def test_misheard_open_order_only_counts_for_a_known_app(self):
+        self.assertEqual(proto.resolve_reflex('A ver la calculadora.')['inputs'], {'application': 'calculator'})
+        for text in ('a ver la película', 'a ver el precio de excel', '¿a ver la calculadora?'):
+            self.assertNotEqual(proto.resolve_reflex(text)['kind'], 'reflex', text)
+
     def test_resumed_speech_discards_early_transcript_and_decodes_full_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             asr = FakeASR(partials=['Abre Chrome', 'Abre Chrome y Excel'], final='Abre Chrome y Excel')
