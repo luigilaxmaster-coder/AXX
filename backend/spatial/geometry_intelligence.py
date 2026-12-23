@@ -303,7 +303,7 @@ def gen_hollow_conduit(oid: str, label: str, group: str, position: list[float], 
     """Build a tapered hollow swept component with open bores and annular end faces."""
     radius_end = radius * taper
     if not 2 <= len(path) <= 12 or not 0 < wall < min(radius, radius_end):
-        raise ValueError('Hollow conduit requires 2..12 points and wall below both radii')
+        raise ValueError(f'Hollow conduit requires 2..12 points and wall ({wall}) below both radii ({radius} start, {radius_end:.4g} end = radius*taper; taper 1 keeps the radius)')
     def norm(v):
         length = math.sqrt(sum(x*x for x in v))
         if length < 1e-7:

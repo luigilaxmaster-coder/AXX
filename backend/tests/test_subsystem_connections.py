@@ -150,6 +150,11 @@ class SubsystemConnectionsTests(unittest.TestCase):
         stage['objects'][1]['id'] = 'o1'
         self.assertIs(normalize_subsystem_ids(stage, 1, [{'id': 'o1'}]), stage)
 
+    def test_zero_taper_means_a_tube_that_keeps_its_radius(self):
+        from backend.spatial.geometric_skill_registry import _parameters
+        params = {'path': [[0, 0, 0], [1, 0, 0]], 'radius': .08, 'wall': .02, 'taper': 0}
+        self.assertEqual(_parameters('hollow_conduit', params)['taper'], 1)
+
     def test_unknown_endpoints_and_repeated_ids_fail(self):
         bad = circuit()
         bad['connections'][0]['to']['object_id'] = 'o101'

@@ -191,6 +191,8 @@ def _parameters(name: str, params: Any) -> dict:
         if key not in params and 'default' not in spec:
             raise ValueError(f'Missing parameter: {key}')
         v = copy.deepcopy(params.get(key, spec.get('default')))
+        if key == 'taper' and type(v) in (int, float) and v == 0:
+            v = spec['default']  # models write 0 for «no taper»; here taper is the end/start radius ratio
         typ = spec['type']
         if typ in ('number', 'integer'):
             v = _number(v, spec['minimum'], spec['maximum'], key, typ == 'integer')
