@@ -409,6 +409,7 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 <!-- release:history:start -->
 | Version | Delivery status | Changes and validation |
 | --- | --- | --- |
+| **0.38.8** | Source candidate | [Release details](docs/releases/0.38.8.md) |
 | **0.38.7** | Archived notes | [Release details](docs/releases/0.38.7.md) |
 | **0.38.6** | Archived notes | [Release details](docs/releases/0.38.6.md) |
 | **0.38.5** | Archived notes | [Release details](docs/releases/0.38.5.md) |
@@ -416,7 +417,6 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 | **0.38.3** | Archived notes | [Release details](docs/releases/0.38.3.md) |
 | **0.38.2** | Archived notes | [Release details](docs/releases/0.38.2.md) |
 | **0.38.1** | Archived notes | [Release details](docs/releases/0.38.1.md) |
-| **0.38.0** | Archived notes | [Release details](docs/releases/0.38.0.md) |
 <!-- release:history:end -->
 
 [Full changelog](CHANGELOG.md) · [All release notes](docs/releases/)
