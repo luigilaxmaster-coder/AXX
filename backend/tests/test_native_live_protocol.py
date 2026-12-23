@@ -165,6 +165,7 @@ class CatalogAndPricingTests(unittest.TestCase):
         self.assertEqual(payload['generation_config']['audio_config']['input_stream'], 'audio/pcm;rate=16000')
         names = [tool['name'] for tool in payload['tools']]
         self.assertEqual(names, ['axx_control', 'axx_reason', 'axx_ground'])
+        self.assertIn('open_app: application', str(nl._tool_declarations()[0]))
         self.assertIn('nunca ejecutes acciones', payload['system_instruction'])
         duplex_payload = nl.build_create_payload(config('gemini-live-duplex-1'))
         self.assertEqual(duplex_payload['generation_config']['thinking_level'], 'medium')

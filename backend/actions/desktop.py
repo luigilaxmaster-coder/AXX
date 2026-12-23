@@ -211,7 +211,7 @@ def resolve_desktop(text, source, context=None):
         inputs = {'window_id': format(window['window_id'], 'x'), 'pid': window['pid']}
         if command == 'read': inputs['expected_title'] = window['title']
         return {'match': 'exact', 'command_id': 'axx.desktop.window.' + command, 'inputs': inputs}
-    button_request = re.fullmatch(r'(?:pulsa|presiona|haz clic en|clic en)\s+(?:(?:el|la)\s+)?(?:bot[oó]n\s+)?(.+?)\s+en\s+([\w .-]{2,100})[.!?]*',raw,re.I)
+    button_request = re.fullmatch(r'(?:pulsa|presiona|haz clic en|clic en)\s+(?:(?:el|la)\s+)?(?:bot[oó]n\s+)?(.+?)\s+en\s+(?:la\s+ventana\s+(?:de\s+)?)?([\w .-]{2,100})[.!?]*',raw,re.I)
     if button_request:
         from .windows_automation import inspect_controls, list_windows, process_name
         label=plain(button_request[1].strip(' "“”\''))
@@ -228,8 +228,8 @@ def resolve_desktop(text, source, context=None):
             'window_id':format(window['window_id'],'x'),'pid':window['pid'],'control_id':buttons[0]['control_id'],
             'expected_title':window['title'],'expected_name':buttons[0]['name']}}
     writing = (re.fullmatch(r'(?:escribe|pega)\s+en\s+(chatgpt|antigravity)\s+(.+)',raw,re.I | re.S)
-               or re.fullmatch(r'(?:escribe|pega)\s+en\s+([\w .-]{2,100}):\s*(.+)',raw,re.I | re.S)
-               or re.fullmatch(r'(?:escribe|pega)\s+(.+?)\s+en\s+([\w .-]{2,100})[.!?]*',raw,re.I | re.S))
+               or re.fullmatch(r'(?:escribe|pega)\s+en\s+(?:la\s+ventana\s+(?:de\s+)?)?([\w .-]{2,100}):\s*(.+)',raw,re.I | re.S)
+               or re.fullmatch(r'(?:escribe|pega)\s+(.+?)\s+en\s+(?:la\s+ventana\s+(?:de\s+)?)?([\w .-]{2,100})[.!?]*',raw,re.I | re.S))
     if writing:
         first,second=writing[1],writing[2]
         app,text=(first,second) if plain(first) in ('chatgpt','antigravity') or raw.lower().startswith(('escribe en ', 'pega en ')) else (second,first)

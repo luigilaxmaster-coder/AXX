@@ -176,7 +176,9 @@ class DesktopCommandTests(unittest.TestCase):
              patch('backend.actions.windows_automation.process_name',return_value='Obsidian.exe'), \
              patch('backend.actions.windows_automation.inspect_controls',return_value={'controls':[button]}), \
              patch('backend.actions.windows_automation.locate_edit_controls',return_value=editor):
+            named=self.service.resolve('Pulsa el botón Nueva nota en la ventana Obsidian', source='voice')
             pressed=self.service.resolve('pulsa Nueva nota en Obsidian', source='voice')
+            self.assertEqual(named['inputs'],pressed['inputs'])
             written=self.service.resolve('escribe en Obsidian: hola desde Axx', source='text')
         self.assertEqual(pressed['command_id'],'axx.desktop.window.invoke')
         self.assertEqual(pressed['inputs']['expected_name'],'Nueva nota')

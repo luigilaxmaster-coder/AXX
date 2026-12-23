@@ -100,6 +100,27 @@ class SubsystemConnectionsTests(unittest.TestCase):
         with self.assertRaisesRegex(PlanError, 'subsistema actual'):
             validate_subsystem(raw, *args, require_bindings=True, previous=first['objects'])
 
+    def test_a_straight_pipe_with_in_and_out_connectors_is_routed(self):
+        # Real Gemma answers: the pipe comes as an extrusion and the ends as fluid_out / fluid_in.
+        first = validate_subsystem(circuit(), self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        pipe = {**circuit()['objects'][2], 'id': 'o102', 'geometry': {
+            'op': 'extrude', 'profile': [[-.1, -.1], [.1, -.1], [.1, .1], [-.1, .1]], 'depth': 1}}
+        link = {'id': 'a2-pipe', 'object_id': 'o102', 'kind': 'tube', 'radius': .03,
+                'from': {'object_id': 'o1', 'anchor': [0, 0, 0], 'connector_type': 'fluid_out'},
+                'to': {'object_id': 'o101', 'anchor': [0, 0, 0], 'connector_type': 'fluid_in'}}
+        raw = {'objects': [box('o101', [0, -1, 0]), pipe], 'component_bindings': {'Soporte': ['o101', 'o102']},
+               'connections': [link]}
+        def build():
+            return validate_subsystem(raw, self.design, self.design['subsystems'][1], 1, 24, require_bindings=True,
+                                      previous=first['objects'])
+        self.assertEqual(build()['objects'][1]['geometry']['op'], 'sweep')
+        link['to']['connector_type'] = 'power'
+        with self.assertRaisesRegex(PlanError, 'fluid y power'):
+            build()
+        link['to'].update(connector_type='fluid_in', anchor=[0, 1, 0])  # same global point as o1
+        with self.assertRaisesRegex(PlanError, 'mismo punto global'):
+            build()
+
     def test_unknown_endpoints_and_repeated_ids_fail(self):
         bad = circuit()
         bad['connections'][0]['to']['object_id'] = 'o101'

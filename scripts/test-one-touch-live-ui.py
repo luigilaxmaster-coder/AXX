@@ -301,6 +301,12 @@ def check(page, base):
     page.wait_for_function("() => Axx.freefallLive.nativeActive && Axx.freefallLive.state === 'speaking'", timeout=5000)
     assert page.evaluate('() => window.__ot.ttsEvents.length') == 0
     assert page.evaluate("() => document.body.dataset.axxLiveNative") == 'true'
+    # What AXX says is shown as AXX's, never as something the owner said.
+    said = page.evaluate("""() => { const ws = window.__ot.socket, live = Axx.freefallLive;
+      ws.emit({ type: 'transcript_final', source: 'user', text: 'pregunta mía' });
+      ws.emit({ type: 'transcript_final', source: 'model', text: 'respuesta de AXX' });
+      return [live.lastFinalText, String(live._state.detail)]; }""")
+    assert said[0] == 'pregunta mía' and 'AXX: «respuesta de AXX»' in said[1], said
     page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.output_interrupted', output_generation: window.__otGen + 1 }); }")
     page.wait_for_function("() => document.querySelector('#ffl-state-label').textContent === 'Interrumpido'")
     page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.fallback', reason: 'reconnect_failed', to: 'hybrid' }); }")

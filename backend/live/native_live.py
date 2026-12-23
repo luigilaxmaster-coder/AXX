@@ -668,6 +668,8 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
 
 
 def _tool_declarations() -> list[dict[str, Any]]:
+    from .protocol import TOOL_SCHEMAS
+    fields = '; '.join(f"{tool}: {', '.join(schema['required'])}" for tool, schema in TOOL_SCHEMAS.items())
     return [
         {
             'type': 'function', 'name': 'axx_control',
@@ -678,7 +680,7 @@ def _tool_declarations() -> list[dict[str, Any]]:
                 'properties': {
                     'tool': {'type': 'string', 'enum': ['open_app', 'close_app', 'scroll', 'focus_window',
                                                        'hotkey', 'click_point', 'point']},
-                    'arguments': {'type': 'object', 'description': 'Argumentos exactos de la herramienta.'},
+                    'arguments': {'type': 'object', 'description': 'Campos obligatorios de cada herramienta: ' + fields + '.'},
                 },
                 'required': ['tool', 'arguments'],
             },

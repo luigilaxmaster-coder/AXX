@@ -1469,6 +1469,7 @@
         setState('understanding', 'Comprendiendo tu frase…');
         break;
       case 'transcript_partial':
+        if (event.source === 'model') break;  // AXX's own words are not what the owner said
         setTranscript(event.stable_prefix || '', event.provisional_suffix || '');
         setState('understanding', 'Comprendiendo…');
         break;
@@ -1476,6 +1477,7 @@
         setTranscript(event.stable_prefix || S.transcript.stable, event.partial ? (event.provisional_suffix || '') : '');
         break;
       case 'transcript_final':
+        if (event.source === 'model') { if (event.text) setDetail(`AXX: «${event.text.slice(0, 160)}»`); break; }
         S.lastFinalText = event.text || '';
         setTranscript(event.text || '', '');
         setState('understanding', S.lastFinalText ? `Entendido: «${S.lastFinalText.slice(0, 120)}»` : 'Sin texto reconocido.');
