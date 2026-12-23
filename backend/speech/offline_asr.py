@@ -490,7 +490,9 @@ class OfflineTranscriptionService:
                          else [sys.executable,'-m','backend.server','--transcribe-worker'])
                 env=os.environ.copy();env.pop('AXX_HOST_TOKEN',None)
                 env.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
-                process,job=spawn_managed_process(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                # Someone is waiting for these short decodes: a render at normal priority doubled their time on the owner's PC.
+                process,job=spawn_managed_process(command,creationflags=getattr(subprocess,'ABOVE_NORMAL_PRIORITY_CLASS',0),
+                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                     env=env,cwd=str(Path(__file__).resolve().parents[2]))
                 responses=queue.Queue()
                 def read_responses():

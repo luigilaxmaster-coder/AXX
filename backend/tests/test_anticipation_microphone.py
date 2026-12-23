@@ -178,7 +178,7 @@ class AnticipationMicrophoneTests(MicrophoneFixture):
         def spawn(_command,**kwargs):
             self.assertFalse(self.service.lock._is_owned())
             child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],
-                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs)
             children.append(child); return child,None
         def submit():
             try:self.service.microphone_submit(body)

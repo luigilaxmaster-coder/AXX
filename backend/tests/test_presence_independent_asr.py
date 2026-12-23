@@ -6,6 +6,8 @@ armed idle timer. No model, audio or real worker process is used.
 """
 from __future__ import annotations
 import io
+import subprocess
+import sys
 import time
 from types import SimpleNamespace
 import unittest
@@ -36,6 +38,8 @@ class IndependentAsrRaces(unittest.TestCase):
         service._requests['req-inert'] = context
 
         def spawn(*args, **kwargs):
+            if sys.platform == 'win32':  # a background render must not double the wait for a voice order
+                self.assertEqual(kwargs['creationflags'], subprocess.ABOVE_NORMAL_PRIORITY_CLASS)
             # The owner pauses or interrupts while the worker process is starting.
             self.assertEqual(service.cancel_active(), 1)
             return process, None

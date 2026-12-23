@@ -171,8 +171,9 @@ class EarlyTranscriptReuseTests(unittest.TestCase):
                 svc.close()
 
     def test_misheard_open_order_only_counts_for_a_known_app(self):
-        self.assertEqual(proto.resolve_reflex('A ver la calculadora.')['inputs'], {'application': 'calculator'})
-        for text in ('a ver la película', 'a ver el precio de excel', '¿a ver la calculadora?'):
+        for text in ('A ver la calculadora.', 'Avila, calculadora.', 'Habré la calculadora.'):  # heard through the owner's laptop microphone
+            self.assertEqual(proto.resolve_reflex(text)['inputs'], {'application': 'calculator'}, text)
+        for text in ('a ver la película', 'a ver el precio de excel', 'Ávila', '¿a ver la calculadora?'):
             self.assertNotEqual(proto.resolve_reflex(text)['kind'], 'reflex', text)
 
     def test_resumed_speech_discards_early_transcript_and_decodes_full_audio(self):
