@@ -491,7 +491,7 @@ def _object(obj):
         result['explode'] = _vector(obj['explode'], 'explode', -10, 10)
     if obj.get('material') is not None:
         if obj['material'] not in MATERIALS:
-            raise PlanError('material no permitido.')
+            raise PlanError(f"material no permitido: {str(obj['material'])[:30]}. Usa uno de: {', '.join(MATERIALS)}.")
         result['material'] = obj['material']
     if obj.get('group') is not None:
         result['group'] = _text(obj['group'], 'group', 80)

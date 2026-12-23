@@ -25,7 +25,7 @@ from backend.spatial_pipeline import COMPARE_CONTRACT, IDENTIFY_CONTRACT, bluepr
 from backend.spatial.visual_intelligence import (GENERATION_CONTRACT, PATCH_EXTENSION, CODEX_ENVELOPE_SCHEMA,
     QUALITY_CONTRACT, structural_audit, validate_quality_review, plan_hash, project_scene_document, quality_manifest)
 from backend.spatial.assembly_generation import (DESIGN_CONTRACT, ASSEMBLY_CONTRACT, should_decompose, validate_design,
-    subsystem_contract, validate_subsystem, compose_assembly)
+    subsystem_contract, normalize_subsystem_ids, validate_subsystem, compose_assembly)
 from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays
 from backend.inference.provider_settings import anthropic_efforts
 from backend.guide_plan import GUIDE_CONTRACT, NEEDS_READING, evaluate, prompt_controls, resolve, snapshot as control_snapshot, validate_guide
@@ -1485,7 +1485,9 @@ class MagicPenService:
             original_user = request['messages'][1]['content']
             messages = [{'role': 'system', 'content': contract}, {'role': 'user', 'content':
                         [{'type': 'text', 'text': prompt}, *[c for c in original_user if c.get('type') == 'image_url']]}]
-            for attempt in range(2):
+            # Losing every finished stage costs more than one extra repair. The final contact pass loses nothing, and Codex has a tight quota.
+            last = 1 if chosen['name'] == '@codex' or name == 'assembly' else 2
+            for attempt in range(last+1):
                 if job['cancel'].is_set():
                     raise ValueError('CANCELLED: generación de ensamblaje cancelada.')
                 deadline = 180000
@@ -1516,7 +1518,7 @@ class MagicPenService:
                                              'response': str(text)[:MAX_RESPONSE_CHARS]}
                     cached['pending'] = copy.deepcopy(job['assembly_error'])
                     write_json(cache_path, cached)
-                    if attempt:
+                    if attempt == last:
                         raise PlanError(f'Etapa {name}: {exc}') from None
                     fix = 'Corrige el JSON de esta etapa; conserva sus componentes. Error: '+str(exc)[:700]
                     if chosen['name'] == '@codex':
@@ -1589,6 +1591,7 @@ class MagicPenService:
                 predecessors_unchanged = False
                 validated_source = {}
                 def validate_and_capture(raw, i=index, subsystem_spec=subsystem):
+                    raw = normalize_subsystem_ids(raw, i, [o for scene in built for o in scene['objects']])
                     validated = validate_subsystem(raw, design, subsystem_spec, i, part_budget, require_bindings=True,
                                                    previous=[o for scene in built for o in scene['objects']])
                     validated_source['raw'] = copy.deepcopy(raw)
@@ -1872,7 +1875,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
             if explicit_3d and request.get('input_mode') != 'text' and chosen['name'] != '@codex' and not job['cancel'].is_set():
                 blueprint, identify_usage = self._identify(job, chosen, buf.getvalue(), q)
                 if blueprint:  # it goes after the stable system prefix, so prompt caching of the contract still works
-                    prompt += '\n\n' + blueprint_context(blueprint, catalog_matches(self.shapes, blueprint))
+                    # The subsystem stages have no `component` field: offered these names, models used them as skills and every stage failed once.
+                    staged = vie and not base_plan and should_decompose(q['question'], blueprint)
+                    prompt += '\n\n' + blueprint_context(blueprint, None if staged else catalog_matches(self.shapes, blueprint))
             if request.get('selected_object_id'):
                 selected = next(o for o in base_plan['scene']['objects'] if o['id'] == request['selected_object_id'])
                 prompt += '\n\nPieza seleccionada en esta misma sesión (datos):\n' + json.dumps(selected, ensure_ascii=False)

@@ -109,8 +109,12 @@ def resolve_connections(raw, objects):
     for c in raw:
         _closed(c, ('id', 'object_id', 'from', 'to', 'radius'), ('waypoints', 'avoid', 'clearance', 'bend_radius', 'kind', 'bounds'), name='connection')
         name, oid = c['id'], c['object_id']
-        if not isinstance(name, str) or not 1 <= len(name) <= 80 or name in names or oid in routed or oid not in by_id:
-            raise PlanError('Ruta requiere ID y pieza existentes únicos.')
+        if not isinstance(name, str) or not 1 <= len(name) <= 80 or name in names:
+            raise PlanError(f'La conexión {str(name)[:80]} necesita un id propio y único.')
+        if not isinstance(oid, str) or oid not in by_id:
+            raise PlanError(f'La conexión {name} recorre la pieza {str(oid)[:20]}, que no está en objects: añade ese tubo a objects (procedural, op sweep) o quita la conexión.')
+        if oid in routed:
+            raise PlanError(f'La pieza {oid} ya lleva otra conexión: crea en objects un tubo distinto para {name}, o quita esa conexión.')
         obj = by_id[oid]
         # The route below replaces this geometry, so a pipe authored as a straight extrusion is as good as a sweep.
         if obj.get('instances') or obj.get('shape') != 'procedural' or obj.get('geometry', {}).get('op') not in ('sweep', 'extrude'):
@@ -119,18 +123,20 @@ def resolve_connections(raw, objects):
         if max(scale) - min(scale) > 1e-6:
             raise PlanError('Una conexión circular requiere escala uniforme.')
         names.add(name); routed.add(oid)
-        endpoints = []
+        endpoints = []  # an end anchored on the pipe itself is a free end: the anchor is relative to the pipe's own position
         for key in ('from', 'to'):
             ep = c[key]
             _closed(ep, ('object_id', 'anchor'), ('connector_type',), name='connection endpoint')
-            if ep['object_id'] not in by_id or ep['object_id'] == oid:
-                raise PlanError(f"Extremo de conexión inexistente o autorreferente: {name[:80]} → {str(ep['object_id'])[:20]}.")
+            if ep['object_id'] not in by_id:
+                raise PlanError(f"Extremo de conexión inexistente: {name[:80]} → {str(ep['object_id'])[:20]}.")
             anchor = _vector(ep['anchor'], 'connector anchor', -20, 20)
             if 'connector_type' in ep and (not isinstance(ep['connector_type'], str) or not 1 <= len(ep['connector_type']) <= 80):
                 raise PlanError('Tipo de conector inválido.')
             endpoints.append(local_to_world(by_id[ep['object_id']], anchor))
+        if c['from']['object_id'] == oid == c['to']['object_id']:
+            raise PlanError(f'La conexión {name[:80]} debe unir al menos una pieza distinta de {oid}.')
         # fluid_out → fluid_in is a matching pair: the direction is not part of the type.
-        types = [re.sub(r'[ _-](in|out|input|output|inlet|outlet|entrada|salida)$', '', c[k].get('connector_type', '').strip().lower())
+        types = [re.sub(r'(^|[ _-])(in|out|input|output|inlet|outlet|suction|discharge|entrada|salida|succi[oó]n|descarga)$', '', c[k].get('connector_type', '').strip().lower())
                  for k in ('from', 'to')]
         if all(types) and types[0] != types[1]:
             raise PlanError(f'La conexión {name[:80]} une conectores de tipos distintos: {types[0]} y {types[1]}. Usa el mismo connector_type en ambos extremos.')

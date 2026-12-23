@@ -287,7 +287,7 @@ class GeometricSkillRegistry:
 
     def execute(self, skill_id: str, params: dict, context: dict | None = None) -> dict:
         if not isinstance(skill_id, str) or skill_id not in _META:
-            raise ValueError('Unknown geometric skill')
+            raise ValueError(f"Unknown geometric skill {str(skill_id)[:40]!r}. Use one of: {', '.join(sorted(_META))}; or describe the part with geometry")
         p = _parameters(skill_id, params)  # Validate bounded collections BEFORE invoking trusted builders.
         c = copy.deepcopy(context) if context is not None else {}
         if not isinstance(c, dict) or set(c)-{'start_id', 'position', 'rotation', 'group', 'label', 'profile', 'reserved_ids'}:

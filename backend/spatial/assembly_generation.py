@@ -82,7 +82,55 @@ def should_decompose(question: str, blueprint=None) -> bool:
     return bool(quality and complexity)
 
 
+def normalize_design_ids(raw):
+    """Map model-named subsystem keys and step ids to the bounded ones. They are labels: nothing else is changed."""
+    raw = copy.deepcopy(raw)
+    systems, steps = (raw.get('subsystems'), raw.get('steps')) if isinstance(raw, dict) else (None, None)
+    if not isinstance(systems, list) or not isinstance(steps, list) or not all(isinstance(x, dict) for x in [*systems, *steps]):
+        return raw
+    keys = [s.get('key') for s in systems]
+    if all(isinstance(k, str) for k in keys) and len(set(keys)) == len(keys) and not all(re.fullmatch(r'a[1-8]', k) for k in keys):
+        mapping = {k: f'a{i}' for i, k in enumerate(keys, 1)}
+        for s in systems:
+            s['key'] = mapping[s['key']]
+        for step in steps:
+            if isinstance(step.get('focus_groups'), list):
+                step['focus_groups'] = [mapping.get(g, g) if isinstance(g, str) else g for g in step['focus_groups']]
+    if not all(re.fullmatch(r's[0-9]{1,3}', str(step.get('id', ''))) for step in steps):
+        for i, step in enumerate(steps, 1):
+            step['id'] = f's{i}'
+    return raw
+
+
+def normalize_subsystem_ids(raw, index, previous=()):
+    """Move uniquely named parts outside the stage's range into it, with every reference to them."""
+    objects = raw.get('objects') if isinstance(raw, dict) else None
+    if not isinstance(objects, list) or not all(isinstance(o, dict) for o in objects):
+        return raw
+    ids, allowed = [o.get('id') for o in objects], {f'o{n}' for n in range(index*100+1, index*100+100)}
+    bad = [i for i in ids if i not in allowed] if all(isinstance(i, str) for i in ids) else []
+    # Steps of ten leave room for the consecutive ids that assembly skills reserve.
+    free = [f'o{n}' for n in range(index*100+10, index*100+100, 10) if f'o{n}' not in ids]
+    if not bad or len(set(ids)) != len(ids) or {o['id'] for o in previous} & set(bad):
+        return raw
+    # Stage 4 numbered from o401 instead of o301: keep the last two digits.
+    shifted = [f'o{index*100+int(i[1:]) % 100}' if re.fullmatch(r'o[0-9]{1,3}', i) else '' for i in bad]
+    if set(shifted) <= allowed and len({*shifted, *(i for i in ids if i in allowed)}) == len(ids):
+        free = shifted
+    if len(bad) > len(free):
+        return raw
+    mapping = dict(zip(bad, free))
+    def swap(value, key=''):
+        if isinstance(value, dict):
+            return {k: swap(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [swap(v, key) for v in value]
+        return mapping.get(value, value) if isinstance(value, str) and key not in ('label', 'name', 'description') else value
+    return swap(raw)
+
+
 def validate_design(raw):
+    raw = normalize_design_ids(raw)
     _closed(raw, ('title', 'summary', 'subsystems', 'steps'), ('category',), name='assembly design')
     from backend.spatial.generation_presets import VARIANTS
     category = raw.get('category', 'product')
@@ -162,7 +210,7 @@ def validate_subsystem(raw, design, subsystem, index, budget, *, require_binding
     for obj in raw['objects']:
         match = re.fullmatch(r'o([0-9]{1,3})', str(obj.get('id', '')))
         if not match or not index*100+1 <= int(match[1]) <= index*100+99:
-            raise PlanError('Pieza fuera del rango de IDs asignado al subsistema.')
+            raise PlanError(f"Pieza {str(obj.get('id'))[:20]} fuera del rango de IDs asignado al subsistema: usa de o{index*100+1} a o{index*100+99}.")
     # Validate/expand reusable geometry now so libraries from independent stages
     # cannot accidentally share or overwrite identifiers.
     scene_data = {k: copy.deepcopy(v) for k, v in raw.items() if k != 'component_bindings'}

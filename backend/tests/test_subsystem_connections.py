@@ -114,12 +114,41 @@ class SubsystemConnectionsTests(unittest.TestCase):
             return validate_subsystem(raw, self.design, self.design['subsystems'][1], 1, 24, require_bindings=True,
                                       previous=first['objects'])
         self.assertEqual(build()['objects'][1]['geometry']['op'], 'sweep')
-        link['to']['connector_type'] = 'power'
+        link['from']['connector_type'], link['to']['connector_type'] = 'discharge', 'inlet'
+        build()
+        link['from']['connector_type'], link['to']['connector_type'] = 'fluid_out', 'power'
         with self.assertRaisesRegex(PlanError, 'fluid y power'):
             build()
         link['to'].update(connector_type='fluid_in', anchor=[0, 1, 0])  # same global point as o1
         with self.assertRaisesRegex(PlanError, 'mismo punto global'):
             build()
+        link['to'].update(object_id='o102', anchor=[1.2, 0, 0])  # the pipe's far end is free
+        self.assertEqual(len(build()['connections']), 1)
+        link['from'].update(object_id='o102')
+        with self.assertRaisesRegex(PlanError, 'al menos una pieza distinta'):
+            build()
+
+    def test_model_named_ids_are_mapped_with_their_references(self):
+        from backend.spatial.assembly_generation import normalize_subsystem_ids
+        raw = copy.deepcopy(self.design)
+        for system, key in zip(raw['subsystems'], ('tank', 'pump')):
+            system['key'] = key
+        for number, step in enumerate(raw['steps']):
+            step.update(id=f'paso {number}', focus_groups=['pump'])
+        fixed = validate_design(raw)
+        self.assertEqual([s['key'] for s in fixed['subsystems']], ['a1', 'a2'])
+        self.assertEqual((fixed['steps'][0]['id'], fixed['steps'][0]['focus_groups']), ('s1', ['a2']))
+        stage = {'objects': [box('o101', [0, 0, 0]), box('pipe_main', [0, 1, 0])],
+                 'component_bindings': {'pipe_main': ['pipe_main']},
+                 'connections': [{'object_id': 'pipe_main', 'from': {'object_id': 'o1'}, 'to': {'object_id': 'o101'}}]}
+        mapped = normalize_subsystem_ids(stage, 1, [{'id': 'o1'}])
+        self.assertEqual(mapped['component_bindings'], {'pipe_main': ['o110']})
+        self.assertEqual((mapped['connections'][0]['object_id'], mapped['connections'][0]['from']['object_id']), ('o110', 'o1'))
+        shifted = normalize_subsystem_ids({'objects': [box(f'o2{n:02}', [0, n, 0]) for n in range(1, 13)]}, 1)
+        self.assertEqual([o['id'] for o in shifted['objects']], [f'o1{n:02}' for n in range(1, 13)])
+        # A name that already belongs to an earlier stage is ambiguous, so it is left for the validator to reject.
+        stage['objects'][1]['id'] = 'o1'
+        self.assertIs(normalize_subsystem_ids(stage, 1, [{'id': 'o1'}]), stage)
 
     def test_unknown_endpoints_and_repeated_ids_fail(self):
         bad = circuit()

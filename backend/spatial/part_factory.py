@@ -31,7 +31,7 @@ def compile_feature(raw_obj: dict[str, Any]) -> tuple[list[dict[str, Any]], dict
         raise ValueError('feature requires only name and params')
     skill_id = feature.get('name')
     if not isinstance(skill_id, str) or skill_id not in _skill_ids():
-        raise ValueError('feature.name is not an available bounded skill')
+        raise ValueError(f"feature.name {str(skill_id)[:40]!r} is not an available bounded skill. Use one of: {', '.join(sorted(_skill_ids()))}; or describe the part with geometry and no feature")
     match = re.fullmatch(r'o([1-9][0-9]{0,2})', str(raw_obj.get('id', '')))
     start_id = int(match.group(1)) if match else 1
     context = {
