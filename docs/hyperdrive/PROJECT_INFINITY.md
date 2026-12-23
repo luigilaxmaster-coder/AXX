@@ -363,3 +363,24 @@ El estado anterior íntegro se conserva en [historial al recuperar SKYLINE](PROJ
 | Magic Pen 3D (Gemma 4) | FAIL_REAL → corregido en fuente | Falló en la etapa 4 («Extremo de conexión inexistente») por ignorar piezas de etapas previas. La misma respuesta real compone 23 piezas con el arreglo |
 | Pausa de 30 s por respuesta vacía | FAIL_REAL → corregido en fuente | `d8657375` |
 | `test-dictation-runtime.cjs` | PASS con un fallo intermitente | 1 fallo de 4 (espera de 15 s al recargar); no se investigó |
+
+## RESTORE · 0.38.6 instalado y retestado (2026-12-22)
+
+Instalado desde `39a3dfc9`; 4 de 4 hashes, Defender activo y sin detecciones. Los fallos nuevos se corrigen en 0.38.7.
+
+| Función | Estado | Evidencia y límite |
+|---|---|---|
+| Gemini Native en la app | PASS_REAL instalado | Voz grabada, solo audio: conectó en ~1 s, abrió la calculadora con efecto verificado y respondió por voz; 0,019 USD |
+| Gemini: primera acción | FAIL_REAL → corregido en fuente | `KeyError: 'application'`: la herramienta no declaraba el nombre de sus campos; el modelo reintentó y perdió 4–7 s |
+| LIVE: texto de AXX como «Entendido» | FAIL_REAL → corregido en fuente | El evento traía `source: model` y la interfaz no lo miraba. `test-one-touch-live-ui.py` lo cubre |
+| «Dar el gasto por hecho» | PASS_REAL instalado | Contó 0,50 USD y Gemini volvió a estar disponible |
+| Dictado con el avatar en el Notch | PASS_REAL instalado (micrófono simulado) | Permiso visible y pulsado con clic real; transcripción local. Micrófono físico NOT_TESTED |
+| Design Lab: deshacer tras reabrir | PASS_REAL instalado | Aplicado, cerrado, reabierto y deshecho; estilo del propietario conservado |
+| Magic Pen 3D (Gemma 4) | FAIL_REAL → corregido en fuente | Falló en la etapa 4: tubos escritos como extrusión y `fluid_out`/`fluid_in` tomados como tipos distintos. Con el arreglo, 2 de 3 respuestas reales guardadas componen la pieza entera; la tercera recibe un motivo corregible |
+| Tarjeta de Chat «en la ventana X» | FAIL_REAL → corregido en fuente | «Pulsa el botón … en la ventana …» no encontraba la ventana; «en …» sí |
+| LIVE tras «Tomar control» | FAIL_REAL → corregido en fuente | Intento del propietario a las 22:22: cada reinicio recuperaba la sesión en control manual, que rechaza `audio.start` y las órdenes; el permiso seguía en pausa. `test-live-manual-control-ui.py` lo cubre |
+| Primera orden al PC | FAIL_REAL (lenta) → corregido en fuente | De 5 a 10 s instalada; en fuente 19 s la primera y 0,01 s las siguientes: todo era abrir la conexión MCP |
+| Micrófono físico en LIVE | PARTIAL real | Altavoz → micrófono del portátil, modo local: capturó y oyó la frase, pero escribió «A ver la calculadora» y no actuó; ruidos del cuarto ocuparon el reconocedor 7–27 s con el PC cargado |
+| Magic Pen 3D en 0.38.6 | FAIL_REAL | 0 de 4 intentos reales terminaron en la app instalada. Fuente con Gemma real: 3 de 5 antes de quitar del aviso las piezas que la etapa no puede usar |
+| `codex/axx-functional-recovery@6a692cd4` | Revisada, no integrada | Acts solo cloud, arranque de la pasarela y traducción ya están resueltos aquí por otra vía; integrarla duplicaría esas piezas. Sus metadatos de visión por modelo no aplican al Chat de escritorio, que no adjunta imágenes |
+| `claude/axx-project-restore-u6yrr5@dbd2b2af` | Integrada | Sonido de Dive sin duplicar; `test-dive.cjs` PASS |
