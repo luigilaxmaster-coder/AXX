@@ -1,6 +1,6 @@
 # PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
 
-Este checkpoint de recuperación supersede el estado operativo histórico SKYLINE que sigue archivado debajo. La fuente vigente está en `codex/axx-dive-integration` (`3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`), descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`. Se usaron snapshots de las ramas activas Claude 0.40 sin editar sus worktrees.
+Este checkpoint de recuperación supersede el estado operativo histórico SKYLINE que sigue archivado debajo. La fuente vive en `codex/axx-dive-integration`; su base integrada es `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`, descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`. El HEAD de trabajo se registra en `build/dive/handoff.json`. Se usaron snapshots de las ramas activas Claude 0.40 sin editar sus worktrees.
 
 - Objetivo, arquitectura, referencias y evidencia: [PROJECT DIVE](PROJECT-DIVE.md).
 - Estado de trabajo, pruebas, bloqueos y próximo comando: [DIVE CLAUDIA HANDOFF](DIVE-CLAUDIA-HANDOFF.md).

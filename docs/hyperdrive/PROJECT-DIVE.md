@@ -2,7 +2,7 @@
 
 **Estado:** integración de fuente 0.39.1 en curso; la aceptación instalada y física sigue pendiente.
 
-**Checkpoint:** `codex/axx-dive-integration` en `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`, descendiente directo de `6ee1d2615470079acdd8fc3977899ddac0fedbba`.
+**Base integrada:** `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`, descendiente directo de `6ee1d2615470079acdd8fc3977899ddac0fedbba`. El HEAD de trabajo está en `build/dive/handoff.json`.
 **Fuente de integración:** snapshot auditado de las ramas activas de Claude 0.40. Sus worktrees no se editaron.
 
 ## Objetivo y contrato de trabajo

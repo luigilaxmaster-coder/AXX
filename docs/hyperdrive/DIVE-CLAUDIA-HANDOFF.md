@@ -1,6 +1,8 @@
 # DIVE — handoff para Claudia
 
-**Checkpoint de trabajo:** `codex/axx-dive-integration` · `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`
+**Base de integración:** `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b` (descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`).
+
+**Commit de integración:** `1fb35ef7` · autor humano configurado · sin push todavía. El HEAD posterior a documentación/checkpoint se registra en `build/dive/handoff.json`.
 
 **Fecha:** 2026-12-28
 
@@ -13,7 +15,7 @@
 - Worktrees activos Claude 0.40 (`claude/axx-0400-system` y `claude/axx-0400-apps`, HEAD `3dcf546f`) permanecen bloqueados e intactos. Se aplicaron snapshots de lectura a este branch aislado y se resolvieron conflictos sin escribir en ellos.
 - Worktree antiguo `C:\Users\luigi\.codex\worktrees\axx-skyline-final\axx2`: HEAD `78b8da20`; se conservan 7 archivos modificados y 2 documentos nuevos sin integrar. No copiarlos a ciegas: incluyen cambios de Spaces/Design Studio y documentación que requieren cotejo con el renderer/baseline vigente. Se preservan allí.
 - Checkout raíz `C:\Users\luigi\Desktop\axx2`: rama `codex/magic-pen-vie`, versión 0.23.10, 60 entradas de estado sucio. No se editó ni se limpió. El snapshot de recuperación está en `build/dive/snapshots/2026-12-28T14-30-00Z`; contiene 40 archivos fuente/docs/pruebas seleccionados y registra 182 omitidos principalmente por tamaño/tipo. La copia raíz original es la autoridad para esos cambios omitidos.
-- El branch de integración no se ha committeado ni pusheado todavía. No hubo cambios a `main`, publicación, versiones Android ni configuración Git.
+- El código, pruebas y documentos principales están committeados en `1fb35ef7`; no hubo push, cambios a `main`, publicación, versiones Android ni configuración Git.
 
 ## Cambios presentes en el branch
 
@@ -54,6 +56,6 @@ Los 6.916 ejemplos simulados no sustituyen pruebas físicas. Los objetivos p50/p
 2. Ejecutar `python scripts/release.py check` sobre el source final y revalidar Defender. El build aún no se ejecutó: `build-windows.ps1` exige `PythonDependencyLock` y `PythonInstallReport` de un venv limpio con instalación `--require-hashes`; no hay esos recibos dentro de este checkout. No saltar ese requisito ni reutilizar el entorno global.
 3. Resolver autorización de Ollama Cloud y gates nativos antes de instalar. Si se obtiene el entorno Python aislado con hashes, ejecutar un build final en `build/dive/release`; comparar hashes/inputs y mantener el instalador aislado. Instalar sólo si el build y los recibos habilitantes corresponden a este HEAD.
 4. Completar pruebas físicas reales de voz, stop/corrección, acciones y concurrencia. Sin esa evidencia no marcar el release ni el físico como aceptado.
-5. Commitear sólo los paths intencionales del branch `codex/axx-dive-integration` con la identidad humana configurada, sin `Co-authored-by`; después hacer push fast-forward de ese branch. No empujar `main` ni publicar instalador sin recibo de instalación y asset hash verificado.
+5. Revisar el commit `1fb35ef7` y los deltas de documentación; luego hacer push fast-forward de `codex/axx-dive-integration` con identidad humana y sin `Co-authored-by`. No empujar `main` ni publicar instalador sin recibo de instalación y asset hash verificado.
 
 No repetir la batería de 128 tests ni el benchmark 30×12 si no cambian esos archivos fuente. Para cambios sólo de documentación, ejecutar `git diff --check` y la revisión de enlaces/recibos.
