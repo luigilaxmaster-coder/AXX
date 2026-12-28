@@ -13,7 +13,7 @@ from unittest.mock import patch
 import wave
 
 from backend.speech.piper_tts import PiperSpeechService
-from backend.speech.prosody import ProsodyAnalyzer, HumanizerDSP
+from backend.speech.prosody import ProsodyAnalyzer, HumanizerDSP, StreamingMossMaster
 from backend.speech.windows_tts import SpeechError
 
 
@@ -93,3 +93,109 @@ class PiperSpeechTests(unittest.TestCase):
         self.assertEqual(ProsodyAnalyzer.detect_mood('¿Cómo quieres configurar el sistema hoy?'), 'question')
         self.assertEqual(ProsodyAnalyzer.detect_mood('Primero analicemos la estructura del algoritmo.'), 'analytical')
         self.assertEqual(ProsodyAnalyzer.detect_mood('Quizás... en el fondo sea más sencillo.'), 'reflective')
+
+    def test_padded_fft_prosody_dsp_is_finite_and_bounded(self):
+        import numpy as np
+        sr = 22050
+        # Prime length exercises power-of-two zero-padding path.
+        t = np.arange(15013, dtype=np.float32) / sr
+        samples = (0.35 * np.sin(2 * np.pi * 180.0 * t) + 0.1 * np.sin(2 * np.pi * 1800.0 * t)).astype(np.float32)
+        clause = ProsodyAnalyzer.segment('¿Cómo está todo hoy?')[0]
+        processed = HumanizerDSP.process_clause_pcm(samples, sr, clause)
+        self.assertGreater(len(processed), 1000)
+        self.assertTrue(np.all(np.isfinite(processed)))
+        self.assertLessEqual(float(np.max(np.abs(processed))), 1.0)
+
+    def test_piper_disk_cache_reuses_saved_wav(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = PiperSpeechService(Path(directory))
+            service.python.parent.mkdir(parents=True)
+            service.python.touch()
+            service.models.mkdir()
+            (service.models / 'axx-morcito-es.onnx').touch()
+            (service.models / 'axx-morcito-es.onnx.json').write_text(
+                json.dumps({'axx': {'label': 'Axxmorcito', 'language': 'es-DO'}}), encoding='utf-8'
+            )
+            buf = io.BytesIO()
+            with wave.open(buf, 'wb') as out:
+                out.setnchannels(1); out.setsampwidth(2); out.setframerate(22050)
+                out.writeframes(b'\x02\x00' * 2205)
+            fake_wav = buf.getvalue()
+            with patch.object(service, '_process_expressive_piper', return_value=fake_wav) as synth:
+                first = service.synthesize({'voice': 'piper:axx-morcito-es', 'text': 'Hola, listo.'})
+                self.assertEqual(synth.call_count, 1)
+            # Clear RAM cache and verify persistent disk cache serves the WAV without re-synthesizing.
+            service._audio_cache.clear()
+            with patch.object(service, '_process_expressive_piper', side_effect=AssertionError('disk cache must hit')):
+                second = service.synthesize({'voice': 'piper:axx-morcito-es', 'text': 'Hola, listo.'})
+            self.assertEqual(first['evidence']['sha256'], second['evidence']['sha256'])
+
+    def test_universal_human_mastering_dsp_all_registers(self):
+        import numpy as np
+        sr = 24000
+        t = np.arange(int(sr * 0.6), dtype=np.float32) / sr
+        raw = (0.10 * np.sin(2 * np.pi * 160.0 * t) + 0.08 * np.sin(2 * np.pi * 6500.0 * t)).astype(np.float32)
+        self.assertEqual(HumanizerDSP.resolve_voice_register('moss:axx-dante'), 'male_deep')
+        self.assertEqual(HumanizerDSP.resolve_voice_register('moss:axx-sam'), 'male_agile')
+        self.assertEqual(HumanizerDSP.resolve_voice_register('moss:axx-morcito'), 'female_warm')
+        self.assertEqual(HumanizerDSP.resolve_voice_register('moss:axx-morcito-emocion'), 'female_bright')
+        self.assertEqual(HumanizerDSP.resolve_voice_register('piper:es_MX-ald-medium'), 'male_deep')
+        for voice_id in ('moss:axx-morcito', 'moss:axx-dante', 'moss:axx-valeria', 'moss:axx-sam'):
+            m = HumanizerDSP.master_moss_chunk_pcm(raw, sr, voice_id=voice_id, mood='neutral', is_first=True, is_last=True)
+            self.assertEqual(len(m), len(raw))
+            self.assertTrue(np.all(np.isfinite(m)))
+            self.assertLessEqual(float(np.max(np.abs(m))), 0.94)
+            self.assertEqual(float(m[0]), 0.0)
+        deessed = HumanizerDSP.deess_dynamic(raw, sr)
+        room = HumanizerDSP.apply_micro_room_presence(raw, sr, wet=0.045)
+        leveled = HumanizerDSP.normalize_loudness(raw, target_rms=0.135)
+        breath = HumanizerDSP.create_natural_breath_pause(220, sr, breath=True)
+        for arr in (deessed, room, leveled, breath):
+            self.assertTrue(np.all(np.isfinite(arr)))
+        self.assertGreater(float(np.sqrt(np.mean(leveled ** 2))), float(np.sqrt(np.mean(raw ** 2))))
+        self.assertEqual(len(breath), int(220 * sr / 1000))
+        self.assertGreater(float(np.std(breath)), 0.0)
+
+    def test_streaming_moss_master_is_sample_continuous_across_packet_boundaries(self):
+        import numpy as np
+        sr = 48000
+        sizes = (7680, 15360, 15360, 10240)
+        total = sum(sizes)
+        t = np.arange(total, dtype=np.float32) / sr
+        sib_env = np.where((t >= 0.30) & (t <= 0.55), 1.0, 0.25).astype(np.float32)
+        sig = (
+            0.35 * np.sin(2 * np.pi * 220.0 * t)
+            + 0.20 * np.sin(2 * np.pi * 1500.0 * t)
+            + 0.18 * sib_env * np.sin(2 * np.pi * 6500.0 * t)
+        ).astype(np.float32)
+        sig[10000:10400] *= 1.45
+
+        continuous = StreamingMossMaster(sr, voice_id='moss:axx-morcito', mood='neutral').process(
+            sig, is_first=True, is_last=True
+        )
+        stream_master = StreamingMossMaster(sr, voice_id='moss:axx-morcito', mood='neutral')
+        parts = []
+        pos = 0
+        for idx, sz in enumerate(sizes):
+            parts.append(stream_master.process(
+                sig[pos:pos + sz],
+                is_first=(idx == 0),
+                is_last=(idx == len(sizes) - 1),
+            ))
+            pos += sz
+        joined = np.concatenate(parts)
+
+        self.assertEqual(joined.shape, continuous.shape)
+        self.assertTrue(np.all(np.isfinite(joined)))
+        self.assertLess(float(np.max(np.abs(joined - continuous))), 1e-4)
+        self.assertEqual(float(joined[0]), 0.0)
+        self.assertLessEqual(float(np.max(np.abs(joined))), 0.935)
+        max_normal_diff = float(np.max(np.abs(np.diff(continuous))))
+        seam = 0
+        for sz in sizes[:-1]:
+            seam += sz
+            seam_jump = abs(float(joined[seam] - joined[seam - 1]))
+            self.assertLess(seam_jump, 1.25 * max_normal_diff)
+        tail = stream_master.flush_tail()
+        self.assertTrue(np.all(np.isfinite(tail)))
+        self.assertEqual(len(tail), stream_master._delay)

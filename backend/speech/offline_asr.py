@@ -39,13 +39,33 @@ VOICE_CONTEXT = (
 SPANISH_CORRECTIONS = (
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
-    (re.compile(r'\b(?:habré|abreme|ábreme)\b', re.IGNORECASE), 'abre'),
+    (re.compile(r'\b(?:abreme|ábreme)\b', re.IGNORECASE), 'abre'),
     (re.compile(r'\b(?:espotifai|espotify|spotifai)\b', re.IGNORECASE), 'Spotify'),
     (re.compile(r'\b(?:yutub|yutu|youtub)\b', re.IGNORECASE), 'YouTube'),
     (re.compile(r'\b(?:guasap|wasap|watsap)\b', re.IGNORECASE), 'WhatsApp'),
     (re.compile(r'\b(?:chat\s*ge\s*pe\s*te|chat\s*gpt)\b', re.IGNORECASE), 'ChatGPT'),
     (re.compile(r'\b(?:okey|okei|ok)\s+vamos\s+a\s+ponernos\s+serios\b', re.IGNORECASE), 'Okay, vamos a ponernos serios'),
 )
+
+
+def _trim_asr_silence(audio, sample_rate: int = 16000):
+    import numpy as np
+    if len(audio) <= int(sample_rate * 0.5):
+        return audio
+    peak = float(np.max(np.abs(audio)))
+    if peak <= 1e-4:
+        return audio
+    threshold = max(0.008, peak * 0.04)
+    active = np.where(np.abs(audio) > threshold)[0]
+    if active.size == 0:
+        return audio
+    head = int(sample_rate * 0.14)
+    tail = int(sample_rate * 0.18)
+    start = max(0, int(active[0]) - head)
+    end = min(len(audio), int(active[-1]) + tail)
+    if end - start < int(sample_rate * 0.25):
+        return audio
+    return audio[start:end]
 
 
 def _normalize_spanish_transcript(text: str) -> str:
@@ -142,7 +162,7 @@ def _load_worker_model(requested_model):
     unload()
     if _WORKER_MODEL is None or _WORKER_MODEL_PATH != requested_model:
         _WORKER_MODEL = None
-        threads = min(6, max(2, os.cpu_count() or 4))
+        threads = min(4, max(2, (os.cpu_count() or 4) // 2))
         _WORKER_MODEL = WhisperModel(requested_model,device='cpu',compute_type='int8',cpu_threads=threads,num_workers=1,local_files_only=True)
         _WORKER_MODEL_PATH = requested_model
     return _WORKER_MODEL
@@ -221,6 +241,7 @@ def worker_main(raw=None):
             inference_ms=round((time.monotonic()-decoded)*1000)
         else:
             # Reject silence and invalid audio before spending memory/time on a cold model.
+            audio = _trim_asr_silence(audio, 16000)
             peak = float(np.max(np.abs(audio)))
             if 0.001 < peak < 0.35:
                 audio = np.clip(audio * min(4.0, 0.75 / peak), -1.0, 1.0).astype(np.float32)
@@ -230,7 +251,7 @@ def worker_main(raw=None):
             req_lang = request.get('language')
             use_es_prompt = (req_lang is None or str(req_lang).startswith('es')) and request['task'] == 'transcribe'
             generated,info=model.transcribe(audio,language=req_lang,task=request['task'],
-                beam_size=2,best_of=2,patience=1.0,temperature=(0.0, 0.2),
+                beam_size=1,best_of=1,temperature=(0.0, 0.2),
                 compression_ratio_threshold=2.2,log_prob_threshold=-1.0,no_speech_threshold=0.55,
                 condition_on_previous_text=False,vad_filter=False,max_new_tokens=224,
                 initial_prompt=VOICE_CONTEXT if use_es_prompt else None)

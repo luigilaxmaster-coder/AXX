@@ -17,7 +17,7 @@ import uuid
 import wave
 
 from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
-from .speech_text import prepare_spoken_text
+from .speech_text import detect_voice_language, prepare_spoken_text
 from .windows_tts import SpeechError
 
 MAX_AUDIO = 12 * 1024 * 1024
@@ -64,6 +64,7 @@ class MossSpeechService:
 
     def _engine_signature(self):
         engine_files = [self.script, self.script.with_name('speech_text.py'),
+                        self.script.with_name('prosody.py'),
                         self.root / 'onnx_tts_runtime.py', self.root / 'ort_cpu_runtime.py']
         engine_state = [(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in engine_files if p.is_file()]
         models_mtime = max((p.stat().st_mtime_ns for p in self.models.glob('*/*') if p.is_file()), default=0)
@@ -71,7 +72,8 @@ class MossSpeechService:
         if getattr(self, '_cached_sig_key', None) != cache_key:
             models = sorted(p for p in self.models.glob('*/*') if p.is_file())
             signature = ([(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in models] +
-                         [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in engine_files if p.is_file()])
+                         [(p.name, hashlib.sha256(p.read_bytes()).hexdigest()) for p in engine_files if p.is_file()] +
+                         ['master-v3'])
             self._cached_sig_key = cache_key
             self._cached_sig_val = signature
         return self._cached_sig_val
@@ -82,17 +84,25 @@ class MossSpeechService:
             return None
         try:
             spoken, language = prepare_spoken_text(request['text'], request.get('language', 'auto'))
+            voice_lang = detect_voice_language(request['text'], request.get('language', 'auto'))
             voice = self._voice_paths()[request['voice']][0]
             name = request['voice'].removeprefix('moss:')
-            if name.startswith('axx-morcito') and language == 'en':
+            if name.startswith('axx-morcito') and voice_lang == 'en':
                 english = self.personal_samples / f'{name}-en.wav'
                 if not english.is_file():
                     english = self.personal_samples / 'axx-morcito-en.wav'
                 if english.is_file():
                     voice = english
+            style_state = []
+            if name == 'axx-morcito' and voice_lang != 'en':
+                for style_name in ('axx-morcito-calma.wav', 'axx-morcito-atencion.wav', 'axx-morcito-emocion.wav'):
+                    sp = self.personal_samples / style_name
+                    if sp.is_file():
+                        st = sp.stat()
+                        style_state.append((style_name, st.st_size, st.st_mtime_ns))
             signature = self._engine_signature()
             key = hashlib.sha256(voice.read_bytes() + json.dumps(
-                [spoken, language, signature], ensure_ascii=True).encode()).hexdigest()
+                [spoken, language, voice_lang, style_state, signature], ensure_ascii=True).encode()).hexdigest()
             return self.data_dir / 'audio-cache' / (key + '.wav')
         except (OSError, KeyError):
             return None

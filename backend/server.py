@@ -31,6 +31,7 @@ if __name__ == '__main__' and sys.argv[1:2] == ['--sandbox-python']:
     from backend.agents.code_sandbox import sandbox_worker_main
     raise SystemExit(sandbox_worker_main(sys.argv[2:]))
 from backend.inference.router import parse_strict_json
+from backend.inference.ollama_stream import OllamaStreamService, OllamaStreamError
 from backend.prompts import public_compose
 from backend.inference.adapter import InferenceAdapter, worker_main
 from backend.inference import provider_settings
@@ -79,16 +80,22 @@ LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
 
 
-def local_realtime_models(config, inference_status):
+def local_realtime_models(config, inference_status, ollama_streams=None):
     """Advertise direct Ollama streaming only for the exact loopback endpoint we call."""
     configured = {provider.get('model') for provider in config.get('providers', [])
                   if isinstance(provider, dict) and provider.get('name') == 'ollama-local'
                   and provider.get('enabled') is True
                   and provider.get('protocol', 'openai') == 'openai'
                   and str(provider.get('base_url', '')).rstrip('/') == 'http://127.0.0.1:11434/v1'}
-    return [provider['model'] for provider in inference_status.get('providers', [])
-            if provider.get('name') == 'ollama-local' and provider.get('state') == 'ready_locally'
-            and provider.get('model') in configured]
+    ready = [provider['model'] for provider in inference_status.get('providers', [])
+             if provider.get('name') == 'ollama-local' and provider.get('state') == 'ready_locally'
+             and provider.get('model') in configured]
+    if configured and ollama_streams is not None:
+        installed = ollama_streams.list_local_models()
+        for name in sorted(installed):
+            if name not in ready:
+                ready.append(name)
+    return ready
 
 SCOPED_ROUTES = {
     ('telegram', 'GET'): {'/axx-api/status', '/axx-api/telegram/status', '/axx-api/telegram/commands',
@@ -156,7 +163,7 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
         return True
 
 class AxxBridgeHandler(BaseHTTPRequestHandler):
-    adapter = executor = memory = identity = speech = transcription = None
+    adapter = executor = memory = identity = speech = transcription = ollama_streams = None
     chats = None
     commands = None
     computer_use = None
@@ -432,7 +439,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 return
             if path == '/axx-api/status':
                 inference_status = self.adapter.get_status()
-                inference_status['realtime_local_models'] = local_realtime_models(self.adapter.config, inference_status)
+                inference_status['realtime_local_models'] = local_realtime_models(
+                    self.adapter.config, inference_status, self.ollama_streams)
                 self._send_json(200, {'ready': True, 'instance_id': self.server.instance_id,
                     'pid': os.getpid(), 'provider': 'Axx Hardened Inference Router',
                     'native': self.server.host_owned, 'desktop': {'available': os.name == 'nt' and self.server.host_owned,
@@ -1188,6 +1196,23 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 default_model=act.get('model') or 'default',
                             ),
                         )
+            elif path == '/axx-api/chat/stream/start':
+                if not self.ollama_streams:
+                    self._send_json(409, {'error': {'code': 'STREAM_UNSUPPORTED', 'message': 'Ollama streaming is unavailable'}})
+                    return
+                try:
+                    self._send_json(200, self.ollama_streams.start_stream(self.adapter.config, body))
+                except OllamaStreamError as exc:
+                    status = 400 if exc.code == 'INVALID_REQUEST' else 409 if exc.code in ('STREAM_UNSUPPORTED', 'BUSY', 'AUTH_REQUIRED') else 502
+                    self._send_json(status, {'error': {'code': exc.code, 'message': str(exc)}})
+            elif path == '/axx-api/chat/stream/poll':
+                if not self.ollama_streams:
+                    self._send_json(409, {'error': {'code': 'STREAM_UNSUPPORTED', 'message': 'Ollama streaming is unavailable'}})
+                    return
+                try:
+                    self._send_json(200, self.ollama_streams.poll_stream(body))
+                except OllamaStreamError as exc:
+                    self._send_json(400 if exc.code == 'INVALID_REQUEST' else 502, {'error': {'code': exc.code, 'message': str(exc)}})
             elif path == '/axx-api/chat/cancel':
                 request_id = body.get('request_id')
                 if not isinstance(request_id, str):
@@ -1195,6 +1220,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if self.provider:
                     self.provider.cancel(request_id)
                 cancelled = self.adapter.cancel(request_id)
+                if self.ollama_streams:
+                    cancelled = bool(self.ollama_streams.cancel(request_id)) or cancelled
                 if body.get('axx_tools') is True and self.connect:
                     receipt = self.connect.cancel_task(chat_tools.operation_id(request_id))
                     cancelled = cancelled or receipt.get('cancel_requested') is True
@@ -2144,10 +2171,12 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         magic_pen.codex_provider = provider
         services.append(provider)
         workshop.provider = provider
+        ollama_streams = OllamaStreamService()
+        services.append(ollama_streams)
         handler = type('ConfiguredAxxHandler', (AxxBridgeHandler,), {
             'chats': chats, 'adapter': adapter, 'executor': executor, 'commands': commands, 'computer_use':computer_use, 'learning': learning, 'workshop': workshop, 'demonstration': demonstration, 'freellmapi': freellmapi, 'model_candidates': model_candidates, 'keyless': keyless,
             'memory': memory, 'identity': identity, 'speech': speech,
-            'transcription': transcription, 'chatgpt_auth': chatgpt_auth,
+            'transcription': transcription, 'ollama_streams': ollama_streams, 'chatgpt_auth': chatgpt_auth,
             'chatgpt_adapter': chatgpt_adapter, 'config_path': Path(config_path),
             'connect': connect, 'provider': provider, 'recording': recording, 'magic_pen': magic_pen,
             'converter': converter, 'mcp_host': mcp_host, 'anticipation': anticipation

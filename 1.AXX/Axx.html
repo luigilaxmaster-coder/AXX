@@ -289,7 +289,7 @@
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.30.0';
+    Axx.VERSION = '0.30.1';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -5304,6 +5304,63 @@ var Axx;
                 unlisten();
             }
         }
+        async ollamaApiStreamChat(p, messages, requestId, signal, onDelta) {
+            let started;
+            try {
+                started = await Axx.backendRequest('POST', '/axx-api/chat/stream/start', {
+                    model: p.model,
+                    messages,
+                    request_id: requestId,
+                    ...(p.apiConnection ? { provider_name: p.apiConnection } : {}),
+                    ...(p.max_tokens ? { max_tokens: p.max_tokens } : {}),
+                    ...(p.voice_turn ? { voice_turn: true } : {})
+                }, signal);
+            } catch (error) {
+                if (signal.aborted) throw new DOMException('Solicitud cancelada', 'AbortError');
+                return null;
+            }
+            if (!started || typeof started.stream_id !== 'string' || !started.stream_id) return null;
+            let text = '', cursor = 0, received = false, reason = 'stop', route = started.route || null;
+            const cancel = () => void Axx.backendRequest('POST', '/axx-api/chat/cancel', { request_id: requestId }).catch(() => {});
+            signal.addEventListener('abort', cancel, { once: true });
+            try {
+                while (true) {
+                    if (signal.aborted) throw new DOMException('Solicitud cancelada', 'AbortError');
+                    const poll = await Axx.backendRequest('POST', '/axx-api/chat/stream/poll', {
+                        stream_id: started.stream_id,
+                        after: cursor
+                    }, signal);
+                    if (signal.aborted) throw new DOMException('Solicitud cancelada', 'AbortError');
+                    if (Array.isArray(poll?.deltas)) {
+                        for (const delta of poll.deltas) {
+                            if (typeof delta === 'string' && delta) {
+                                received = true;
+                                text += delta;
+                                onDelta(text);
+                            }
+                        }
+                    }
+                    if (typeof poll?.next === 'number') cursor = poll.next;
+                    if (poll?.route) route = poll.route;
+                    if (poll?.reason) reason = poll.reason;
+                    if (poll?.error) {
+                        if (!received) return null;
+                        throw new Error(poll.error.message || 'Se interrumpió la respuesta en vivo.');
+                    }
+                    if (poll?.done) break;
+                }
+                if (!text.trim()) return null;
+                this.lastRoute = { ...(route || {}), request_id: requestId };
+                this.inferenceVerified = true;
+                return { text, reason, route: this.lastRoute };
+            } catch (error) {
+                if (signal.aborted) throw new DOMException('Solicitud cancelada', 'AbortError');
+                if (received) throw error;
+                return null;
+            } finally {
+                signal.removeEventListener('abort', cancel);
+            }
+        }
         async chat(p, messages, signal, onDelta) {
             const sameVerifiedConnection = p.selection_mode !== 'automatic_free'
                 && this.connectionSignature === this.connectionOf(p) && this.models.includes(p.model);
@@ -5321,6 +5378,12 @@ var Axx;
                     && (!p.apiConnection || p.apiConnection === 'ollama-local') && window.__TAURI__?.event?.listen) {
                     const realtime = await this.localRealtimeChat(p.model, messages, ctrl.signal, onDelta);
                     if (realtime) return realtime;
+                }
+                if (!p.act_id && !p.axx_tools && !p.live_context && p.provider === 'bridge' && Axx.isNative()
+                    && (p.voice_turn || p.selection_mode !== 'automatic_free')) {
+                    const streamReqId = crypto.randomUUID();
+                    const streamed = await this.ollamaApiStreamChat(p, messages, streamReqId, ctrl.signal, onDelta);
+                    if (streamed) return streamed;
                 }
                 if (p.provider === 'bridge' || p.provider === 'chatgpt') {
                     const requestId = crypto.randomUUID();
@@ -7824,11 +7887,21 @@ var Axx;
                     const rest = value.slice(liveSpeech.offset);
                     let length = Axx.voiceConversation.phraseLength(rest, final);
                     if (length < 1) break;
-                    if (length < 38 && length < rest.length) {
-                        const tail = rest.slice(length).replace(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u, '');
-                        const skip = rest.length - length - tail.length;
-                        const nextLen = Axx.voiceConversation.phraseLength(tail, final);
-                        if (nextLen > 0 && length + skip + nextLen <= 165) length += skip + nextLen;
+                    if (!liveSpeech.started) {
+                        if (length < 24 && length < rest.length) {
+                            const tail = rest.slice(length).replace(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u, '');
+                            const skip = rest.length - length - tail.length;
+                            const nextLen = Axx.voiceConversation.phraseLength(tail, final);
+                            if (nextLen > 0 && length + skip + nextLen <= 120) length += skip + nextLen;
+                        }
+                    } else {
+                        while (length < 80 && length < rest.length) {
+                            const tail = rest.slice(length).replace(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u, '');
+                            const skip = rest.length - length - tail.length;
+                            const nextLen = Axx.voiceConversation.phraseLength(tail, final);
+                            if (nextLen <= 0 || length + skip + nextLen > 165) break;
+                            length += skip + nextLen;
+                        }
                     }
                     speakPart(rest.slice(0, length));
                     liveSpeech.offset += length;
@@ -7841,7 +7914,7 @@ var Axx;
                         const lead = Axx.voiceConversation.leadFor(raw, this.data.prefs.voiceLanguage);
                         if (lead) speakPart(lead);
                     }
-                }, 4200) : null;
+                }, 1250) : null;
             try {
                 const chatPrefs = { ...this.data.prefs, prompt_mode: isVoiceTurn ? 'voice' : 'conversation', model: effectiveModel, ...(memoryToken ? { memoryToken, memory_scope:{...memoryToken.memory_scope}, memory_context_id:memoryToken.memory_context_id } : {}), ...(effectiveApiConn ? { apiConnection: effectiveApiConn } : {}), ...(isVoiceTurn ? { max_tokens: 384, voice_turn: true } : {}) };
                 if (memoryToken && this.chatToolsEnabled()) chatPrefs.axx_tools = true;

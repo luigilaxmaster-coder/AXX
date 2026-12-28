@@ -331,5 +331,93 @@ worker.main()
                 deadline = time.monotonic()+2
                 while self.service._preparing and time.monotonic()<deadline: time.sleep(.01)
 
+    def test_moss_worker_emits_mono_pcm_and_conditions_accentless_spanish(self):
+        import numpy as np
+        from backend.speech import moss_worker
+        from types import SimpleNamespace
+        fake_meta_codec = {'codec_config': {'sample_rate': 48000, 'channels': 2}}
+        emitted = []
+        captured_langs = []
+
+        class FakeBaseRuntime:
+            def __init__(self, **_kwargs):
+                self.codec_meta = fake_meta_codec
+                self.manifest = {
+                    'prompt_templates': {
+                        'user_prompt_prefix_token_ids': [1],
+                        'assistant_prompt_prefix_token_ids': [2],
+                    },
+                    'tts_config': {'audio_start_token_id': 3, 'audio_end_token_id': 4},
+                    'generation_defaults': {'max_new_frames': 64},
+                }
+                self.codec_streaming_session = SimpleNamespace(
+                    reset=lambda: None,
+                    run_frames=lambda batch: (np.full((1, 2, 1920), 0.2, dtype=np.float32), 1920),
+                )
+
+            def encode_text(self, s):
+                captured_langs.append(s)
+                return [10, 11, 12]
+
+            def build_text_rows(self, ids):
+                return [[i] for i in ids]
+
+            def build_audio_prefix_rows(self, codes):
+                return list(codes)
+
+            def generate_audio_frames(self, _rows, on_frame=None):
+                frames = [[1] * 16, [2] * 16]
+                if on_frame:
+                    for idx, fr in enumerate(frames):
+                        on_frame(frames[:idx + 1], idx, fr)
+                return frames
+
+        with patch.dict('sys.modules', {'onnxruntime': SimpleNamespace(), 'onnx_tts_runtime': SimpleNamespace(OnnxTtsRuntime=FakeBaseRuntime)}):
+            rt = moss_worker.create_runtime(Path(self.temp.name), Path(self.temp.name) / 'ref')
+            rt.emit_pcm = lambda raw, rate, ch: emitted.append((len(raw), rate, ch))
+            res = rt.synthesize_single_chunk(text='Perfecto, ya lo tengo listo.', prompt_audio_codes=[[0] * 16], streaming=True)
+            rt.estimate_voice_clone_inter_chunk_pause_seconds('Perfecto.')
+        self.assertTrue(any('Language: Spanish' in s for s in captured_langs), captured_langs)
+        self.assertTrue(emitted and all(rate == 48000 and ch == 1 for _, rate, ch in emitted), emitted)
+        self.assertEqual(res['waveform'].shape[1], 1)
+
+    def test_moss_worker_reference_conditioning_trims_and_levels(self):
+        import numpy as np
+        from backend.speech import moss_worker
+        from types import SimpleNamespace
+        sr = 48000
+        lead = np.zeros(int(sr * 0.4), dtype=np.float32)
+        speech = (0.08 * np.sin(2 * np.pi * 165.0 * np.arange(int(sr * 1.0)) / sr) + 0.01).astype(np.float32)
+        trail = np.zeros(int(sr * 0.4), dtype=np.float32)
+        wav = np.concatenate([lead, speech, trail])[None, None, :]
+
+        class FakeBaseRuntime:
+            def __init__(self, **_kwargs):
+                pass
+            def _load_reference_audio(self, _path):
+                return wav
+
+        with patch.dict('sys.modules', {'onnxruntime': SimpleNamespace(), 'onnx_tts_runtime': SimpleNamespace(OnnxTtsRuntime=FakeBaseRuntime)}):
+            rt = moss_worker.create_runtime(Path(self.temp.name), Path(self.temp.name) / 'ref')
+            cleaned = rt._clean_reference_waveform(wav, sr)
+            # Clean, healthy-level reference (60 ms lead/trail, voiced RMS ~0.165) must stay untouched
+            clean_lead = np.zeros(int(sr * 0.06), dtype=np.float32)
+            clean_speech = (0.233 * np.sin(2 * np.pi * 165.0 * np.arange(int(sr * 1.0)) / sr)).astype(np.float32)
+            clean_trail = np.zeros(int(sr * 0.06), dtype=np.float32)
+            healthy = np.concatenate([clean_lead, clean_speech, clean_trail])[None, None, :]
+            healthy_out = rt._clean_reference_waveform(healthy, sr)
+        # Quiet reference with excessive silence IS trimmed (~80 ms lead / 100 ms trail) and boosted
+        self.assertLess(cleaned.shape[2], wav.shape[2] - int(sr * 0.5))
+        self.assertGreaterEqual(cleaned.shape[2], int(sr * 1.15))
+        self.assertLess(abs(float(np.mean(cleaned))), 0.002)
+        rms = float(np.sqrt(np.mean(cleaned ** 2)))
+        self.assertGreater(rms, 0.08)
+        self.assertLessEqual(float(np.max(np.abs(cleaned))), 0.93)
+        # Healthy reference retains exact length and RMS within 3%
+        self.assertEqual(healthy_out.shape[2], healthy.shape[2])
+        healthy_rms_in = float(np.sqrt(np.mean(healthy ** 2)))
+        healthy_rms_out = float(np.sqrt(np.mean(healthy_out ** 2)))
+        self.assertLess(abs(healthy_rms_out - healthy_rms_in) / healthy_rms_in, 0.03)
+
 
 if __name__ == '__main__': unittest.main()
