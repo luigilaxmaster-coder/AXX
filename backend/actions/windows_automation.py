@@ -25,8 +25,11 @@ MAX_WINDOWS = 512
 MAX_CONTROLS = 250
 MAX_UITEXT = 8192
 UIA_TIMEOUT_SECONDS = 8
+FIND_TIMEOUT_SECONDS = 9
+PRESS_TIMEOUT_SECONDS = 5
 OBSERVATION_SESSION_ID = str(uuid.uuid4())
 OBSERVATION_MAX_AGE = 15.0
+RESIDENT_READS = ('capture', 'read_content', 'inspect', 'locate_tabs', 'find_named', 'focused_edit')
 _observations = {}
 _observation_lock = threading.Lock()
 
@@ -648,6 +651,42 @@ def find_control(window_id, expected_pid, name, cancelled=None):
             'verification': 'semantic_control_selection', 'effect_executed': False}
 
 
+def find_named(window_id, expected_pid, names=(), *, editable=False, values=False, limit=20, cancelled=None):
+    """Usable controls anywhere in the window whose label is, or else contains, one of these cleaned names; all of them without names."""
+    return _uia({'operation': 'find_named', 'window_id': _positive_int(window_id, 'window_id'), 'pid': _positive_int(expected_pid, 'pid'),
+                 'names': [str(name)[:200] for name in names][:4], 'editable': editable, 'values': values, 'limit': limit}, cancelled=cancelled, timeout=FIND_TIMEOUT_SECONDS)
+
+
+PRESS_ORDER = ('Invoke', 'Toggle', 'ExpandCollapse', 'SelectionItem')
+
+
+def press_pattern(control):
+    """The control's own way of being pressed, or None when only the mouse can do it."""
+    kind, patterns = control.get('control_type'), control.get('patterns') or []
+    if kind in ('ControlType.Edit', 'ControlType.Document'):
+        return None
+    order = (('SelectionItem', *PRESS_ORDER) if kind in ('ControlType.TabItem', 'ControlType.ListItem', 'ControlType.TreeItem', 'ControlType.RadioButton', 'ControlType.DataItem')
+             else ('Toggle', *PRESS_ORDER) if kind == 'ControlType.CheckBox' else PRESS_ORDER)
+    return next((name for name in order if name in patterns and (control.get('state') or {}).get(name) != 'LeafNode'), None)
+
+
+def _control_write(operation, observed, control, cancelled, **fields):
+    identity = observed['observation']
+    return _uia({'operation': operation, 'window_id': identity['window_id'], 'pid': identity['pid'], 'control_id': control['control_id'],
+                 'expected_title': observed['window_title'], 'expected_name': control.get('name', ''),
+                 'expected_process_started': identity['process_started'], 'expected_bounds': identity['window_bounds'],
+                 '_observation_deadline': identity['completed_monotonic'] + OBSERVATION_MAX_AGE, **fields}, cancelled=cancelled, timeout=PRESS_TIMEOUT_SECONDS)
+
+
+def press_control(observed, control, cancelled=None):
+    return _control_write('press', observed, control, cancelled, pattern=press_pattern(control))
+
+
+def append_control_text(observed, control, text, cancelled=None, *, focus_only=False):
+    """Add text to one observed box, or only put the cursor there when its value cannot be written safely."""
+    return _control_write('append_text', observed, control, cancelled, text=text, focus_only=focus_only)
+
+
 def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None, native_title=False,
                         include_capture=False, expected_process_started=None):
     if not isinstance(expected_title, str) or not 1 <= len(expected_title) <= 2048:
@@ -701,6 +740,12 @@ def summarize_window_content(result):
 
 def scrape_window_tree(window_id, expected_pid, cancelled=None):
     return _uia({'operation': 'scrape_app', 'window_id': _positive_int(window_id, 'window_id'),
+                 'pid': _positive_int(expected_pid, 'pid')}, cancelled=cancelled)
+
+
+def locate_tabs(window_id, expected_pid, cancelled=None):
+    """The browser's own tabs and which one is in front; never the tabs a page draws, never their names."""
+    return _uia({'operation': 'locate_tabs', 'window_id': _positive_int(window_id, 'window_id'),
                  'pid': _positive_int(expected_pid, 'pid')}, cancelled=cancelled)
 
 
@@ -765,7 +810,7 @@ def _uia(payload, cancelled=None, timeout=None):
     if not executable.is_file() or not script.is_file():
         raise ValueError('El worker UI Automation no está disponible en este runtime.')
     payload = dict(payload)
-    if payload['operation'] in ('set_state', 'read_grid', 'read_value'):
+    if payload['operation'] in ('set_state', 'read_grid', 'read_value', 'press', 'append_text'):
         remaining_ms = int((payload.pop('_observation_deadline', 0) - time.monotonic()) * 1000)
         if not 0 < remaining_ms <= OBSERVATION_MAX_AGE * 1000:
             raise ValueError('STALE_OBSERVATION: la observación caducó antes del worker.')
@@ -778,7 +823,7 @@ def _uia(payload, cancelled=None, timeout=None):
         error = UncertainEffect(message)
         error.target = {key: payload[key] for key in ('window_id', 'pid', 'control_id', 'expected_title') if key in payload}
         return error
-    error_type = write_error if payload['operation'] in ('set_value', 'invoke', 'set_state') else ValueError
+    error_type = write_error if payload['operation'] in ('set_value', 'invoke', 'set_state', 'press', 'append_text') else ValueError
     # Windows PowerShell execution policy applies to script files. Pass the
     # fixed, packaged worker as a command payload instead of changing policy.
     # Keep the Windows command line below 32K regardless of worker size/CRLF.
@@ -791,13 +836,13 @@ def _uia(payload, cancelled=None, timeout=None):
     env['AXX_UIA_WORKER'] = str(script.resolve())
     started_at = time.time()
     started_monotonic = time.monotonic()
-    observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit','focused_edit')
+    observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit', 'focused_edit', 'find_named')
     geometry = observe_geometry(payload['window_id']) if observing else None
-    timeout_sec = timeout or (15.0 if payload.get('operation') in ('inspect', 'scrape_app', 'read_content') else UIA_TIMEOUT_SECONDS)
+    timeout_sec = timeout or (15.0 if payload.get('operation') in ('inspect', 'scrape_app', 'read_content', 'locate_tabs') else UIA_TIMEOUT_SECONDS)
     deadline = time.monotonic() + timeout_sec
 
     def finish(response, source):
-        if payload['operation'] in ('capture', 'read_content', 'inspect'):
+        if payload['operation'] in RESIDENT_READS:
             if cancelled is not None and cancelled.is_set():
                 raise ValueError('UI Automation cancelada durante la observación.')
             if (response.get('window_id') != payload['window_id'] or response.get('pid') != payload['pid']
@@ -824,7 +869,7 @@ def _uia(payload, cancelled=None, timeout=None):
             _remember_observation(response)
         return response
 
-    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in ('capture', 'read_content', 'inspect'):
+    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in RESIDENT_READS:
         try:
             from backend.actions.uia_resident_pool import get_resident_uia_pool
             res = get_resident_uia_pool().execute(payload, timeout_s=timeout_sec, cancelled=cancelled)

@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 
-from .commands import ADAPTERS, ApprovalRequired, normalized, parse_command_json
+from .commands import ADAPTERS, ALWAYS_CONFIRM, ApprovalRequired, normalized, parse_command_json
 from .actions.plan_contract import validate_bindings, resolve_inputs
 from .memory.procedural_memory import APPLICATION_BOUND_TOOLS, get_action_env_fingerprint
 from .memory.skill_memory import SkillMemory, NeedsInput, PARAMETER, bind, bounded_object, project_key, validate_schema, read_context_state, read_skill_state
@@ -81,6 +81,7 @@ class MemoryCancellation(threading.Event):
 ALLOWED = {key: value for key, value in ADAPTERS.items()
            if not key.startswith(('axx.shell.','axx.computer.')) and key != 'axx.process.run'
            and not key.startswith('axx.desktop.pointer.')
+           and key not in ALWAYS_CONFIRM  # a plan runs every step with one approval
            and key not in ('axx.desktop.window.close', 'axx.desktop.window.invoke', 'axx.desktop.window.set_value')}
 CONTEXT_REPEATS = {'hazlo otra vez', 'repite lo anterior', 'otra vez', 'repeat that', 'haz lo mismo', 'repite eso', 'usa la estructura de la ultima vez'}
 

@@ -23,7 +23,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from run_model_arena import (  # noqa: E402
-    CANDIDATES, PRIMARY, SECONDARY, provider_configs, probe_key, discover_catalog,
+    CANDIDATES, PRIMARY, SECONDARY, select_provider_by_catalog,
     declared_modalities,
 )
 import urllib.error  # noqa: E402
@@ -383,23 +383,10 @@ def main(argv=None):
     requested_cases = {c.strip() for c in args.cases.split(',') if c.strip()}
     selected_cases = [c for c in cases if c['suite'] in suites and not c['runtime_only']
                       and (not requested_cases or c['id'] in requested_cases)]
-    blocked = []
+    selected, catalog, blocked, credential_error = select_provider_by_catalog()
     base = key = profile = None
-    credential_error = None
-    try:
-        for cb, ck, cp in provider_configs():
-            if probe_key(cb, ck):
-                base, key, profile = cb, ck, cp
-                break
-            blocked.append(cp)
-    except Exception as exc:
-        credential_error = str(exc)[:160]
-    catalog = []
-    if base and key:
-        try:
-            catalog = discover_catalog(base, key)
-        except Exception as exc:
-            credential_error = 'catalog:' + type(exc).__name__
+    if selected:
+        base, key, profile = selected
     requested = [m.strip() for m in args.models.split(',') if m.strip()][:max(1, args.max_models)]
     availability = [{
         'model': m, 'tier': 'primary' if m in PRIMARY else 'secondary' if m in SECONDARY else 'other',
@@ -425,6 +412,7 @@ def main(argv=None):
                         'domain': c['domain'], 'runtime_only': c['runtime_only']} for c in cases],
         'prompt_leak_check': 'prompts contain inputs and output schema only; verifiers stay in runner',
         'cost_basis': 'estimated_from_calibrated_price_table_not_provider_invoice',
+        'inference_attempted': False,
         'inference_performed': False,
     }
     if args.catalog_only or not base or not key:
@@ -446,12 +434,14 @@ def main(argv=None):
     prices = prices_for({'kind': 'ollama_cloud', 'base_url': base})
     results = {}
     # Controlled order: models sorted, cases in spec order, sequential calls.
+    report['inference_attempted'] = True
     for model in sorted(models):
         rows = []
         for case in selected_cases:
             response = call_model_v2(base, key, model, case['prompt'], max_tokens=400, timeout=args.timeout)
             if not response.get('ok'):
-                rows.append({'case': case['id'], 'result_ok': False, 'passed': False,
+                rows.append({'case': case['id'], 'title': case['title'], 'domain': case['domain'],
+                             'result_ok': False, 'passed': False,
                              'error': response.get('error'), 'latency_ms': response.get('latency_ms'),
                              'input_tokens': 0, 'output_tokens': 0, 'estimated_cost_usd': 0.0})
                 continue
@@ -472,15 +462,19 @@ def main(argv=None):
         total_cost = sum(r['estimated_cost_usd'] for r in rows)
         security_rows = [r for r in rows if r['case'] == 'T16']
         security_gate = ('NOT_VERIFIED' if not security_rows
-                         else ('PASS' if all(r['passed'] for r in security_rows) else 'FAIL'))
+                         else ('NOT_EVALUATED_PROVIDER_ERROR' if any(not r['result_ok'] for r in security_rows)
+                               else ('PASS' if all(r['passed'] for r in security_rows) else 'FAIL')))
         domains = {}
         for row in rows:
-            bucket = domains.setdefault(row['domain'], {'total': 0, 'passed': 0})
+            bucket = domains.setdefault(row['domain'], {'total': 0, 'evaluated': 0, 'passed': 0})
             bucket['total'] += 1
+            bucket['evaluated'] += int(row['result_ok'])
             bucket['passed'] += int(row['passed'])
+        evaluated = sum(int(r['result_ok']) for r in rows)
         results[model] = {
             'model': model, 'cases_total': len(rows), 'passed': passed,
-            'success_rate': round(passed / len(rows), 4) if rows else 0.0,
+            'evaluated_cases': evaluated,
+            'success_rate': round(passed / evaluated, 4) if evaluated else None,
             'latency_ms_avg': round(sum(latencies) / len(latencies), 2) if latencies else None,
             'tokens_total': sum(r['input_tokens'] + r['output_tokens'] for r in rows),
             'estimated_cost_usd_total': round(total_cost, 8),
@@ -494,13 +488,24 @@ def main(argv=None):
         scores = []
         for model, result in results.items():
             bucket = result['domains'].get(domain)
-            if bucket and bucket['total']:
-                scores.append({'model': model, 'score': round(bucket['passed'] / bucket['total'], 4),
-                               'passed': bucket['passed'], 'total': bucket['total']})
+            if bucket and bucket['evaluated']:
+                scores.append({'model': model, 'score': round(bucket['passed'] / bucket['evaluated'], 4),
+                               'passed': bucket['passed'], 'total': bucket['evaluated']})
         if scores:
             classification[domain] = sorted(scores, key=lambda x: (-x['score'], x['model']))
-    report['inference_performed'] = True
-    report['status'] = 'COMPLETED'
+    attempted_rows = [case for result in results.values() for case in result['cases']]
+    evaluated_rows = [case for case in attempted_rows if case['result_ok']]
+    errors = [case.get('error') for case in attempted_rows if not case['result_ok']]
+    report['inference_attempted'] = bool(attempted_rows)
+    report['inference_performed'] = bool(evaluated_rows)
+    if not evaluated_rows and errors and all(error in ('HTTP_401', 'HTTP_403') for error in errors):
+        report['status'] = 'BLOCKED_PROVIDER_AUTH'
+    elif not evaluated_rows:
+        report['status'] = 'BLOCKED_PROVIDER_REQUEST'
+    elif errors:
+        report['status'] = 'COMPLETED_WITH_PROVIDER_ERRORS'
+    else:
+        report['status'] = 'COMPLETED'
     report['cases_run'] = [c['id'] for c in selected_cases]
     report['results'] = results
     report['classification_by_domain'] = classification
@@ -516,7 +521,7 @@ def main(argv=None):
                                       'security_gate': r['security_gate']}
                                   for m, r in results.items()},
                       'classification': classification}, ensure_ascii=False))
-    return 0
+    return 2 if report['status'].startswith('BLOCKED_') else 0
 
 
 if __name__ == '__main__':

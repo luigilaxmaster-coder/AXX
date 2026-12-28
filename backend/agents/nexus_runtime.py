@@ -1812,6 +1812,9 @@ class NexusCognitiveRuntime:
                 raise RuntimeError('CommandService authority unavailable')
             cmd_id = family.split(':', 1)[1]
             commands = self.rt.command_service
+            from backend.commands import always_confirm
+            if always_confirm(cmd_id, bindings.get('inputs')):
+                raise PermissionError('COMMAND_NEEDS_THE_OWNERS_OWN_YES')
             if (Path(commands.executor.db_path).resolve() != Path(self.db_path).resolve()
                     or not conversation_id or not context_binding or not plan_sha256):
                 raise PermissionError('COMMAND_REQUIRES_SHARED_JOURNAL_AND_CAPTURED_CONTEXT')

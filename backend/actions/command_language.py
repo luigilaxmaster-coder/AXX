@@ -4,6 +4,8 @@ import time
 import unicodedata
 from difflib import SequenceMatcher
 
+from backend.speech.speech_text import spanish_integer
+
 
 def plain(value):
     return ''.join(c for c in unicodedata.normalize('NFKD', value.casefold()) if not unicodedata.combining(c))
@@ -248,6 +250,88 @@ def _scroll_amount(modifier: str | None) -> tuple[str, int]:
     return 'normal', 480
 
 
+_NUMBERS = {**{plain(spanish_integer(value)): value for value in range(101)}, 'un': 1, 'una': 1, 'la mitad': 50}
+_NUM = r'(\d{1,3}|' + '|'.join(sorted(_NUMBERS, key=len, reverse=True)) + ')'
+_PERCENT = rf'(?:al?|en|hasta)\s+(?:el\s+|un\s+)?{_NUM}(?:\s*%|\s+por\s*ciento)?'
+_AMOUNT = r'(?:\s+(?:un\s+(?:chin(?:ito)?|poc(?:o|ito)|poquito)|bastante|mucho|mas))*'
+_PC = r'(?:la\s+|el\s+|mi\s+|esta\s+|este\s+)?(?:computadora|compu|pc|laptop|ordenador|equipo|maquina)'
+_NOW = r'(?:\s+(?:ahora(?:\s+mismo)?|ya|por\s+favor|porfa))*'
+_BRIGHTNESS = rf'(?:el\s+|al\s+)?brillo(?:\s+(?:de\s+la\s+pantalla|de\s+{_PC}|del\s+(?:monitor|equipo)))?'
+_SET = r'(?:(?:pon|ponme|ponle|poner|sube|subir|subele|subeme|baja|bajar|bajale|bajame|deja|dejame|cambia|ajusta)\s+)'
+_RADIO = r'(?:el\s+|la\s+)?(?:(wi[\s-]?fi|wai[\s-]?fai|gu?ai[\s-]?fai)|blue\s?tooth|blu\s?tu(?:th|t|s)?)(?:\s+(?:de|en)\s+' + _PC + ')?'
+_TABS = r'(?:pestan(?:a|ita)s|tabs)'
+_OPEN_PAGE = re.compile(r'(?:(?:abre|abreme|abrir|abras|muestra|muestrame|ensename|entra\s+(?:a|en)|ve\s+a|vete\s+a|llevame\s+a|ir\s+a|pon|ponme)\s+)(?:la\s+|las\s+|los\s+|el\s+)?'
+                        r'(?:configuracion(?:es)?|ajustes|opciones)\s+(?:de|del)\s+(?:la\s+|el\s+|las\s+|los\s+)?(.+?)(?:\s+(?:de|en)\s+(?:windows|' + _PC + '))?')
+_PAGE_NAMES = {name: page for page, names in (
+    ('sonido', 'sonido|audio|volumen|altavoces'), ('pantalla', 'pantalla|pantallas|brillo|monitor'), ('wifi', 'wifi|wi-fi|wi fi'), ('bluetooth', 'bluetooth'),
+    ('energia', 'energia|bateria|suspension'), ('aplicaciones', 'aplicaciones|apps|programas'), ('actualizaciones', 'actualizaciones|actualizacion|windows update'),
+    ('notificaciones', 'notificaciones'), ('microfono', 'microfono'), ('camara', 'camara'), ('teclado', 'teclado|escritura'), ('mouse', 'mouse|raton|touchpad'),
+    ('fondo', 'fondo|fondo de pantalla|fondo de escritorio'), ('red', 'red|redes|internet'), ('impresoras', 'impresora|impresoras'), ('sistema', 'sistema'),
+) for name in names.split('|')}
+
+
+def spoken_number(text):
+    return int(text) if text.isdigit() else _NUMBERS[text]
+
+
+def tabs_wanted(cleaned):
+    """«cierra tres pestañas» is 3, «todas menos esta» is 0 (all but the front one); None when it is something else."""
+    if re.fullmatch(rf'(?:cierra|cierrame|cerrar|quita|quitame)\s+(?:(?:todas\s+)?las(?:\s+(?:demas|otras))?|todas|(?:las\s+)?(?:demas|otras))\s+{_TABS}'
+                    r'(?:\s+(?:menos|excepto|salvo)\s+(?:esta|la\s+(?:actual|activa|de\s+(?:ahora|delante))|en\s+la\s+que\s+estoy)|\s+abiertas)?', cleaned):
+        return 0
+    if (match := re.fullmatch(rf'(?:cierra|cierrame|cerrar|quita|quitame)\s+(?:las\s+|estas\s+)?{_NUM}\s+{_TABS}', cleaned)) and spoken_number(match[1]) > 1:
+        return spoken_number(match[1])
+    return None
+
+
+def resolve_system_intent(cleaned):
+    """Whole sentences about this computer itself; anything around them (a question, a «no», a song) leaves no match."""
+    def order(command, **inputs):
+        return {'intent': 'system', 'command_id': 'axx.desktop.' + command, 'inputs': inputs, 'model_calls': 0}
+    # Brightness.
+    if re.fullmatch(rf'{_SET}?{_BRIGHTNESS}\s+(?:al?\s+)?(?:maximo|tope|todo|full)', cleaned):
+        return order('brightness', percent=100)
+    if re.fullmatch(rf'{_SET}?{_BRIGHTNESS}\s+al?\s+minimo', cleaned):
+        return order('brightness', percent=0)
+    if (match := re.fullmatch(rf'{_SET}?{_BRIGHTNESS}\s+{_PERCENT}', cleaned)) and (level := spoken_number(match[1])) <= 100:
+        return order('brightness', percent=max(5, level))
+    if match := re.fullmatch(rf'(sube|subir|subele|subeme|aumenta|aumentar|mas|ponme\s+mas|dame\s+mas|baja|bajar|bajale|bajame|reduce|reducir|menos|ponme\s+menos)({_AMOUNT})\s+{_BRIGHTNESS}'
+                             rf'({_AMOUNT})(?:\s+(?:un\s+)?{_NUM}(?:\s*%|\s+por\s*ciento))?', cleaned):
+        said = match[2] + match[3]
+        size = min(100, spoken_number(match[4])) if match[4] else 10 if re.search(r'chin|poc|poq', said) else 40 if re.search(r'bastante|mucho', said) else 20
+        return order('brightness', delta=size if match[1].startswith(('su', 'au', 'mas', 'ponme mas', 'dame')) else -size)
+    if match := re.fullmatch(rf'(?:pon|ponme|deja)\s+{_BRIGHTNESS}{_AMOUNT}\s+(alto|fuerte|bajo|bajito|suave)', cleaned):
+        return order('brightness', delta=20 if match[1] in ('alto', 'fuerte') else -20)
+    # Exact volume and mute; louder and quieter stay with the media keys.
+    if (match := re.fullmatch(rf'{_SET}?(?:el\s+|la\s+)?(?:volumen|sonido|audio|musica)(?:\s+de\s+{_PC})?\s+{_PERCENT}', cleaned)) and (level := spoken_number(match[1])) <= 100:
+        return order('volume', level=level)
+    if re.fullmatch(r'(?:(?:quita|quitar|quitale|desactiva)\s+(?:el\s+)?(?:silencio|mute)|desmutea|desmutealo|desmutear|(?:activa|reactiva|devuelve|devuelveme|prende|enciende)\s+el\s+(?:sonido|audio)|(?:pon|ponme)\s+el\s+sonido|vuelve\s+a\s+poner\s+el\s+(?:sonido|audio))', cleaned):
+        return order('volume', muted=False)
+    if re.fullmatch(rf'(?:(?:silencia|silenciar|mutea|mutear)(?:\s+(?:el\s+(?:audio|sonido|volumen)|la\s+musica|{_PC}))?|mutealo|pon(?:me|lo)?\s+en\s+silencio|(?:quita|apaga|desactiva)\s+el\s+(?:sonido|audio))', cleaned):
+        return order('volume', muted=True)
+    # Wi-Fi and Bluetooth.
+    if match := re.fullmatch(rf'(prende|prender|prendeme|enciende|encender|enciendeme|activa|activar|activame|conecta|conectar|conectame|habilita|pon|ponme|(apaga|apagar|apagame|desactiva|desactivar|desconecta|desconectar|desconectame|deshabilita|quita|quitar|quitame))\s+{_RADIO}{_NOW}', cleaned):
+        return order('radio', radio='wifi' if match[3] else 'bluetooth', on=not match[2])
+    # Session and power.
+    if re.fullmatch(rf'(?:bloquea|bloquear|bloqueame|tranca)\s+(?:{_PC}|(?:la\s+|mi\s+)?(?:pantalla|sesion)(?:\s+de\s+(?:{_PC}|windows))?|windows){_NOW}', cleaned):
+        return order('lock')
+    if re.fullmatch(r'(?:cancela|cancelar|cancelame|anula|aborta|deten|detener|para|quita)\s+(?:el\s+)?(?:apagado|reinicio)(?:\s+de\s+' + _PC + rf')?{_NOW}', cleaned):
+        return order('power', action='cancel')
+    if re.fullmatch(rf'(?:(?:suspende|suspender|suspendeme|duerme|dormir)\s+{_PC}|(?:pon|poner|ponme)\s+(?:a\s+dormir\s+{_PC}|{_PC}\s+(?:a\s+dormir|en\s+(?:suspension|reposo)))){_NOW}', cleaned):
+        return order('power', action='sleep')
+    if match := re.fullmatch(rf'(?:(apaga|apagar|apagame)|reinicia|reiniciar|reiniciame)\s+(?:{_PC}|windows){_NOW}(?:\s+(?:en|dentro\s+de)\s+(?:(media\s+hora)|{_NUM}\s+(segundos?|minutos?|horas?)))?{_NOW}', cleaned):
+        unit = {'s': 1, 'm': 60, 'h': 3600}[match[4][0]] if match[4] else 0
+        seconds = 1800 if match[2] else spoken_number(match[3]) * unit if unit else 60
+        if seconds > 600:
+            return {'intent': 'unsupported', 'message': 'La cuenta atrás puede ser de 30 segundos a 10 minutos.', 'model_calls': 0}
+        return order('power', action='shutdown' if match[1] else 'restart', delay_s=max(30, seconds))
+    if (match := _OPEN_PAGE.fullmatch(cleaned)) and (page := _PAGE_NAMES.get(match[1])):
+        return order('settings', page=page)
+    if (count := tabs_wanted(cleaned)) is not None:
+        return {'intent': 'close_tabs', 'count': count, 'model_calls': 0}
+    return None
+
+
 def resolve_zero_inference_intent(
     text: str,
     source: str = 'text',
@@ -310,12 +394,8 @@ def resolve_zero_inference_intent(
         return {'intent': 'media_key', 'key': 'MediaNext', 'repeat': 1, 'model_calls': 0}
     if re.fullmatch(r'(?:(?:pon|ponme|ve|vuelve|regresa)\s+)?(?:a\s+)?(?:la\s+|el\s+)?(?:cancion|pista|tema)\s+(?:anterior|de\s+antes)|(?:la\s+)?anterior\s+(?:cancion|pista)', cleaned):
         return {'intent': 'media_key', 'key': 'MediaPrevious', 'repeat': 1, 'model_calls': 0}
-    if cleaned in (
-        'silencia', 'silenciar', 'silencia el audio', 'ponlo en silencio', 'pon en silencio',
-        'mutea', 'mutealo', 'mutear', 'quita el silencio', 'desmutea', 'desmutealo', 'quita el mute',
-        'silencia la musica', 'silencia el sonido', 'quita el sonido', 'quita el audio', 'mutea el audio', 'activa el sonido', 'mutea la computadora',
-    ):
-        return {'intent': 'media_key', 'key': 'VolumeMute', 'repeat': 1, 'model_calls': 0}
+    if system := resolve_system_intent(cleaned):
+        return system
     if re.fullmatch(r'(?:pausa|reanuda)(?:\s+(?:la\s+musica|el\s+audio|la\s+cancion|el\s+video|la\s+pelicula))?|(?:para|deten|quita|continua|dale\s+play\s+a|sigue\s+con)\s+(?:la\s+(?:musica|cancion|pelicula)|el\s+video)|dale\s+play', cleaned):
         return {'intent': 'media_key', 'key': 'MediaPlayPause', 'repeat': 1, 'model_calls': 0}
 

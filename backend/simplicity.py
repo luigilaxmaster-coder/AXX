@@ -14,9 +14,12 @@ import time
 import unicodedata
 from typing import Any
 
+from backend.actions.windows_system import ADAPTERS as SYSTEM_ADAPTERS, owner_question
+
 LOCAL_COMMAND_PREFIXES = ('axx.desktop.', 'axx.app.')
 LOCAL_COMMAND_DENY = ('axx.desktop.ground', 'axx.desktop.powershell', 'axx.shell.')
 ACTIVE_APPLICATION_COMMAND = 'axx.desktop.active_application'
+_BROWSERS = frozenset({'chrome.exe', 'msedge.exe', 'firefox.exe', 'brave.exe', 'opera.exe', 'vivaldi.exe'})
 _CLARIFY_LOCK = threading.RLock()
 _CLARIFICATIONS: dict[str, dict[str, Any]] = {}
 _CLARIFY_TTL_S = 180.0
@@ -522,6 +525,27 @@ def _names_known_app(name: str) -> bool:
                for key, aliases in auto_window.APP_ALIASES.items())
 
 
+def _tabs_to_close(commands: Any, count: int, conversation_id: str) -> dict[str, Any]:
+    """Bind «cierra tres pestañas» (0: all but the front one) to the browser window in front, counted now."""
+    from backend.actions.windows_automation import locate_tabs
+    from backend.workspaces import auto_window
+    window = next((row for row in auto_window.list_candidates() if str(row.get('process_name') or '').casefold() in _BROWSERS), None)
+    if window is None:
+        return {'match': 'needs_input', 'message': 'No veo ningún navegador abierto.'}
+    try:
+        total = len(locate_tabs(window['window_id'], window['pid'])['tabs'])
+    except (OSError, ValueError):
+        total = 0
+    if total < 2:
+        return {'match': 'needs_input', 'message': 'Solo veo una pestaña y esa la dejo abierta.' if total else 'No pude contar las pestañas del navegador.'}
+    if count >= total:
+        return {'match': 'needs_input', 'message': f'Veo {total} pestañas y siempre dejo una abierta: puedo cerrar hasta {total - 1}.'}
+    return {'match': 'exact', 'command_id': 'axx.desktop.tabs.close', 'target_window': _window_identity_payload(window),
+            'inputs': {**{key: value for key, value in _window_command_inputs(window).items() if key in ('window_id', 'pid')},
+                       'keep_active': not count, 'count': count or total - 1, 'total': total},
+            'parameters': commands.commands['axx.desktop.tabs.close'].get('parameters', {})}
+
+
 def _fast_natural_command(commands: Any, text: str, source: str, conversation_id: str) -> dict[str, Any] | None:
     """Deterministic local window/scroll/pointing commands with AUTO WINDOW target resolution."""
     from backend.actions.command_language import resolve_zero_inference_intent
@@ -538,7 +562,9 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
         intent = resolve_zero_inference_intent(text, source, followup_state=getattr(commands, 'followup_state', None))
     except Exception:
         intent = None
-    if isinstance(intent, dict) and intent.get('intent') in ('file_find', 'media_key'):
+    if isinstance(intent, dict) and intent.get('intent') == 'close_tabs':
+        return _tabs_to_close(commands, intent['count'], conversation_id)
+    if isinstance(intent, dict) and intent.get('intent') in ('file_find', 'media_key', 'system', 'unsupported'):
         fast = resolve_fast_path(text, source, followup_state=getattr(commands, 'followup_state', None),
                                  workspace_root=str(getattr(getattr(commands, 'executor', None), 'workspace_root', '')),
                                  procedure_library=getattr(commands, 'procedures', None),
@@ -755,7 +781,7 @@ def verified_command_receipt(receipt: dict[str, Any] | None) -> bool:
     evidence = receipt.get('evidence') or {}
     if not isinstance(evidence, dict):
         return False
-    if receipt.get('command_id') in ('axx.desktop.installed_app', 'axx.desktop.open_app'):
+    if receipt.get('command_id') in ('axx.desktop.installed_app', 'axx.desktop.open_app', 'axx.desktop.settings'):
         return evidence.get('ready_for_action') is True
     return True
 
@@ -767,6 +793,8 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
     error = receipt.get('error') if isinstance(receipt.get('error'), dict) else {}
     title = command_title or 'la acción'
     if state == 'awaiting_approval':
+        if question := owner_question(command_id, receipt.get('inputs') or {}):
+            return f'{question} Apruébalo en la tarjeta de AXX; no se ejecutó nada todavía.'
         return (f'Preparé «{title}». Necesito tu aprobación en la tarjeta de AXX para continuar; '
                 'no se ejecutó nada todavía.')
     if state in ('prepared',):
@@ -791,12 +819,15 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
                 'restore': 'Listo, restauré la ventana solicitada.',
                 'move_resize': 'Listo, moví y redimensioné la ventana solicitada.',
             }.get(action, 'Listo, actualicé la ventana solicitada.')
+        if command_id in SYSTEM_ADAPTERS and isinstance(receipt.get('output'), dict) and receipt['output'].get('message'):
+            return receipt['output']['message']
         past = {
             'axx.desktop.window.close': 'Listo, cerré la ventana solicitada.',
             'axx.desktop.window.focus': 'Listo, puse la ventana en primer plano.',
             'axx.app.close': 'Listo, cerré la aplicación solicitada.',
             'axx.desktop.installed_app': 'Listo, abrí la aplicación.',
             'axx.desktop.open_app': 'Listo, abrí la aplicación.',
+            'axx.desktop.settings': 'Listo, abrí esa página de Configuración.',
             'axx.desktop.open_url': 'Listo, abrí la página.',
             'axx.app.open': 'Listo, abrí la aplicación.',
             'axx.desktop.pointer.move': 'Listo, moví el puntero a la posición solicitada.',
@@ -914,7 +945,7 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
                        for p in prepare_params):
                 memory_binding = {}
         free = (owner_spoken and command.get('requires_approval') and hasattr(commands, '_local_autonomy')
-                and commands._local_autonomy(command_id, conversation_id))
+                and commands._local_autonomy(command_id, conversation_id, inputs))
         receipt = commands.prepare(command_id, inputs, source, conversation_id=conversation_id,
                                    command_mode='unrestricted' if free else 'auto_safe', channel='desktop', **binding, **memory_binding)
         if operation_id is not None and receipt.get('operation_id') != operation_id:

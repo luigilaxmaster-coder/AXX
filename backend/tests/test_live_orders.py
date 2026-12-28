@@ -45,6 +45,18 @@ def generated():
 
 
 class SpokenOrdersTests(unittest.TestCase):
+    def test_explicit_dictation_keeps_negation_as_literal_text(self):
+        with World() as world:
+            for said in ('escribe no apagues la computadora', 'axx escribe no apagues la computadora',
+                         'por favor escribe no apagues la computadora'):
+                with self.subTest(said=said):
+                    self.assertEqual(world.say(said), ['type_text:no apagues la computadora'])
+            self.assertEqual(world.say('escribe no apagues la computadora en word'),
+                             ['focus:winword', 'focus:winword', 'type_into:Carta a Discord:no apagues la computadora'])
+            self.assertEqual(world.say('axx escribe no apagues la computadora en word'),
+                             ['focus:winword', 'focus:winword', 'type_into:Carta a Discord:no apagues la computadora'])
+            self.assertEqual(world.say('no apagues la computadora'), [])
+
     def test_reviewed_orders_and_their_variants(self):
         everything = os.environ.get('AXX_LIVE_ORDERS') == 'all'
         ran = 0

@@ -44,6 +44,14 @@ def resolve_fast_path(
             'intent': intent,
         }
 
+    if kind == 'system':
+        return {'match': 'exact', 'tier': 'fast', 'command_id': intent['command_id'], 'inputs': dict(intent['inputs']),
+                'model_calls': 0, 'intent': intent}
+
+    if kind in ('unsupported', 'close_tabs'):
+        return {'match': 'unsupported' if kind == 'unsupported' else 'needs_observation', 'tier': 'fast', 'intent': intent,
+                'message': intent.get('message') or 'Observa la ventana del navegador antes de cerrar sus pestañas.', 'model_calls': 0}
+
     if kind == 'file_find':
         if not workspace_root:
             return {'match': 'needs_input', 'tier': 'fast', 'message': 'Indica una carpeta autorizada para buscar archivos.', 'model_calls': 0}

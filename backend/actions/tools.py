@@ -517,8 +517,8 @@ class DesktopTool(BaseTool):
         from .desktop import open_target
         from .windows_automation import UncertainEffect
         try:
-            requires_control = self.kind in ('focus_window', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'open_app', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play')
-            if requires_control or self.kind == 'installed_app' and input_control is not None:
+            requires_control = self.kind in ('focus_window', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'open_app', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play', 'close_tabs')
+            if requires_control or self.kind in ('installed_app', 'settings_page') and input_control is not None:
                 if input_control is None:
                     raise ValueError('El dueño de entrada de Windows no está conectado a este ejecutor.')
                 with input_control.automation(cancelled) as control:
@@ -664,7 +664,8 @@ TOOL_REGISTRY: dict[str, BaseTool] = {
     BlenderRenderFixtureTool.name: BlenderRenderFixtureTool(),
     **{('desktop_' + kind): DesktopTool(kind) for kind in (
         'open_url', 'open_app', 'installed_app', 'list_apps', 'search', 'powershell', 'cmd',
-        'list_windows', 'close_window', 'inspect_window', 'read_window', 'focus_window', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'cli_anything_scan')},
+        'list_windows', 'close_window', 'inspect_window', 'read_window', 'focus_window', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'cli_anything_scan',
+        'brightness', 'volume', 'radio', 'lock', 'power', 'settings_page', 'close_tabs')},
 }
 
 from .ifc_inventory import IfcInventoryTool

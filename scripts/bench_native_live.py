@@ -138,6 +138,7 @@ def run_hybrid(case, runs):
             successes += 1 if result.get('type') == expected else 0
         return {'success': successes, 'runs': runs, 'mean_ms': round(statistics.mean(latencies), 3),
                 'p50_ms': round(statistics.median(latencies), 3), 'p95_ms': pct(latencies, 0.95),
+                'p99_ms': pct(latencies, 0.99),
                 'max_ms': round(max(latencies), 3)}
     for _ in range(runs):
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,6 +175,7 @@ def run_hybrid(case, runs):
                 svc.close()
     return {'success': successes, 'runs': runs, 'mean_ms': round(statistics.mean(latencies), 3),
             'p50_ms': round(statistics.median(latencies), 3), 'p95_ms': pct(latencies, 0.95),
+            'p99_ms': pct(latencies, 0.99),
             'max_ms': round(max(latencies), 3)}
 
 
@@ -221,6 +223,7 @@ def run_native(case, runs):
                                 video_seconds=5, text_input_tokens=1000, text_output_tokens=0)
     return {'success': successes, 'runs': runs, 'mean_ms': round(statistics.mean(latencies), 3),
             'p50_ms': round(statistics.median(latencies), 3), 'p95_ms': pct(latencies, 0.95),
+            'p99_ms': pct(latencies, 0.99),
             'max_ms': round(max(latencies), 3), 'sent_events_mean': round(statistics.mean(sent_payloads), 2),
             'synthetic_5s_cost_usd': cost,
             'pricing_source': 'official Gemini Live 1 December 2026 list prices (estimate only)'}
@@ -341,11 +344,11 @@ def main() -> int:
     (out / 'BENCH_NATIVE_LIVE.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     lines = ['# AXX Hybrid vs Native Live — source/fixture benchmark', '',
              f"Result: **{result['result']}** · runs/scenario: {runs} · {result['platform']} · Python {result['python']}", '',
-             '| Scenario | Hybrid OK | Hybrid p50 ms | Hybrid p95 ms | Native fixture OK | Native fixture p50 ms | Native fixture p95 ms | Synthetic 5s cost USD |',
-             '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
+             '| Scenario | Hybrid OK | Hybrid p50 ms | Hybrid p95 ms | Hybrid p99 ms | Native fixture OK | Native fixture p50 ms | Native fixture p95 ms | Native fixture p99 ms | Synthetic 5s cost USD |',
+             '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |']
     for row in rows:
         h, n = row['hybrid'], row['native_fixture']
-        lines.append(f"| {row['id']} | {h['success']}/{runs} | {h['p50_ms']} | {h['p95_ms']} | {n['success']}/{runs} | {n['p50_ms']} | {n['p95_ms']} | {n['synthetic_5s_cost_usd']} |")
+        lines.append(f"| {row['id']} | {h['success']}/{runs} | {h['p50_ms']} | {h['p95_ms']} | {h['p99_ms']} | {n['success']}/{runs} | {n['p50_ms']} | {n['p95_ms']} | {n['p99_ms']} | {n['synthetic_5s_cost_usd']} |")
     lines += ['', '## Robustness checks', '']
     for check in checks:
         lines.append(f"- {'PASS' if check['pass'] else 'FAIL'} `{check['id']}` → {check['result']}")

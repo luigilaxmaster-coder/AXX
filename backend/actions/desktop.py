@@ -13,6 +13,7 @@ import unicodedata
 from urllib.parse import quote, urlencode, urlsplit
 
 from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
+from . import windows_system
 from .command_language import PROGRAM_NAMES, command_text, target_name
 
 APPS = {
@@ -112,7 +113,9 @@ def validate_url(value):
 
 
 def validate_inputs(kind, inputs):
-    if kind in ('notepad_text', 'explorer_folder'):
+    if kind in windows_system.KINDS:
+        windows_system.validate(kind, inputs)
+    elif kind in ('notepad_text', 'explorer_folder'):
         from .application_flows import validate_flow
         validate_flow(kind, inputs)
     elif kind == 'open_url':
@@ -427,8 +430,6 @@ def resolve_desktop(text, source, context=None):
         web = re.fullmatch(r'(?:(?:la\s+)?(?:pagina|web|sitio)(?:\s+web)?\s+(?:de\s+)?)?(.+?)(\s+en\s+(?:(?:el\s+)?navegador|internet|la\s+web|(?:una|otra)\s+(?:nueva\s+)?pestana(?:\s+nueva)?|(?:google\s+)?chrome))?', name)
         on_web, in_chrome = web[1] != name, 'chrome' in (web[2] or '')
         name = plain(target_name(web[1], source))
-        # shortcut: opens Settings, not the page inside it; Windows only offers those pages through its own link type.
-        name = re.sub(r'^(configuracion|ajustes) (?:de|del)(?: la| el)? (?:pantalla|sonido|audio|red|wifi|internet|bluetooth|sistema|energia|bateria|impresoras?|fondo|teclado|mouse|raton)$', r'\1', name)
         if name == 'yotube': name = 'youtube'
         if name in SITES and (on_web or name in WEB_ONLY):
             return browse_result(SITES[name]) if in_chrome else {'match': 'exact', 'command_id': 'axx.desktop.open_url', 'inputs': {'url': SITES[name]}}
@@ -489,8 +490,8 @@ def resolve_desktop(text, source, context=None):
     return search_result(engine, query)
 
 
-def _audio_output_state():
-    """Read the default playback endpoint master volume and mute state (read-only COM)."""
+def _audio_output_state(level=None, muted=None):
+    """Read the default playback endpoint master volume and mute state, after setting the ones given (COM)."""
     if os.name != 'nt':
         return None
     import uuid
@@ -542,13 +543,17 @@ def _audio_output_state():
             return None
         pointers.append(endpoint)
         endpoint_vt = _Vtable(endpoint)
-        volume, muted = c_float(), c_int()
+        if level is not None and endpoint_vt.method(7, ctypes.c_long, c_float, c_void_p)(endpoint, level / 100, None) < 0:
+            return None
+        if muted is not None and endpoint_vt.method(14, ctypes.c_long, c_int, c_void_p)(endpoint, muted, None) < 0:
+            return None
+        volume, silent = c_float(), c_int()
         hr_volume = endpoint_vt.method(9, ctypes.c_long, POINTER(c_float))(endpoint, byref(volume))
-        hr_mute = endpoint_vt.method(15, ctypes.c_long, POINTER(c_int))(endpoint, byref(muted))
+        hr_mute = endpoint_vt.method(15, ctypes.c_long, POINTER(c_int))(endpoint, byref(silent))
         if hr_volume != 0:
             return None
         return {'volume': round(max(0.0, min(1.0, float(volume.value))), 4),
-                'muted': bool(muted.value) if hr_mute == 0 else None}
+                'muted': bool(silent.value) if hr_mute == 0 else None}
     except Exception:
         return None
     finally:
@@ -600,6 +605,8 @@ def open_target(kind, inputs, cancelled=None, control=None):
     if os.name != 'nt':
         raise ValueError('Esta acción requiere Axx para Windows.')
     if cancelled is not None and cancelled.is_set(): raise ValueError('Acción cancelada antes de abrir.')
+    if kind in windows_system.KINDS and kind != 'settings_page':
+        return windows_system.run(kind, inputs, control)
     if kind in ('notepad_text', 'explorer_folder'):
         from .application_flows import execute_flow
         return execute_flow(kind, inputs, control)
@@ -771,6 +778,8 @@ def open_target(kind, inputs, cancelled=None, control=None):
         target = str(Path(os.environ.get('SystemRoot', r'C:\Windows')) / relative)
         if not Path(target).is_file():
             raise ValueError(f'{label} no está instalado en este equipo.')
+    elif kind == 'settings_page':
+        target, label, app_aliases = windows_system.SETTINGS_PAGES[inputs['page']], 'Configuración', ('Settings',)
     elif kind == 'search':
         base, param = ENGINES[inputs['engine']]
         target = base + '?' + urlencode({param: inputs['query']})
@@ -779,7 +788,7 @@ def open_target(kind, inputs, cancelled=None, control=None):
         target = validate_url(inputs['url'])
         label = target
     before = []
-    if kind in ('installed_app', 'open_app'):
+    if kind in ('installed_app', 'open_app', 'settings_page'):
         from .windows_automation import list_windows
         before = list_windows()
         if cancelled is not None and cancelled.is_set():
@@ -811,7 +820,7 @@ def open_target(kind, inputs, cancelled=None, control=None):
     evidence = {'verification': 'os_handoff', 'target': target, 'accepted': True,
                 'launch_requested': True, 'launcher': launcher, 'window_observed': False,
                 'foreground_verified': False, 'ready_for_action': False}
-    if kind in ('installed_app', 'open_app'):
+    if kind in ('installed_app', 'open_app', 'settings_page'):
         from .windows_automation import observe_foreground
         expected_process = None
         if kind == 'open_app' and inputs['app'] in ('notepad', 'explorer'):

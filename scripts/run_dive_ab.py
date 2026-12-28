@@ -105,14 +105,14 @@ LLM_BASELINE_CASES = [
 
 def llm_planning_baseline(model, *, trials=3, timeout=45.0):
     """Real single-provider LLM command planning baseline for the same five OpenSky utterances."""
-    from run_model_arena import provider_configs, probe_key
+    from run_model_arena import select_provider_by_catalog
     from run_model_arena_v2 import call_model_v2
     from backend.spend_budget import estimate_usd, prices_for
 
-    configs = provider_configs()
-    selected = next(((cb, ck, cp) for cb, ck, cp in configs if probe_key(cb, ck)), None)
+    selected, _, _, catalog_error = select_provider_by_catalog()
     if selected is None:
-        raise RuntimeError('No authorized Ollama Cloud credential accepted the probe')
+        suffix = f' ({catalog_error})' if catalog_error else ''
+        raise RuntimeError('No authorized Ollama Cloud provider returned its model catalog' + suffix)
     base, key, profile = selected
     prices = prices_for({'kind': 'ollama_cloud', 'base_url': base})
     catalog = '\n'.join(f"- {item['command_id']}: {item['description']}" for item in LLM_COMMAND_CATALOG)

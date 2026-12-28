@@ -28,6 +28,7 @@ from .actions.executor import ActionExecutionError
 from .agents.syndicate_catalog import PACKS as SPACE_ACTS
 from .actions.execution_contract import delivery_policy, resolve_mode
 from .actions.computer_tools import ADAPTERS as COMPUTER_ADAPTERS
+from .actions.windows_system import ADAPTERS as SYSTEM_ADAPTERS
 from .actions.application_tools import ADAPTERS as APPLICATION_ADAPTERS, resolve_application_command
 from .computer_use import ADAPTERS as COMPUTER_USE_ADAPTERS
 from .actions.creative_studio_tool import ADAPTERS as CREATIVE_STUDIO_ADAPTERS
@@ -36,6 +37,18 @@ from .procedure_library import ProcedureLibrary
 from .memory import task_memory
 
 TERMINAL = {'succeeded', 'failed', 'blocked', 'cancelled', 'expired', 'unknown'}
+
+
+# Only the owner's own yes runs these, every time: not a chat mode, a mission's approval or a learned routine.
+ALWAYS_CONFIRM = frozenset({'axx.desktop.power', 'axx.desktop.radio', 'axx.desktop.tabs.close'})
+
+
+def always_confirm(command_id, inputs):
+    """True unless the order is not listed, stops a shutdown or switches a radio on."""
+    given = inputs if isinstance(inputs, dict) else {}
+    return command_id in ALWAYS_CONFIRM and not (
+        command_id == 'axx.desktop.power' and given.get('action') == 'cancel'
+        or command_id == 'axx.desktop.radio' and given.get('on') is True)
 
 
 class CommandPending(ValueError):
@@ -267,6 +280,7 @@ ADAPTERS = {
 
 # Explicit implementation bindings; imported prose cannot add to this map.
 ADAPTERS.update(COMPUTER_ADAPTERS)
+ADAPTERS.update(SYSTEM_ADAPTERS)
 for _reminder_action in ('create', 'cancel'):
     ADAPTERS['axx.reminder.' + _reminder_action] = {
         'title': 'Crear recordatorio' if _reminder_action == 'create' else 'Cancelar recordatorio',
@@ -1136,9 +1150,9 @@ class CommandService:
             result['document_references'] = self.procedures.resolve_references(document_references)
         return ref
 
-    def _local_autonomy(self, command_id, conversation_id):
+    def _local_autonomy(self, command_id, conversation_id, inputs=None):
         command = self.commands.get(command_id, {})
-        if not conversation_id or (command_id != 'axx.artifact.write'
+        if always_confirm(command_id, inputs) or not conversation_id or (command_id != 'axx.artifact.write'
                 and command.get('risk') not in ('read', 'local_state', 'desktop_open')):
             return False
         if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='chat_conversations'").fetchone():
@@ -1210,13 +1224,15 @@ class CommandService:
                 inputs = self._validate_inputs(command_id, inputs)
                 # Volume/media keys are bounded, non-destructive and user-reversible;
                 # an uncertain prior keypress must not permanently block adjusting volume.
+                # So is putting the brightness, a radio or the lock where he already asked for them.
                 # Opening an application again is equally harmless: one unverified launch must not lock it out forever.
                 # A page scrolled by mistake is scrolled back, and what the owner says out loud key by key is
                 # a new order each time; clicks and everything from other channels still need a review.
                 spoken_input = command_id == 'axx.desktop.input' and channel == 'desktop' and (
-                    inputs.get('action') == 'scroll' or source == 'voice' and inputs.get('action') in ('hotkey', 'type_text'))
+                    inputs.get('action') == 'scroll' or source == 'voice' and inputs.get('action') in ('hotkey', 'type_text', 'type_into', 'paste_into'))
                 if command_id not in READ_ONLY_COMMANDS and command_id not in (
-                        'axx.desktop.media_key', 'axx.desktop.open_app', 'axx.desktop.installed_app'):
+                        'axx.desktop.media_key', 'axx.desktop.open_app', 'axx.desktop.installed_app', 'axx.desktop.brightness',
+                        'axx.desktop.volume', 'axx.desktop.radio', 'axx.desktop.lock', 'axx.desktop.settings'):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
                         previous = json.loads(row[0])
                         if (previous.get('evidence') or {}).get('manual_reviewed') is True:
@@ -1233,17 +1249,20 @@ class CommandService:
                             continue
                         identity = ('window_title',) if command_id == 'axx.desktop.notepad.text' else ('window_id', 'pid', 'control_id')
                         if command_id in ('axx.desktop.input', 'axx.desktop.window.state'): identity = ('window_id', 'pid')
+                        if command_id == 'axx.desktop.input' and channel == 'desktop' and source == 'voice' and inputs.get('control_id'):
+                            # One press without a visible result must not lock the rest of the window; the same press still waits for a review.
+                            identity = ('window_id', 'pid', 'control_id', 'action')
                         if command_id == 'axx.browser.navigate': identity = ('browser_session', 'tab_id')
                         if all(previous['inputs'].get(key) == inputs.get(key) for key in identity):
                             raise ValueError('Hay una escritura incierta en ese destino. Usa Revisar efecto antes de preparar otra.')
             elif inputs != {}:
                 raise ValueError('El comando documental no admite parámetros ejecutables')
-            autonomy = command_mode == 'unrestricted' and self._local_autonomy(command_id, conversation_id)
+            autonomy = command_mode == 'unrestricted' and self._local_autonomy(command_id, conversation_id, inputs)
             # Computer Use verifies its separate owner grant and single-use ticket at dispatch.
             computer_use = channel == 'model' and command_id in COMPUTER_USE_ADAPTERS
             explicit_review = (channel in ('mobile', 'telegram', 'model')
                 and command['risk'] not in ('read', 'desktop_open') and not computer_use)
-            approval = enabled and (explicit_review or command_mode == 'ask'
+            approval = enabled and (explicit_review or always_confirm(command_id, inputs) or command_mode == 'ask'
                 or (command_mode == 'unrestricted' and not autonomy)
                 or (command.get('requires_approval', False) and not autonomy))
             state = ('awaiting_approval' if approval else 'prepared') if enabled else 'blocked'
@@ -1401,7 +1420,7 @@ class CommandService:
                 if time.time() > expiry:
                     return self._save(result | {'state': 'expired', 'error': {'code': 'EXPIRED', 'message': 'La preparación caducó; revisa y prepara otra vez.'}})
                 if (result.get('command_mode') == 'unrestricted' and not result['requires_approval']
-                        and not self._local_autonomy(result['command_id'], result.get('conversation_id'))):
+                        and not self._local_autonomy(result['command_id'], result.get('conversation_id'), result['inputs'])):
                     result = self._save(result | {'state': 'awaiting_approval', 'requires_approval': True})
                 if result['requires_approval'] and approved is not True:
                     raise ApprovalRequired('Confirma los parámetros en la aplicación')

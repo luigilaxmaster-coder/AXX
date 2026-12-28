@@ -21,6 +21,7 @@ import uuid
 
 from .tools import artifact_path_error, get_tool, ToolResult
 from .execution_contract import resolve_mode
+from .windows_system import ADAPTERS as SYSTEM_ADAPTERS
 
 LOG = logging.getLogger('axx.executor')
 _ANY_OPERATION_OWNER = object()
@@ -303,6 +304,7 @@ class ActionExecutor:
                      'desktop_read_window': {'window_id', 'pid', 'expected_title'},
                      'desktop_focus_window': {'window_id', 'pid', 'expected_process_started'},
                      'desktop_media_key': {'key', 'repeat'},
+                     **{row['tool']: set(row['parameters']) for row in SYSTEM_ADAPTERS.values()},
                      'desktop_move_pointer': {'x', 'y'},
                      'desktop_first_video_pointer': {'window_id', 'pid', 'expected_title'},
                      'desktop_spotify_play': set(),

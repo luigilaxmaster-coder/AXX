@@ -1,4 +1,14 @@
-# PROJECT INFINITY — estado canónico SKYLINE
+# PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
+
+Este checkpoint de recuperación supersede el estado operativo histórico SKYLINE que sigue archivado debajo. La fuente vigente está en `codex/axx-dive-integration` (`3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`), descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`. Se usaron snapshots de las ramas activas Claude 0.40 sin editar sus worktrees.
+
+- Objetivo, arquitectura, referencias y evidencia: [PROJECT DIVE](PROJECT-DIVE.md).
+- Estado de trabajo, pruebas, bloqueos y próximo comando: [DIVE CLAUDIA HANDOFF](DIVE-CLAUDIA-HANDOFF.md).
+- No se instaló ni publicó 0.39.1. No hay aceptación física de voz, acciones o concurrencia. El catálogo Ollama devolvió HTTP 200; las solicitudes de chat del benchmark dieron HTTP 401 y no autorizan seleccionar un modelo.
+- Companion fuente PASS: contrato 16, backend 156 (1 skip), navegador 90 y selector de archivos 8, con recibo en `build/dive/companion-validation.json`.
+- El checkout de escritorio `codex/magic-pen-vie`, el worktree de Skyline y los worktrees activos de Claude permanecen separados. No se restauró ni se limpió ninguno.
+
+## Registro histórico SKYLINE — no operativo para DIVE
 
 Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYLINE](PROJECT-SKYLINE.md); conserva OMEGA, APEX y VERTEX sin promover sus pruebas a aceptación nueva.
 

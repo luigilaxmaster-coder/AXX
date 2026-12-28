@@ -120,9 +120,9 @@ mira la pantalla de la derecha|model
 #browser_tabs
 cierra la pestaña|hotkey:Control+W
 cierra esta pestaña|hotkey:Control+W
-cierra todas las pestañas|ask
+cierra todas las pestañas|tabs.close:c|1012|True|4|5
 cierra todas las pestañas y solo déjame youtube|ask
-cierra las demás pestañas|ask
+cierra las demás pestañas|tabs.close:c|1012|True|4|5
 abre una pestaña nueva|hotkey:Control+T
 abre otra pestaña|hotkey:Control+T
 nueva pestaña|hotkey:Control+T
@@ -192,8 +192,8 @@ en youtube busca noticias de hoy|search:youtube|noticias de hoy
 #typing_hotkeys
 escribe hola mundo|type_text:hola mundo
 escribe hola mundo en el chat|model
-escribe hola mundo en antigravity|model
-escribe en whatsapp hola cómo estás|model
+escribe hola mundo en antigravity|focus:antigravity;focus:antigravity;type_into:Message input:hola mundo
+escribe en whatsapp hola cómo estás|focus:whatsapp;focus:whatsapp;type_into:Escribe un mensaje:hola cómo estás
 escribe ahí buenos días|type_text:buenos días
 pon hola en el buscador|model
 teclea mi nombre es luis|type_text:mi nombre es luis
@@ -281,12 +281,12 @@ bájale a la música|media_key:VolumeDown|2
 baja un poco el volumen|media_key:VolumeDown|1
 baja un chin el volumen|media_key:VolumeDown|1
 sube un poco el volumen|media_key:VolumeUp|1
-pon el volumen al cincuenta|model
+pon el volumen al cincuenta|volume:50
 pon el volumen al máximo|media_key:VolumeUp|50
-silencia|media_key:VolumeMute|1
-silencia el audio|media_key:VolumeMute|1
-quita el sonido|media_key:VolumeMute|1
-mutea|media_key:VolumeMute|1
+silencia|volume:True
+silencia el audio|volume:True
+quita el sonido|volume:True
+mutea|volume:True
 pon música|app.youtube:chrome|música
 pausa la música|media_key:MediaPlayPause|1
 pausa spotify|model
@@ -299,20 +299,20 @@ canción anterior|media_key:MediaPrevious|1
 dale play|media_key:MediaPlayPause|1
 reproduce spotify|spotify.play:
 #brightness_system
-sube el brillo|model
-baja el brillo un poco|model
-pon el brillo al cincuenta|model
-activa el wifi|model
-apaga el bluetooth|model
-prende el bluetooth|model
+sube el brillo|brightness:20
+baja el brillo un poco|brightness:-10
+pon el brillo al cincuenta|brightness:50
+activa el wifi|radio:wifi|True
+apaga el bluetooth|radio:bluetooth|False
+prende el bluetooth|radio:bluetooth|True
 pon el modo oscuro|model
-abre la configuración de pantalla|open:Configuración
-abre la configuración de sonido|open:Configuración
-bloquea la pantalla|model
-bloquea la computadora|model
-apaga la computadora|model
-reinicia la pc|model
-suspende la computadora|model
+abre la configuración de pantalla|settings:pantalla
+abre la configuración de sonido|settings:sonido
+bloquea la pantalla|lock:
+bloquea la computadora|lock:
+apaga la computadora|power:shutdown|60
+reinicia la pc|power:restart|60
+suspende la computadora|power:sleep
 vacía la papelera|model
 conecta los audífonos|model
 cuánta batería tengo|model
@@ -484,7 +484,7 @@ escribe poemas de amor|model
 escribe a pedro que voy tarde|model
 escribe otra vez el correo|model
 escribe hola|type_text:hola
-ponme en silencio|model
+ponme en silencio|volume:True
 ponme el volumen más alto|media_key:VolumeUp|3
 ponme al día|model
 reproduce el error|model
@@ -555,7 +555,7 @@ ponme la calculadora|open:calculator
 ponme el word|open:Word
 ponme whatsapp|open:WhatsApp
 ponme youtube|open_url:https://www.youtube.com/
-ponme word al frente|model
+ponme word al frente|focus:winword
 ponme la ventana grande|model
 ponme más volumen|model
 ponme eso más grande|model
@@ -611,7 +611,7 @@ dale a la siguiente canción|media_key:MediaNext|1
 toca una canción de aventura|app.youtube:chrome|aventura
 toca bachata|app.youtube:chrome|bachata
 toca aceptar|click:220
-dale a la canción anterior|model
+dale a la canción anterior|media_key:MediaPrevious|1
 sube el volumen al máximo|media_key:VolumeUp|50
 pon el volumen al cien|media_key:VolumeUp|50
 baja el volumen al mínimo|media_key:VolumeDown|50
@@ -646,3 +646,112 @@ a ver la calculadora, cuánto cuesta|model
 se da el word, el excel y el powerpoint|model
 escribe hola pedro, a ver el word|type_text:hola pedro, a ver el word
 abre word y escribe hola pedro, a ver el excel|open:Word;type_text:hola pedro, a ver el excel
+#this computer: brightness, volume, radios, session, power, Settings and tabs
+pon el brillo al máximo|brightness:100
+baja el brillo al mínimo|brightness:0
+súbele el brillo un chin|brightness:10
+bájale mucho al brillo|brightness:-40
+brillo al treinta y cinco|brightness:35
+pon el brillo a la mitad|brightness:50
+quiero que subas el brillo|brightness:20
+puedes bajar el brillo|brightness:-20
+pon el volumen al 30|volume:30
+baja el volumen a veinte|volume:20
+volumen al cuarenta|volume:40
+quita el silencio|volume:False
+desmutea|volume:False
+enciende el wifi|radio:wifi|True
+prende el guaifai|radio:wifi|True
+conéctame el wifi|radio:wifi|True
+apaga el wifi|radio:wifi|False
+quiero que apagues el wifi|radio:wifi|False
+desactiva el blutú|radio:bluetooth|False
+puedes apagar el bluetooth|radio:bluetooth|False
+bloquea la sesión|lock:
+bloquéame la compu|lock:
+apágame la pc|power:shutdown|60
+apaga la computadora en cinco minutos|power:shutdown|300
+puedes reiniciar la computadora|power:restart|60
+pon la computadora a dormir|power:sleep
+cancela el apagado|power:cancel
+para el apagado|power:cancel
+abre los ajustes de bluetooth|settings:bluetooth
+abre la configuración de energía|settings:energia
+llévame a la configuración de notificaciones|settings:notificaciones
+abre la configuración del mouse|settings:mouse
+cierra todas las pestañas menos esta|tabs.close:c|1012|True|4|5
+cierra tres pestañas|tabs.close:c|1012|False|3|5
+ciérrame dos pestañas|tabs.close:c|1012|False|2|5
+cierra siete pestañas|explain
+abre chrome y apaga el wifi|open:Google Chrome;radio:wifi|False
+#near misses: questions, dictation, negations and things that are not this computer
+no apagues la computadora|
+no me apagues la pc|
+no quiero que apagues el wifi|
+no reinicies la computadora|
+no bloquees la pantalla|
+no subas el brillo|
+cómo apago la computadora|model
+por qué se apagó la computadora|model
+qué pasa si apago el wifi|model
+el wifi está apagado|model
+la computadora se reinicia sola|model
+escribe apaga la computadora|type_text:apaga la computadora
+busca cómo apagar la computadora|search:google|cómo apagar la computadora
+apaga la luz|model
+prende la televisión|model
+apaga la pantalla|model
+desbloquea la computadora|model
+bloquea a juan|model
+reinicia el router|model
+cancela la reunión|model
+apaga la computadora en dos horas|explain
+sube el brillo de la foto|model
+pon el volumen de spotify al 30|model
+abre la configuración de whatsapp|model
+cierra todas las pestañas menos la de youtube|ask
+cierra todas las ventanas|ask
+
+escribe hola mundo en antigravity y envíalo|focus:antigravity;focus:antigravity;type_into:Message input:hola mundo:enviar
+escribe llego en diez minutos en whatsapp y mándalo|focus:whatsapp;focus:whatsapp;type_into:Escribe un mensaje:llego en diez minutos:enviar
+escribe revisa el login en antigravity y dale enter|focus:antigravity;focus:antigravity;type_into:Message input:revisa el login:enviar
+escribe hola en word|focus:winword;focus:winword;type_into:Carta a Discord:hola
+escribe en word la lista de la compra|focus:winword;focus:winword;type_into:Carta a Discord:la lista de la compra
+escribe no apagues la computadora en word|focus:winword;focus:winword;type_into:Carta a Discord:no apagues la computadora
+teclea hola en el bloc de notas|type_into:Editor de texto:hola
+escribe hola en el cuadro de texto|type_into:Editor de texto:hola
+pega esto en word|focus:winword;focus:winword;paste_into:Carta a Discord:
+pega lo que copié en antigravity y envíalo|focus:antigravity;focus:antigravity;paste_into:Message input::enviar
+pega hola en el bloc de notas|type_into:Editor de texto:hola
+escribe hola en spotify|focus:spotify;explain
+escribe hola en discord|explain
+escribe dir en powershell|explain
+escribe hola en la consola|explain
+escribe nos vemos en la playa|type_text:nos vemos en la playa
+escribe no apagues la computadora|type_text:no apagues la computadora
+escribe marca la casilla recordarme|type_text:marca la casilla recordarme
+escribe ponlo al frente|type_text:ponlo al frente
+escribe un poema en word|model
+no escribas hola en word|model
+no pegues eso en word|model
+¿puedo escribir hola en word?|model
+marca la casilla recordarme|check:Recordarme:True
+activa la opción recordarme|check:Recordarme:True
+márcame la casilla que dice recordarme|check:Recordarme:True
+activa la opción modo oscuro|check:Modo oscuro:True
+desmarca la casilla sonido|check:Sonido:False
+desactiva la opción de sonido|check:Sonido:False
+marca la casilla sonido|explain
+desmarca la casilla recordarme|explain
+marca la casilla pagar automáticamente|explain
+marca la casilla fantasma|explain
+no marques la casilla recordarme|model
+la casilla recordarme está marcada|model
+¿está marcada la casilla recordarme?|model
+ponlo al frente|focus:notepad
+pon la calculadora al frente|focus:calculatorapp
+tráeme whatsapp al frente|focus:whatsapp
+abre word y ponlo al frente|open:Word;focus:winword
+no pongas word al frente|
+ponme discord al frente|model
+dale a la canción siguiente|media_key:MediaNext|1

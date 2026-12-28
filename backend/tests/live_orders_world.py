@@ -5,7 +5,7 @@ import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from backend.actions import desktop, desktop_window_state, windows_apps, windows_automation
+from backend.actions import desktop, desktop_window_state, windows_apps, windows_automation, windows_system
 from backend.actions.executor import ActionExecutor
 from backend.chat_store import ChatStore
 from backend.commands import CommandService
@@ -30,6 +30,21 @@ BUTTONS = [{'control_id': str(number) * 64, 'name': name, 'control_type': 'Contr
             'bounds': {'x': 100 + 50 * number, 'y': 100, 'width': 40, 'height': 20}}
            for number, (name, kind) in enumerate((('Enviar', 'Button'), ('Aceptar', 'Button'), ('Iniciar sesión', 'Hyperlink'), ('Pagar', 'Button'),
                                                   ('Gatitos - YouTube', 'TabItem'), ('Descargas', 'Button'), ('Descargas', 'Hyperlink')), 1)]
+BUTTONS += [{'control_id': letter * 64, 'name': name, 'control_type': 'ControlType.' + kind, 'enabled': True, 'offscreen': False, 'state': state,
+             'bounds': {'x': 700, 'y': 100 + 40 * number, 'width': 40, 'height': 20}}
+            for number, (letter, name, kind, state) in enumerate((('a', 'Recordarme', 'CheckBox', {'Toggle': 'Off'}), ('b', 'Sonido', 'CheckBox', {'Toggle': 'On'}),
+                                                                  ('c', 'Pagar automáticamente', 'CheckBox', {'Toggle': 'Off'}), ('d', 'Modo oscuro', 'RadioButton', {'SelectionItem': False})))]
+
+
+def box(letter, name, **more):
+    return {'control_id': letter * 64, 'name': name, 'control_type': 'ControlType.Edit', 'enabled': True, 'offscreen': False, 'read_only': False,
+            'focused': False, 'bounds': {'x': 200, 'y': 500, 'width': 300, 'height': 30}, **more}
+
+
+# The code editor beside the chat, the address bar beside nothing, and a window whose only box is a password.
+BOXES = {11: [box('e', 'Editor de texto', control_type='ControlType.Document')], 12: [box('f', 'Barra de direcciones y de búsqueda'), box('0', 'Nombre')],
+         14: [box('1', 'Carta a Discord', control_type='ControlType.Document')], 15: [box('2', 'Buscar un chat o iniciar uno nuevo'), box('3', 'Escribe un mensaje')],
+         13: [box('4', 'Contraseña')], 17: [box('5', 'main.py'), box('6', 'Terminal 1, PowerShell', focused=True), box('7', 'Message input')]}
 MONITORS = [{'x': 0, 'y': 0, 'width': 1920, 'height': 1080}, {'x': 1920, 'y': 0, 'width': 1920, 'height': 1080}]
 
 
@@ -38,6 +53,12 @@ def observe(hwnd, pid, cancelled=None):
     return {'window_title': title, 'observation': {
         'observation_id': f'obs-{hwnd}', 'window_id': hwnd, 'pid': pid, 'foreground_window_id': 11, 'focus_hwnd': 5,
         'window_bounds': {'x': 100, 'y': 100, 'width': 800, 'height': 600}, 'monitors': MONITORS, 'minimized': False}}
+
+
+def find(hwnd, pid, names=(), *, editable=False, **_):
+    from backend.actions.smart_pointing import _clean_label
+    rows = BOXES.get(hwnd, []) if editable else [row for row in BUTTONS if not names or any(name in _clean_label(row['name']) for name in names)]
+    return {**observe(hwnd, pid), 'controls': rows, 'truncated': False, 'searched': 50, 'tree': 'same'}
 
 
 class World:
@@ -59,8 +80,11 @@ class World:
                 (windows_automation, 'list_windows', lambda *a, **k: [dict(row) for row in rows]),
                 (windows_automation, 'process_name', lambda pid: NAMES.get(pid, '')),
                 (windows_automation, 'process_started', lambda pid: 'birth'),
+                (windows_automation, 'locate_tabs', lambda hwnd, pid, **k: {'tabs': [{'control_id': str(n) * 64, 'selected': n == 2} for n in range(5)]}),
+                (windows_system, '_wired', lambda: False),
                 (windows_automation, 'read_window_title', lambda hwnd: next(t for n, _, t in WINDOWS if n == hwnd)),
                 (windows_automation, 'inspect_controls', lambda hwnd, pid, **k: {**observe(hwnd, pid), 'controls': BUTTONS}),
+                (windows_automation, 'find_named', find),
                 (desktop_window_state, 'observe_window_state', observe), (auto_window, '_process_info', info),
                 (desktop, 'user_folder', lambda name: 'C:\\Users\\demo\\' + name)):
             self.stack.enter_context(patch.object(target, name, value))
@@ -131,8 +155,13 @@ def effect(command, inputs):
     name = command.removeprefix('axx.desktop.').removeprefix('axx.')
     if command == 'axx.desktop.input':
         detail = {'scroll': 'down' if inputs.get('delta_y', 0) < 0 else 'up', 'hotkey': '+'.join(inputs.get('keys', [])),
-                  'type_text': inputs.get('text', ''), 'click': inputs.get('x')}[inputs['action']]
+                  'type_text': inputs.get('text', ''), 'click': inputs.get('x')}.get(inputs['action'])
+        if inputs['action'] in ('type_into', 'paste_into'):
+            place = next(row['name'] for row in BOXES[inputs['window_id']] if row['control_id'] == inputs['control_id'])
+            detail = f"{place}:{inputs.get('text', '')}" + (':enviar' if inputs['send'] else '')
         return f"{inputs['action']}:{detail}"
+    if command == 'axx.desktop.state':
+        return f"check:{next(row['name'] for row in BUTTONS if row['control_id'] == inputs['control_id'])}:{inputs['state']['value']}"
     if name in ('installed_app', 'open_app'):
         return 'open:' + (inputs.get('app') or inputs['app_id'].removeprefix('app!'))
     if name in ('window.close', 'window.focus', 'window.state'):

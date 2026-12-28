@@ -206,6 +206,25 @@ def discover_catalog(base, key):
     return ids
 
 
+def select_provider_by_catalog(configs=None):
+    """Select an authorized provider using a read-only catalog request only."""
+    blocked, last_error = [], None
+    if configs is None:
+        try:
+            configs = provider_configs()
+        except Exception as exc:
+            return None, [], [], type(exc).__name__
+    for base, key, profile in configs:
+        try:
+            catalog = discover_catalog(base, key)
+        except Exception as exc:
+            blocked.append(profile)
+            last_error = type(exc).__name__
+            continue
+        return (base, key, profile), catalog, blocked, None
+    return None, [], blocked, last_error
+
+
 def call_model(base, key, model, prompt, timeout=40):
     body = {
         'model': model,
@@ -248,21 +267,17 @@ def main(argv=None):
     parser.add_argument('--timeout', type=float, default=40.0)
     parser.add_argument('--max-models', type=int, default=5)
     args = parser.parse_args(argv)
-    blocked = []
-    base = key = profile = None
-    for candidate_base, candidate_key, candidate_profile in provider_configs():
-        if probe_key(candidate_base, candidate_key):
-            base, key, profile = candidate_base, candidate_key, candidate_profile
-            break
-        blocked.append(candidate_profile)
-    if not base or not key:
+    selected, catalog, blocked, catalog_error = select_provider_by_catalog()
+    if not selected:
         report = {'schema': 'axx-model-arena-v1', 'status': 'BLOCKED_PROVIDER_AUTH',
                   'blocked_profiles': blocked, 'inference_performed': False}
+        if catalog_error:
+            report['catalog_error'] = catalog_error
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         print(json.dumps(report, ensure_ascii=False))
         return 2
-    catalog = discover_catalog(base, key)
+    base, key, profile = selected
     requested = [m.strip() for m in args.models.split(',') if m.strip()][:max(1, args.max_models)]
     availability = []
     for model in requested:

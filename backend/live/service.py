@@ -17,6 +17,7 @@ receipt-verified.  Raw audio is kept in memory only; events store metadata.
 from __future__ import annotations
 
 from backend.actions.desktop import SITES
+from backend.actions.windows_system import owner_question
 from backend.simplicity import verified_command_receipt
 
 import base64
@@ -4637,8 +4638,11 @@ class LiveService:
             # Without permission a model must not learn which programs or tabs are open.
             message = self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
             return {'executed': False, 'reason': decision.get('reason_code'), 'decision': 'DENY', 'error': message}
-        if label := (resolved.get('resolved') or {}).get('label'):
+        told = resolved.get('resolved') or {}
+        if label := told.get('label'):
             semantic = {**semantic, 'speech': f'Le di a {label}.'}
+        if told.get('speech'):
+            semantic = {**semantic, 'speech': told['speech']}
         if resolved.get('resolve_error') or not command_id:
             message = resolved.get('resolve_error') or resolved.get('error') or 'No pude resolver una acción tipada para esa orden.'
             plan['status'] = 'failed'
@@ -4665,7 +4669,7 @@ class LiveService:
             message = self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
             return {'executed': False, 'reason': decision.get('reason_code'), 'decision': decision.get('decision'), 'error': message}
         # What «sí» was said to: the same act on the same window, looked at again now.
-        signature = json.dumps([command_id, label, {k: v for k, v in inputs.items() if k not in ('observation_id', 'x', 'y')}], sort_keys=True, default=str)
+        signature = json.dumps([command_id, label, {k: v for k, v in inputs.items() if k not in ('observation_id', 'x', 'y', 'control_id')}], sort_keys=True, default=str)
         if approval and approval['signature'] != signature:
             plan['status'] = 'invalidated'
             message = 'Ahora hay otra ventana delante, así que no lo hice. Dímelo otra vez.'
@@ -4698,6 +4702,8 @@ class LiveService:
                 plan['status'] = 'invalidated'
                 return {'executed': False, 'reason': 'address_refused', 'error': 'Esa dirección la tiene que abrir el usuario.'}
             return ask_owner(f'¿Abro {host.netloc}?')
+        if from_model and (question := owner_question(command_id, inputs)):
+            return ask_owner(question)
         if self.action_executor is None:
             plan['status'] = 'failed'
             self._emit(session, 'action_failed', {
@@ -4795,8 +4801,10 @@ class LiveService:
                     # Bare coordinates or keys cannot be put to the owner as a question he understands.
                     return {'executed': False, 'reason': 'permission_required', 'error': 'Pídelo con tool «order» y las palabras del usuario.'}
                 spoken = str(semantic.get('speech') or '').rstrip('.')
-                return ask_owner(f'¿Le doy a {label}?' if label else '¿Lo escribo?' if action == 'type_text'
-                            else f'¿{spoken}?' if action in ('hotkey', 'scroll', 'back') and spoken else '¿Lo hago?')
+                return ask_owner(
+                    receipt.get('question') or told.get('question') or
+                    (f'¿Le doy a {label}?' if label else '¿Lo escribo?' if action == 'type_text'
+                     else f'¿{spoken}?' if action in ('hotkey', 'scroll', 'back') and spoken else '¿Lo hago?'))
             if needs_permission and not stale and not error_text:
                 plan['status'] = 'awaiting_permission'
                 message = self._emit_authorization_stop(session, utterance, plan, semantic, {
@@ -4869,7 +4877,7 @@ class LiveService:
                     session.context['last_scroll_direction'] = 'up' if inputs.get('delta_y', 0) > 0 else 'down'
                 if not stale:
                     say(session, 'Lo mandé a abrir, pero todavía no veo su ventana.' if launched
-                        else str(semantic.get('speech') or 'Enviado.'), kind='action_result')
+                        else ' '.join(filter(None, (str(semantic.get('speech') or 'Enviado.'), evidence.get('note')))), kind='action_result')
                     session.state = 'listening' if session.audio_active and not session.tts_active else session.state
                 return {'executed': True, 'verified': False, 'delivered': True, 'operation_id': real_operation,
                         'receipt': plan['receipt']}
@@ -4927,7 +4935,9 @@ class LiveService:
         # «completé «Entrada sobre ventana observada»» is a receipt title, not something to say out loud.
         if content and content.strip() and not content.startswith('Listo, completé «'):
             return content.strip()[:600]
-        return str(semantic.get('speech') or 'Listo, la acción quedó verificada.').strip()[:600]
+        speech = str(semantic.get('speech') or 'Listo, la acción quedó verificada.').strip()
+        note = (receipt.get('evidence') or {}).get('note')
+        return f'{speech} {note}'[:600] if note else speech[:600]
 
     @staticmethod
     def _sanitize_receipt(receipt: dict[str, Any]) -> dict[str, Any]:
