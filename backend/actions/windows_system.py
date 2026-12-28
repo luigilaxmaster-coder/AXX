@@ -139,7 +139,6 @@ def _screens():
     screens, handles = [], []
     with suppress(pythoncom.com_error):  # never closed: releasing these objects on a thread without COM would crash
         pythoncom.CoInitialize()
-    dxva = ctypes.WinDLL('dxva2', use_last_error=True)
     try:
         try:
             wmi = win32com.client.GetObject(r'winmgmts:\\.\root\WMI')
@@ -166,7 +165,9 @@ def _screens():
         monitors = []
         found = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)(
             lambda monitor, *_: monitors.append(monitor) or True)
-        ctypes.WinDLL('user32').EnumDisplayMonitors(None, None, found, 0)
+        with suppress(OSError):  # some Windows editions come without it, and then there is no monitor to ask
+            dxva = ctypes.WinDLL('dxva2', use_last_error=True)
+            ctypes.WinDLL('user32').EnumDisplayMonitors(None, None, found, 0)
         for monitor in monitors:
             count = wintypes.DWORD()
             if not dxva.GetNumberOfPhysicalMonitorsFromHMONITOR(wintypes.HMONITOR(monitor), ctypes.byref(count)) or not count.value:
@@ -305,7 +306,8 @@ def _radio(inputs):
         raise ValueError(f'No encontré {name[3:]} en esta computadora.')
     if seen['access'].startswith('Denied'):
         raise ValueError(f'Windows no me deja cambiar {name}. Permítelo en Configuración, Privacidad y seguridad, Radios.')
-    if set(seen['after']) != {state}:
+    # A radio the machine itself disabled, or that vanished once off, is off too.
+    if set(seen['after']) - {'Off', 'Disabled'} if state == 'Off' else set(seen['after']) != {state}:
         raise ValueError(f'{name[0].upper() + name[1:]} sigue {"apagado" if inputs["on"] else "encendido"}; revisa el modo avión o el interruptor del equipo.')
     word = 'encendido' if inputs['on'] else 'apagado'
     return _done(f'{name[0].upper() + name[1:]} ya estaba {word}.' if set(seen['before']) == {state} else f'Listo, {name} quedó {word}.',
@@ -359,7 +361,9 @@ def _stop_countdown():
 
 
 def _suspend():
-    return bool(ctypes.WinDLL('powrprof', use_last_error=True).SetSuspendState(False, False, False))
+    call = ctypes.WinDLL('powrprof', use_last_error=True).SetSuspendState
+    call.argtypes, call.restype = [wintypes.BOOLEAN] * 3, wintypes.BOOLEAN  # one byte: read as an int, a «no» can look like a «yes»
+    return bool(call(False, False, False))
 
 
 def _power(inputs):
@@ -442,6 +446,8 @@ def _close_tabs(inputs, control):
             closed += 1
     except (OSError, ValueError) as exc:
         why = str(exc).rstrip('.')
+        with suppress(OSError, ValueError):  # the last press may have landed after he took the mouse back
+            closed = max(closed, min(count, inputs['total'] - len(locate_tabs(window_id, pid)['tabs'])))
     output = {'closed': closed, 'requested': count}
     if why:
         return {'success': False, 'output': output, 'error': f'Cerré {closed} de {count} pestañas y paré: {why}.',

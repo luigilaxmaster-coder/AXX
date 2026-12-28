@@ -135,6 +135,15 @@ class WindowsTests(unittest.TestCase):
             with self.screens(50, stuck=(0,))[1]:
                 self.assertFalse(self.run_tool('brightness', {'percent': 40})['success'])
 
+    def test_a_windows_without_the_monitor_library_says_so(self):
+        import pythoncom
+        import win32com.client
+        with patch.object(system.ctypes, 'WinDLL', side_effect=FileNotFoundError('dxva2')), \
+                patch.object(win32com.client, 'GetObject', side_effect=pythoncom.com_error(-1, 'x', None, None)):
+            result = self.run_tool('brightness', {'percent': 40})
+        self.assertFalse(result['success'])
+        self.assertIn('no deja cambiar el brillo', result['error'])
+
     def test_volume_is_exact_and_mute_never_toggles(self):
         state = {'volume': .5, 'muted': True}
 
@@ -163,6 +172,10 @@ class WindowsTests(unittest.TestCase):
                 ({'radio': 'bluetooth', 'on': False}, answer(['On'], ['Off']), True, 'el Bluetooth quedó apagado'),
                 ({'radio': 'wifi', 'on': True}, answer(['On'], ['On']), True, 'ya estaba encendido'),
                 ({'radio': 'wifi', 'on': True}, answer(['Off'], ['Off']), False, 'sigue apagado'),
+                ({'radio': 'wifi', 'on': True}, answer(['Disabled'], ['Disabled']), False, 'sigue apagado'),
+                ({'radio': 'wifi', 'on': False}, answer(['On'], ['Disabled']), True, 'quedó apagado'),
+                ({'radio': 'bluetooth', 'on': False}, answer(['On'], []), True, 'quedó apagado'),
+                ({'radio': 'bluetooth', 'on': False}, answer(['On'], ['Unknown']), False, 'sigue encendido'),
                 ({'radio': 'wifi', 'on': False}, answer(['On'], ['On'], 'DeniedByUser'), False, 'no me deja'),
                 ({'radio': 'bluetooth', 'on': True}, answer([], []), False, 'No encontré Bluetooth')):
             with self.subTest(inputs=inputs, words=words), patch.object(system.subprocess, 'run', return_value=reply) as run:
@@ -207,6 +220,13 @@ class WindowsTests(unittest.TestCase):
                 self.assertFalse(result['success'])
                 self.assertIn(words, result['error'])
 
+    def test_a_refused_sleep_is_read_as_one_byte(self):
+        with patch.object(system.ctypes, 'WinDLL') as api:
+            call = api.return_value.SetSuspendState
+            call.return_value = 0
+            self.assertFalse(system._suspend())
+            self.assertIs(call.restype, system.wintypes.BOOLEAN)
+
     def test_countdown_never_forces_programs_to_close(self):
         with patch.object(system.ctypes, 'WinDLL') as api:
             api.return_value.InitiateSystemShutdownExW.return_value = 1
@@ -227,6 +247,7 @@ class Browser:
     def __init__(self, tabs, active=0, breaks=None, process='chrome.exe', started='1001'):
         self.tabs, self.active, self.breaks, self.presses, self.front = list(range(tabs)), active, breaks or {}, 0, True
         self.process, self.started = process, started
+        self.taken = False
 
     @contextmanager
     def automation(self, cancelled):
@@ -246,10 +267,14 @@ class Browser:
         elif self.breaks.get(self.presses) != 'stuck':
             del self.tabs[self.active]
             self.active = min(self.active, len(self.tabs) - 1)
+        if self.breaks.get(self.presses) == 'mouse':
+            self.taken = True
         if self.breaks.get(self.presses) == 'away':
             self.front = False
 
     def locate(self, window_id, pid, cancelled=None):
+        if cancelled is not None and self.taken:
+            raise ValueError('UI Automation cancelada durante la observación.')
         return {'window_id': window_id, 'pid': pid, 'process_started': self.started,
                 'tabs': [{'control_id': f'tab{tab}', 'selected': index == self.active} for index, tab in enumerate(self.tabs)]}
 
@@ -306,6 +331,7 @@ class TabsTests(unittest.TestCase):
 
     def test_it_stops_and_says_how_many(self):
         for breaks, left, words in (({2: 'away'}, 3, 'Cerré 2 de 3 pestañas y paré: cambió la ventana de delante.'),
+                                    ({2: 'mouse'}, 3, 'Cerré 2 de 3 pestañas y paré: UI Automation cancelada durante la observación.'),
                                     ({2: 'stuck'}, 4, 'Cerré 1 de 3 pestañas y paré: el navegador no mostró el cambio esperado.')):
             browser = Browser(5, 0, breaks)
             with self.subTest(breaks=breaks):

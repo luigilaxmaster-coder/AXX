@@ -266,7 +266,7 @@ _BRIGHTNESS = rf'(?:el\s+|al\s+)?brillo(?:\s+(?:de\s+la\s+pantalla|de\s+{_PC}|de
 _SET = r'(?:(?:pon|ponme|ponle|poner|sube|subir|subele|subeme|baja|bajar|bajale|bajame|deja|dejame|cambia|ajusta)\s+)'
 _RADIO = r'(?:el\s+|la\s+)?(?:(wi[\s-]?fi|wai[\s-]?fai|gu?ai[\s-]?fai)|blue\s?tooth|blu\s?tu(?:th|t|s)?)(?:\s+(?:de|en)\s+' + _PC + ')?'
 _TABS = r'(?:pestan(?:a|ita)s|tabs)'
-_OPEN_PAGE = re.compile(r'(?:(?:abre|abreme|abrir|abras|muestra|muestrame|ensename|entra\s+(?:a|en)|ve\s+a|vete\s+a|llevame\s+a|ir\s+a|pon|ponme)\s+)(?:la\s+|las\s+|los\s+|el\s+)?'
+_OPEN_PAGE = re.compile(r'(?:(?:abre|abreme|abrir|abras|muestra|muestrame|ensename|(?:entra|metete)\s+(?:a|en)|ve\s+a|vete\s+a|llevame\s+a|ir\s+a|pon|ponme)\s+)(?:la\s+|las\s+|los\s+|el\s+)?'
                         r'(?:configuracion(?:es)?|ajustes|opciones)\s+(?:de|del)\s+(?:la\s+|el\s+|las\s+|los\s+)?(.+?)(?:\s+(?:de|en)\s+(?:windows|' + _PC + '))?')
 _PAGE_NAMES = {name: page for page, names in (
     ('sonido', 'sonido|audio|volumen|altavoces'), ('pantalla', 'pantalla|pantallas|brillo|monitor'), ('wifi', 'wifi|wi-fi|wi fi'), ('bluetooth', 'bluetooth'),
@@ -299,17 +299,19 @@ def resolve_system_intent(cleaned):
         return order('brightness', percent=100)
     if re.fullmatch(rf'{_SET}?{_BRIGHTNESS}\s+al?\s+minimo', cleaned):
         return order('brightness', percent=0)
-    if (match := re.fullmatch(rf'{_SET}?{_BRIGHTNESS}\s+{_PERCENT}', cleaned)) and (level := spoken_number(match[1])) <= 100:
+    # «súbelo en un 10 por ciento» is 10 more, not 10.
+    by = re.match(r'(?:sub|baj)\w*\s.*\sen\s', cleaned)
+    if not by and (match := re.fullmatch(rf'{_SET}?{_BRIGHTNESS}\s+{_PERCENT}', cleaned)) and (level := spoken_number(match[1])) <= 100:
         return order('brightness', percent=max(5, level))
     if match := re.fullmatch(rf'(sube|subir|subele|subeme|aumenta|aumentar|mas|ponme\s+mas|dame\s+mas|baja|bajar|bajale|bajame|reduce|reducir|menos|ponme\s+menos)({_AMOUNT})\s+{_BRIGHTNESS}'
-                             rf'({_AMOUNT})(?:\s+(?:un\s+)?{_NUM}(?:\s*%|\s+por\s*ciento))?', cleaned):
+                             rf'({_AMOUNT})(?:\s+(?:en\s+)?(?:un\s+)?{_NUM}(?:\s*%|\s+por\s*ciento))?', cleaned):
         said = match[2] + match[3]
         size = min(100, spoken_number(match[4])) if match[4] else 10 if re.search(r'chin|poc|poq', said) else 40 if re.search(r'bastante|mucho', said) else 20
         return order('brightness', delta=size if match[1].startswith(('su', 'au', 'mas', 'ponme mas', 'dame')) else -size)
     if match := re.fullmatch(rf'(?:pon|ponme|deja)\s+{_BRIGHTNESS}{_AMOUNT}\s+(alto|fuerte|bajo|bajito|suave)', cleaned):
         return order('brightness', delta=20 if match[1] in ('alto', 'fuerte') else -20)
     # Exact volume and mute; louder and quieter stay with the media keys.
-    if (match := re.fullmatch(rf'{_SET}?(?:el\s+|la\s+)?(?:volumen|sonido|audio|musica)(?:\s+de\s+{_PC})?\s+{_PERCENT}', cleaned)) and (level := spoken_number(match[1])) <= 100:
+    if not by and (match := re.fullmatch(rf'{_SET}?(?:el\s+|la\s+)?(?:volumen|sonido|audio|musica)(?:\s+de\s+{_PC})?\s+{_PERCENT}', cleaned)) and (level := spoken_number(match[1])) <= 100:
         return order('volume', level=level)
     if re.fullmatch(r'(?:(?:quita|quitar|quitale|desactiva)\s+(?:el\s+)?(?:silencio|mute)|desmutea|desmutealo|desmutear|(?:activa|reactiva|devuelve|devuelveme|prende|enciende)\s+el\s+(?:sonido|audio)|(?:pon|ponme)\s+el\s+sonido|vuelve\s+a\s+poner\s+el\s+(?:sonido|audio))', cleaned):
         return order('volume', muted=False)

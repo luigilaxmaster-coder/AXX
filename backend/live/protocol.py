@@ -477,7 +477,8 @@ NEGATION_RE = re.compile(
     r'busques|buscar|env[ií]es|enviar|compres|comprar|borres|borrar|elimines|eliminar|'
     r'publiques|publicar|sigas|seguir|pongas|poner|muevas|mover|uses|usar)\b|'
     r'\bno\s+l[oa]s?\s+(?:hagas|abras|cierres|toques|pongas|muevas|quites|borres|env[ií]es)\b|\bno\s+quiero\s+que\s+(?:abras|cierres|ejecutes|busques|env[ií]es)\b|'
-    r'\bno\s+(?:quiero\s+que\s+)?(?:(?:me|te|se|l[oae]s?)\s+)*(?:apagues|apagar|prendas|enciendas|actives|desactives|conectes|desconectes|bloquees|reinicies|suspendas|canceles|subas|bajes|silencies|mutees)\b|'
+    # Only his own whole sentence: «escribe no subas la foto» and «pon No me conectes» carry those words as text.
+    r'^[\s¡]*(?:(?:todav[ií]a|a[uú]n|ya)\s+)?no\s+(?:quiero\s+que\s+)?(?:(?:me|te|se|l[oae]s?)\s+)*(?:apagues|apagar|prendas|enciendas|actives|desactives|conectes|desconectes|bloquees|reinicies|suspendas|canceles|subas|bajes|silencies|mutees)\b[^,.;]*$|'
     r'\b(?:todav[ií]a|aun)\s+no\s+(?:abras|cierres|ejecutes|lo\s+hagas)\b', re.I)
 QUESTION_RE = re.compile(
     r'^(?:[\s¿¡]*)(?:qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde|por\s+qu[eé]|qui[eé]n|cu[aá]l|'
@@ -492,7 +493,8 @@ _CLAUSE_VERB = (
     r'hacer|pon(?:er|me|le|lo|la)?|googlea|s[uú]be(?:le|me)?|b[aá]ja(?:le|me)?|ve(?:te)?|entra(?:r)?|m[eé]tete|ll[eé]vame|muestra(?:me)?|mu[eé]strame|se[nñ][aá]la(?:me)?|'
     r'reprod[uú]ce(?:me)?|minimiza(?:la|lo)?|minim[ií]zal[oa]|maximiza(?:la|lo)?|maxim[ií]zal[oa]|cambia(?:te)?|pasa(?:la|lo|te)?|mueve(?:la|lo)?|m[uú]evel[oa]|quita|teclea|silencia|pausa|recarga|refresca|copia|pega|presiona|pulsa|dale|abras|cierres|busques|pongas|subas|bajes|entres|vayas|minimices|maximices|'
     # «conecta» or «activa» only starts another order when this computer's own things follow.
-    r'(?:apaga|enciende|prende|activa|desactiva|conecta|desconecta|bloquea|reinicia|suspende)(?=\s+(?:(?:el|la|mi|esta?)\s+)?(?:wi-?\s?fi|bluetooth|sonido|pantalla|sesi[oó]n|computadora|compu|pc|laptop)\b))'
+    r'(?:apaga|enciende|prende|activa|desactiva|conecta|desconecta|bloquea|reinicia|suspende)(?=\s+(?:(?:el|la|mi|esta?)\s+)?(?:wi-?\s?fi|bluetooth|sonido|pantalla|sesi[oó]n|computadora|compu|pc|laptop)\b)|'
+    r'(?:cancela|anula|det[eé]n)(?=\s+(?:el\s+)?(?:apagado|reinicio)\b))'
 )
 COMPOSITE_SPLIT_RE = re.compile(
     r'\s*(?:;|\n+|[\s,.]+(?:y\s+|e\s+)?(?:luego|despu[eé]s(?!\s+de)|entonces)\s*,?\s+(?:me\s+)?(?=' + _CLAUSE_VERB + r'\b)|'
@@ -534,6 +536,8 @@ _DICTATES = re.compile(r'(?:^|[,.;]\s*|\b(?:y|luego|despu[eé]s)\s+)(?:escribe|e
 _SEARCHES = re.compile(r'(?:b[uú]sca(?:me|r)?|googlea(?:me)?|encuentra)\b', re.I)
 _ASKS = re.compile(r'\b(?:c[oó]mo|qu[eé]|cu[aá]l(?:es)?|cu[aá]ndo|cu[aá]nt[oa]s?|d[oó]nde|qui[eé]n)\b', re.I)
 _INFINITIVE = re.compile(r'(?:abrir|cerrar|buscar|poner|entrar|escribir|hacer|enviar|cambiar|subir|bajar)\b', re.I)
+# «busca por qué se apaga y enciende la computadora» is one search about a fault.
+_ON_AND_OFF = re.compile(r'(?:apaga|enciende|prende|activa|desactiva|conecta|desconecta|bloquea|reinicia|suspende|cierra)\b', re.I)
 
 
 def stop_lead(text: Any) -> dict[str, Any] | None:
@@ -628,7 +632,8 @@ def split_clauses(text: Any) -> list[str]:
             return parts[:index] + [raw[raw.index(part):]]
         if _SEARCHES.match(part):
             # «busca cómo abrir y cerrar un PDF»: what he is looking for may contain verbs.
-            while index + 1 < len(parts) and _INFINITIVE.match(parts[index + 1]):
+            while index + 1 < len(parts) and (_INFINITIVE.match(parts[index + 1])
+                                              or re.search(r'\bse\s+\w+$', part, re.I) and _ON_AND_OFF.match(parts[index + 1])):
                 start, last = raw.index(part), parts.pop(index + 1)
                 part = parts[index] = raw[start:raw.index(last, start + len(part)) + len(last)]
     parts = [piece for part in parts for piece in (_RUN_ON_RE.split(part) if re.match(r'(?:abre|[aá]breme|cierra|ci[eé]rrame|entra)\b', part, re.I) else [part])]
@@ -971,7 +976,8 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
     low = re.sub(r'\bpa\b', 'para', low)
     low = re.sub(r'^(?:(?:eh|este|bueno|pues|dale|anda|primero|no\s+espera(?:te)?|no\s+perdon|mira)\s+)+(?=(?:' + '|'.join(sorted(_ORDER_WORDS - {'para'} | {'lanza', 'ejecuta', 'mejor'})) + r')\b)', '', low)
     low = re.sub(r'^no\s+((?:abre|cierra|busca|pon)\s+.+?)\s+mejor$', r'\1', low)
-    low = re.sub(r'^(?:quiero|necesito|quisiera)\s+(?=(?:abrir|cerrar|buscar|poner|entrar|ir|subir|bajar|minimizar|maximizar|cambiar|reproducir)\b)', '', low)
+    low = re.sub(r'^(?:quiero|necesito|quisiera)\s+(?=(?:abrir|cerrar|buscar|poner|entrar|ir|subir|bajar|minimizar|maximizar|cambiar|reproducir|'
+                 r'apagar|encender|prender|activar|desactivar|conectar|desconectar|bloquear|reiniciar|suspender|cancelar|silenciar|quitar)\b)', '', low)
     low = re.sub(r'^(?:vuelve\s+a\s+abrir|reabre)\s+(?!.*\b(?:pestana|tab)\b)', 'abre ', low)
     low = _PLAYS.sub('reproduce ', low, count=1) if _PLAYS.match(low) else low
     low = re.sub(r'^dale\s+(?:a|para)\s+la\s+(cancion|pista)\s+(anterior|siguiente)$', r'\1 \2', low)

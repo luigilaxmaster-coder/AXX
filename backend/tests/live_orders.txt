@@ -757,3 +757,24 @@ ponme discord al frente|model
 dale a la canción siguiente|media_key:MediaNext|1
 escribe en word un poema sobre el mar|model
 escribe en word código para sumar|model
+#words that only look like these controls, and other ways to say them
+escribe no subas la foto|type_text:no subas la foto
+busca no me bajes la mirada en youtube|search:youtube|no me bajes la mirada
+pon la canción no me conectes|app.youtube:chrome|no me conectes
+busca por qué se apaga y enciende la computadora|search:google|por qué se apaga y enciende la computadora
+busca una receta y apaga el wifi|search:google|una receta;radio:wifi|False
+sube el volumen en un 10 por ciento|model
+baja el volumen en un diez por ciento|model
+baja el brillo en un 20 por ciento|brightness:-20
+sube el brillo en un 20 por ciento|brightness:20
+nunca apagues la computadora|model
+no canceles el apagado|
+todavía no apagues la computadora|
+aún no reinicies la pc|
+no, cancela el apagado|power:cancel
+espera, cancela el apagado|power:cancel
+apaga la computadora, no, cancela el apagado|power:cancel
+quiero cancelar el apagado|power:cancel
+necesito encender el wifi|radio:wifi|True
+quiero apagar la computadora|power:shutdown|60
+métete en la configuración de sonido|settings:sonido
