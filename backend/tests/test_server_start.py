@@ -13,6 +13,13 @@ class ServerStartTests(unittest.TestCase):
                               capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr[-3000:])
 
+    def test_a_model_answer_does_not_wait_for_the_whole_server_to_load(self):
+        done = subprocess.run([sys.executable, '-X', 'importtime', 'backend/server.py', '--router-worker'], cwd=ROOT, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        self.assertIn('backend.inference.adapter', done.stderr)
+        self.assertNotIn('backend.live', done.stderr)
+        self.assertNotIn('backend.agents', done.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

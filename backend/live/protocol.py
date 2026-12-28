@@ -456,7 +456,7 @@ APP_ALIASES = {
     'espotifi': 'spotify', 'espotifai': 'spotify', 'espotify': 'spotify', 'spotifai': 'spotify',
     'edge': 'msedge', 'microsoft edge': 'msedge', 'excel': 'excel', 'microsoft excel': 'excel',
     'word': 'winword', 'microsoft word': 'winword', 'notepad': 'notepad',
-    'bloc de notas': 'notepad', 'calculadora': 'calculator', 'calculator': 'calculator',
+    'bloc de notas': 'notepad', 'blog de notas': 'notepad', 'vlog de notas': 'notepad', 'block de notas': 'notepad', 'calculadora': 'calculator', 'calculator': 'calculator',
     'configuracion': 'settings', 'configuración': 'settings', 'settings': 'settings',
     'spotify': 'spotify', 'explorador': 'explorer', 'explorer': 'explorer',
     'explorador de archivos': 'explorer', 'whatsapp': 'whatsapp', 'telegram': 'telegram',
@@ -587,8 +587,26 @@ def bare_order(text: Any) -> str:
     return re.sub(r'(?<=\w)[.!\s]+$', '', _CLOSER_RE.sub('', opened)) or raw
 
 
+# What the local recognizer writes for «abre la…» and «cierra la…» through a laptop microphone; only as a whole step naming a program.
+_HEARD_APP = r'(?:excel|word|chrome|spotify|calculadora|notepad|(?:bloc|blog|vlog|block)\s+de\s+notas|configuraci[oó]n)'
+_HEARD_END = r'(?:[\s,]+(?:por\s+favor|porfa|gracias|ahora(?:\s+mismo)?|ya))*'
+_HEARD_AS = {'abre': r'a\s+ver|haber|habr[eé]|[aá]vila', 'cierra': r'se\s+da|sierra|cerra'}
+_HEARD = [(re.compile(
+    r'(^(?:(?:a\s+ver(?=,)|axx|oye|hey|hola|ok|okay|okey|bueno|pues|dale|mira|entonces|por\s+favor|porfa)[\s,.]+)*|[,.;]\s*|\s[ye]\s+)(?:' + heard + r')\s+(?:la|el)\s+'
+    r'(?=' + _HEARD_APP + _HEARD_END + r'[\s.!]*'
+    r'(?:$|[,;]?\s*(?:[ye]\s+)?(?:' + _CLAUSE_VERB + r'|' + '|'.join(_HEARD_AS.values()) + r')\s' + (r'|\s[ye]\s+(?:la|el)\s+' + _HEARD_APP + _HEARD_END + r'[\s.!]*$' if verb == 'abre' else '') + r'))',
+    re.I), rf'\1{verb} ') for verb, heard in _HEARD_AS.items()]
+
+
 def split_clauses(text: Any) -> list[str]:
-    raw = bare_order(text)
+    raw = _clean_text(text)
+    opened = _OPENER_RE.sub('', raw)
+    dictated = _DICTATES.search(opened)
+    at = len(raw) - len(opened) + dictated.end() if dictated else len(raw)
+    order, his_words = raw[:at], raw[at:]
+    for heard, verb in _HEARD:
+        order = heard.sub(verb, order)
+    raw = bare_order(order + his_words)
     if not raw:
         return []
     if side := _SIDE_BY_SIDE.fullmatch(raw):
@@ -658,7 +676,7 @@ def _canonical_target(raw: str) -> str:
 _POLITE_PREFIX = (
     r'(?:(?:ok(?:ay)?|okey|oye|hey|hola|mira|escucha|a\s+ver|por\s+favor|por\s+esto|por\s+eso|'
     r'entonces|ahora|disculpa|perdona)[\s,]+)*'
-    r'(?:(?:me\s+)?puedes|podrias|serias\s+tan\s+amable\s+de|quiero\s+que|necesito\s+que|'
+    r'(?:(?:me\s+)?(?:puedes|podr[ií]as)|ser[ií]as\s+tan\s+amable\s+de|quiero\s+que|necesito\s+que|'
     r'ayudame\s+a|hazme\s+el\s+favor\s+de)[\s,]+'
 )
 _ACTION_VERB = (

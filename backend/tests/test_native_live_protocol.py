@@ -165,7 +165,15 @@ class CatalogAndPricingTests(unittest.TestCase):
         self.assertEqual(payload['generation_config']['audio_config']['input_stream'], 'audio/pcm;rate=16000')
         names = [tool['name'] for tool in payload['tools']]
         self.assertEqual(names, ['axx_control', 'axx_reason', 'axx_ground'])
-        self.assertIn('open_app: application', str(nl._tool_declarations()[0]))
+        control = payload['tools'][0]['parameters']
+        self.assertEqual(control['required'], ['text'])
+
+        def objects(schema):
+            yield from [schema] if schema.get('type') == 'object' else []
+            for part in (schema.get('properties') or {}).values():
+                yield from objects(part)
+        # An object without declared fields came back empty from Gemini, and AXX then refused the owner's order.
+        self.assertTrue(all(found.get('properties') for tool in payload['tools'] for found in objects(tool['parameters'])))
         self.assertIn('nunca ejecutes acciones', payload['system_instruction'])
         duplex_payload = nl.build_create_payload(config('gemini-live-duplex-1'))
         self.assertEqual(duplex_payload['generation_config']['thinking_level'], 'medium')
@@ -370,6 +378,23 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(any(e['type'] == 'native.tool_duplicate' for e in events))
         self.assertEqual(bridge.complete_tool_call('call-1', 'axx_control', {'ok': True})['error'], 'duplicate_result')
         self.assertEqual(bridge.complete_tool_call('missing', 'axx_control', {'ok': True})['error'], 'unknown_call_id')
+
+    def test_an_order_waiting_while_gemini_reconnects_still_runs(self):
+        bridge, transport, _, tool_results, *_ = make_bridge()
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        bridge.state = 'reconnecting'
+        bridge._dispatch_tool('c', 'axx_control', {'text': 'abre Word'})
+        self.assertEqual(len(tool_results), 1)
+        bridge.state = 'failed'
+        bridge._dispatch_tool('d', 'axx_control', {'text': 'abre Word'})
+        self.assertEqual(len(tool_results), 1)
+
+    def test_function_call_arguments_may_arrive_as_text(self):
+        for sent, got in (('{"text": "abre Spotify"}', {'text': 'abre Spotify'}), ('no es json', {}), ('[1]', {}), (None, {})):
+            bridge, _, _, tool_results, *_ = make_bridge()
+            bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+            bridge.handle_event({'event_type': 'function_call', 'call_id': 'c', 'name': 'axx_control', 'arguments': sent})
+            self.assertEqual(bridge.tool_calls['c']['arguments'], got)
 
     def test_soft_and_hard_interrupt_and_model_events(self):
         bridge, transport, events, *_ = make_bridge()

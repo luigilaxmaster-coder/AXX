@@ -1030,6 +1030,7 @@ class LiveServiceTests(unittest.TestCase):
                 self.assertEqual(len(svc.session(sid).verified_effects), 1)
                 # Simulate process restart by creating a fresh LiveService on the same DB.
                 svc.close()
+                seen = svc.session(sid).event_seq
                 svc2 = LiveService(tmp, str(Path(tmp) / 'state.db'), transcription=FakeASR(final='Otra vez'),
                                    action_executor=lambda *a: {'state': 'succeeded', 'postconditions_passed': True},
                                    broker_getter=lambda: broker, config_getter=lambda: {'providers': []},
@@ -1037,6 +1038,8 @@ class LiveServiceTests(unittest.TestCase):
                 try:
                     resumed = svc2.create_session('c1', resume_session_id=sid)
                     self.assertTrue(resumed['resumed'])
+                    # The window drops numbers it already saw: counting from 1 again left it deaf after a second start.
+                    self.assertGreater(svc2.session(sid).last_events[0]['seq'], seen)
                     self.assertEqual(resumed['session']['conversation_id'], 'c1')
                     self.assertGreaterEqual(len(resumed['session']['verified_effects']), 1)
                     self.assertGreaterEqual(resumed['session']['intent_revision'], 2)

@@ -196,6 +196,22 @@ class _Server:
             getattr(svc, 'close', lambda: None)()
 
 
+class ActSlotTests(unittest.TestCase):
+    def test_a_new_sentence_takes_the_place_of_the_one_it_cancelled(self):
+        reg = AgentRegistry()
+        reg.create_profile(act_spec('act-one', 'One', 'Core', 'loop-a', 'model-alpha'))
+        acts = ActInferenceService(reg)
+        acts.begin_execution('act-one', 'old')
+        with self.assertRaisesRegex(ActInferenceError, 'simultáneos'):
+            acts.begin_execution('act-one', 'new')
+        with self.assertRaises(ActInferenceError) as stopped:  # He stopped it while it waited: it must not run later.
+            acts.begin_execution('act-one', 'stopped', wait=5, cancelled=lambda: True)
+        self.assertEqual(stopped.exception.code, 'CANCELLED')
+        threading.Timer(.1, acts.end_execution, ['act-one', 'old']).start()
+        acts.begin_execution('act-one', 'new', wait=5)
+        self.assertEqual(acts.active_counts(), {'act-one': 1})
+
+
 class ActChatHttpTests(unittest.TestCase):
     def setUp(self):
         _EchoModel.seen = []

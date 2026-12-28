@@ -138,6 +138,7 @@ class LiveActionRuntime:
         """Close only a window whose own program carries the name the owner said."""
         from backend.workspaces import auto_window
         windows = auto_window.app_windows(name)
+        label = APPS[name][0] if name in APPS else name
         if len(windows) == 1:
             return {'command_id': 'axx.desktop.window.close',
                     'inputs': simplicity._window_command_inputs(windows[0], expected_title=True),
@@ -148,8 +149,8 @@ class LiveActionRuntime:
                  'app': w.get('app_key') or w.get('process_name')} for w in windows[:6]]})
         return {'command_id': 'axx.desktop.window.close', 'inputs': {}, 'needs_observation': True,
                 'candidates': [simplicity._window_identity_payload(w) for w in windows[:6]],
-                'error': f'Tienes {len(windows)} ventanas de {name}. ¿La primera, la segunda…? Dime cuál cierro.' if windows
-                else f'No veo ninguna ventana de {name} abierta.'}
+                'error': f'Tienes {len(windows)} ventanas de {label}. ¿La primera, la segunda…? Dime cuál cierro.' if windows
+                else f'No veo ninguna ventana de {label} abierta.'}
 
     def resolve(self, snapshot: dict[str, Any], semantic: dict[str, Any], text: str) -> dict[str, Any]:
         """Resolve a REFLEX semantic into a typed existing command without side effects."""

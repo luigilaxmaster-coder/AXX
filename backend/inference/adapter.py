@@ -1,6 +1,7 @@
 """Private inference boundary: bounded workers, wall deadline and cancellation."""
 from __future__ import annotations
 import json
+import collections
 import copy
 import hashlib
 import ipaddress
@@ -320,6 +321,7 @@ class InferenceAdapter:
         self.config, self.state_path = config, Path(state_path).resolve()
         self.router = router_instance or Router(config, state=self.state_path)
         self.active_requests, self.conversation_locks = {}, {}
+        self.cancelled_early = collections.deque(maxlen=64)  # cancelled while AXX was still preparing them
         self.lock = threading.RLock()
         self.cost_gate = self._cost_gate(config)
 
@@ -382,6 +384,7 @@ class InferenceAdapter:
         with self.lock:
             req = self.active_requests.get(request_id)
             if not req:
+                self.cancelled_early.append(request_id)
                 return False
             with req.lock:
                 if req.completed or req.terminal_state:
@@ -769,7 +772,7 @@ class InferenceAdapter:
             return self._error(request_id, 'INVALID_REQUEST', 'Local-only content cannot use remote inference', upstream_attempted=False)
         active = ActiveRequest(request_id, time.monotonic() + deadline_ms / 1000, cancel_event, dispatch_observer, source_policy)
         with self.lock:
-            if active.is_cancelled():
+            if active.is_cancelled() or request_id in self.cancelled_early:
                 return self._error(request_id, 'CANCELLED', 'Request cancelled before registration', upstream_attempted=False)
             if self.router is None:
                 return self._error(request_id, 'PROCESS_FAILURE', 'Adapter closed', upstream_attempted=False)

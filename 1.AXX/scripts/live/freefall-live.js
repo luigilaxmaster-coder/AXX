@@ -1645,12 +1645,13 @@
     try {
       // A newer spoken turn replaces one still waiting; otherwise send() would silently drop it.
       if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
-      Axx.companion._forceVoiceReplyOnce = true;
+      Axx.companion._forceVoiceReplyOnce = key;
       await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
     } catch (error) {
       setDetail(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {
-      Axx.companion._forceVoiceReplyOnce = false;
+      // The sentence that replaced this one still needs its spoken answer.
+      if (Axx.companion._forceVoiceReplyOnce === key) Axx.companion._forceVoiceReplyOnce = false;
       if (S.active && !S.tts.active && !['interrupted'].includes(S.uiState)) setState('listening', 'Te escucho.');
     }
   }
@@ -1768,6 +1769,7 @@
     S.native.generation = S.native.outputGeneration = 0;
     stopNativeAudio(true);
     S.native.lastPointing = null;
+    S.eventCursor = { sessionId: null, seq: -1, generation: -1 };
     publishPresence('preparing');
     S.resumeRequested = options.resume === true;
     S.followupsSent.clear();
@@ -1981,6 +1983,7 @@
     S.active = false;
     S.starting = false;
     S.capturing = false;
+    S.micMuted = S.screenShared = false;  // The next socket starts with an open microphone and nothing shared.
     S.native.active = false;
     stopNativeAudio(true);
     publishPresence('idle');

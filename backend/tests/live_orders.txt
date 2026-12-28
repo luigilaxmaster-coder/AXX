@@ -625,3 +625,24 @@ búscame recetas de mangú ahora|search:google|recetas de mangú
 encuentra el archivo contrato ahora|file.find:*contrato*
 ve a disney|open_url:https://www.disneyplus.com/
 busca el precio del dólar ahora mismo|search:google|el precio del dólar
+#heard_through_the_laptop_microphone
+a ver la calculadora y abre el blog de notas|open:calculator;open:Bloc de notas
+abre la calculadora y abre el vlog de notas|open:calculator;open:Bloc de notas
+abre la calculadora y el blog de notas|open:calculator;open:Bloc de notas
+se da la calculadora|close:calculatorapp
+sierra la calculadora y abre spotify|close:calculatorapp;open:Spotify
+cierra el blog de notas|close:notepad
+se da la mano con todos|model
+a ver la calculadora que me compraste|model
+sierra la madera con cuidado|model
+podrías abrir spotify|open:Spotify
+me podrías abrir la calculadora|open:calculator
+a ver el blog de notas por favor|open:Bloc de notas
+oye a ver el blog de notas|open:Bloc de notas
+oye a ver la calculadora y abre spotify|open:calculator;open:Spotify
+a ver la calculadora y el blog de notas|open:calculator;open:Bloc de notas
+a ver el excel, qué dice|model
+a ver la calculadora, cuánto cuesta|model
+se da el word, el excel y el powerpoint|model
+escribe hola pedro, a ver el word|type_text:hola pedro, a ver el word
+abre word y escribe hola pedro, a ver el excel|open:Word;type_text:hola pedro, a ver el excel

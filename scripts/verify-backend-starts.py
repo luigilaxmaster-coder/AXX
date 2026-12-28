@@ -38,7 +38,16 @@ def start_once(command, timeout=180):
                 terminate_process_tree(process, job)
 
 
+def helpers_answer(command, timeout=60):
+    """With nothing to do each helper says so and ends; one whose imports are missing leaves a traceback."""
+    for name in ('router', 'artifact', 'office', 'cad', 'mcp-client', 'transcribe'):
+        done = subprocess.run([*command, f'--{name}-worker'], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        if b'Traceback' in done.stderr or name != 'transcribe' and not done.stdout.strip().startswith(b'{'):
+            raise RuntimeError(f'Helper {name} did not start: ' + done.stderr.decode(errors='replace')[-2000:])
+
+
 if __name__ == '__main__':
+    helpers_answer(sys.argv[1:])
     if not start_once(sys.argv[1:]):
         raise SystemExit('Backend status is not available')
     print('{"result": "PASS", "check": "backend_starts"}')

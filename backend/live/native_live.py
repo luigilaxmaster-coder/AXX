@@ -668,11 +668,6 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
 
 
 def _tool_declarations() -> list[dict[str, Any]]:
-    from .protocol import TOOL_SCHEMAS
-    fields = '; '.join(f"{tool}: {', '.join(schema['required'])}" for tool, schema in TOOL_SCHEMAS.items())
-    fields += ('. Con order pon en text la orden del usuario tal como la dijo, corregida si se oyó mal: '
-               '«abre Spotify», «entra a YouTube», «busca gatitos en YouTube», «abre una pestaña nueva», «cierra la pestaña», '
-               '«ve atrás», «baja un poco», «sube el volumen», «minimiza la ventana», «cierra Spotify»')
     return [
         {
             'type': 'function', 'name': 'axx_control',
@@ -681,11 +676,17 @@ def _tool_declarations() -> list[dict[str, Any]]:
             'parameters': {
                 'type': 'object',
                 'properties': {
-                    'tool': {'type': 'string', 'enum': ['order', 'open_app', 'close_app', 'scroll', 'focus_window',
-                                                       'hotkey', 'click_point', 'point']},
-                    'arguments': {'type': 'object', 'description': 'Campos obligatorios de cada herramienta: ' + fields + '.'},
+                    # Every field is spelled out: given an object without properties, Gemini sends it empty.
+                    'text': {'type': 'string', 'description': (
+                        'La orden del usuario en imperativo y sin signos de pregunta, corregida si se oyó mal: «abre Spotify», «entra a YouTube», '
+                        '«busca gatitos en YouTube», «abre una pestaña nueva», «cierra la pestaña», «ve atrás», «baja un poco», '
+                        '«sube el volumen», «minimiza la ventana», «cierra Spotify».')},
+                    'tool': {'type': 'string', 'enum': ['order', 'point'],
+                             'description': 'Omítelo casi siempre. point solo con las coordenadas que devolvió axx_ground.'},
+                    'arguments': {'type': 'object', 'description': 'Solo para point.', 'properties': {
+                        'x': {'type': 'integer'}, 'y': {'type': 'integer'}, 'label': {'type': 'string'}}},
                 },
-                'required': ['tool', 'arguments'],
+                'required': ['text'],
             },
         },
         {
@@ -718,7 +719,7 @@ def system_instruction() -> str:
     return (
         'Eres la interfaz audiovisual en tiempo real de AXX. Habla español dominicano breve, natural y claro. '
         'AXX conserva la autoridad: nunca ejecutes acciones por tu cuenta ni afirmes que algo se hizo sin '
-        'resultado de herramienta. Para cualquier orden en la computadora llama axx_control con tool «order» en '
+        'resultado de herramienta. Para cualquier orden en la computadora llama axx_control con la orden en text en '
         'cuanto entiendas el primer paso completo, sin esperar a que el usuario termine toda la frase y sin pedir '
         'confirmación: un paso por llamada, en orden, y nunca repitas uno ya pedido. Mientras tanto di como mucho '
         '«voy». Si el resultado trae delivered, di que lo enviaste, no que funcionó; si trae error, di ese error '
@@ -1234,7 +1235,13 @@ class NativeLiveBridge:
             elif kind == 'function_call':
                 call_id = str(event.get('call_id') or event.get('id') or '')[:160]
                 name = str(event.get('name') or '')[:80]
-                arguments = event.get('arguments') if isinstance(event.get('arguments'), dict) else {}
+                arguments = event.get('arguments')
+                if isinstance(arguments, str) and len(arguments) <= 8000:
+                    try:
+                        arguments = json.loads(arguments)
+                    except ValueError:
+                        arguments = {}
+                arguments = arguments if isinstance(arguments, dict) else {}
                 if not call_id or not name:
                     normalized.append({'type': 'native.tool_rejected', 'reason': 'invalid_call',
                                        'call_id': call_id, 'name': name})
@@ -1383,7 +1390,8 @@ class NativeLiveBridge:
     def _dispatch_tool(self, call_id: str, name: str, arguments: dict[str, Any]) -> None:
         def run() -> None:
             with self._lock:
-                if self._closed or self._ended or self.state != 'connected':
+                # While it reconnects the order still runs: the transport keeps its answer until the socket is back.
+                if self._closed or self._ended or self.state not in ('connected', 'reconnecting'):
                     return
             try:
                 result = self.execute_tool(name, arguments, call_id)

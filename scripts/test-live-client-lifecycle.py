@@ -139,6 +139,22 @@ def main():
             assert page.evaluate('() => !Axx.freefallLive.active && !Axx.freefallLive.capturing')
             results.append('network_failure_retries_bounded_without_capture_or_replay')
             page.evaluate('() => Axx.freefallLive.stop()')
+            # Second start in the same chat: it must hear the new numbering and must not show the last start's mute or share.
+            page.evaluate('() => window.__installOtTransport()')
+            page.evaluate('() => { void Axx.freefallLive.start(); }')
+            page.wait_for_function('() => Axx.freefallLive.sessionId && Axx.freefallLive.active')
+            page.evaluate("""() => { const s=Axx.freefallLive._state; window.__sid=s.sessionId;
+              s.eventCursor={sessionId:s.sessionId,seq:900,generation:9}; s.micMuted=true; s.screenShared=true; Axx.freefallLive.stop(); }""")
+            page.wait_for_function('() => !Axx.freefallLive.active')
+            page.evaluate('() => window.__installOtTransport()')
+            page.evaluate('() => { void Axx.freefallLive.start({resume:true}); }')
+            page.wait_for_function('() => Axx.freefallLive.sessionId && Axx.freefallLive.active')
+            assert page.evaluate("""() => { const s=Axx.freefallLive._state; let heard=0;
+              window.addEventListener('axx-live-event',()=>heard++,{once:true});
+              __ot.socket.emit({type:'fixture.first',event_seq:1,generation:2,live_session_id:s.sessionId});
+              return s.sessionId===__sid && heard===1 && !s.micMuted && !s.screenShared; }""")
+            results.append('second_start_hears_and_shows_its_own_state')
+            page.evaluate('() => Axx.freefallLive.stop()')
             assert not errors, errors
             (OUT / 'lifecycle-results.json').write_text(json.dumps({'fixture_only': True, 'checks': results, 'page_errors': errors}, indent=2), encoding='utf-8')
             print(json.dumps({'checks': results, 'page_errors': errors}))

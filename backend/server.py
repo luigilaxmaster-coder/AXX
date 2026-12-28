@@ -21,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 from typing import Any
 import urllib.parse
 import uuid
@@ -28,12 +29,33 @@ import uuid
 root_dir = Path(__file__).resolve().parent.parent
 if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
-if __name__ == '__main__' and sys.argv[1:2] == ['--sandbox-python']:
-    from backend.agents.code_sandbox import sandbox_worker_main
-    raise SystemExit(sandbox_worker_main(sys.argv[2:]))
+if __name__ == '__main__':
+    # Helper processes start here, before the server's own imports: every model answer starts one, and loading everything first cost over four seconds each time.
+    _helper = sys.argv[1] if len(sys.argv) > 1 else ''
+    if _helper == '--sandbox-python':
+        from backend.agents.code_sandbox import sandbox_worker_main
+        raise SystemExit(sandbox_worker_main(sys.argv[2:]))
+    if _helper == '--router-worker':
+        from backend.inference.adapter import worker_main
+        raise SystemExit(worker_main(sys.argv[3] if sys.argv[2:3] == ['--state'] else 'state.db'))
+    if _helper == '--transcribe-worker':
+        from backend.speech.offline_asr import worker_server_main
+        raise SystemExit(worker_server_main())
+    if _helper == '--mcp-client-worker':
+        from backend.mcp_host.worker import main as mcp_client_main
+        raise SystemExit(mcp_client_main())
+    if _helper == '--artifact-worker':
+        from backend.actions.artifact_verification import worker_main as artifact_worker_main
+        raise SystemExit(artifact_worker_main())
+    if _helper == '--office-worker':
+        from backend.actions.office_workflows import worker_main as office_worker_main
+        raise SystemExit(office_worker_main())
+    if _helper == '--cad-worker':
+        from backend.spatial.cad_contracts import worker_main as cad_worker_main
+        raise SystemExit(cad_worker_main())
 from backend.inference.router import RequestError, parse_strict_json
 from backend.prompts import public_compose
-from backend.inference.adapter import InferenceAdapter, worker_main, legacy_local_provider
+from backend.inference.adapter import InferenceAdapter, legacy_local_provider
 from backend.inference import provider_settings
 from backend import ollama_models, model_ranking
 from backend.inference.freellmapi import FreeLLMAPIService
@@ -50,7 +72,7 @@ from backend.memory.procedural_memory import ProceduralMemory
 from backend.memory.ai_memory_adapter import AiMemoryAdapter
 from backend.sync.identity_sync import IdentityStore
 from backend.speech.windows_tts import WindowsSpeechService, SpeechError
-from backend.speech.offline_asr import OfflineTranscriptionService, worker_server_main as transcribe_worker_main
+from backend.speech.offline_asr import OfflineTranscriptionService
 from backend.auth.chatgpt_auth import ChatGPTAuthManager
 from backend.inference.chatgpt_adapter import ChatGPTSubscriptionAdapter
 from backend.auth.callback_page import get_callback_html
@@ -1158,7 +1180,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                        intelligence_profile=active_profile)
                     act_requested = {'requested_provider': act['provider_name'], 'requested_model': act['model']}
                     act_exec_id = str(body.get('request_id') or uuid.uuid4().hex)
-                    acts.begin_execution(act['act_id'], act_exec_id)
+                    acts.begin_execution(act['act_id'], act_exec_id, wait=5,  # He spoke again: the sentence he replaced is still letting go.
+                                         cancelled=lambda: act_exec_id in self.adapter.cancelled_early)
                     config = self.adapter.config if self.adapter is not None else {}
                     wants_tools = body.get('axx_tools') is True
                     if act['selection_mode'] == 'manual':
@@ -3067,9 +3090,6 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             ready_path.unlink(missing_ok=True)
 
 def main():
-    if sys.argv[1:2] == ['--sandbox-python']:
-        from backend.agents.code_sandbox import sandbox_worker_main
-        return sandbox_worker_main(sys.argv[2:])
     if sys.argv[1:2] == ['--subscription-statusline']:
         from backend.connect.subscriptions import main as subscription_main
         return subscription_main(sys.argv[2:])
@@ -3097,24 +3117,10 @@ def main():
         sys.argv = [str(script), *sys.argv[2:]]
         runpy.run_path(str(script), run_name='__main__')
         return 0
-    if '--mcp-client-worker' in sys.argv[1:]:
-        from backend.mcp_host.worker import main as mcp_client_main
-        return mcp_client_main()
-    if '--artifact-worker' in sys.argv[1:]:
-        from backend.actions.artifact_verification import worker_main as artifact_worker_main
-        return artifact_worker_main()
-    if '--office-worker' in sys.argv[1:]:
-        from backend.actions.office_workflows import worker_main as office_worker_main
-        return office_worker_main()
-    if '--cad-worker' in sys.argv[1:]:
-        from backend.spatial.cad_contracts import worker_main as cad_worker_main
-        return cad_worker_main()
     if '--mcp-server' in sys.argv[1:]:
         from backend.connect.mcp_server import main as mcp_main
         return mcp_main()
     parser = argparse.ArgumentParser(description='Axx private native-host backend')
-    parser.add_argument('--router-worker', action='store_true')
-    parser.add_argument('--transcribe-worker', action='store_true')
     parser.add_argument('--verify-mobile-qr', action='store_true', help='Verify packaged QR rendering without starting services')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=4173)
@@ -3128,10 +3134,6 @@ def main():
         from backend.mobile.pairing_qr import verify_qr_runtime
         print(json.dumps(verify_qr_runtime()))
         return 0
-    if args.router_worker:
-        return worker_main(args.state)
-    if args.transcribe_worker:
-        return transcribe_worker_main()
     logging.basicConfig(level=logging.INFO)
     run_server(host=args.host, port=args.port, config_path=args.config, state_path=args.state,
                data_dir=args.data_dir, ready_file=args.ready_file)

@@ -266,6 +266,25 @@ class SpeedAndSafetyTests(unittest.TestCase):
                     self.assertEqual(session.awaiting_yes['question'], '¿Abro clave-hunter2.evil.com?')
             self.assertEqual(world.say('abre clave-hunter2.evil.com', answer=None), ['open_url:https://clave-hunter2.evil.com'])
 
+    def test_every_way_gemini_sends_an_order_reaches_the_pc(self):
+        with World() as world:
+            session = world.live.session(world.start())
+            for number, args in enumerate(({'text': 'abre Spotify'}, {'text': 'abre Spotify', 'tool': 'order', 'arguments': {}},
+                                           {'tool': 'order', 'arguments': {'text': 'abre Spotify'}}, {'text': 'abre Spotify', 'tool': 'open_app'},
+                                           {'text': 'abre Spotify', 'tool': 'click_point', 'arguments': {}},
+                                           {'text': '¿Me puedes abrir Spotify?'}, {'text': '¿Podrías abrir Spotify?'})):
+                with self.subTest(args=args):
+                    world.done.clear()
+                    world.live.clock.t += 30
+                    self.assertTrue(world.live._native_tool_call(session, 'axx_control', args, f'g-{number}')['ok'])
+                    self.assertEqual(world.done, ['open:Spotify'])
+            world.done.clear()
+            for args in ({}, {'tool': 'order', 'arguments': {}}, {'text': 5}, {'tool': 'hotkey', 'arguments': {'keys': ['Alt', 'F4']}, 'text': 'x'}):
+                self.assertFalse(world.live._native_tool_call(session, 'axx_control', args, f'bad-{len(str(args))}')['ok'])
+            refused = world.live._native_tool_call(session, 'axx_control', {'tool': 'order', 'arguments': {}}, 'why')
+            self.assertIn('received:arguments/tool', refused['detail'])
+            self.assertEqual(world.done, [])
+
     def test_a_lost_sentence_over_the_voice_does_not_block_the_next_orders(self):
         ran = []
 

@@ -1624,13 +1624,17 @@ class LiveService:
         result: dict[str, Any]
         try:
             if name == 'axx_control':
-                tool = str(arguments.get('tool') or '')
+                tool = str(arguments.get('tool') or 'order')
                 inner = arguments.get('arguments')
                 allowed = {'order', 'open_app', 'close_app', 'scroll', 'focus_window', 'hotkey', 'click_point', 'point'}
                 checked = proto.validate_tool_call(tool, inner) if tool in allowed else {'valid': False}
+                if not checked['valid'] and tool != 'hotkey' and isinstance(arguments.get('text'), str):
+                    tool, inner = 'order', {'text': arguments['text']}
+                    checked = proto.validate_tool_call(tool, inner)
                 if not checked['valid'] or not isinstance(inner, dict) or len(json.dumps(inner, ensure_ascii=False)) > 8000:
                     result = {'ok': False, 'error': 'TOOL_NOT_ALLOWED_OR_INVALID_ARGUMENTS',
-                              'detail': ', '.join(checked.get('errors') or [])[:160]}
+                              # Field names only, never what they hold.
+                              'detail': ', '.join([*(checked.get('errors') or []), 'received:' + '/'.join(sorted(map(str, arguments)))])[:160]}
                 elif tool == 'hotkey' and not proto.model_may_press(inner['keys']):
                     result = {'ok': False, 'error': 'Esa tecla la tiene que pulsar el usuario.'}
                 else:
@@ -1744,7 +1748,7 @@ class LiveService:
                     'call_id': call_id, 'tool': name, 'ok': bool(result.get('ok')),
                     'verified': result.get('verified'), 'route': result.get('route'),
                     'engine': result.get('engine'), 'model': result.get('model'),
-                    'error': result.get('error')})
+                    'error': result.get('error'), **({'detail': result['detail']} if result.get('detail') else {})})
         return result
 
     def sweep_native_live(self, now: float | None = None) -> list[dict[str, Any]]:
@@ -2493,6 +2497,8 @@ class LiveService:
         session.verified_effects = list(snap.get('verified_effects') or [])[-20:]
         session.last_final_text = str(snap.get('last_final_text') or '')
         session.state = 'recovered'
+        # The window ignores any number it has already seen in this session, so a resumed one never counts from 1 again.
+        session.event_seq = int(now_wall * 1000)
         session.followups = list(snap.get('followups') or [])[-8:]
         self._sessions[live_session_id] = session
         self._emit(session, 'session.resumed', {
@@ -5383,6 +5389,9 @@ class LiveService:
         """Gemini repeats the owner's words; the same local rules as his voice decide what they do, one step at a time."""
         if session.manual_mode:
             return {'ok': False, 'reason': 'manual_control_active'}
+        # «¿Me puedes abrir Spotify?» is how people ask for it.
+        if polite := re.fullmatch(r'\s*¿?\s*((?:me\s+)?(?:puedes|podr[ií]as)\s[^¿?]+)\?\s*', text, re.I):
+            text = polite[1].strip()
         if text.startswith('/') or not proto.classify_speech(text)['executable']:
             return {'ok': False, 'reason': 'Eso no es una orden clara.'}
         steps: list[dict[str, Any]] = []

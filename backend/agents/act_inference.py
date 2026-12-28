@@ -9,8 +9,9 @@ from __future__ import annotations
 import fnmatch
 import json
 import threading
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from backend.agents.registry import AgentNotFoundError
 
@@ -96,6 +97,7 @@ class ActInferenceService:
         self.governor = governor
         self.context_enabled = context_enabled or (lambda: False)
         self._lock = threading.RLock()
+        self._freed = threading.Condition(self._lock)
         self._active_by_act: dict[str, set[str]] = {}
         self._spend_by_act: dict[str, float] = {}
 
@@ -142,7 +144,9 @@ class ActInferenceService:
             'model': str(route.get('configured_model') or route.get('model') or default_model or 'default'),
         }
 
-    def begin_execution(self, act_id: str, run_id: str, *, job_class: str = 'interactive_chat') -> dict[str, Any]:
+    def begin_execution(self, act_id: str, run_id: str, *, job_class: str = 'interactive_chat', wait: float = 0,
+                        cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+        """`wait`: seconds to give a request that was just cancelled to let go of its place."""
         profile = self.registry.get_profile(act_id)
         if not profile['enabled'] or profile.get('draining'):
             raise ActInferenceError('ACT_DISABLED', 'El Act está deshabilitado.')
@@ -151,6 +155,11 @@ class ActInferenceService:
         max_cost = float(limits.get('max_cost_usd', 0.0))
         with self._lock:
             current = self._active_by_act.setdefault(act_id, set())
+            deadline = time.monotonic() + wait
+            while run_id not in current and len(current) >= max_jobs and (left := deadline - time.monotonic()) > 0:
+                self._freed.wait(min(left, .1))
+                if cancelled():
+                    raise ActInferenceError('CANCELLED', 'La petición se canceló antes de empezar.')
             if run_id not in current and len(current) >= max_jobs:
                 raise ActInferenceError('ACT_CONCURRENCY_LIMIT', f'El Act alcanzó su límite de {max_jobs} trabajos simultáneos.')
             spent = max(self._spend_by_act.get(act_id, 0.0), self._persisted_act_spend(act_id))
@@ -169,6 +178,7 @@ class ActInferenceService:
             runs = self._active_by_act.get(act_id)
             if runs is not None:
                 runs.discard(run_id)
+                self._freed.notify_all()
             if cost_usd > 0:
                 self._spend_by_act[act_id] = self._spend_by_act.get(act_id, 0.0) + float(cost_usd)
         if self.governor is not None:
