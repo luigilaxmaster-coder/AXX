@@ -1,7 +1,7 @@
 """Fixed Windows controls: brightness, volume, radios, session lock, power, Settings pages and browser tabs."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import ctypes
 from ctypes import wintypes
 import os
@@ -137,7 +137,8 @@ def _screens():
     import pythoncom
     import win32com.client
     screens, handles = [], []
-    pythoncom.CoInitialize()  # never closed: releasing these objects on a thread without COM would crash
+    with suppress(pythoncom.com_error):  # never closed: releasing these objects on a thread without COM would crash
+        pythoncom.CoInitialize()
     dxva = ctypes.WinDLL('dxva2', use_last_error=True)
     try:
         try:
@@ -338,8 +339,9 @@ def _allow_shutdown():
     import win32api
     import win32con
     import win32security
-    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_ADJUST_PRIVILEGES | win32con.TOKEN_QUERY)
-    win32security.AdjustTokenPrivileges(token, False, [(win32security.LookupPrivilegeValue(None, 'SeShutdownPrivilege'), win32con.SE_PRIVILEGE_ENABLED)])
+    with suppress(win32security.error):  # without it Windows refuses the order itself, and that is what he hears
+        token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_ADJUST_PRIVILEGES | win32con.TOKEN_QUERY)
+        win32security.AdjustTokenPrivileges(token, False, [(win32security.LookupPrivilegeValue(None, 'SeShutdownPrivilege'), win32con.SE_PRIVILEGE_ENABLED)])
 
 
 def _start_countdown(message, seconds, restart):

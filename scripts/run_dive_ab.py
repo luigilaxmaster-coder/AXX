@@ -45,7 +45,7 @@ def fast_path_metrics(iterations=50):
     followup = LocalFollowUpState(ttl_s=5.0, clock=lambda: 100.0)
     cases = [
         ('scroll_dominican', lambda: resolve_fast_path('baja un chin', 'voice', observed_window=OBS), 'axx.desktop.input'),
-        ('media_mute', lambda: resolve_fast_path('mutéalo', 'text'), 'axx.desktop.media_key'),
+        ('media_mute', lambda: resolve_fast_path('mutéalo', 'text'), 'axx.desktop.volume'),
         ('window_snap', lambda: resolve_fast_path('mueve la ventana a la derecha', 'text', observed_window=OBS),
          'axx.desktop.window.state'),
         ('point_guardar', lambda: resolve_fast_path('señala Guardar', 'text', observed_window=OBS),

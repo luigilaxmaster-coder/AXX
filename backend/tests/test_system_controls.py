@@ -36,9 +36,17 @@ class RulesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, ActionExecutor(Path(tmp) / 'state.db', Path(tmp) / 'files') as executor:
             commands = CommandService(executor)
             self.addCleanup(commands.close)
-            for command, inputs in (('axx.desktop.power', {'action': 'shutdown'}), ('axx.desktop.radio', {'radio': 'bluetooth', 'on': False})):
+            guarded = (
+                ('axx.desktop.power', {'action': 'shutdown'}),
+                ('axx.desktop.power', {'action': 'restart'}),
+                ('axx.desktop.power', {'action': 'sleep'}),
+                ('axx.desktop.radio', {'radio': 'bluetooth', 'on': False}),
+            )
+            for index, (command, inputs) in enumerate(guarded):
                 for channel in ('desktop', 'model'):
-                    self.assertEqual(commands.prepare(command, inputs, 'text', conversation_id=f'test-{channel}-{command}', command_mode='auto_safe', channel=channel)['state'], 'awaiting_approval')
+                    prepared = commands.prepare(command, inputs, 'text', conversation_id=f'test-{channel}-{index}', command_mode='auto_safe', channel=channel)
+                    self.assertEqual(prepared['state'], 'awaiting_approval')
+                    commands.cancel(prepared['operation_id'])
             self.assertEqual(commands.prepare('axx.desktop.radio', {'radio': 'wifi', 'on': True}, 'text', conversation_id='test-radio-on', command_mode='auto_safe')['state'], 'prepared')
 
     def test_a_mission_approval_is_not_his_yes(self):
@@ -49,6 +57,23 @@ class RulesTests(unittest.TestCase):
         # The command family approves in the mission's name: the refusal has to come before it prepares anything.
         family = source[source.index("commands = self.rt.command_service\n"):]
         self.assertLess(family.index('always_confirm(cmd_id'), family.index('self.rt.command_service.prepare('))
+
+    def test_a_mission_cannot_approve_owner_only_command(self):
+        from backend.agents.nexus_runtime import NexusCognitiveRuntime
+        runtime = NexusCognitiveRuntime.__new__(NexusCognitiveRuntime)
+        runtime.rt, runtime.db_path = SimpleNamespace(command_service=Mock()), 'x'
+        guarded = (
+            ('axx.desktop.power', {'action': 'shutdown'}),
+            ('axx.desktop.power', {'action': 'restart'}),
+            ('axx.desktop.power', {'action': 'sleep'}),
+            ('axx.desktop.radio', {'radio': 'wifi', 'on': False}),
+            ('axx.desktop.tabs.close', {}),
+        )
+        for command, inputs in guarded:
+            with self.subTest(command=command, inputs=inputs), self.assertRaisesRegex(PermissionError, 'COMMAND_NEEDS_THE_OWNERS_OWN_YES'):
+                runtime._dispatch_family_step(plan_id='p', step_id='s', family=f'command:{command}', instruction='', conversation_id='c',
+                                              bindings={'inputs': inputs}, prior_results={}, allowed_roots=[], refs={})
+        runtime.rt.command_service.prepare.assert_not_called()
 
     def test_inputs_are_closed(self):
         for kind, good in (('brightness', {'percent': 0}), ('brightness', {'delta': -20}), ('volume', {'level': 30}), ('volume', {'muted': False}),

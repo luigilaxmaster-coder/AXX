@@ -793,7 +793,7 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
     error = receipt.get('error') if isinstance(receipt.get('error'), dict) else {}
     title = command_title or 'la acción'
     if state == 'awaiting_approval':
-        if question := owner_question(command_id, receipt.get('inputs') or {}):
+        if isinstance(receipt.get('inputs'), dict) and (question := owner_question(command_id, receipt['inputs'])):
             return f'{question} Apruébalo en la tarjeta de AXX; no se ejecutó nada todavía.'
         return (f'Preparé «{title}». Necesito tu aprobación en la tarjeta de AXX para continuar; '
                 'no se ejecutó nada todavía.')

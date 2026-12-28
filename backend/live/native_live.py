@@ -680,7 +680,7 @@ def _tool_declarations() -> list[dict[str, Any]]:
                     'text': {'type': 'string', 'description': (
                         'La orden del usuario en imperativo y sin signos de pregunta, corregida si se oyó mal: «abre Spotify», «entra a YouTube», '
                         '«busca gatitos en YouTube», «abre una pestaña nueva», «cierra la pestaña», «ve atrás», «baja un poco», '
-                        '«sube el volumen», «minimiza la ventana», «cierra Spotify».')},
+                        '«sube el volumen», «pon el brillo al 40», «enciende el Wi-Fi», «minimiza la ventana», «cierra Spotify».')},
                     'tool': {'type': 'string', 'enum': ['order', 'point'],
                              'description': 'Omítelo casi siempre. point solo con las coordenadas que devolvió axx_ground.'},
                     'arguments': {'type': 'object', 'description': 'Solo para point.', 'properties': {
