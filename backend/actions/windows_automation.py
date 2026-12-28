@@ -409,18 +409,19 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
     """Ask one observed window to close; never terminate its process."""
     window_id = _positive_int(window_id, 'window_id')
     expected_pid = _positive_int(expected_pid, 'pid')
-    birth = process_started(expected_pid) if expected_process_started is None else expected_process_started
-    if not isinstance(birth, str) or not 1 <= len(birth) <= 80:
-        raise ValueError('Falta la instancia observada del proceso.')
+    if (not isinstance(expected_process_started, str) or not expected_process_started.strip()
+            or len(expected_process_started) > 80 or '\x00' in expected_process_started):
+        raise ValueError('El cierre requiere la instancia observada del proceso; solicita una observación nueva.')
+    birth = expected_process_started
+    if expected_title is not None and (not isinstance(expected_title, str)
+            or not expected_title.strip() or len(expected_title) > 2048 or '\x00' in expected_title):
+        raise ValueError('El título observado de la ventana no es válido.')
     user, _ = _windows_api()
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.PostMessageW.restype = wintypes.BOOL
     current = next((row for row in list_windows() if row['window_id'] == window_id and row['pid'] == expected_pid), None)
     if not current:
         raise ValueError('La ventana observada ya no existe o cambió de proceso.')
-    if expected_title is not None:
-        if not isinstance(expected_title, str) or not expected_title.strip() or len(expected_title) > 2048:
-            raise ValueError('Falta el título observado de la ventana.')
     process = process_name(expected_pid).casefold()
     # File Explorer folder windows (CabinetWClass) are ordinary application windows:
     # closing one with WM_CLOSE never terminates the shared shell process.

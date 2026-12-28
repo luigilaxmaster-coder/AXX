@@ -131,7 +131,8 @@
     }
 
     applyTelemetryFrame(frame) {
-      if (!frame || !frame.correlating_event_id || !ALLOWED_EVENT_TYPES.has(frame.event_type)) {
+      if (!frame || typeof frame.correlating_event_id !== 'string' || !frame.correlating_event_id.trim()
+          || !ALLOWED_EVENT_TYPES.has(frame.event_type)) {
         this.rejected += 1;
         throw new Error('Virtual cursor frame rejected (I-10): missing real correlating tool event');
       }

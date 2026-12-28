@@ -212,7 +212,9 @@ class ActionExecutor:
         if tool_name == 'desktop_space_control':
             # A Space desktop click lands on its 1024x768 guest frame; bind it to that Space and observed frame.
             desktops = self.runtime_services.get('spaces_desktop_manager')
-            bound = desktops.cursor_binding(inputs.get('session_id')) if desktops is not None else None
+            bound = desktops.cursor_binding(
+                inputs.get('session_id'), owner_run_id=inputs.get('owner_run_id'), fencing_token=fencing_token
+            ) if desktops is not None else None
             if bound is None:
                 return
             workspace_id, agent_id = 'space:' + bound['space_id'], str(bound['act_id'])[:120]

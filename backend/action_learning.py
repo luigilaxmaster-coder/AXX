@@ -1190,6 +1190,65 @@ class ActionLearning:
                     memory_scope=memory_scope, memory_context_id=memory_context_id)
             return self.skills.get(action_id)
 
+    def rollback_verified_version(self, action_id, target_version, *, expected_current_version,
+                                   approved=False, memory_scope=None, memory_context_id=None):
+        """Restore a prior verified skill as a new immutable version after explicit approval.
+
+        Candidate edits never inherit old receipts. This operation requires a
+        compare-and-swap against the current version, then copies the selected
+        historical payload and reattaches only its original journal-backed
+        evidence. It changes no command permissions and dispatches no action.
+        """
+        if approved is not True:
+            raise ApprovalRequired('Revisa y aprueba la reversión de la habilidad.')
+        if (type(target_version) is not int or target_version < 1
+                or type(expected_current_version) is not int or expected_current_version < 1):
+            raise ValueError('Selecciona versiones enteras y explícitas para la reversión.')
+        with self.lock:
+            task_memory.assert_context(self.db, memory_scope, memory_context_id)
+            current = self.skills.get(action_id, project_id=None,
+                                      task_id=(memory_scope or {}).get('task_id') if isinstance(memory_scope, dict) else None)
+            if current['version'] != expected_current_version:
+                raise ValueError('La versión actual cambió; revisa la reversión de nuevo.')
+            if target_version >= current['version']:
+                raise ValueError('La reversión debe señalar una versión anterior exacta.')
+            target = self.skills.get(action_id, target_version, project_id=current.get('project_id', ''),
+                                     task_id=(memory_scope or {}).get('task_id') if isinstance(memory_scope, dict) else None)
+            if (target.get('effect_verified') is not True or target.get('status') != 'verified'
+                    or not target.get('environment_matches') or target.get('quarantined')
+                    or target.get('requires_review') or target.get('selection_policy', {}).get('retired')):
+                raise ValueError('La versión anterior no conserva evidencia vigente para una reversión segura.')
+            row = self.db.execute('SELECT payload FROM skill_versions WHERE id=? AND version=?',
+                                  (action_id, target_version)).fetchone()
+            if not row:
+                raise ValueError('La versión seleccionada ya no existe.')
+            restored = json.loads(row[0])
+            restored['version'] = current['version'] + 1
+            restored['created_at'] = time.time()
+            provenance = restored.get('provenance') if isinstance(restored.get('provenance'), dict) else {}
+            restored['provenance'] = provenance | {
+                'rollback': {'from_version': current['version'], 'restored_version': target_version}
+            }
+            self.skills.insert(restored)
+            try:
+                self.skills._inherit_evidence(action_id, restored['version'], target_version,
+                                              memory_scope=memory_scope, memory_context_id=memory_context_id)
+            except Exception:
+                # Keep the immutable history consistent if evidence cannot be
+                # rebound to the current scope; the new row is not selectable.
+                with self.db:
+                    self.db.execute('DELETE FROM skill_evidence WHERE id=? AND version=?',
+                                    (action_id, restored['version']))
+                    self.db.execute('DELETE FROM skill_versions WHERE id=? AND version=?',
+                                    (action_id, restored['version']))
+                    prior = self.db.execute('SELECT payload FROM skill_versions WHERE id=? ORDER BY version DESC LIMIT 1',
+                                            (action_id,)).fetchone()
+                    if prior:
+                        self.skills._index(json.loads(prior[0]))
+                raise
+            return self.skills.get(action_id, restored['version'], project_id=current.get('project_id', ''),
+                                   task_id=(memory_scope or {}).get('task_id') if isinstance(memory_scope, dict) else None)
+
     def _validate_steps(self, steps, allow_shell=False):
         if not isinstance(steps, list) or not 1 <= len(steps) <= 8:
             raise ValueError('El plan debe contener de uno a ocho pasos concretos.')
@@ -1457,6 +1516,8 @@ class ActionLearning:
         if matches:
             skill = matches[0]
             if skill['project_id'] not in ('', project_id): raise NeedsInput('La acción pertenece a otro proyecto')
+            if skill.get('effect_verified') is not True or skill.get('status') != 'verified':
+                raise NeedsInput('La versión es una candidata sin una ejecución de revalidación aprobada; usa Ensayo de revalidación antes de reutilizarla.')
             if not skill['environment_matches']: raise ValueError('La acción requiere un adaptador o entorno que no está disponible')
             if skill.get('quarantined') or skill.get('context_matches') is False:
                 raise NeedsInput('La habilidad requiere revisión o revalidación de su contexto antes de reutilizarla.')
@@ -2398,7 +2459,8 @@ class ActionLearning:
             return self._save(plan)
     def _candidates(self, text, project_id, task_id=None):
         # FTS only proposes candidates; _select still requires an exact, authorized skill.
-        rows = [row for row in self.skills.search(text, project_id, task_id=task_id) if row['environment_matches']]
+        rows = [row for row in self.skills.search(text, project_id, task_id=task_id)
+                if row['environment_matches'] and row.get('effect_verified') is True and row.get('status') == 'verified']
         folder = self._planning_context(project_id, task_id).get('current_folder')
         rows.sort(key=lambda row: not selection_policy.preferred(row.get('selection_policy', {}), project_id, folder))
         return [{key: row[key] for key in ('id', 'version', 'title', 'objective', 'examples', 'schema')}

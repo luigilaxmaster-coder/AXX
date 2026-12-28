@@ -1640,6 +1640,21 @@
     }
 
     let spacesHost = null, spacesItems = '';
+    let chatPanelObserver = null;
+    function syncHomeMediaShortcutVisibility() {
+      const panel = document.getElementById('panel');
+      const chatComposerOpen = Boolean(panel && !panel.hidden && panel.dataset.view === 'chat');
+      const shortcut = rootEl.querySelector('.notch-mini-pill[data-mod="media"]');
+      if (shortcut && shortcut.hidden !== chatComposerOpen) shortcut.hidden = chatComposerOpen;
+    }
+    function observeChatComposer() {
+      const panel = document.getElementById('panel');
+      if (panel && !chatPanelObserver) {
+        chatPanelObserver = new MutationObserver(syncHomeMediaShortcutVisibility);
+        chatPanelObserver.observe(panel, { attributes: true, attributeFilter: ['hidden', 'data-view'] });
+      }
+      syncHomeMediaShortcutVisibility();
+    }
     function renderBody(state, ctx) {
       if (state.content !== 'agents' || state.size !== 'expanded') subscriptionSurface?.hide();
       if (state.content !== 'chat' || state.size !== 'expanded') chatSurface?.hide();
@@ -1853,6 +1868,7 @@
     }
 
     function update({ Axx, state, layout, channels, context }) {
+      observeChatComposer();
       appearancePrefs = context.preferences || {};
       if (!context.musicFloating || state.visibility !== 'normal') closeFloatingMedia();
       const uiScale = Math.max(1, Math.min(1.12,(appearancePrefs.surfaceScale === 'small' ? .86 : appearancePrefs.surfaceScale === 'large' ? 1.12 : 1) * (appearancePrefs.expandedScalePercent || 100) / 100));
@@ -2079,6 +2095,7 @@
         lastBodySig = bodySig;
         lastRenderedContent = state.content;
         renderBody(state, context);
+        syncHomeMediaShortcutVisibility();
         if (!sameView) bodyEl.scrollTop = 0;
         chatSurface?.setPrivacy(context.privacyShield);
         if (!sameView && appearancePrefs.motionIntensity !== 'reduced' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {

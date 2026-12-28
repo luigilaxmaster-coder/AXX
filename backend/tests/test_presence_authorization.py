@@ -51,6 +51,43 @@ class PresenceAuthorizationTests(unittest.TestCase):
             self.enable(dimensions={dimension: ['owner']})
             self.assertEqual(self.broker.evaluate('c', self.req)['decision'], 'DENY')
 
+    def test_one_authorization_covers_only_the_accepted_workspace_space_and_act(self):
+        self.enable('P3', dimensions={
+            'project': ['workspace-alpha'], 'space': ['space-alpha'], 'act': ['FORGE']})
+        trusted_target = {
+            'workspace_id': 'workspace-alpha', 'space_id': 'space-alpha', 'act_id': 'FORGE'}
+        allowed, reason = self.broker.authorize_command(
+            'c', 'axx.desktop.media_key', {'key': 'VolumeUp', 'repeat': 1},
+            target_identity=trusted_target)
+        self.assertTrue(allowed, reason)
+        allowed, reason = self.broker.authorize_command(
+            'c', 'axx.desktop.installed_app', {'app_id': 'chrome'},
+            target_identity=trusted_target)
+        self.assertTrue(allowed, reason)
+
+        for target in (
+                {'workspace_id': 'workspace-beta', 'space_id': 'space-alpha', 'act_id': 'FORGE'},
+                {'workspace_id': 'workspace-alpha', 'space_id': 'space-beta', 'act_id': 'FORGE'},
+                {'workspace_id': 'workspace-alpha', 'space_id': 'space-alpha', 'act_id': 'SCOUT'},
+                {'workspace_id': 'workspace-alpha', 'space_id': 'space-alpha'}):
+            with self.subTest(target=target):
+                allowed, reason = self.broker.authorize_command(
+                    'c', 'axx.desktop.media_key', {'key': 'VolumeUp', 'repeat': 1},
+                    target_identity=target)
+                self.assertFalse(allowed, reason)
+
+        # Model-controlled inputs cannot substitute for trusted actor context.
+        allowed, _ = self.broker.authorize_command(
+            'c', 'axx.desktop.media_key',
+            {'key': 'VolumeUp', 'repeat': 1, 'workspace_id': 'workspace-alpha',
+             'space_id': 'space-alpha', 'act_id': 'FORGE'})
+        self.assertFalse(allowed)
+
+        # Broad mission scope still does not cover sensitive system effects.
+        request = self.broker._command_request(
+            'axx.desktop.power', {'action': 'shutdown'}, 'system', trusted_target)
+        self.assertEqual(self.broker.evaluate('c', request)['decision'], 'ASK')
+
     def test_p6_needs_explicit_impact_scope_and_known_usage(self):
         self.enable('P6')
         self.broker.add_policy({'effect': '*', 'category': 'ALLOW_PERSISTENT'})
@@ -132,6 +169,26 @@ class PresenceAuthorizationTests(unittest.TestCase):
         validate = self.broker.command_admission('c', command, inputs)
         self.broker.pause('c')
         self.broker.resume('c')
+        tool = Mock()
+        tool.verify_preconditions.return_value = (True, '')
+        with patch('backend.actions.executor.get_tool', return_value=tool):
+            result = commands.execute(prepared['operation_id'], approved=False, _validate_admission=validate)
+        self.assertEqual(result['dispatch_status'], 'not_attempted')
+        self.assertTrue(result['evidence']['admission_denied'])
+        tool.execute_admitted.assert_not_called()
+        tool.execute.assert_not_called()
+
+    def test_executor_refuses_after_mission_revocation_before_dispatch(self):
+        executor = ActionExecutor(self.path, self.path.parent / 'artifacts')
+        self.addCleanup(executor.close)
+        commands = CommandService(executor)
+        self.addCleanup(commands.close)
+        inputs = {'key': 'VolumeUp', 'repeat': 1}
+        command = 'axx.desktop.media_key'
+        prepared = commands.prepare(command, inputs, 'text', conversation_id='c', command_mode='auto_safe')
+        self.assertEqual(prepared['state'], 'prepared')
+        validate = self.broker.command_admission('c', command, inputs)
+        self.broker.revoke('c')
         tool = Mock()
         tool.verify_preconditions.return_value = (True, '')
         with patch('backend.actions.executor.get_tool', return_value=tool):

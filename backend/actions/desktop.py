@@ -143,7 +143,8 @@ def validate_inputs(kind, inputs):
                 or not inputs['expected_title'].strip() or len(inputs['expected_title']) > 2048):
             raise ValueError('Indica el título observado de la ventana.')
         if 'expected_process_started' in inputs and (not isinstance(inputs['expected_process_started'], str)
-                or not inputs['expected_process_started'].strip() or len(inputs['expected_process_started']) > 80):
+                or not inputs['expected_process_started'].strip() or len(inputs['expected_process_started']) > 80
+                or '\x00' in inputs['expected_process_started']):
             raise ValueError('Indica la instancia observada del proceso.')
     elif kind == 'move_pointer':
         if set(inputs) != {'x','y'} or any(type(inputs[k]) is not int or not -32768 <= inputs[k] <= 32767 for k in ('x','y')):
@@ -602,6 +603,11 @@ def opens_at_once(text):
 
 def open_target(kind, inputs, cancelled=None, control=None):
     validate_inputs(kind, inputs)
+    if kind == 'close_window' and 'expected_process_started' not in inputs:
+        return {'success': False, 'output': {'closed': False},
+                'error': 'Cierre bloqueado: falta la instancia observada del proceso. Observa la ventana de nuevo.',
+                'evidence': {'verification': 'observed_window_identity_required',
+                             'accepted': False, 'effect_executed': False}}
     if os.name != 'nt':
         raise ValueError('Esta acción requiere Axx para Windows.')
     if cancelled is not None and cancelled.is_set(): raise ValueError('Acción cancelada antes de abrir.')

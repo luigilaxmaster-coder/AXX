@@ -375,8 +375,9 @@ class SpaceCursorBindingTests(unittest.TestCase):
         from backend.actions.executor import ActionExecutor
 
         class Desktops:
-            def cursor_binding(self, session_id):
-                return {'space_id': 'a' * 32, 'act_id': 'NOVA'} if session_id == 'sess-1' else None
+            def cursor_binding(self, session_id, *, owner_run_id=None, fencing_token=None):
+                return ({'space_id': 'a' * 32, 'act_id': 'NOVA'}
+                        if session_id == 'sess-1' and owner_run_id == 'run-1' and fencing_token == 7 else None)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             executor = ActionExecutor(Path(tmp) / 'state.db')

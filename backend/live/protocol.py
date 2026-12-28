@@ -1741,7 +1741,11 @@ class ToolCallBuffer:
 # ---------------------------------------------------------------------------
 
 class LatencyRecorder:
-    """Bounded monotonic latency samples with p50/p95/p99 and honest sample counts."""
+    """Bounded monotonic latency samples with recent-window percentile gating.
+
+    `count` remains the lifetime count for compatibility; `window_count` is
+    the number of retained samples used to calculate the reported percentiles.
+    """
 
     def __init__(self, max_samples: int = 2048):
         self.max_samples = max(16, int(max_samples))
@@ -1778,8 +1782,10 @@ class LatencyRecorder:
         def one(metric: str) -> dict[str, Any]:
             values = sorted(self._samples.get(metric, []))
             count = self.counts.get(metric, 0)
-            enough = count >= min_samples
-            return {'count': count, 'sufficient_samples': enough, 'min_samples': min_samples,
+            window_count = len(values)
+            enough = window_count >= min_samples
+            return {'count': count, 'lifetime_count': count, 'window_count': window_count,
+                    'sufficient_samples': enough, 'min_samples': min_samples,
                     'p50_ms': self.percentile(values, 0.50), 'p95_ms': self.percentile(values, 0.95),
                     'p99_ms': self.percentile(values, 0.99),
                     'min_ms': round(values[0], 3) if values else None,

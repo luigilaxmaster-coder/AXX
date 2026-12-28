@@ -11,6 +11,7 @@ from difflib import SequenceMatcher
 _cache = []
 _updated = 0
 _lock = threading.Lock()
+_warm_lock = threading.Lock()
 TTL = 60
 
 
@@ -27,7 +28,22 @@ def installed_apps(refresh=False):
 
 
 def warm():
-    threading.Thread(target=_renew, name='axx-app-inventory', daemon=True).start()
+    """Refresh the observed inventory in the background at most once at a time."""
+    if not _warm_lock.acquire(blocking=False):
+        return
+
+    def refresh():
+        try:
+            _renew()
+        finally:
+            _warm_lock.release()
+
+    worker = threading.Thread(target=refresh, name='axx-app-inventory', daemon=True)
+    try:
+        worker.start()
+    except RuntimeError:
+        _warm_lock.release()
+        raise
 
 
 def _renew():
@@ -86,10 +102,11 @@ def capability_status(app):
 
 
 def find_app(name, normalize):
-    stale = bool(_cache) and time.monotonic() - _updated >= TTL
-    found = _match(name, normalize, installed_apps())
-    # Only a miss on an old list is worth the slow read: the app may have just been installed.
-    return found or (_match(name, normalize, installed_apps(refresh=True)) if stale else [])
+    # installed_apps() returns cached rows and starts one background refresh
+    # when they expire. Do not repeat the slow PowerShell query synchronously
+    # after a miss: a new app becomes available on the next request once the
+    # refresh completes, while existing matches stay fast and available.
+    return _match(name, normalize, installed_apps())
 
 
 def listed(name, normalize, exact=False):

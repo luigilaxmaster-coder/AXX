@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from backend.actions.desktop import SITES
 from backend.actions.windows_system import owner_question
-from backend.simplicity import verified_command_receipt
+from backend.simplicity import _trusted_authorization_target, verified_command_receipt
 
 import base64
 import copy
@@ -1666,7 +1666,7 @@ class LiveService:
                 else:
                     text = text.strip()
                     analysis = proto.classify_speech(text)
-                    preview = proto.resolve_reflex(text, session.context)
+                    preview = self._resolve_reflex_timed(text, session.context)
                     semantic = (preview.get('primary') if isinstance(preview, dict) and preview.get('kind') == 'composite'
                                 else preview)
                     if (analysis.get('executable') and isinstance(semantic, dict) and semantic.get('kind') == 'reflex'
@@ -1939,8 +1939,14 @@ class LiveService:
             if candidates:
                 client = dict(candidates[-1].client_info)
         mic_reported = bool(client)
-        mic_ready = bool(client.get('device_label') or client.get('aec_available') is not None) if mic_reported else False
-        aec = client.get('aec_available') if mic_reported else None
+        device_label = client.get('device_label')
+        device_label = device_label.strip() if isinstance(device_label, str) else ''
+        # AEC capability is not proof that a microphone track is active. The
+        # silent_no_microphone client path reports aec_available=False too.
+        # Only a real nonempty track label establishes microphone readiness.
+        mic_ready = bool(device_label)
+        aec_value = client.get('aec_available')
+        aec = aec_value if type(aec_value) is bool else None
         setup = profile.get('setup') if isinstance(profile.get('setup'), dict) else one_touch.default_setup()
         setup_completed = one_touch.setup_completed(setup)
         personal = permissions.get('personal') if isinstance(permissions.get('personal'), dict) else None
@@ -1950,14 +1956,21 @@ class LiveService:
         native_requested = engine.get('effective_mode') in ('native', 'duplex_experimental')
         components = [
             {'id': 'microphone', 'label': 'Micrófono',
-             'status': 'READY' if mic_ready else 'CLIENT_CHECK_REQUIRED',
-             'detail': str(client.get('device_label') or '')[:120] or 'Se comprueba al pulsar LIVE.',
-             'remediation': None if mic_ready else 'Pulsa LIVE o usa la prueba de voz para confirmar el micrófono.'},
+             'status': 'READY' if mic_ready else ('NEEDS_ACTION' if mic_reported else 'CLIENT_CHECK_REQUIRED'),
+             'detail': device_label[:120] if mic_ready else
+                       ('El cliente no confirmó un micrófono activo.' if mic_reported else 'Se comprueba al pulsar LIVE.'),
+             'remediation': None if mic_ready else
+                           ('Conecta o permite un micrófono y vuelve a iniciar LIVE.' if mic_reported else
+                            'Pulsa LIVE o usa la prueba de voz para confirmar el micrófono.')},
             {'id': 'echo_cancellation', 'label': 'Cancelación de eco',
-             'status': 'READY' if aec is True else ('DEGRADED' if mic_reported and aec is False else 'CLIENT_CHECK_REQUIRED'),
-             'detail': 'AEC confirmado por el dispositivo.' if aec is True else
-                       ('AEC no confirmado; full-duplex se degrada a interrupción manual.' if mic_reported else 'Pendiente de comprobar en el cliente.'),
-             'remediation': None if aec is True else 'Usa auriculares o un micrófono con cancelación de eco.'},
+             'status': 'READY' if mic_ready and aec is True else
+                       ('DEGRADED' if mic_ready and aec is False else 'CLIENT_CHECK_REQUIRED'),
+             'detail': 'AEC confirmado por el dispositivo.' if mic_ready and aec is True else
+                       ('AEC no confirmado; full-duplex se degrada a interrupción manual.'
+                        if mic_ready and aec is False else 'Confirma primero un micrófono activo.'),
+             'remediation': None if mic_ready and aec is True else
+                           ('Usa auriculares o un micrófono con cancelación de eco.' if mic_ready else
+                            'Conecta o permite un micrófono antes de comprobar AEC.')},
             {'id': 'ollama_cloud', 'label': 'Ollama Cloud',
              'status': 'READY' if ollama_ready else 'NEEDS_ACTION',
              'detail': 'Conexión operativa principal disponible.' if ollama_ready else 'Sin conexión operativa principal habilitada.',
@@ -2039,7 +2052,7 @@ class LiveService:
             'budget': {'ax_connect_reserve_percent': 30, 'auto_purchase_credits': False,
                        'native_meter': self.native_meter.snapshot()},
             'client': {'reported': mic_reported, 'aec_available': aec,
-                       'device_label': str(client.get('device_label') or '')[:120] or None},
+                       'device_label': device_label[:120] or None},
             'components': components, 'issues': issues, 'warnings': warnings,
         }
 
@@ -2678,6 +2691,18 @@ class LiveService:
             self._metrics.record(name, float(value_ms))
         except ValueError:
             pass
+
+    def _resolve_reflex_timed(self, text: Any, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Measure one service-level REFLEX resolution in monotonic milliseconds.
+
+        The metric is per call through this service wrapper; transcript tracker
+        signature checks that call the protocol resolver internally are excluded.
+        """
+        started = self.clock()
+        try:
+            return proto.resolve_reflex(text, context)
+        finally:
+            self.metric('reflex_resolution_ms', max(0.0, (self.clock() - started) * 1000.0))
 
     def latency_summary(self) -> dict[str, Any]:
         with self._lock:
@@ -3480,6 +3505,12 @@ class LiveService:
             'generation': session.generation, 'target_ms': 150,
             'heard_preserved': heard, 'queue_cleared': True,
             'remaining_unheard': session.barge_in_pending['remaining_text']})
+        # Server-side VAD onset -> emitted stop signal. The client-reported
+        # tts_stop_latency_ms acknowledgement remains a separate metric.
+        onset = utterance.get('first_voice_at')
+        signal_started_at = (float(onset) if isinstance(onset, (int, float)) and math.isfinite(onset)
+                             else now)
+        self.metric('barge_in_signal_ms', max(0.0, (self.clock() - signal_started_at) * 1000.0))
         # Cancellation of an in-flight action is deferred until the interruption
         # is classified (BACKCHANNEL must not cancel verified work).  Planning
         # and prepared actions are already invalidated above.
@@ -3930,10 +3961,13 @@ class LiveService:
         semantic = update.get('semantic')
         if utterance.get('barge_in'):
             if emit_events and text:
-                # Early hypothesis only; cancellation/backchannel decisions wait
-                # for final closure so a backchannel never cancels work.
+                # Emergency/cancel markers remain immediate. Explicit correction
+                # leads may also fence an active operation before final ASR; generic
+                # speech is ambiguous and waits for final classification.
                 hyp = proto.classify_interruption(text, active_kind='speaking')
-                if hyp['type'] in ('EMERGENCY_STOP', 'CANCEL_TASK', 'CANCEL_SESSION'):
+                correction_lead = self._is_explicit_partial_correction(text, hyp)
+                if (hyp['type'] in ('EMERGENCY_STOP', 'CANCEL_TASK', 'CANCEL_SESSION')
+                        or correction_lead):
                     self._emit(session, 'interruption_hypothesis', {'type': hyp['type'], 'text': text})
                     self._apply_interruption(session, utterance, hyp, final=False)
             return update
@@ -3970,7 +4004,7 @@ class LiveService:
         if len(clauses) < 2 or not same or utterance.get('committed') or proto.takes_back(text):
             return
         from backend.actions.desktop import opens_at_once
-        semantic = proto.resolve_reflex(clauses[0], session.context)
+        semantic = self._resolve_reflex_timed(clauses[0], session.context)
         if semantic.get('kind') != 'reflex' or semantic.get('action') != 'open_app' or not opens_at_once(clauses[0]):
             return
         application = semantic['inputs']['application']
@@ -3986,7 +4020,7 @@ class LiveService:
             return False
         if proto.plain(clause).strip(' .,!') == utterance['committed']:
             return True
-        semantic = proto.resolve_reflex(clause, session.context)
+        semantic = self._resolve_reflex_timed(clause, session.context)
         return semantic.get('action') == 'open_app' and (semantic.get('inputs') or {}).get('application') == utterance['committed_app']
 
     def _answer_to_ask(self, session: LiveSession, utterance: dict[str, Any], text: str) -> bool:
@@ -4081,7 +4115,7 @@ class LiveService:
         text = str(update.get('text') or '')
         if not text:
             return
-        preview = proto.resolve_reflex(text, session.context)
+        preview = self._resolve_reflex_timed(text, session.context)
         update['preview'] = preview
         semantic = preview.get('primary') if isinstance(preview, dict) and preview.get('kind') == 'composite' else preview
         update['semantic'] = semantic
@@ -4222,7 +4256,7 @@ class LiveService:
                 if not standing():
                     return
                 yes = approval if index == 0 else None
-                semantic = yes['semantic'] if yes else proto.resolve_reflex(clause, session.context)
+                semantic = yes['semantic'] if yes else self._resolve_reflex_timed(clause, session.context)
                 if semantic.get('kind') == 'reflex':
                     result = self._execute_reflex(session, origin, semantic, clause, intent_revision, approval=yes)
                     if result.get('reason') == 'cancelled_before_dispatch' and standing():
@@ -4469,7 +4503,7 @@ class LiveService:
             # Ask about exactly what CommandService will be asked for: a site is its address, not a missing window.
             try:
                 return {**broker._command_request(resolved['command_id'], resolved.get('inputs') or {}, binding['risk'],
-                                                  resolved.get('target_window')), 'action': action}
+                                                  _trusted_authorization_target(resolved)), 'action': action}
             except PermissionError:
                 # The window changed under us; without an identity the broker asks to look again.
                 return {'effect': 'input', 'action_id': resolved['command_id'], 'command': resolved['command_id'],
@@ -5111,6 +5145,29 @@ class LiveService:
     # ------------------------------------------------------------------
     # Barge-in finalization / corrections
     # ------------------------------------------------------------------
+    @staticmethod
+    def _is_explicit_partial_correction(text: str, classification: dict[str, Any]) -> bool:
+        """Gate provisional cancellation to clear correction/redirect leads.
+
+        `classify_interruption` also calls ordinary new speech a CORRECTION while
+        TTS is active. That broad final policy is useful for routing, but is too
+        uncertain to cancel an operation on a partial ASR hypothesis. Requiring a
+        correction marker keeps backchannels and ordinary new requests untouched.
+        """
+        if classification.get('type') not in ('CORRECTION', 'CHANGE_TARGET'):
+            return False
+        low = proto.plain(text).strip()
+        explicit_lead = bool(re.match(
+            r'^(?:no\s*[,;:]|no\s+(?:mejor|era)\b|mejor\b|corrige\b|correcci[oó]n\b|'
+            r'perd[oó]n\b|era\b|en\s+el\s+otro\b|la\s+otra\b|eso\s+no\b)',
+            low, re.I))
+        if classification.get('reason') in ('correction', 'change_target'):
+            return explicit_lead
+        # These are unambiguous redirect phrases, but the broader classifier
+        # labels them as new spoken requests rather than CHANGE_TARGET.
+        return bool(classification.get('reason') == 'new_spoken_request'
+                    and re.match(r'^(?:en\s+el\s+otro|la\s+otra|eso\s+no)\b', low, re.I))
+
     def _finalize_barge_in(self, session: LiveSession, utterance: dict[str, Any], text: str,
                            update: dict[str, Any]) -> dict[str, Any]:
         classification = proto.classify_interruption(text, active_kind='speaking')
@@ -5150,7 +5207,10 @@ class LiveService:
                             classification: dict[str, Any], *, final: bool) -> None:
         kind = classification.get('type')
         old_tts = (utterance.get('tts_snapshot') or {}).get('generation', session.tts_generation)
-        if kind != 'BACKCHANNEL' and session.native_bridge is not None and self._native_active(session):
+        provisional_correction_done = (
+            kind in ('CORRECTION', 'CHANGE_TARGET') and utterance.get('provisional_cancel_attempted'))
+        if (kind != 'BACKCHANNEL' and not provisional_correction_done
+                and session.native_bridge is not None and self._native_active(session)):
             reason = ('emergency_stop' if kind == 'EMERGENCY_STOP' else
                       'cancel_session' if kind == 'CANCEL_SESSION' else 'barge_in')
             try:
@@ -5179,6 +5239,18 @@ class LiveService:
                 session.paused = False
                 self._emit(session, 'interruption_classified', {
                     'classification': classification, 'final': False,
+                    'tts_generation': old_tts, 'cancelled_operations': cancelled,
+                    'verified_effects_preserved': len(session.verified_effects)})
+            elif (kind in ('CORRECTION', 'CHANGE_TARGET')
+                    and self._is_explicit_partial_correction(
+                        str(classification.get('text') or ''), classification)):
+                if utterance.get('provisional_cancel_attempted'):
+                    return
+                cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower())
+                utterance['provisional_cancel_attempted'] = True
+                utterance['provisional_cancelled_operations'] = list(cancelled)
+                self._emit(session, 'interruption_classified', {
+                    'classification': classification, 'final': False, 'provisional': True,
                     'tts_generation': old_tts, 'cancelled_operations': cancelled,
                     'verified_effects_preserved': len(session.verified_effects)})
             elif kind == 'PAUSE':
@@ -5260,7 +5332,13 @@ class LiveService:
         session.generation += 1
         session.order_epoch += 1
         self._invalidate_prepared(session, reason='barge_in_' + kind.lower())
-        cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower()) if kind in ('CORRECTION', 'CHANGE_TARGET') else []
+        if kind in ('CORRECTION', 'CHANGE_TARGET'):
+            if utterance.get('provisional_cancel_attempted'):
+                cancelled = list(utterance.get('provisional_cancelled_operations') or [])
+            else:
+                cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower())
+        else:
+            cancelled = []
         self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
         self._emit(session, 'planning_cancelled', {'reason': kind.lower(),
                                                    'tts_generation': old_tts,
@@ -5408,7 +5486,7 @@ class LiveService:
         result: dict[str, Any] = {}
         epoch, clauses = session.order_epoch, proto.split_clauses(text)[:8]
         for number, clause in enumerate(clauses):
-            semantic = proto.resolve_reflex(clause, session.context)
+            semantic = self._resolve_reflex_timed(clause, session.context)
             if session.order_epoch != epoch or session.closed:
                 result = {'error': 'El usuario lo interrumpió.'}
             elif session.yes_done and session.yes_done[0] == proto.plain(clause) and self.clock() - session.yes_done[1] < 3:
@@ -5962,7 +6040,7 @@ class LiveService:
             # text through REFLEX and the existing command owner, then derive
             # the actual permission class from the command catalogue.
             try:
-                semantic = proto.resolve_reflex(proposal.get('text'), context)
+                semantic = self._resolve_reflex_timed(proposal.get('text'), context)
                 runtime = self.runtime_getter() if self.runtime_getter else None
                 commands = getattr(getattr(runtime, 'command_service', None), 'commands', {})
                 if semantic.get('kind') == 'reflex':
@@ -5972,9 +6050,8 @@ class LiveService:
                     if (isinstance(command, dict) and command.get('execution_enabled') is True
                             and not resolved.get('error')
                             and not resolved.get('needs_observation') and broker is not None):
-                        request = broker._command_request(resolved['command_id'],
-                                                          resolved.get('inputs') or {}, command.get('risk'),
-                                                          resolved.get('target_window'))
+                        request = self._authorization_request(
+                            session, semantic, resolved, str(proposal.get('text') or ''))
                         authorized = (request.get('effect') in ('navigate', 'read', 'input', 'local_state')
                                       and broker.evaluate(session.conversation_id, request,
                                                           live_session_id=live_session_id)['decision'] == 'ALLOW')

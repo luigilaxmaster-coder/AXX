@@ -46,6 +46,46 @@ class ActionLanguageTests(unittest.TestCase):
             self.assertFalse(resolve_desktop('abre app desconocida','voice').get('match')=='exact')
             self.assertEqual(resolve_desktop('busca informe.pdf en mi escritorio y ábrelo','voice')['match'],'unsupported')
 
+    def test_ai_desktop_aliases_resolve_only_to_observed_app_ids(self):
+        rows = {
+            'antigravity': [{'name': 'Antigravity', 'app_id': 'Vendor.Antigravity'}],
+            'codex': [{'name': 'Codex', 'app_id': 'OpenAI.Codex'}],
+            'claude code': [{'name': 'Claude Code', 'app_id': 'Anthropic.Claude'}],
+        }
+
+        def find_observed(name, normalize):
+            return rows.get(name, [])
+
+        with patch('backend.actions.windows_apps.find_app', side_effect=find_observed):
+            cases = (
+                ('abre anti gravity', 'text', 'Vendor.Antigravity'),
+                ('abre Codex desktop', 'text', 'OpenAI.Codex'),
+                ('abre Claude Code', 'voice', 'Anthropic.Claude'),
+            )
+            for phrase, source, app_id in cases:
+                with self.subTest(phrase=phrase):
+                    resolved = resolve_desktop(phrase, source)
+                    self.assertEqual(resolved['match'], 'exact')
+                    self.assertEqual(resolved['command_id'], 'axx.desktop.installed_app')
+                    self.assertEqual(resolved['inputs'], {'app_id': app_id})
+
+    def test_ai_desktop_aliases_abstain_on_ambiguous_or_missing_inventory(self):
+        two_codex_apps = [
+            {'name': 'Codex', 'app_id': 'OpenAI.Codex'},
+            {'name': 'Codex Preview', 'app_id': 'OpenAI.Codex.Preview'},
+        ]
+
+        with patch('backend.actions.windows_apps.find_app', return_value=two_codex_apps):
+            ambiguous = resolve_desktop('abre Codex', 'text')
+        self.assertEqual(ambiguous['match'], 'ambiguous')
+        self.assertNotIn('command_id', ambiguous)
+        self.assertEqual(ambiguous['candidates'], two_codex_apps)
+
+        with patch('backend.actions.windows_apps.find_app', return_value=[]):
+            missing = resolve_desktop('abre Claude Code', 'text')
+        self.assertEqual(missing['match'], 'unsupported')
+        self.assertNotIn('command_id', missing)
+
     def test_recent_spoken_commands_keep_the_requested_destination(self):
         self.assertEqual(resolve_desktop('abre yotube','voice')['inputs'],{'url':'https://www.youtube.com/'})
         self.assertEqual(resolve_desktop('en chrome busca youtube','voice')['inputs'],{'application':'chrome','url':'https://www.google.com/search?q=youtube'})
@@ -61,7 +101,10 @@ class ActionLanguageTests(unittest.TestCase):
 
     def test_windows_inventory_uses_last_observed_apps_after_timeout(self):
         observed=[{'name':'Obsidian','app_id':'md.obsidian'}]
-        with patch.object(windows_apps,'_cache',observed), patch.object(windows_apps,'_updated',0), \
+        # Drain any background refresh from an earlier test and prevent a new
+        # one from racing this deliberately patched timeout scenario.
+        with windows_apps._warm_lock, \
+             patch.object(windows_apps,'_cache',observed), patch.object(windows_apps,'_updated',0), \
              patch.object(windows_apps.subprocess,'run',side_effect=subprocess.TimeoutExpired('Get-StartApps',12)) as launch:
             self.assertEqual(windows_apps.installed_apps(refresh=True),observed)
             self.assertEqual(windows_apps.find_app('obsidian',lambda value:value.casefold()),observed)

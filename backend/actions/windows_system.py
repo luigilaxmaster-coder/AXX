@@ -21,6 +21,7 @@ SETTINGS_PAGES = {
     'red': 'ms-settings:network-status', 'impresoras': 'ms-settings:printers', 'sistema': 'ms-settings:about'}
 _RADIOS = {'wifi': ('WiFi', 'el Wi-Fi'), 'bluetooth': ('Bluetooth', 'el Bluetooth')}
 _POWER = {'shutdown': ('apago', 'apagará'), 'restart': ('reinicio', 'reiniciará')}
+_BROWSER_PROCESS_NAMES = frozenset({'chrome.exe', 'msedge.exe', 'brave.exe', 'firefox.exe', 'opera.exe', 'vivaldi.exe'})
 
 
 def _adapter(title, tool, description, parameters, **extra):
@@ -388,19 +389,34 @@ def _power(inputs):
 
 
 def _close_tabs(inputs, control):
-    from .windows_automation import focus_window, list_windows, locate_tabs
+    from .windows_automation import focus_window, list_windows, locate_tabs, process_name, process_started
     if control is None:
         raise ValueError('El dueño de entrada de Windows no está conectado.')
     window_id, pid, count = int(inputs['window_id'], 16), inputs['pid'], inputs['count']
-    focus_window(window_id, pid, control=control)
+    browser_process = process_name(pid).casefold()
+    if browser_process not in _BROWSER_PROCESS_NAMES:
+        raise ValueError('La ventana observada no pertenece a un navegador compatible; no cerré ninguna pestaña.')
+    birth = process_started(pid)
+    if not isinstance(birth, str) or not birth.isdecimal() or len(birth) > 24:
+        raise ValueError('No pude confirmar la instancia observada del navegador; no cerré ninguna pestaña.')
+    focus_window(window_id, pid, control=control, expected_process_started=birth)
 
     def look(left):
         control.renew()
-        rows = locate_tabs(window_id, pid, cancelled=control)['tabs']
+        observed = locate_tabs(window_id, pid, cancelled=control)
+        if (observed.get('window_id') != window_id or observed.get('pid') != pid
+                or observed.get('process_started') != birth):
+            raise ValueError('Cambió la instancia de la ventana; no cerré más pestañas.')
+        rows = observed.get('tabs')
+        if (not isinstance(rows, list) or any(not isinstance(row, dict)
+                or not isinstance(row.get('control_id'), str) or type(row.get('selected')) is not bool for row in rows)):
+            raise ValueError('La observación de pestañas no es válida; no cerré más pestañas.')
         active = [row['control_id'] for row in rows if row['selected']]
         return active[0] if len(rows) == left and len(active) == 1 else None
 
     def press(key, settled):
+        if process_name(pid).casefold() != browser_process or process_started(pid) != birth:
+            raise ValueError('cambió la instancia del navegador')
         if not any(row['foreground'] and row['window_id'] == window_id and row['pid'] == pid for row in list_windows()):
             raise ValueError('cambió la ventana de delante')
         control.events([{'type': 'key', 'key': name, 'down': down} for name, down in (('Control', True), (key, True), (key, False), ('Control', False))])

@@ -263,6 +263,14 @@ class ApplicationTool:
             target = {'window_id': hex(window['window_id']), 'pid': window['pid']}
             if self.kind in ('focus', 'inspect', 'close'):
                 kind = {'focus': 'focus_window', 'inspect': 'inspect_window', 'close': 'close_window'}[self.kind]
+                if self.kind == 'close':
+                    birth = window.get('process_started')
+                    if (not isinstance(birth, str) or not birth.strip() or len(birth) > 80 or '\x00' in birth):
+                        raise ValueError('El cierre requiere una instancia de proceso observada y vigente.')
+                    target['expected_process_started'] = birth
+                    title = window.get('title')
+                    if isinstance(title, str) and title.strip():
+                        target['expected_title'] = title
                 result = DesktopTool(kind).execute_with_control(target, workspace_root, cancelled, getattr(runtime, 'input_control', None))
                 if result.success and self.kind != 'close' and uia.process_started(window['pid']) != window['process_started']:
                     raise uia.UncertainEffect('La instancia del proceso cambió después de la operación.')

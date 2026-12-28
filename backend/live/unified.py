@@ -271,6 +271,18 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
         if not isinstance(result, dict) or not result.get('ok'):
             error = result.get('error') if isinstance(result, dict) else None
             message = error.get('code') if isinstance(error, dict) else 'ROUTE_FAILED'
+            upstream_status = error.get('upstream_http_status') if isinstance(error, dict) else None
+            if type(upstream_status) is not int:
+                upstream_status = None
+            # Keep provider authentication failures distinct from quality or
+            # empty-response failures. A policy 403 remains a policy block.
+            provider_auth_blocked = (message == 'UPSTREAM_AUTH'
+                                     or upstream_status == 401
+                                     or (upstream_status == 403 and message != 'UPSTREAM_POLICY'))
+            if provider_auth_blocked:
+                return {'ok': False, 'error': 'BLOCKED_PROVIDER_AUTH',
+                        'engine': 'ollama_cloud', 'route': route, 'model': model,
+                        **({'provider_status': upstream_status} if upstream_status is not None else {})}
             return {'ok': False, 'error': str(message or 'ROUTE_FAILED')[:80],
                     'engine': 'ollama_cloud', 'route': route, 'model': model,
                     'usage': result.get('usage') if isinstance(result, dict) else None}

@@ -51,6 +51,12 @@ PROGRAM_NAMES = {
     'obs': ('obs studio', 'obs'), 'clipchamp': ('microsoft clipchamp',), 'to do': ('microsoft to do',),
     **dict.fromkeys(('escritorio remoto', 'remote desktop'), ('conexion a escritorio remoto', 'remote desktop connection')),
     **dict.fromkeys(('notas', 'notas rapidas', 'sticky notes'), ('notas rapidas', 'sticky notes')), 'phone link': ('enlace movil', 'phone link'),
+    # AI desktop clients are resolved to the exact observed Windows Start AppID.
+    # These aliases never imply a CLI invocation or permit arbitrary commands.
+    **dict.fromkeys(('antigravity', 'anti gravity'), ('antigravity',)),
+    'codex': ('codex',), 'codex desktop': ('codex desktop', 'codex'),
+    'claude': ('claude',), 'claude desktop': ('claude desktop', 'claude'),
+    'claude code': ('claude code', 'claude'),
 }
 CARRIER = re.compile(
     r'^(?:(?:(?:oye|hola|hey|ok|ey|escucha)[,\s]+)?axx\b[\s,.:!-]*|(?:oye|hola|hey)[,\s]+|'

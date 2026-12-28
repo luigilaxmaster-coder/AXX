@@ -320,6 +320,41 @@ class OneTouchReadinessTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_readiness_keeps_missing_cloud_auth_and_silent_microphone_actionable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = {'providers': [
+                {'name': 'ollama-cloud', 'kind': 'ollama_cloud', 'base_url': 'https://ollama.com/v1',
+                 'model': 'deepseek-v4.1-flash:1214', 'enabled': True, 'candidate_only': False,
+                 'native_only': False, 'auth_optional': False, 'api_key_env': 'AXX_API_OLLAMA_TEST',
+                 'capabilities': ['text', 'tools'], 'tasks': ['chat']}]}
+            svc, *_ = make_native_service(tmp)
+            svc.config_getter = lambda: config
+            try:
+                readiness = svc.live_readiness(client_info={
+                    'aec_available': False, 'mode': 'silent_no_microphone'})
+                by_id = {component['id']: component for component in readiness['components']}
+
+                # A configured remote profile with no protected credential is not a connected provider.
+                self.assertEqual(by_id['ollama_cloud']['status'], 'NEEDS_ACTION')
+                self.assertEqual(by_id['providers']['status'], 'NEEDS_ACTION')
+                self.assertFalse(readiness['conversation_ready'])
+                self.assertEqual(readiness['providers'][0]['vault_state'], 'VAULT_UNAVAILABLE')
+
+                # AEC=false without a live track label is the client's silent-no-mic case, not mic-ready.
+                self.assertEqual(by_id['microphone']['status'], 'NEEDS_ACTION')
+                self.assertEqual(by_id['microphone']['detail'], 'El cliente no confirmó un micrófono activo.')
+                self.assertEqual(by_id['echo_cancellation']['status'], 'CLIENT_CHECK_REQUIRED')
+                self.assertIsNone(readiness['client']['device_label'])
+                self.assertIs(readiness['client']['aec_available'], False)
+                self.assertEqual(readiness['budget']['ax_connect_reserve_percent'], 30)
+                self.assertFalse(readiness['budget']['auto_purchase_credits'])
+
+                rendered = json.dumps(readiness, ensure_ascii=False)
+                self.assertNotIn('AXX_API_OLLAMA_TEST', rendered)
+                self.assertNotIn('api_key', rendered)
+            finally:
+                svc.close()
+
 
 class OneTouchModeSwitchTests(unittest.TestCase):
     def test_automatic_selects_hybrid_unless_explicit_opt_in_and_native_admitted(self):

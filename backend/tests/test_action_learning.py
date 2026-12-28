@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from backend.actions.executor import ActionExecutor
 from backend.commands import CommandService, ApprovalRequired
-from backend.action_learning import ActionLearning
+from backend.action_learning import ActionLearning, NeedsInput
 
 
 class Model:
@@ -232,6 +232,62 @@ class ActionLearningTests(unittest.TestCase):
         self.assertEqual(self.commands.resolve('prepara un saludo y comprueba su hash')['match'], 'learned')
         self.assertEqual(self.learning.execute(plan['operation_id'], True)['results'], result['results'])
         self.assertEqual(len(self.executor.list_operations()), 2)
+
+    def test_candidate_requires_approved_revalidation_and_rollback_preserves_verified_evidence(self):
+        self.model.answer = {'title': 'Crear y comprobar versión base', 'steps': [
+            {'command_id': 'axx.artifact.write', 'inputs': {'path': 'baseline.txt', 'content': 'BASELINE'}},
+            {'command_id': 'axx.file.sha256', 'inputs': {'path': str(self.executor.workspace_root / 'baseline.txt')}}]}
+        plan = self.learning.propose('crea baseline.txt y comprueba el hash')
+        self.assertEqual(plan['state'], 'awaiting_approval', plan)
+        completed = self.learning.execute(plan['operation_id'], approved=True)
+        self.assertEqual(completed['state'], 'succeeded', completed)
+        action_id = completed['learned_action_id']
+        original = self.learning.skills.get(action_id, 1)
+        self.assertTrue(original['effect_verified'])
+        self.assertTrue(original['environment_matches'])
+
+        candidate = self.learning.configure(action_id, {
+            'version': 1,
+            'title': 'Crear candidato cambiado',
+            'steps': [{'command_id': 'axx.artifact.write',
+                       'inputs': {'path': 'candidate.txt', 'content': 'CANDIDATE'}}],
+            'correction': 'Cambio deliberado de contenido para exigir una revalidación.'
+        })
+        self.assertEqual(candidate['version'], 2)
+        self.assertFalse(candidate['effect_verified'])
+        self.assertEqual(candidate['status'], 'candidate')
+        with self.assertRaises(NeedsInput):
+            self.learning._select(candidate['title'], '', self.learning.context(''))
+        self.assertEqual(self.learning._candidates(candidate['title'], ''), [])
+
+        holdout = self.learning.prepare_revalidation(
+            action_id, 2, {}, project_id='', conversation_id='chat-holdout-v2', operation_id='holdout-v2')
+        self.assertEqual(holdout['state'], 'awaiting_approval', holdout)
+        with self.assertRaises(ApprovalRequired):
+            self.learning.execute(holdout['operation_id'])
+        self.assertFalse((self.executor.workspace_root / 'candidate.txt').exists())
+        revalidated = self.learning.execute(holdout['operation_id'], approved=True)
+        self.assertEqual(revalidated['state'], 'succeeded', revalidated)
+        active_candidate = self.learning.skills.get(action_id, 2)
+        self.assertTrue(active_candidate['effect_verified'])
+        self.assertEqual(active_candidate['status'], 'verified')
+
+        with self.assertRaises(ApprovalRequired):
+            self.learning.rollback_verified_version(action_id, 1, expected_current_version=2)
+        with self.assertRaisesRegex(ValueError, 'versión actual cambió'):
+            self.learning.rollback_verified_version(
+                action_id, 1, expected_current_version=1, approved=True)
+        operations_before_rollback = len(self.executor.list_operations())
+        rolled_back = self.learning.rollback_verified_version(
+            action_id, 1, expected_current_version=2, approved=True)
+        self.assertEqual(rolled_back['version'], 3)
+        self.assertEqual(rolled_back['templates'], original['templates'])
+        self.assertTrue(rolled_back['effect_verified'])
+        self.assertTrue(rolled_back['environment_matches'])
+        self.assertEqual(rolled_back['outcome_history'][-1]['inherited_from_version'], 1)
+        self.assertEqual(self.learning.skills.get(action_id, 1)['templates'], original['templates'])
+        self.assertTrue(self.learning.skills.get(action_id, 1)['effect_verified'])
+        self.assertEqual(len(self.executor.list_operations()), operations_before_rollback)
 
     def test_learned_action_persists_and_repeats_without_a_model_call(self):
         plan = self.learning.propose('prepara un diagnóstico')

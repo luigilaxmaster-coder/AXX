@@ -174,6 +174,54 @@ def test_human_takeover_blocks_agent_desktop_actions_at_dispatch(tmp_path, monke
     spaces.close(); leases.close()
 
 
+def test_space_cursor_binding_isolated_and_fenced_against_stale_sessions(tmp_path, monkeypatch):
+    from backend.workspaces.manager import VirtualCursorTelemetryService
+
+    spaces, leases, desktop, first_sid = _desktop_fixture(tmp_path)
+    second_sid = spaces.create({'owner_act_id': 'SCOUT', 'space_type': 'DESKTOP'})['space_id']
+    monkeypatch.setattr(desktop, 'dispatch', lambda config, op, session, params=None:
+                        {'running': True, 'state': 'confirmed'} if op == 'start' else {'state': 'confirmed'})
+    first = desktop.bind(first_sid)
+    second = desktop.bind(second_sid)
+    assert desktop.execute(first)['running'] is True
+    assert desktop.execute(second)['running'] is True
+
+    assert desktop.cursor_binding(first['session_id'], owner_run_id=first['owner_run_id'],
+                                  fencing_token=first['fencing_token']) == {'space_id': first_sid, 'act_id': 'FORGE'}
+    assert desktop.cursor_binding(second['session_id'], owner_run_id=second['owner_run_id'],
+                                  fencing_token=second['fencing_token']) == {'space_id': second_sid, 'act_id': 'SCOUT'}
+    assert desktop.cursor_binding(first['session_id'], owner_run_id=second['owner_run_id'],
+                                  fencing_token=second['fencing_token']) is None
+
+    executor = ActionExecutor(tmp_path / 'cursor.db')
+    telemetry = VirtualCursorTelemetryService()
+    executor.runtime_services.update(cursor_telemetry=telemetry, spaces_desktop_manager=desktop)
+    first_click = desktop.operation(first_sid, 'click', {'x': 100, 'y': 120, 'frame_sha256': 'a' * 64})
+    second_click = desktop.operation(second_sid, 'click', {'x': 300, 'y': 320, 'frame_sha256': 'b' * 64})
+    executor._record_cursor_telemetry('desktop_space_control', first_click,
+                                      {'state': 'succeeded', 'output': {}}, 'op-space-forge')
+    executor._record_cursor_telemetry('desktop_space_control', second_click,
+                                      {'state': 'succeeded', 'output': {}}, 'op-space-nova')
+    first_frame, second_frame = telemetry.poll()['frames']
+    assert (first_frame['workspace_id'], first_frame['agent_id'], first_frame['fencing_token'], first_frame['x'], first_frame['y']) == (
+        'space:' + first_sid, 'FORGE', first['fencing_token'], 100, 120)
+    assert (second_frame['workspace_id'], second_frame['agent_id'], second_frame['fencing_token'], second_frame['x'], second_frame['y']) == (
+        'space:' + second_sid, 'SCOUT', second['fencing_token'], 300, 320)
+    assert telemetry.recent_host() == []  # Space guest cursors never leak into the host overlay.
+
+    # Simulate a late completion after the first Space lease was revoked: it must not draw a stale frame.
+    leases.release_lease(first['session_id'])
+    with pytest.raises(PermissionError):
+        desktop.execute(first_click)
+    assert desktop.cursor_binding(first['session_id'], owner_run_id=first['owner_run_id'],
+                                  fencing_token=first['fencing_token']) is None
+    executor._record_cursor_telemetry('desktop_space_control', first_click,
+                                      {'state': 'succeeded', 'output': {}}, 'op-space-stale')
+    frames = telemetry.poll(since_seq=second_frame['seq'])['frames']
+    assert frames == []
+    executor.close(); spaces.close(); leases.close()
+
+
 def test_large_export_uses_verified_blocks(tmp_path, monkeypatch):
     spaces, leases, desktop, sid = _desktop_fixture(tmp_path)
     payload = bytes(range(256)) * (9 * 4096)  # 9 MiB

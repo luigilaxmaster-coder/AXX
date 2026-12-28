@@ -850,6 +850,38 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
     return f'Estado de «{title}»: {state or "desconocido"}. Revísalo en Actividad.'
 
 
+def _trusted_authorization_target(resolved: dict[str, Any]) -> dict[str, Any] | None:
+    """Return only an observed window identity for authorization.
+
+    Actor, Space and workspace selectors must come from a trusted session or
+    lease, never from command inputs. The broker receives conversation and
+    LIVE session scope as separate authenticated arguments; this target holds
+    only the window/app facts observed by the server.
+    """
+    if not isinstance(resolved, dict):
+        return None
+    target = resolved.get('target_window')
+    if not isinstance(target, dict):
+        inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
+        window_id, pid = inputs.get('window_id'), inputs.get('pid')
+        if isinstance(window_id, str):
+            try:
+                window_id = int(window_id, 16)
+            except ValueError:
+                window_id = None
+        if type(window_id) is int and window_id > 0 and type(pid) is int and pid > 0:
+            try:
+                from backend.workspaces import auto_window
+                target = auto_window.current_identity(window_id, pid)
+            except Exception:
+                target = None
+    if not isinstance(target, dict):
+        return None
+    allowed = ('window_id', 'pid', 'process_started', 'process_name', 'app_key', 'title')
+    identity = {key: target[key] for key in allowed if target.get(key) is not None}
+    return identity or None
+
+
 def permission_request_text(command_title: str, reason: str, status: dict[str, Any]) -> str:
     return (f'Necesito permiso para «{command_title}». {reason} '
             'Acepta el modo Asistente activo en Ajustes → Inteligencia y asistencia; '
@@ -880,21 +912,7 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
     status = permissions.status(conversation_id, computer_use=getattr(runtime, 'computer_use', None),
                                 sentinel=getattr(runtime, 'sentinel', None),
                                 connect_id=chat.get('connect_id'))
-    target_identity = resolved.get('target_window')
-    if target_identity is None:
-        window = inputs.get('window_id') if isinstance(inputs, dict) else None
-        pid = inputs.get('pid') if isinstance(inputs, dict) else None
-        if isinstance(window, str):
-            try:
-                window = int(window, 16)
-            except ValueError:
-                window = None
-        if isinstance(window, int) and isinstance(pid, int):
-            try:
-                from backend.workspaces import auto_window
-                target_identity = auto_window.current_identity(window, pid)
-            except Exception:
-                target_identity = None
+    target_identity = _trusted_authorization_target(resolved)
     scope = {'risk': command.get('risk'), 'target_identity': target_identity}
     if live_session_id is not None:
         scope['live_session_id'] = live_session_id

@@ -12,6 +12,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from backend import authorization as authz
 from backend.live import protocol as proto
@@ -352,9 +353,29 @@ class ProtocolTests(unittest.TestCase):
             recorder.record('test', value)
         summary = recorder.summary('test', min_samples=20)
         self.assertEqual(summary['count'], 25)
+        self.assertEqual(summary['lifetime_count'], 25)
+        self.assertEqual(summary['window_count'], 25)
         self.assertEqual(summary['status'], 'MEASURED')
         self.assertGreaterEqual(summary['p99_ms'], summary['p95_ms'])
         self.assertGreaterEqual(summary['p95_ms'], summary['p50_ms'])
+
+    def test_latency_recorder_requires_retained_samples_after_rollover(self):
+        recorder = proto.LatencyRecorder(max_samples=16)
+        for value in range(21):
+            recorder.record('rollover', value)
+
+        summary = recorder.summary('rollover', min_samples=20)
+        self.assertEqual(summary['count'], 21)  # Legacy count remains lifetime total.
+        self.assertEqual(summary['lifetime_count'], 21)
+        self.assertEqual(summary['window_count'], 16)
+        self.assertFalse(summary['sufficient_samples'])
+        self.assertEqual(summary['status'], 'INSUFFICIENT_SAMPLES')
+        self.assertEqual(summary['min_ms'], 5.0)
+        self.assertEqual(summary['max_ms'], 20.0)
+
+        exact_window = recorder.summary('rollover', min_samples=16)
+        self.assertTrue(exact_window['sufficient_samples'])
+        self.assertEqual(exact_window['status'], 'MEASURED')
 
 
 class AuthorizationTests(unittest.TestCase):
@@ -692,6 +713,38 @@ class PresenceTests(unittest.TestCase):
 
 
 class LiveServiceTests(unittest.TestCase):
+    def test_reflex_resolution_metric_records_service_level_duration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clock = FakeClock()
+            svc, _, _, _, _ = make_service(tmp, clock=clock)
+            resolve = proto.resolve_reflex
+
+            def measured_resolve(text, context=None):
+                clock.t += 0.012
+                return resolve(text, context)
+
+            def backwards_clock_resolve(text, context=None):
+                clock.t -= 0.012
+                return resolve(text, context)
+
+            try:
+                sid = svc.create_session('c1')['session']['live_session_id']
+                session = svc.session(sid)
+                with patch('backend.live.service.proto.resolve_reflex', side_effect=measured_resolve):
+                    svc._contextualize_update(session, {
+                        'analysis': {'executable': True}, 'text': 'Abre Chrome', 'final': False})
+                with patch('backend.live.service.proto.resolve_reflex', side_effect=backwards_clock_resolve):
+                    svc._contextualize_update(session, {
+                        'analysis': {'executable': True}, 'text': 'Abre Chrome', 'final': False})
+                summary = svc.latency_summary()['reflex_resolution_ms']
+                self.assertEqual(summary['count'], 2)
+                self.assertEqual(summary['min_ms'], 0.0)
+                self.assertEqual(summary['max_ms'], 12.0)
+                target = svc.snapshot_metrics()['targets']['reflex_resolution_ms']
+                self.assertEqual(target['status'], 'UNKNOWN_INSUFFICIENT_SAMPLES')
+            finally:
+                svc.close()
+
     def test_audio_to_reflex_partial_prepare_final_execute_no_inference_and_verified_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             asr = FakeASR(partials=['Abre', 'Abre Chrome', 'Abre Chrome'], final='Abre Chrome')
@@ -868,6 +921,12 @@ class LiveServiceTests(unittest.TestCase):
                 stop = next(e for e in events if e['type'] == 'tts_stop' and e.get('reason') == 'barge_in_voice')
                 self.assertEqual(stop['target_ms'], 150)
                 self.assertTrue(stop['queue_cleared'])
+                onset = next(e for e in events if e['type'] == 'speech_started' and e.get('during_tts'))
+                signal = svc.latency_summary()['barge_in_signal_ms']
+                self.assertEqual(signal['count'], 1)
+                self.assertGreaterEqual(signal['p50_ms'], onset['vad_latency_ms'])
+                self.assertEqual(svc.snapshot_metrics()['targets']['barge_in_signal_ms']['status'],
+                                 'UNKNOWN_INSUFFICIENT_SAMPLES')
                 # Backend VAD needed 80 ms of double-talk; stop was emitted at detection time.
                 session = svc.session(sid)
                 self.assertGreater(session.barge_in_count, 0)
@@ -912,6 +971,110 @@ class LiveServiceTests(unittest.TestCase):
                 pres = svc.presence(sid)
                 self.assertGreaterEqual(pres['communicated_count'], 1)
                 self.assertLessEqual(pres['heard_count'], 3)
+            finally:
+                svc.close()
+
+    def test_barge_in_explicit_partial_correction_fences_active_operation_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cancelled = []
+            svc, broker, events, actions, clock = make_service(
+                tmp, asr=FakeASR(final='No, haz otra cosa'),
+                cancel=lambda cid, op, reason: cancelled.append((cid, op, reason)) or True)
+            try:
+                sid = create_attached(svc, events)
+                session = svc.session(sid)
+                session.tts_active = True
+                session.tts_generation = 7
+                session.tts_text = 'Voy a abrir el primer documento.'
+                session.active_operation = {'operation_id': 'op-active'}
+                utterance = {
+                    'id': 'utt-correction', 'barge_in': True,
+                    'generation_at_start': session.generation,
+                    'first_partial_emitted': False,
+                }
+                svc._begin_barge_in(session, utterance, {'vad_latency_ms': 80}, clock())
+                utterance['generation_at_start'] = session.generation
+
+                partial = 'No, haz otra cosa'
+                svc._process_partial(session, utterance, partial, 5.0, clock() - 0.08)
+                self.assertEqual(len(cancelled), 1, 'clear partial correction should cancel before final ASR')
+                self.assertEqual(cancelled[0][1:], ('op-active', 'barge_in_correction'))
+                self.assertIsNone(session.active_operation)
+                self.assertTrue(utterance['provisional_cancel_attempted'])
+                self.assertTrue(any(e['type'] == 'interruption_classified' and e.get('provisional')
+                                    for e in events))
+
+                # Final classification completes the same interruption but must not
+                # invoke the external cancellation callback a second time.
+                classification = proto.classify_interruption(partial, active_kind='speaking')
+                svc._apply_interruption(session, utterance, classification, final=True)
+                self.assertEqual(len(cancelled), 1, 'the same operation is cancelled at most once per utterance')
+                self.assertTrue(any(e['type'] == 'interruption_classified' and e.get('final')
+                                    for e in events))
+            finally:
+                svc.close()
+
+    def test_barge_in_ambiguous_partial_and_backchannel_do_not_cancel(self):
+        for partial in ('ok', 'abre Excel'):
+            with self.subTest(partial=partial), tempfile.TemporaryDirectory() as tmp:
+                cancelled = []
+                svc, broker, events, actions, clock = make_service(
+                    tmp, asr=FakeASR(final=partial),
+                    cancel=lambda cid, op, reason: cancelled.append((cid, op, reason)) or True)
+                try:
+                    sid = create_attached(svc, events)
+                    session = svc.session(sid)
+                    session.tts_active = True
+                    session.tts_generation = 9
+                    session.tts_text = 'Sigo con la tarea.'
+                    session.active_operation = {'operation_id': 'op-active'}
+                    utterance = {
+                        'id': 'utt-ambiguous', 'barge_in': True,
+                        'generation_at_start': session.generation,
+                        'first_partial_emitted': False,
+                    }
+                    svc._begin_barge_in(session, utterance, {'vad_latency_ms': 80}, clock())
+                    utterance['generation_at_start'] = session.generation
+
+                    svc._process_partial(session, utterance, partial, 5.0, clock() - 0.08)
+                    self.assertEqual(cancelled, [], 'backchannel and ordinary speech are not provisional correction')
+                    self.assertEqual(session.active_operation['operation_id'], 'op-active')
+                    self.assertFalse(utterance.get('provisional_cancel_attempted', False))
+                finally:
+                    svc.close()
+
+    def test_barge_in_partial_correction_unconfirmed_cancel_is_not_retried_or_claimed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            attempts = []
+            svc, broker, events, actions, clock = make_service(
+                tmp, asr=FakeASR(final='No, haz otra cosa'),
+                cancel=lambda cid, op, reason: attempts.append((cid, op, reason)) or False)
+            try:
+                sid = create_attached(svc, events)
+                session = svc.session(sid)
+                session.tts_active = True
+                session.tts_text = 'Voy a abrir el primer documento.'
+                session.active_operation = {'operation_id': 'op-unconfirmed'}
+                utterance = {
+                    'id': 'utt-unconfirmed', 'barge_in': True,
+                    'generation_at_start': session.generation,
+                    'first_partial_emitted': False,
+                }
+                svc._begin_barge_in(session, utterance, {'vad_latency_ms': 80}, clock())
+                utterance['generation_at_start'] = session.generation
+
+                partial = 'No, haz otra cosa'
+                svc._process_partial(session, utterance, partial, 5.0, clock() - 0.08)
+                svc._process_partial(session, utterance, partial, 5.0, clock() - 0.08)
+                classification = proto.classify_interruption(partial, active_kind='speaking')
+                svc._apply_interruption(session, utterance, classification, final=True)
+
+                self.assertEqual(len(attempts), 1, 'an unconfirmed cancellation is not retried in finalization')
+                self.assertEqual(session.active_operation['operation_id'], 'op-unconfirmed')
+                self.assertEqual(sum(e['type'] == 'action.cancel_unconfirmed' for e in events), 1)
+                final = [e for e in events if e['type'] == 'interruption_classified' and e.get('final')]
+                self.assertTrue(final)
+                self.assertEqual(final[-1]['cancelled_operations'], [])
             finally:
                 svc.close()
 

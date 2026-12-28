@@ -820,10 +820,36 @@ class UnifiedPermissionBroker:
             if target.get('window_id') != window_id or target.get('pid') != pid:
                 raise PermissionError('La ventana autorizada ya no coincide con el comando.')
         app = inputs.get('app_id') or inputs.get('application') or inputs.get('app')
-        if isinstance(app, str) and app.strip() and (command_id in launches or not target):
+        if isinstance(app, str) and app.strip() and command_id in launches:
+            # Resolve the launched application while retaining only backend-
+            # supplied mission dimensions. The requested app name is not an
+            # authorization actor, and must not erase the trusted workspace,
+            # Space or Act binding already attached to this operation.
+            context_keys = ('project', 'workspace_id', 'workspace', 'space', 'space_id', 'act', 'act_id')
+            context = {key: target[key] for key in context_keys if key in target}
+            target = {**context, 'process_name': app.strip(), 'app_key': app.strip()}
+        elif isinstance(app, str) and app.strip() and not target:
             target = {'process_name': app.strip(), 'app_key': app.strip()}
         process = target.get('process_name') or target.get('process') or ''
         identity = {k: target[k] for k in ('window_id', 'pid', 'process_started') if target.get(k)}
+        # Project/workspace, Space and Act selectors must come from the
+        # trusted target context supplied by the backend caller. Never lift
+        # these from model-controlled command inputs: otherwise a request
+        # could name its way into a different delegated computer.
+        for dimension, aliases in (
+                ('project', ('project', 'workspace_id', 'workspace')),
+                ('space', ('space', 'space_id')),
+                ('act', ('act', 'act_id'))):
+            supplied = [target[key] for key in aliases if key in target]
+            if not supplied:
+                continue
+            if any(not isinstance(value, str) or not value.strip() or len(value) > 240
+                   for value in supplied):
+                raise PermissionError(f'Identidad de {dimension} inválida para la autorización.')
+            normalized = {value.strip() for value in supplied}
+            if len(normalized) != 1:
+                raise PermissionError(f'La identidad de {dimension} no coincide con el destino observado.')
+            identity[dimension] = normalized.pop()
         app_key = target.get('app_key') or target.get('app') or str(process).casefold().removesuffix('.exe')
         if app_key:
             identity['app'] = app_key

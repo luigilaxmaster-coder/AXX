@@ -240,13 +240,43 @@ class DesktopSpaces:
             self._human_takeover_allows(self.spaces, sid, operation, parameters)
             return self.inputs(binding, operation, parameters)
 
-    def cursor_binding(self, session_id):
-        """Space and owner Act of a live desktop session, so its cursor frames bind to that Space."""
+    def cursor_binding(self, session_id, *, owner_run_id=None, fencing_token=None):
+        """Return a unique, current Space/Act binding for a cursor event.
+
+        Cursor telemetry is observational, but it must not project a delayed or
+        stale desktop result into a Space after its lease has been revoked.
+        Requiring the action's run and fence also prevents a reused session ID
+        from borrowing another run's actor label.
+        """
+        if (not isinstance(session_id, str) or not session_id
+                or not isinstance(owner_run_id, str) or not owner_run_id
+                or type(fencing_token) is not int or fencing_token < 1):
+            return None
         with self.spaces.lock:
+            matches = []
             for row in self.spaces.db.execute('SELECT space_id,binding FROM space_desktop_v1').fetchall():
-                if json.loads(row['binding']).get('session_id') == session_id:
-                    return {'space_id': row['space_id'], 'act_id': self.spaces._get(row['space_id'])['owner_act_id']}
-        return None
+                try:
+                    binding = json.loads(row['binding'])
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(binding, dict) and binding.get('session_id') == session_id:
+                    matches.append((row['space_id'], binding))
+            if len(matches) != 1:
+                return None
+            space_id, binding = matches[0]
+            if (binding.get('owner_run_id') != owner_run_id
+                    or binding.get('fencing_token') != fencing_token
+                    or binding.get('state') != 'running'):
+                return None
+            try:
+                self._verify(binding)
+                space = self.spaces._get(space_id)
+            except (PermissionError, ValueError, LookupError, KeyError, TypeError):
+                return None
+            act_id = space.get('owner_act_id')
+            if space.get('lifecycle_state') != 'READY' or not isinstance(act_id, str) or not act_id.strip():
+                return None
+            return {'space_id': space_id, 'act_id': act_id}
 
     def execute(self, inputs):
         with self.spaces.lock:

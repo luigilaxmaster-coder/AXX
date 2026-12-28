@@ -220,6 +220,43 @@ class ReasonerBridgeTests(unittest.TestCase):
         self.assertFalse(denied['ok'])
         self.assertEqual(denied['error'], 'NO_PROVIDER_AVAILABLE')
 
+    def test_provider_auth_block_does_not_retry_or_fall_back(self):
+        policy = UnifiedIntelligencePolicy()
+        decision = policy.decide_task('resume esto')
+        config = {'providers': [
+            {'name': 'AX Connect reserve', 'kind': 'compat', 'enabled': True,
+             'model': 'reserve-model'},
+            {'name': 'local Ollama', 'kind': 'ollama', 'enabled': True,
+             'model': 'local-model'},
+            {'name': 'ollama-cloud', 'kind': 'ollama_cloud', 'enabled': True,
+             'model': 'deepseek-v4.1-flash:1214'},
+        ]}
+        for status in (401, 403):
+            with self.subTest(status=status):
+                adapter = FakeAdapter(config=config, response={
+                    'ok': False,
+                    'error': {'code': 'UPSTREAM_AUTH', 'upstream_http_status': status,
+                              'message': 'provider credential rejected'},
+                })
+                result = make_adapter_reasoner(adapter, policy)('resume esto', decision, {})
+                self.assertFalse(result['ok'])
+                self.assertEqual(result['error'], 'BLOCKED_PROVIDER_AUTH')
+                self.assertEqual(result['provider_status'], status)
+                self.assertEqual(len(adapter.calls), 1)
+                self.assertEqual(adapter.calls[0][0]['provider_name'], 'ollama-cloud')
+
+    def test_policy_403_stays_a_policy_block(self):
+        policy = UnifiedIntelligencePolicy()
+        adapter = FakeAdapter(response={
+            'ok': False,
+            'error': {'code': 'UPSTREAM_POLICY', 'upstream_http_status': 403,
+                      'message': 'provider policy rejected request'},
+        })
+        result = make_adapter_reasoner(adapter, policy)('resume esto', policy.decide_task('resume esto'), {})
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['error'], 'UPSTREAM_POLICY')
+        self.assertEqual(len(adapter.calls), 1)
+
 
 class ScriptedAdapter(FakeAdapter):
     def __init__(self, responses, **kwargs):

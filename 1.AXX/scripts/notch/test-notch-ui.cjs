@@ -193,6 +193,29 @@ function resolveAsset(reqUrl) {
     // 4. Expand & execute real local timer via Intent + verify compact metric survival
     await page.click('#notch-expand-btn');
     await page.waitForFunction(() => Axx.notch.getState().size === 'expanded');
+    // The home Music shortcut must not overlap the independent desktop chat composer.
+    await page.waitForFunction(() => {
+      const shortcut = document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]');
+      return Boolean(shortcut && !shortcut.hidden);
+    });
+    const mediaShortcutBeforeChat = await page.evaluate(() => {
+      const shortcut = document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]');
+      return { exists: Boolean(shortcut), hidden: shortcut?.hidden ?? true };
+    });
+    assert.deepEqual(mediaShortcutBeforeChat, { exists: true, hidden: false }, 'Home must retain its normal Music shortcut');
+    await page.evaluate(() => Axx.app.openPanel('chat'));
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('panel');
+      return Boolean(panel && !panel.hidden && panel.dataset.view === 'chat' && document.getElementById('chat-input')?.getClientRects().length);
+    });
+    await page.waitForFunction(() => document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]')?.hidden === true);
+    const chatShortcutState = await page.evaluate(() => ({
+      chatOpen: !document.getElementById('panel').hidden && document.getElementById('panel').dataset.view === 'chat',
+      musicHidden: document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]')?.hidden
+    }));
+    assert.deepEqual(chatShortcutState, { chatOpen: true, musicHidden: true }, 'Music shortcut must hide while the standard chat composer is open');
+    await page.evaluate(() => Axx.app.closePanel());
+    await page.waitForFunction(() => document.getElementById('panel').hidden && !document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]')?.hidden);
     await page.click('button.notch-mode-link:has-text("Acciones")');
     await page.fill('#notch-intent-input', 'temporizador 5 min');
     await page.click('#notch-intent-submit');

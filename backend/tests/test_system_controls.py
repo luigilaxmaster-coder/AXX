@@ -199,8 +199,9 @@ class WindowsTests(unittest.TestCase):
 class Browser:
     """A browser window with tabs; `breaks` maps a number of presses to what goes wrong then."""
 
-    def __init__(self, tabs, active=0, breaks=None):
+    def __init__(self, tabs, active=0, breaks=None, process='chrome.exe', started='1001'):
         self.tabs, self.active, self.breaks, self.presses, self.front = list(range(tabs)), active, breaks or {}, 0, True
+        self.process, self.started = process, started
 
     @contextmanager
     def automation(self, cancelled):
@@ -224,17 +225,48 @@ class Browser:
             self.front = False
 
     def locate(self, window_id, pid, cancelled=None):
-        return {'tabs': [{'control_id': f'tab{tab}', 'selected': index == self.active} for index, tab in enumerate(self.tabs)]}
+        return {'window_id': window_id, 'pid': pid, 'process_started': self.started,
+                'tabs': [{'control_id': f'tab{tab}', 'selected': index == self.active} for index, tab in enumerate(self.tabs)]}
 
-    def close(self, count, total, keep_active):
+    def close(self, count, total, keep_active, process_starts=None):
         inputs = {'window_id': 'c', 'pid': 5, 'keep_active': keep_active, 'count': count, 'total': total}
-        with patch.object(windows_automation, 'focus_window'), patch.object(windows_automation, 'locate_tabs', self.locate), \
+        starts = iter(process_starts or ())
+        next_start = lambda _pid: next(starts, self.started)
+        with patch.object(windows_automation, 'focus_window') as focus, patch.object(windows_automation, 'locate_tabs', self.locate), \
                 patch.object(windows_automation, 'list_windows', lambda: [{'window_id': 12, 'pid': 5, 'foreground': self.front}]), \
+                patch.object(windows_automation, 'process_name', return_value=self.process), \
+                patch.object(windows_automation, 'process_started', side_effect=next_start), \
                 patch.object(system.time, 'sleep'), patch.object(system.time, 'monotonic', side_effect=range(10000)):
-            return get_tool('desktop_close_tabs').execute_with_control(inputs, None, threading.Event(), self).to_dict()
+            result = get_tool('desktop_close_tabs').execute_with_control(inputs, None, threading.Event(), self).to_dict()
+            if self.process.casefold() not in system._BROWSER_PROCESS_NAMES:
+                focus.assert_not_called()
+            elif self.started:
+                focus.assert_called_once_with(12, 5, control=self, expected_process_started=self.started)
+            return result
 
 
 class TabsTests(unittest.TestCase):
+    def test_generic_tabbed_app_is_not_sent_browser_shortcuts(self):
+        app = Browser(4, process='notepad.exe')
+        result = app.close(1, 4, False)
+        self.assertFalse(result['success'])
+        self.assertIn('no pertenece a un navegador compatible', result['error'])
+        self.assertEqual(app.presses, 0)
+
+    def test_missing_process_birth_token_fails_closed(self):
+        app = Browser(4, started='')
+        result = app.close(1, 4, False)
+        self.assertFalse(result['success'])
+        self.assertIn('no pude confirmar la instancia', result['error'].casefold())
+        self.assertEqual(app.presses, 0)
+
+    def test_replaced_browser_process_fails_before_the_next_shortcut(self):
+        app = Browser(4)
+        result = app.close(1, 4, False, process_starts=['1001', '1002'])
+        self.assertFalse(result['success'])
+        self.assertIn('cambió la instancia del navegador', result['error'])
+        self.assertEqual(app.presses, 0)
+
     def test_all_but_the_front_one(self):
         for active in range(5):
             browser = Browser(5, active)

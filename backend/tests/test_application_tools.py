@@ -128,6 +128,46 @@ class ApplicationToolTests(unittest.TestCase):
             self.assertIn('Ambiguous', result.error)
             body.assert_not_called()
 
+    def test_unprofiled_application_launch_uses_unique_normalized_inventory_identity(self):
+        observed = {'name': 'Editor de cálculo', 'app_id': 'Acme.Tools_abc!Main'}
+        with patch.object(apps.catalog, 'installed_apps', return_value=[observed]):
+            route = apps.resolve_application_command('abre Editor de cálculo')
+            self.assertEqual(route, {'match': 'exact', 'command_id': 'axx.app.open',
+                                     'inputs': {'application': observed['app_id']}})
+
+        with patch.object(apps.catalog, 'installed_apps', return_value=[observed]), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control',
+                      return_value=ToolResult(True, evidence={'accepted': True})) as launch:
+            result = self.run_tool('open', {'application': '  EDITOR   DE CALCULO  '}, InputOwner())
+            self.assertTrue(result.success, result.error)
+            self.assertEqual(launch.call_args.args[0], {'app_id': observed['app_id']})
+
+        with patch.object(apps.catalog, 'installed_apps', return_value=[observed]), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control',
+                      return_value=ToolResult(True, evidence={'accepted': True})) as launch:
+            result = self.run_tool('open', {'application': observed['app_id']}, InputOwner())
+            self.assertTrue(result.success, result.error)
+            self.assertEqual(launch.call_args.args[0], {'app_id': observed['app_id']})
+
+    def test_unprofiled_application_launch_fails_closed_on_ambiguity_or_missing_match(self):
+        duplicate_names = [
+            {'name': 'Acme CAD', 'app_id': 'Acme.CAD_one!Main'},
+            {'name': 'ACME CAD', 'app_id': 'Acme.CAD_two!Main'},
+        ]
+        with patch.object(apps.catalog, 'installed_apps', return_value=duplicate_names), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control') as launch:
+            result = self.run_tool('open', {'application': 'acme cad'})
+            self.assertFalse(result.success)
+            self.assertIn('varias', result.error)
+            launch.assert_not_called()
+
+        with patch.object(apps.catalog, 'installed_apps', return_value=duplicate_names), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control') as launch:
+            result = self.run_tool('open', {'application': 'not installed; powershell.exe'})
+            self.assertFalse(result.success)
+            self.assertIn('no figura', result.error)
+            launch.assert_not_called()
+
     def test_windows_uses_process_identity_and_reports_ambiguity(self):
         other = dict(WINDOW, window_id=124, pid=1002, title='Chrome misleading title')
         second = dict(WINDOW, window_id=125, pid=1003, title='Second owned window')
