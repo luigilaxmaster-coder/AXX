@@ -1,61 +1,80 @@
 # DIVE — handoff para Claudia
 
-**Base de integración:** `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b` (descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`).
+**Checkpoint:** 2026-12-28
+**Branch/source commit:** codex/axx-dive-integration @ 50d0112a077ff3ecbceeb56d335c6d3da4f28be7.
+**Base:** 3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b, descendiente del checkpoint 6ee1d2615470079acdd8fc3977899ddac0fedbba.
+**Estado de fuente:** código integrado, commit local limpio; push del branch pendiente.
+**Build final:** PASS para 50d0112a; build/dive/release-final-50d0112a/build-result.json registra source_tree_clean=true y 7/7 pasos exit 0. NSIS 507,321,887 bytes, SHA-256 C4768EC6E0DBC77E087825FE1F16E6F86ED4E0C5A91D8183707EF0AAB9C802A0. Axx.exe 19,632,640 bytes, SHA-256 01E98CD18A14AA8B4F2454CC8754ACE926C0A52556001DF22F9C80769ABAB278.
+**Companion:** PASS y receipt validator PASS; build/dive/final-50d0112a/companion-validation.json, 302 inputs, cuatro etapas. 16 contract, 156 backend (1 skipped), 90 browser y 8 selector.
+**Ollama Cloud:** catálogo HTTP 200 con 30 modelos; tres chat POST dieron HTTP 401, cero casos evaluados y cero tokens. No se cambió modelo ni fallback.
+**Aceptación física:** pendiente. La última prueba de no interferencia sigue INCONCLUSIVE y no se repitió después de integrar 0.40. Voz, acciones, concurrencia y recuperación física no aceptadas.
 
-**Commit de integración:** `1fb35ef7` · autor humano configurado · sin push todavía. El HEAD posterior a documentación/checkpoint se registra en `build/dive/handoff.json`.
+## Preservación y Git
 
-**Fecha:** 2026-12-28
+- El branch codex/axx-dive-integration contiene los commits de código 29d08afb, 1641982b y 50d0112a. Push solicitado al branch; main no se modifica.
+- Se preservó el checkout raíz C:/Users/luigi/Desktop/axx2, branch codex/magic-pen-vie, con sus cambios locales 0.23.10.
+- Los worktrees activos Claude 0.40 se preservaron limpios: system HEAD 5748e05a25aa071abc27949dfbd131dcd94f93e2; apps HEAD c74bb590590374ee4d6842e7ad867f919a28b64d. Los deltas se reconciliaron selectivamente en el branch aislado y sus worktrees originales no se editaron.
+- El worktree antiguo Skyline conserva sus cambios locales.
+- AXX instalada permanece en 0.30.1, última versión observada. 0.39.1 no se instaló ni publicó.
+- El swarm de 20 especialistas ejecutó implementación, pruebas, medición e integración en cuatro equipos; solo una misión fue auditoría read-only. Misión y resultados: docs/hyperdrive/DIVE-SWARM-ROSTER.md.
+- La versión Android continúa independiente; Companion pasó, pero no hay instalación ni aceptación física Android/desktop en esta entrega.
 
-**Estado:** fuente integrada, batería LIVE/desktop PASS y Companion fuente PASS; proveedor Ollama Cloud responde HTTP 401 a chat. No instalar ni publicar con el gate de proveedor y la aceptación física abiertos.
+## Cambios implementados
 
-## Checkpoint Git y preservación
+- LIVE: métricas reflex_resolution_ms y barge_in_signal_ms; corrección explícita parcial puede cancelar temprano sin cancelar backchannels ambiguos.
+- Audio: al cancelar se limpian el lease y los chunks tardíos del stream cancelado, sin afectar la respuesta nueva.
+- Windows: inventario stale se actualiza sin bloquear; app desconocida resuelve solo por nombre normalizado o AppID único observado; aliases Antigravity/Codex/Claude Code; cierre requiere process-start token observado; cierre de pestañas valida familia browser e identidad antes de cada Ctrl+W.
+- Reconciliación 0.40 de apps: encontrar/pulsar controles nombrados, leer estado y verificar cambios de checkbox, escritura/append con readback y Enter solo para acción explícita de envío.
+- Reconciliación 0.40 de sistema: volumen/brillo exactos, radios, lock, energía, páginas de Settings y varias pestañas. Radio-off, shutdown/restart/sleep y acciones sensibles mantienen aprobación explícita del propietario, incluso en misiones/model-origin/unrestricted contexts.
+- UI: el pill Música de Notch se oculta con el composer de chat abierto y vuelve al cerrarlo.
+- Grounding/cursor: cursor virtual se publica solo para un event ID real correlacionado; Space requiere sesión, run, fencing token y lease vigente. No acredita movimiento físico.
+- Guardian conserva scope confiable y revocación. Acts/Spaces conservan grants y leases propios; LiveSession sigue conversation-scoped porque no contiene IDs de Act/Space.
+- Ollama 401/403 queda como bloqueo explícito; no cambia automáticamente a AX Connect, Gemini ni modelos locales.
+- Mic readiness requiere etiqueta activa de dispositivo; AEC por sí solo no marca ready.
+- Nexus exige efecto verificado, revalidación y permiso; rollback conserva evidencia y usa CAS.
 
-- `6ee1d2615470079acdd8fc3977899ddac0fedbba` es ancestro de `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`; el HEAD es el candidato fuente 0.39.1. El branch nuevo parte de ese HEAD, por lo que no vuelve a aplicar ni duplica el checkpoint.
-- `78b8da2054524346f46c7ecaad883e3f452942b8` del worktree antiguo de Skyline también es ancestro de este HEAD. Sus commits ya están en la línea del candidato.
-- Worktrees activos Claude 0.40 (`claude/axx-0400-system` y `claude/axx-0400-apps`, HEAD `3dcf546f`) permanecen bloqueados e intactos. Se aplicaron snapshots de lectura a este branch aislado y se resolvieron conflictos sin escribir en ellos.
-- Worktree antiguo `C:\Users\luigi\.codex\worktrees\axx-skyline-final\axx2`: HEAD `78b8da20`; se conservan 7 archivos modificados y 2 documentos nuevos sin integrar. No copiarlos a ciegas: incluyen cambios de Spaces/Design Studio y documentación que requieren cotejo con el renderer/baseline vigente. Se preservan allí.
-- Checkout raíz `C:\Users\luigi\Desktop\axx2`: rama `codex/magic-pen-vie`, versión 0.23.10, 60 entradas de estado sucio. No se editó ni se limpió. El snapshot de recuperación está en `build/dive/snapshots/2026-12-28T14-30-00Z`; contiene 40 archivos fuente/docs/pruebas seleccionados y registra 182 omitidos principalmente por tamaño/tipo. La copia raíz original es la autoridad para esos cambios omitidos.
-- El código, pruebas y documentos principales están committeados en `1fb35ef7`; no hubo push, cambios a `main`, publicación, versiones Android ni configuración Git.
+## Evidencia final
 
-## Cambios presentes en el branch
-
-- Integración combinada de sistema/apps 0.40 en backend de acciones, LIVE y UIA. Los conflictos se resolvieron mediante unión de allowlists; lectura residente UIA sigue limitada a operaciones de lectura.
-- Añadidos `backend/actions/windows_system.py` y `backend/tests/test_system_controls.py` para adaptadores de control/estado del sistema. El cierre de ventana valida HWND, PID, nacimiento del proceso y título; envía `WM_CLOSE` a esa ventana y nunca termina el proceso.
-- LIVE conserva prioridad REFLEX/cancelación local. Dictado explícito con frase negativa se mantiene como texto literal; una frase negativa sin verbo de dictado no queda ejecutable.
-- `run_model_arena.py`, `run_model_arena_v2.py` y `run_dive_ab.py` seleccionan proveedor mediante GET `/models`, sin inferencia-sonda. La arena clasifica 401/403 como bloqueo de autenticación y no como error de calidad. El caso de respuesta fallida mantiene `domain` para que el agregador no aborte.
-- `bench_native_live.py` escribe p50/p95/p99 de Hybrid y Native fixture.
-- Documentación: `PROJECT-DIVE.md`, este handoff y una nueva cabecera operativa en `PROJECT_INFINITY.md`.
-- No se cambió el modelo enrutado, la matriz de reserva, el aspecto 3D, la UI de Magic Pen, Vault, Guardian ni la identidad de permisos.
-
-## Evidencia exacta
-
-| Gate | Evidencia actual | Estado |
+| Gate | Evidencia | Estado |
 |---|---|---|
-| LIVE/desktop/control | `python -m pytest -q -p no:cacheprovider backend/tests/test_live_orders.py backend/tests/test_live_effective_routing.py backend/tests/test_live_capture_authority.py backend/tests/test_live_manual_control.py backend/tests/test_uia_resident.py backend/tests/test_desktop_commands.py backend/tests/test_command_sequences.py backend/tests/test_system_controls.py backend/tests/test_model_arena_catalog.py` | **128 passed, 1.724 subtests passed** (236.82 s). |
-| LIVE Hybrid vs Native | `build/dive/native-live-benchmark/BENCH_NATIVE_LIVE.json`, 30 × 12 escenarios; 7/7 robustness checks | **PASS source/fixture.** No incluye ASR acústico, proveedor de voz, escritorio instalado ni Gemini. Para `open_app`, Hybrid p50/p95/p99 = 15.078/17.949/23.851 ms; 30 muestras hacen que p99 sea el máximo muestral. |
-| Release metadata | `python scripts/release.py check` | **PASS:** source/README 0.39.1. |
-| Companion completo | `build/dive/companion-validation.json` | **PASS:** contrato 16, renderer, backend 156 (1 skip), navegador 90 y selector de archivos 8. Advertencia de Pillow `Image.getdata` deprecado; no falló el gate. |
-| Ollama Cloud catálogo | `build/dive/model-catalog.json` | GET `/models` PASS; 30 modelos. Candidatos listados: DeepSeek V4.1 Flash, Kimi K2.7 Code, Kimi K3.1 Pro, GLM 5.4 y MiMo V2.6 Pro. Disponibilidad no equivale a permiso de chat. |
-| Ollama Cloud chat | `build/dive/model-arena-kimi-k27.json` | **BLOCKED_PROVIDER_AUTH:** 3 respuestas HTTP 401, 0 casos evaluados, 0 tokens de inferencia reportados. No cambiar routing ni volver a enviar hasta corregir autenticación. El resumen fue normalizado offline tras corregir el estado engañoso del runner; no se repitieron llamadas. |
-| Defender / instalación actual | consulta local Windows del 2026-12-28 | AMService, Antivirus, RTP, Behavior y IOAV `True`; antigüedad de firma 0 días; 1 registro de amenaza y 0 activos. La app instalada sigue en **0.37.0**. |
-| Instalador, prueba nativa/física, Android, publicación | No hay recibos en este checkpoint | No ejecutados. No se afirma aceptación de micrófono, barge-in físico, cursor visible, acciones reales, concurrencia con Acts, recuperación instalada ni hashes de release. |
+| Suite de apps después de delta 0.40 | Corrida enfocada | 113 tests + 1.657 subtests PASS |
+| Suite combinada de controles y sistema | Corrida enfocada; comparte pruebas con la suite de apps | 166 tests + 1.791 subtests PASS; no sumar los conteos |
+| Companion | build/dive/final-50d0112a/companion-validation.json; 302 inputs | PASS: contrato 16, backend 156 (1 omitida), browser 90, selector 8 |
+| Notch Música | node 1.AXX/scripts/notch/test-notch-ui.cjs | PASS source/browser |
+| Cursor virtual | node 1.AXX/scripts/workspaces/test-virtual-cursors.cjs | PASS source/browser; no cursor físico |
+| TTS cancel race | node 1.AXX/scripts/test-custom-speech-cancel-race.cjs y test-custom-speech.cjs | PASS source/browser; no acústica |
+| LIVE benchmark | build/dive/final-50d0112a/live-benchmark/BENCH_NATIVE_LIVE.json | PASS source/fixture, 30×12 escenarios, 7/7 robustness |
+| Windows latency | build/dive/final-50d0112a/windows-latency-stage.json | Probe local read-only: 30 cache, 30 UIA, 10 refresh, 10 PowerShell |
+| Ollama Cloud | catálogo 30 modelos; 3 chat POST | GET 200, chat 401, cero casos evaluados |
+| No interferencia | build/unified-native/receipt.json, corrida anterior a integración 0.40 | INCONCLUSIVE: foco 0, puntero 214, LastInputInfo 214 |
+| Build | build/dive/release-final-50d0112a/build-result.json | PASS; source 50d0112a; árbol limpio; 7/7 pasos exit 0; no instalación ni publicación |
+| Instalado/físico | Sin receipt final | micrófono, altavoces, barge-in físico, acciones, Acts/Spaces, recuperación y Companion Android no aceptados |
 
-Los 6.916 ejemplos simulados no sustituyen pruebas físicas. Los objetivos p50/p95/p99 por cada etapa (feedback, REFLEX, barge-in, acción simple y primera respuesta audible) siguen **NOT VERIFIED**. `bench_native_live.py` sólo mide rutas locales/falsas.
+Latencias nativas por etapa, Windows 11 / Python 3.12.10:
 
-## Bloqueos y siguiente acción exacta
+| Etapa | n | p50 ms | p95 ms | p99 ms |
+|---|---:|---:|---:|---:|
+| Inventario cache hit | 30 | 0.001 | 0.002 | 0.005 |
+| Get-StartApps fresco | 10 | 1071.975 | 1127.518 | 1127.518 |
+| Proceso PowerShell fijo | 10 | 181.264 | 201.178 | 201.178 |
+| UIA inspect warm | 30 | 111.319 | 139.500 | 146.016 |
+| Primer UIA inspect, incluido startup | 1 | 1000.640 | — | — |
 
-1. Reautenticar el perfil Ollama Cloud habilitado desde AXX/Settings (el perfil reportado por el runner es `axxx3`; no copiar ni pegar la credencial en logs). Después ejecutar:
+Con menos de 100 muestras, p99 es diagnóstico de cola. La primera UIA incluye startup. El benchmark LIVE fuente/fixture registra open_app Hybrid p50/p95/p99 7.786/13.471/14.520 ms con 30 muestras. No mide ASR, red/modelo, latencia end-to-end, acción nativa ni primera voz. Los objetivos <100 ms feedback, <50 ms REFLEX, <150 ms barge-in, <500 ms acción simple y <1.5 s primera voz no tienen aceptación física.
 
-   ```powershell
-   python scripts/run_model_arena_v2.py --catalog-only --models deepseek-v4.1-flash:1214,kimi-k2.7-code --max-models 2 --output build/dive/model-catalog.json
-   python scripts/run_model_arena_v2.py --suites dev --cases T01,T03,T16 --models deepseek-v4.1-flash:1214,kimi-k2.7-code --max-models 2 --timeout 30 --output build/dive/model-arena-ollama-cloud.json
-   ```
+## Bloqueos
 
-   Si chat sigue 401, parar allí. No seleccionar modelo, tocar compras ni usar AX Connect para ocultar la falla. Si responde, comprobar exactitud de seguridad y latencia por caso antes de modificar routing.
+1. Ollama Cloud chat devuelve HTTP 401. El propietario debe reautenticar desde Ajustes; no copiar credenciales a logs ni cambiar el routing para ocultar el bloqueo.
+2. La corrida nativa de no interferencia es INCONCLUSIVE y precede a los últimos deltas 0.40; requiere una corrida atribuible.
+3. Falta aceptación instalada/física de micrófono, altavoces, barge-in, acciones, Acts/Spaces y recuperación.
+4. CUA externo/grounding calibrado no tiene recibo de aceptación.
+5. No instalar ni publicar hasta pasar esos gates, revisar Defender de nuevo y mantener aprobación del propietario. El build y Companion no sustituyen aceptación instalada/física.
 
-2. Ejecutar `python scripts/release.py check` sobre el source final y revalidar Defender. El build aún no se ejecutó: `build-windows.ps1` exige `PythonDependencyLock` y `PythonInstallReport` de un venv limpio con instalación `--require-hashes`; no hay esos recibos dentro de este checkout. No saltar ese requisito ni reutilizar el entorno global.
-3. Resolver autorización de Ollama Cloud y gates nativos antes de instalar. Si se obtiene el entorno Python aislado con hashes, ejecutar un build final en `build/dive/release`; comparar hashes/inputs y mantener el instalador aislado. Instalar sólo si el build y los recibos habilitantes corresponden a este HEAD.
-4. Completar pruebas físicas reales de voz, stop/corrección, acciones y concurrencia. Sin esa evidencia no marcar el release ni el físico como aceptado.
-5. Revisar el commit `1fb35ef7` y los deltas de documentación; luego hacer push fast-forward de `codex/axx-dive-integration` con identidad humana y sin `Co-authored-by`. No empujar `main` ni publicar instalador sin recibo de instalación y asset hash verificado.
+## Primera acción exacta de Claudia
 
-No repetir la batería de 128 tests ni el benchmark 30×12 si no cambian esos archivos fuente. Para cambios sólo de documentación, ejecutar `git diff --check` y la revisión de enlaces/recibos.
+No repetir suites, Companion, benchmark ni build: la evidencia final de fuente 50d0112a está arriba. Primero confirmar el push del branch codex/axx-dive-integration. El siguiente paso que depende del propietario es reautenticar Ollama Cloud dentro de Ajustes. Solo después de confirmar conexión, ejecutar:
+
+    python scripts/run_model_arena_v2.py --catalog-only --models deepseek-v4.1-flash:1214,kimi-k2.7-code --max-models 2 --output build/dive/model-catalog-final.json
+    python scripts/run_model_arena_v2.py --suites dev --cases T01,T03,T16 --models deepseek-v4.1-flash:1214,kimi-k2.7-code --max-models 2 --timeout 30 --output build/dive/model-arena-ollama-cloud-final.json
+
+Si vuelve HTTP 401, detener evaluación sin cambiar el routing. Después, repetir no-interferencia en condiciones atribuibles y coordinar aceptación instalada/física. No instalar ni publicar hasta pasar gates y volver a validar Defender.

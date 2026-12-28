@@ -1,16 +1,19 @@
 # PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
 
-Este checkpoint de recuperación supersede el estado operativo histórico SKYLINE que sigue archivado debajo. La fuente vive en `codex/axx-dive-integration`; su base integrada es `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`, descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`. El HEAD de trabajo se registra en `build/dive/handoff.json`. Se usaron snapshots de las ramas activas Claude 0.40 sin editar sus worktrees.
+Fuente: codex/axx-dive-integration @ 50d0112a077ff3ecbceeb56d335c6d3da4f28be7, desde la base 3dcf546f. Código de 0.39.1 integrado; commit y push del branch separados de instalación/publicación.
 
-- Objetivo, arquitectura, referencias y evidencia: [PROJECT DIVE](PROJECT-DIVE.md).
-- Estado de trabajo, pruebas, bloqueos y próximo comando: [DIVE CLAUDIA HANDOFF](DIVE-CLAUDIA-HANDOFF.md).
-- No se instaló ni publicó 0.39.1. No hay aceptación física de voz, acciones o concurrencia. El catálogo Ollama devolvió HTTP 200; las solicitudes de chat del benchmark dieron HTTP 401 y no autorizan seleccionar un modelo.
-- Companion fuente PASS: contrato 16, backend 156 (1 skip), navegador 90 y selector de archivos 8, con recibo en `build/dive/companion-validation.json`.
-- El checkout de escritorio `codex/magic-pen-vie`, el worktree de Skyline y los worktrees activos de Claude permanecen separados. No se restauró ni se limpió ninguno.
+- Build final PASS: build/dive/release-final-50d0112a/build-result.json; source_tree_clean=true, siete pasos exit 0. NSIS 507,321,887 bytes; SHA-256 C4768EC6E0DBC77E087825FE1F16E6F86ED4E0C5A91D8183707EF0AAB9C802A0. Axx.exe SHA-256 01E98CD18A14AA8B4F2454CC8754ACE926C0A52556001DF22F9C80769ABAB278.
+- Companion PASS; 302 inputs, cuatro pasos; contract 16, backend/mobile 156 con 1 skipped, browser 90, selector 8. Receipt: build/dive/final-50d0112a/companion-validation.json.
+- Deltas actuales de Claude 0.40 se usaron como source of truth y sus árboles permanecen intactos: system HEAD 5748e05a25aa071abc27949dfbd131dcd94f93e2; apps HEAD c74bb590590374ee4d6842e7ad867f919a28b64d.
+- Ollama Cloud catálogo HTTP 200/30 modelos; chat HTTP 401 en tres solicitudes, cero casos evaluados. No se escogió modelo ni cambió fallback.
+- No interferencia nativa INCONCLUSIVE: foco 0, puntero 214 y LastInputInfo 214 en receipt anterior a integrar 0.40. Requiere corrida atribuible.
+- AXX permanece instalada en 0.30.1, última versión observada. No se instaló ni publicó 0.39.1. Aceptación física de voz/acciones/concurrencia sigue pendiente.
+- El usuario pidió 20 subagentes profesionales que trabajen. Se registran 20 especialistas en cuatro teams; una misión read-only de auditoría y 19 misiones de implementación, pruebas, benchmark o entrega: DIVE-SWARM-ROSTER.md.
+- Checkpoint, evidencia y siguiente acción exacta: DIVE-CLAUDIA-HANDOFF.md. Diseño y límites de producto: PROJECT-DIVE.md.
 
 ## Registro histórico SKYLINE — no operativo para DIVE
 
-Este es el único estado operativo actual. La directiva vigente es [PROJECT SKYLINE](PROJECT-SKYLINE.md); conserva OMEGA, APEX y VERTEX sin promover sus pruebas a aceptación nueva.
+El contenido que sigue es un registro histórico de SKYLINE. El checkpoint operativo de esta recuperación es DIVE 0.39.1, descrito arriba; los estados y pruebas históricos de OMEGA, APEX y VERTEX no representan aceptación de DIVE.
 
 - Rama: `codex/axx-skyline-final`.
 - Worktree activo: `C:/Users/luigi/Desktop/axx2/.claude/worktrees/axx-product-refinement-277992` (rama `claude/axx-vertex`, avanzada por fast-forward sobre `78b8da20`; el lote se publica también en `codex/axx-skyline-final`). El worktree Codex `C:/Users/luigi/.codex/worktrees/axx-skyline-final/axx2` se conserva intacto; su trabajo sin commit se recuperó byte a byte en este lote.
