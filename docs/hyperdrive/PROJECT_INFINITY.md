@@ -1,4 +1,13 @@
-# PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
+# PROJECT INFINITY — checkpoint vigente ULTRA CONVERGENCE 0.39.1
+
+Este checkpoint consolida el ecosistema universal y extensible sobre `codex/axx-ultra-convergence` (worktree aislado `C:/Users/luigi/.codex/worktrees/axx-ultra-convergence/axx2`, base `882a6cd3` de `codex/axx-dive-integration`). Conserva los registros históricos DIVE y SKYLINE debajo sin modificar `main` ni los demás worktrees.
+
+- Índice operativo, arquitectura, matriz G0–G11 y handoff para Claudia: [PROJECT ULTRA CONVERGENCE](PROJECT-ULTRA-CONVERGENCE.md).
+- Convergencia real mediante `UniversalConvergenceHub` (`backend/convergence/`) sin duplicar almacenes SQLite ni orquestadores: registro universal de capacidades y artefactos, SDK evolutivo de 10 hooks con aislamiento `python -I`, 6 perfiles de selección (`private_local` añadido), ledger multi-unidad (`auto_purchase_credits=False`, reserva AX Connect 30%), Universal Voice Engine (`mcp_per_frame=False`), MCP resources/prompts/cancel, importador OpenAPI 3.0/3.1 SSRF-safe, puente A2A en `TaskGraph`, pipeline creativo real de 11 etapas, hub 3D/CAD/BIM con barrera de precisión, biblioteca universal de activos, herramientas de ingeniería deterministas, `ObsidianKnowledgeVault` (separado de `CredentialVault`), `EXTENDED_SOURCE_KINDS` + `revoke_source()` en `KnowledgeFabricIndex`, resolución dinámica para 12 Acts, plantillas de Space, despacho LIVE no bloqueante y Centro Universal Apple-inspired (`1.AXX/scripts/universal-connections.{css,js}`).
+- Verificación final: **291 passed, 7 subtests passed** (198.09 s), `UNIVERSAL_CONNECTIONS_UI_PASS`, `release.py check` PASS (v0.39.1), Companion **PASS** (`build/ultra-convergence/companion-validation.json`: contrato 16, renderer_build, backend 156 [1 skip], navegador 90, selector de archivos 8). `mobile/design-baseline.json` y los archivos protegidos permanecen intactos.
+- Pendientes heredados/externos: reautenticación Ollama Cloud (`axxx3`, 401 en chat), credenciales/OAuth para proveedores externos y compilación/instalación nativa Windows + voz física.
+
+## Registro histórico DIVE 0.39.1 — conservado
 
 Este checkpoint de recuperación supersede el estado operativo histórico SKYLINE que sigue archivado debajo. La fuente vive en `codex/axx-dive-integration`; su base integrada es `3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b`, descendiente de `6ee1d2615470079acdd8fc3977899ddac0fedbba`. El HEAD de trabajo se registra en `build/dive/handoff.json`. Se usaron snapshots de las ramas activas Claude 0.40 sin editar sus worktrees.
 
