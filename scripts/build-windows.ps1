@@ -137,6 +137,7 @@ try {
         # packaged backend. These two checks stay unexecuted and the receipt says so.
         $steps += @{command='NOT RUN (analysis build): axx-backend.exe --verify-mobile-qr'; exit_code=0; skipped=$true}
         $steps += @{command='NOT RUN (analysis build): axx-backend.exe --configure-native-gateway --help'; exit_code=0; skipped=$true}
+        $steps += @{command='NOT RUN (analysis build): scripts\verify-backend-starts.py axx-backend.exe'; exit_code=0; skipped=$true}
     } else {
     & $backendExecutable --verify-mobile-qr *> (Join-Path $evidencePath 'packaged-mobile-qr.json')
     $steps += @{command='axx-backend.exe --verify-mobile-qr'; exit_code=$LASTEXITCODE}
@@ -144,6 +145,9 @@ try {
     & $backendExecutable --configure-native-gateway --help *> (Join-Path $evidencePath 'packaged-native-gateway-help.txt')
     $steps += @{command='axx-backend.exe --configure-native-gateway --help'; exit_code=$LASTEXITCODE}
     if ($LASTEXITCODE -ne 0) { throw 'Packaged gateway configuration command failed' }
+    & $PythonExecutable (Join-Path $PSScriptRoot 'verify-backend-starts.py') $backendExecutable *> (Join-Path $evidencePath 'packaged-backend-start.txt')
+    $steps += @{command='scripts\verify-backend-starts.py axx-backend.exe'; exit_code=$LASTEXITCODE}
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged backend does not start; see packaged-backend-start.txt' }
     }
     & $PythonExecutable $bundleHelper verify $backendRoot $bundleManifestPath
     if ($LASTEXITCODE -ne 0) { throw 'Backend bundle changed during packaged checks' }
