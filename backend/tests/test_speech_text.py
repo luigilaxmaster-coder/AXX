@@ -46,7 +46,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
                 " if request.get('language')=='en':time.sleep(.4)\n"
                 " print(json.dumps({'ok':True,'result':{'text':'synthetic','pid':os.getpid(),'count':n}}),flush=True)\n")
         def spawn(_command,**kwargs):
-            return subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs),None
+            return subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs),None
         with patch('backend.speech.offline_asr.spawn_managed_process',side_effect=spawn):
             first=self.service.transcribe(self.body(),cancel_event=lease_event)
             results=[]
@@ -100,7 +100,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
                 " if request.get('language')=='es':time.sleep(10)\n"
                 " print(json.dumps({'ok':True,'result':{'pid':os.getpid()}}),flush=True)\n")
         def spawn(_command,**kwargs):
-            process=subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+            process=subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs)
             children.append(process);return process,None
         def terminate(process,job):
             killing.set()
@@ -141,7 +141,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
             return line
         script="import sys\nfor line in sys.stdin.buffer:print('{\"ok\":true,\"result\":{\"text\":\"late\"}}',flush=True)\n"
         def spawn(_command,**kwargs):
-            return subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs),None
+            return subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs),None
         context=_ASRRequest('late-context','lease-a',100.0)
         with patch('backend.speech.offline_asr.spawn_managed_process',side_effect=spawn), \
                 patch('backend.speech.offline_asr.time.monotonic',side_effect=lambda:clock[0]), \
@@ -154,7 +154,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
         children=[];errors=[]
         def spawn(_command,**kwargs):
             process=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],
-                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs)
             children.append(process);return process,None
         body=self.body('large-request')
         body['audio_base64']=base64.b64encode(b'RIFF0000WAVE'+b'\0'*(MAX_AUDIO-12)).decode()
@@ -189,7 +189,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
         script="import sys,time\nfor line in sys.stdin.buffer:time.sleep(10)\n"
         children=[]
         def spawn(_command,**kwargs):
-            process=subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+            process=subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs)
             children.append(process);return process,None
         with patch('backend.speech.offline_asr.spawn_managed_process',side_effect=spawn):
             with self.assertRaises(SpeechError) as caught:
@@ -203,7 +203,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
         children=[];errors=[];lease_event=threading.Event()
         def spawn(_command,**kwargs):
             process=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],
-                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|kwargs.pop('creationflags',0),**kwargs)
             children.append(process);return process,None
         body=self.body('external-lease')
         body['audio_base64']=base64.b64encode(b'RIFF0000WAVE'+b'\0'*(MAX_AUDIO-12)).decode()
