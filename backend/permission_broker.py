@@ -795,7 +795,7 @@ class UnifiedPermissionBroker:
     def _command_request(command_id, inputs, risk, target_identity):
         """Resolve application identity outside the executor's SQLite critical section."""
         launches = ('axx.desktop.open_app', 'axx.desktop.installed_app', 'axx.app.open')
-        if command_id in launches or command_id == 'axx.desktop.open_url':
+        if command_id in launches or command_id in ('axx.desktop.open_url', 'axx.desktop.search', 'axx.app.browse', 'axx.app.youtube'):
             effect = 'navigate'
         elif command_id in ('axx.desktop.input', 'axx.desktop.pointer.move', 'axx.desktop.window.focus'):
             effect = 'input'
@@ -833,8 +833,16 @@ class UnifiedPermissionBroker:
             identity['resource'] = 'desktop.media'
         elif command_id == 'axx.desktop.spotify.play':
             identity['app'] = 'spotify'
-        elif command_id == 'axx.desktop.open_url' and isinstance(inputs.get('url'), str):
+        elif command_id == 'axx.app.youtube':
+            identity['destination'] = 'https://www.youtube.com/'
+        elif command_id in ('axx.desktop.open_url', 'axx.app.browse') and isinstance(inputs.get('url'), str):
             identity['destination'] = inputs['url']
+        elif command_id == 'axx.desktop.search' and isinstance(inputs.get('engine'), str):
+            from backend.actions.desktop import ENGINES
+            if inputs['engine'] in ENGINES:
+                identity['destination'] = ENGINES[inputs['engine']][0]
+        elif command_id == 'axx.desktop.explorer.folder' and isinstance(inputs.get('path'), str):
+            identity['path'] = inputs['path']
         return {'action_id': command_id, 'command': command_id, 'effect': effect,
                 'risk': risk, 'identity': identity}
 

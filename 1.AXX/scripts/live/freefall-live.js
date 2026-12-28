@@ -1510,6 +1510,10 @@
         clearTimeout(S.resetTimer);
         S.resetTimer = setTimeout(() => { if (S.active && !S.tts.active && ['verifying'].includes(S.uiState)) setState('listening', S.detail); }, 1200);
         break;
+      case 'action_delivered':
+        S.receipts.push({ ...event, receivedAt: now() });
+        if (!S.tts.active) setState('listening', S.detail);
+        break;
       case 'action_failed':
         setState('interrupted', `No se completó: ${String(event.error || 'sin verificación').slice(0, 140)}`);
         break;
@@ -1518,7 +1522,8 @@
         break;
       case 'permission_required':
       case 'action_awaiting_permission':
-        setState('preparing', 'Necesito tu autorización. La acción quedó preparada sin ejecutarse.');
+        setState('preparing', event.say_yes ? event.question + ' Di «sí» y lo hago. Para que no pregunte, pon los comandos de este chat en «Sin restricciones».'
+          : 'Necesito tu autorización. No hice nada todavía.');
         break;
       case 'needs_observation':
         setState('preparing', 'Necesito observar de nuevo el objetivo antes de actuar.');

@@ -51,7 +51,7 @@ def main():
                   __ot.socket.emit({type:'followup_requested',text:'Automático bloqueado',intent_revision:3,
                     routing:{available:false,route:'R1',provider_name:null,model:'unavailable'}});
                 }''')
-                page.wait_for_function("() => document.getElementById('ffl-detail').textContent.includes('No hay un modelo operativo')")
+                page.wait_for_function("() => document.getElementById('ffl-detail').textContent.includes('No hay un modelo listo para LIVE')")
                 assert page.evaluate('() => __connectVoiceCalls.length') == 2
                 checks.append('automatic_selection_does_not_silently_switch_to_connect')
                 before = page.evaluate('() => JSON.stringify(Axx.freefallLive.getProfile())')

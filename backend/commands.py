@@ -177,10 +177,10 @@ ADAPTERS = {
                                     'y': {'type': 'integer', 'required': True, 'minimum': -32768, 'maximum': 32767}}},
     'axx.desktop.media_key': {
         'title': 'Controlar volumen o reproducción multimedia', 'tool': 'desktop_media_key', 'risk': 'local_state', 'requires_approval': False,
-        'description': 'Envía una tecla multimedia tipada (VolumeUp, VolumeDown, VolumeMute o MediaPlayPause) mediante el dueño único de entrada.',
+        'description': 'Envía una tecla multimedia tipada (VolumeUp, VolumeDown, VolumeMute, MediaPlayPause, MediaNext o MediaPrevious) mediante el dueño único de entrada.',
         'aliases': [], 'parameters': {
-            'key': {'type': 'string', 'required': True, 'enum': ['VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause']},
-            'repeat': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 8}}},
+            'key': {'type': 'string', 'required': True, 'enum': ['VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause', 'MediaNext', 'MediaPrevious']},
+            'repeat': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 50}}},
     'axx.desktop.pointer.first_video': {
         'title': 'Poner mouse sobre el primer video de YouTube', 'tool': 'desktop_first_video_pointer', 'risk': 'local_state', 'requires_approval': False,
         'description': 'Observa el primer video visible en una ventana única de YouTube en Chrome, la enfoca y mueve el cursor sin hacer clic.',
@@ -1211,6 +1211,10 @@ class CommandService:
                 # Volume/media keys are bounded, non-destructive and user-reversible;
                 # an uncertain prior keypress must not permanently block adjusting volume.
                 # Opening an application again is equally harmless: one unverified launch must not lock it out forever.
+                # A page scrolled by mistake is scrolled back, and what the owner says out loud key by key is
+                # a new order each time; clicks and everything from other channels still need a review.
+                spoken_input = command_id == 'axx.desktop.input' and channel == 'desktop' and (
+                    inputs.get('action') == 'scroll' or source == 'voice' and inputs.get('action') in ('hotkey', 'type_text'))
                 if command_id not in READ_ONLY_COMMANDS and command_id not in (
                         'axx.desktop.media_key', 'axx.desktop.open_app', 'axx.desktop.installed_app'):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
@@ -1219,11 +1223,13 @@ class CommandService:
                             continue
                         if previous['inputs'] == inputs:
                             raise ValueError('Hay un efecto desconocido de esta operación. Revisa su resultado antes de repetirla.')
-                if command_id in ('axx.desktop.notepad.text', 'axx.desktop.window.set_value', 'axx.desktop.window.invoke',
+                if not spoken_input and command_id in ('axx.desktop.notepad.text', 'axx.desktop.window.set_value', 'axx.desktop.window.invoke',
                                    'axx.desktop.input', 'axx.desktop.state', 'axx.desktop.window.state', 'axx.browser.navigate'):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
                         previous = json.loads(row[0])
                         if (previous.get('evidence') or {}).get('manual_reviewed') is True:
+                            continue
+                        if previous['inputs'].get('action') == 'scroll':
                             continue
                         identity = ('window_title',) if command_id == 'axx.desktop.notepad.text' else ('window_id', 'pid', 'control_id')
                         if command_id in ('axx.desktop.input', 'axx.desktop.window.state'): identity = ('window_id', 'pid')

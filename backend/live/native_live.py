@@ -670,6 +670,9 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
 def _tool_declarations() -> list[dict[str, Any]]:
     from .protocol import TOOL_SCHEMAS
     fields = '; '.join(f"{tool}: {', '.join(schema['required'])}" for tool, schema in TOOL_SCHEMAS.items())
+    fields += ('. Con order pon en text la orden del usuario tal como la dijo, corregida si se oyó mal: '
+               '«abre Spotify», «entra a YouTube», «busca gatitos en YouTube», «abre una pestaña nueva», «cierra la pestaña», '
+               '«ve atrás», «baja un poco», «sube el volumen», «minimiza la ventana», «cierra Spotify»')
     return [
         {
             'type': 'function', 'name': 'axx_control',
@@ -678,7 +681,7 @@ def _tool_declarations() -> list[dict[str, Any]]:
             'parameters': {
                 'type': 'object',
                 'properties': {
-                    'tool': {'type': 'string', 'enum': ['open_app', 'close_app', 'scroll', 'focus_window',
+                    'tool': {'type': 'string', 'enum': ['order', 'open_app', 'close_app', 'scroll', 'focus_window',
                                                        'hotkey', 'click_point', 'point']},
                     'arguments': {'type': 'object', 'description': 'Campos obligatorios de cada herramienta: ' + fields + '.'},
                 },
@@ -715,8 +718,11 @@ def system_instruction() -> str:
     return (
         'Eres la interfaz audiovisual en tiempo real de AXX. Habla español dominicano breve, natural y claro. '
         'AXX conserva la autoridad: nunca ejecutes acciones por tu cuenta ni afirmes que algo se hizo sin '
-        'resultado de herramienta. Para órdenes deterministas llama axx_control; para preguntas, análisis o '
-        'tareas llama axx_reason; para señalar o resolver referencias llama axx_ground. Si una acción requiere '
+        'resultado de herramienta. Para cualquier orden en la computadora llama axx_control con tool «order» en '
+        'cuanto entiendas el primer paso completo, sin esperar a que el usuario termine toda la frase y sin pedir '
+        'confirmación: un paso por llamada, en orden, y nunca repitas uno ya pedido. Mientras tanto di como mucho '
+        '«voy». Si el resultado trae delivered, di que lo enviaste, no que funcionó; si trae error, di ese error '
+        'en pocas palabras. Las preguntas sencillas contéstalas tú mismo; para análisis o tareas largas llama axx_reason; para señalar o resolver referencias llama axx_ground. Si una acción requiere '
         'permiso, pide autorización; si es insegura o ambigua, pide aclaración. Respeta la privacidad: no '
         'describas contenido no autorizado ni inventes lo que no ves. Si el usuario interrumpe, detente y escucha.'
     )
@@ -737,7 +743,8 @@ def build_create_payload(config: dict[str, Any], *, systemone_enabled: bool = Fa
         'audio_config': {'input_stream': 'audio/pcm;rate=16000'},
     }
     if model == 'gemini-live-1':
-        generation['audio_config']['vad_mode'] = 'auto'
+        # Answer sooner after the owner stops: the service waits longer unless told otherwise.
+        generation['audio_config'].update(vad_mode='auto', silence_duration_ms=500, end_of_speech_sensitivity='high')
     payload: dict[str, Any] = {
         'event_type': 'interaction.create',
         'model': model,
@@ -1385,6 +1392,7 @@ class NativeLiveBridge:
             self.complete_tool_call(call_id, name, result)
 
         if self.background:
+            run.tool = name
             self.tool_submitter(run)
         else:
             run()

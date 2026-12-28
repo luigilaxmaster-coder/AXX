@@ -2924,6 +2924,9 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         services.insert(services.index(anticipation), transcription)
         anticipation.attach_transcription(transcription)
         transcription.warm()
+        # The first Start-menu read takes seconds: do it now, not on the owner's first «abre…».
+        from .actions.windows_apps import warm as warm_app_inventory
+        warm_app_inventory()
         live_runtime = LiveActionRuntime(commands, chats, runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
                                          computer_use=computer_use)
         live = LiveService(

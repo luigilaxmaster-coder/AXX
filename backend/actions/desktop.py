@@ -13,17 +13,56 @@ import unicodedata
 from urllib.parse import quote, urlencode, urlsplit
 
 from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
-from .command_language import command_text, target_name
+from .command_language import PROGRAM_NAMES, command_text, target_name
 
 APPS = {
     'calculator': ('Calculadora', 'System32/calc.exe', ['calculadora', 'calculator', 'calc']),
     'notepad': ('Bloc de notas', 'System32/notepad.exe', ['bloc de notas', 'notepad']),
     'paint': ('Paint', 'System32/mspaint.exe', ['paint']),
-    'explorer': ('Explorador de archivos', 'explorer.exe', ['explorador', 'explorador de archivos', 'file explorer', 'explorer']),
+    'explorer': ('Explorador de archivos', 'explorer.exe', ['explorador', 'explorador de archivos', 'explorador de windows',
+                                                             'file explorer', 'explorer', 'archivos', 'mis archivos', 'mi pc', 'este equipo']),
 }
 SITES = {'youtube': 'https://www.youtube.com/', 'google': 'https://www.google.com/',
          'gmail': 'https://mail.google.com/', 'github': 'https://github.com/',
-         'chatgpt': 'https://chatgpt.com/', 'spotify': 'https://open.spotify.com/'}
+         'chatgpt': 'https://chatgpt.com/', 'spotify': 'https://open.spotify.com/',
+         'facebook': 'https://www.facebook.com/', 'instagram': 'https://www.instagram.com/',
+         'whatsapp': 'https://web.whatsapp.com/', 'whatsapp web': 'https://web.whatsapp.com/',
+         'messenger': 'https://www.messenger.com/', 'tiktok': 'https://www.tiktok.com/',
+         'twitter': 'https://x.com/', 'x': 'https://x.com/', 'threads': 'https://www.threads.net/',
+         'linkedin': 'https://www.linkedin.com/', 'reddit': 'https://www.reddit.com/',
+         'pinterest': 'https://www.pinterest.com/', 'discord': 'https://discord.com/app',
+         'telegram': 'https://web.telegram.org/', 'twitch': 'https://www.twitch.tv/', 'kick': 'https://kick.com/',
+         'netflix': 'https://www.netflix.com/', 'disney plus': 'https://www.disneyplus.com/',
+         'disney': 'https://www.disneyplus.com/', 'prime video': 'https://www.primevideo.com/',
+         'hbo max': 'https://www.max.com/', 'max': 'https://www.max.com/', 'crunchyroll': 'https://www.crunchyroll.com/',
+         'soundcloud': 'https://soundcloud.com/', 'youtube music': 'https://music.youtube.com/',
+         'youtube studio': 'https://studio.youtube.com/', 'amazon': 'https://www.amazon.com/',
+         'ebay': 'https://www.ebay.com/', 'mercado libre': 'https://www.mercadolibre.com.do/',
+         'corotos': 'https://www.corotos.com.do/', 'shein': 'https://www.shein.com/', 'temu': 'https://www.temu.com/',
+         'aliexpress': 'https://www.aliexpress.com/', 'wikipedia': 'https://es.wikipedia.org/',
+         'google drive': 'https://drive.google.com/', 'drive': 'https://drive.google.com/',
+         'google docs': 'https://docs.google.com/document/', 'google sheets': 'https://docs.google.com/spreadsheets/',
+         'google slides': 'https://docs.google.com/presentation/', 'google calendar': 'https://calendar.google.com/',
+         'google maps': 'https://www.google.com/maps', 'maps': 'https://www.google.com/maps',
+         'google fotos': 'https://photos.google.com/', 'google meet': 'https://meet.google.com/',
+         'google traductor': 'https://translate.google.com/', 'traductor': 'https://translate.google.com/',
+         'traductor de google': 'https://translate.google.com/', 'google classroom': 'https://classroom.google.com/',
+         'outlook': 'https://outlook.live.com/', 'hotmail': 'https://outlook.live.com/', 'yahoo': 'https://www.yahoo.com/',
+         'icloud': 'https://www.icloud.com/', 'office': 'https://www.office.com/', 'zoom': 'https://zoom.us/',
+         'canva': 'https://www.canva.com/', 'figma': 'https://www.figma.com/', 'notion': 'https://www.notion.so/',
+         'trello': 'https://trello.com/', 'dropbox': 'https://www.dropbox.com/', 'wetransfer': 'https://wetransfer.com/',
+         'claude': 'https://claude.ai/', 'gemini': 'https://gemini.google.com/', 'perplexity': 'https://www.perplexity.ai/',
+         'copilot': 'https://copilot.microsoft.com/', 'google ai studio': 'https://aistudio.google.com/',
+         'hugging face': 'https://huggingface.co/', 'stack overflow': 'https://stackoverflow.com/',
+         'gitlab': 'https://gitlab.com/', 'vercel': 'https://vercel.com/', 'bing': 'https://www.bing.com/',
+         'duckduckgo': 'https://duckduckgo.com/'}
+# These are only ever a website here: never look for a program first.
+# What a program's own name may add to the short name people say.
+GENERIC_WORDS = ('workplace', 'google', 'microsoft', 'desktop', 'app', 'for', 'windows')
+# «ponme en silencio», «pon pausa», «reproduce el error»: settings and talk, never a song to look for.
+NOT_MUSIC = re.compile(r'(?:(?:el|la|los|las|una?|en|al|es[aeo]|mi)\s+)*(?:(?:musica|cancion|tema|video)\s+(?:en\s+)?)?(?:(?:mas|menos|es[ao]|esto|otr[ao]|siguiente|anterior|play|ventana|pestana|programa|'
+                       r'(?:(?:un\s+(?:poco|chin)|muy)\s+)?(?:oscuro|claro|bajit[ao]|alt[ao]|baj[ao]|suave|suavecit[ao]|duro|dur[ao])[.!?\s]*$|(?:otra\s+vez|de\s+nuevo)[.!?\s]*$)(?!\w)|silencio|mudo|volumen|brillo|pausa|pantalla|atencion|dia|tanto|error|fallo|modo|wifi|bluetooth)\b|.*\s(?:mas\s+(?:alto|bajo|fuerte|suave)|al\s+(?:maximo|minimo|frente|lado)|(?:mas\s+)?(?:grande|pequen[ao]))[.!?\s]*$')
+WEB_ONLY = ('youtube', 'google', 'gmail', 'github')
 ENGINES = {'youtube': ('https://www.youtube.com/results', 'search_query'),
            'google': ('https://www.google.com/search', 'q'),
            'bing': ('https://www.bing.com/search', 'q'),
@@ -32,8 +71,31 @@ SHELL_TIMEOUT = 30
 MAX_OUTPUT = 64 * 1024
 
 
+def known_names():
+    """Every name AXX knows for a program or a site, without asking Windows."""
+    from backend.workspaces.auto_window import APP_ALIASES
+    from .command_language import PROGRAM_NAMES, TARGETS, VOICE_TARGETS
+    return {*SITES, *TARGETS, *VOICE_TARGETS, *PROGRAM_NAMES, *(alias for row in APPS.values() for alias in row[2]),
+            *(alias for aliases in APP_ALIASES.values() for alias in aliases)}
+
+
 def plain(text):
     return ''.join(c for c in unicodedata.normalize('NFKD', text.lower()) if not unicodedata.combining(c))
+
+
+FOLDERS = {'descargas': '{374DE290-123F-4565-9164-39C4925E467B}', 'downloads': '{374DE290-123F-4565-9164-39C4925E467B}',
+           'documentos': 'Personal', 'imagenes': 'My Pictures', 'videos': 'My Video', 'escritorio': 'Desktop'}
+
+
+def user_folder(name):
+    """Where Windows really keeps the owner's folder (OneDrive may have moved it); None when it is not there."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as key:
+            path = os.path.expandvars(winreg.QueryValueEx(key, FOLDERS[name])[0])
+    except (ImportError, OSError):
+        return None
+    return path if os.path.isdir(path) else None
 
 
 def validate_url(value):
@@ -85,8 +147,8 @@ def validate_inputs(kind, inputs):
             raise ValueError('Indica coordenadas enteras x e y dentro del escritorio.')
     elif kind == 'media_key':
         if (set(inputs) != {'key', 'repeat'}
-                or inputs['key'] not in ('VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause')
-                or type(inputs['repeat']) is not int or not 1 <= inputs['repeat'] <= 8):
+                or inputs['key'] not in ('VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause', 'MediaNext', 'MediaPrevious')
+                or type(inputs['repeat']) is not int or not 1 <= inputs['repeat'] <= (50 if inputs['key'] in ('VolumeUp', 'VolumeDown') else 8)):
             raise ValueError('Tecla multimedia o repetición inválida.')
     elif kind == 'first_video_pointer':
         if set(inputs) != {'window_id','pid','expected_title'}:
@@ -247,12 +309,12 @@ def resolve_desktop(text, source, context=None):
     closing = re.fullmatch(r'(?:cierra|cerrar|cierrame|ciérrame|sal de|salir de)\s+(?:(?:la|el)\s+)?(.+?)[.!?]*', raw, re.I)
     if closing:
         from .windows_automation import list_windows, process_name, process_started, read_window_title
+        from backend.workspaces import auto_window
         name = re.sub(r'^(?:aplicacion|programa|mi)\s+', '', plain(closing[1]).strip(' .!?'))
         name = plain(target_name(name, source))
         if not re.fullmatch(r'[\w .-]{2,100}', name, re.UNICODE):
             return {'match': 'unsupported', 'message': 'Indica el nombre de una aplicación abierta.'}
-        rows = list_windows()
-        matches = [row for row in rows if name in plain(row['title']) or name in plain(process_name(row['pid'])).removesuffix('.exe')]
+        matches = auto_window.app_windows(name, [{**row, 'process_name': process_name(row['pid'])} for row in list_windows()])
         if len(matches) == 1:
             row = matches[0]
             try:
@@ -265,7 +327,8 @@ def resolve_desktop(text, source, context=None):
                 inputs['expected_title'] = title
             return {'match': 'exact', 'command_id': 'axx.desktop.window.close', 'inputs': inputs}
         return {'match': 'ambiguous' if matches else 'unsupported',
-                'message': 'Hay varias ventanas con ese nombre; indica el título completo.' if matches else 'No veo una ventana abierta con ese nombre. Di «mis ventanas» para ver las disponibles.'}
+                'candidates': matches[:6],
+                'message': 'Hay varias ventanas de ese programa abiertas; dime cuál cierro.' if matches else 'No veo una ventana abierta con ese nombre. Di «mis ventanas» para ver las disponibles.'}
     engine_pattern = r'(youtube|google|bing|duckduckgo|internet)'
     chrome_search = re.fullmatch(r'(?:en\s+(?:google\s+)?chrome\s+busca|busca\s+en\s+(?:google\s+)?chrome)\s+(.+?)[.!?]*', raw, re.I)
     if chrome_search:
@@ -303,7 +366,7 @@ def resolve_desktop(text, source, context=None):
     if pointer:
         inputs={'x':int(pointer[1]),'y':int(pointer[2])};validate_inputs('move_pointer',inputs)
         return {'match':'exact','command_id':'axx.desktop.pointer.move','inputs':inputs}
-    spotify_control = re.fullmatch(r'(ponme|pon|reproduce|reproducir|reanuda|pausa|pausar|siguiente|anterior)(?:\s+(?:la|el)\s+(?:musica|música|cancion|canción|tema))?(?:\s+(?:de|en))?(?:\s+(?:mi|el))?\s+spotify[.!?]*',raw,re.I)
+    spotify_control = re.fullmatch(r'(ponme|pon|reproduce|reproducir|reanuda|pausa|pausar|siguiente|anterior)(?:\s+(?:(?:la|el)\s+)?(?:musica|música|cancion|canción|tema))?(?:\s+(?:de|en))?(?:\s+(?:mi|el))?\s+spotify[.!?]*',raw,re.I)
     if spotify_control:
         if plain(spotify_control[1]) in ('ponme','pon','reproduce','reproducir','reanuda'):
             return {'match':'exact','command_id':'axx.desktop.spotify.play','inputs':{}}
@@ -323,10 +386,19 @@ def resolve_desktop(text, source, context=None):
     music = re.fullmatch(r'(ponme|pon|reproduce|reproducir|escuchar)(?:\s+(.+))?',raw,re.I)
     if music:
         query = music[2] or ''
+        if re.match(r'(?:(?:un|una|el|la)\s+)?(?:timer|temporizador|alarma|cron[oó]metro|recordatorio|nota|tarea)\b', query, re.I):
+            return None
         media_slot = re.fullmatch(r'(?:en\s+youtube\s+(.+)|(.+?)\s+en\s+youtube)[.!?]*', query, re.I)
         if media_slot:
             return play_result(media_slot[1] or media_slot[2])
         if not query:return missing
+        if NOT_MUSIC.match(plain(query)):return None
+        named = re.sub(r'^(?:el|la|los|las|mi)\s+', '', plain(query).strip(' .!?'))
+        if plain(music[1]) in ('pon', 'ponme'):
+            from .windows_apps import listed
+            if named in known_names() or listed(named, plain, exact=True):
+                # «ponme la calculadora»: he wants it in front of him, not a song called that.
+                return resolve_desktop('abre ' + named, source, context)
         if context.get('engine') == 'youtube':
             return play_result(query)
         if plain(music[1]) in ('reproduce','reproducir','escuchar','ponme') or re.match(r'(?:(?:la|una|el|un)\s+)?(?:canci[oó]n|m[uú]sica|tema|video)\b',query,re.I):
@@ -334,38 +406,62 @@ def resolve_desktop(text, source, context=None):
         return None
     music_search = re.fullmatch(r'(?:busca|buscar|buscame|búscame)\s+(?:(?:una|un|la|el)\s+)?(?:musica|música|cancion|canción|tema)\s+(?:de\s+)?(.+)', raw, re.I)
     if music_search:return search_result('youtube', music_search[1])
+    # «entra a / ve a / llévame a X» opens X only when X is a site or a program; «ve a dormir» stays conversation.
+    going = re.fullmatch(r'(?:entra|entrar|entrame|éntrame|ve|vete|ir|m[eé]tete|m[eé]teme|ll[eé]vame|navega|accede)\s+(?:hacia\s+|hasta\s+)?(?:al?|en|para)\s+(.+)', raw, re.I)
+    if going:
+        # «ve a la tienda», «quiero ir a Disney»: a place, not a program.
+        if re.match(r'(?:ve|vete|ir|llevame)\b', plain(raw)) and re.fullmatch(r'(?:(?:la|el)\s+)?(?:tienda|correo|internet|terminal|galeria|consola)[.!?\s]*|disney', plain(going[1])) and not re.match(r've\s+a\s+disney\b', plain(raw)):
+            return None
+        opened = resolve_desktop('abre ' + going[1], source, context)
+        return opened if opened and opened.get('match') == 'exact' else None
     # Preserve URL case and query punctuation. Only trim sentence marks for named targets.
     opening = re.fullmatch(r'(?:abre|abrir|abrirme|abras|abreme|ábreme|inicia|ejecuta)\s+(?:(?:la|el)\s+)?(.+)', raw, re.I)
     if opening:
         target = opening[1].strip()
+        folder = re.fullmatch(r'(?:(?:la|el|mi|mis|las|los)\s+)?(?:carpeta\s+(?:de\s+)?(?:(?:las|los|mis?)\s+)?)?(' + '|'.join(FOLDERS) + r')', plain(target).rstrip(' .!?'))
+        if folder and (path := user_folder(folder[1])):
+            return {'match': 'exact', 'command_id': 'axx.desktop.explorer.folder', 'inputs': {'path': path}}
         name = re.sub(r'^(?:(?:la|el|mi)\s+)?(?:aplicacion|app|programa)(?:\s+de)?\s+|^(?:mi|la|el)\s+', '', plain(target).rstrip('.!?'))
         # «la calculadora de Windows», «el bloc de notas en mi PC»: where it lives is not part of the name.
         name = re.sub(r'\s+(?:de|en|del)\s+(?:(?:mi|el|la)\s+)?(?:windows|sistema|pc|computadora|ordenador|equipo)$', '', name)
-        name = plain(target_name(name, source))
+        web = re.fullmatch(r'(?:(?:la\s+)?(?:pagina|web|sitio)(?:\s+web)?\s+(?:de\s+)?)?(.+?)(\s+en\s+(?:(?:el\s+)?navegador|internet|la\s+web|(?:una|otra)\s+(?:nueva\s+)?pestana(?:\s+nueva)?|(?:google\s+)?chrome))?', name)
+        on_web, in_chrome = web[1] != name, 'chrome' in (web[2] or '')
+        name = plain(target_name(web[1], source))
+        # shortcut: opens Settings, not the page inside it; Windows only offers those pages through its own link type.
+        name = re.sub(r'^(configuracion|ajustes) (?:de|del)(?: la| el)? (?:pantalla|sonido|audio|red|wifi|internet|bluetooth|sistema|energia|bateria|impresoras?|fondo|teclado|mouse|raton)$', r'\1', name)
         if name == 'yotube': name = 'youtube'
-        if name in ('spotify','chatgpt'):
+        if name in SITES and (on_web or name in WEB_ONLY):
+            return browse_result(SITES[name]) if in_chrome else {'match': 'exact', 'command_id': 'axx.desktop.open_url', 'inputs': {'url': SITES[name]}}
+        for key, (_, relative, aliases) in APPS.items():
+            # Paint has no System32 program on current Windows: its Start entry opens it.
+            if name in aliases and (key != 'paint' or (Path(os.environ.get('SystemRoot', r'C:\Windows')) / relative).is_file()):
+                return {'match': 'exact', 'command_id': 'axx.desktop.open_app', 'inputs': {'app': key}}
+        if name in SITES:
             from .windows_apps import find_app
             try:
-                installed = find_app(name, plain)
+                # «Zoom Workplace» and «Google Drive» are what he calls Zoom and Drive; «YouTube Music» is not YouTube.
+                installed = [row for row in find_app(name, plain) if re.sub(r'\W', '', plain(row['name'])) == re.sub(r'\W', '', name)
+                             or name in plain(row['name']).split() and not set(plain(row['name']).split()) - {name, *GENERIC_WORDS}]
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 installed = []
-            if len(installed) == 1:
-                return {'match': 'exact', 'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': installed[0]['app_id']}}
             if installed:
-                return {'match':'ambiguous','message':'Hay varias aplicaciones con ese nombre. Elige una en Mis aplicaciones.'}
-        if name in SITES:
+                return {'match': 'exact', 'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': installed[0]['app_id']}}
             return {'match': 'exact', 'command_id': 'axx.desktop.open_url', 'inputs': {'url': SITES[name]}}
-        for key, (_, _, aliases) in APPS.items():
-            if name in aliases:
-                return {'match': 'exact', 'command_id': 'axx.desktop.open_app', 'inputs': {'app': key}}
+        said_page = re.match(r'(?:la\s+)?(?:pagina|web|sitio)\b', plain(target))
+        target = re.sub(r'\s+(?:punto|dot)\s+', '.', web[1] if said_page and not re.search(r'https?://', target, re.I) else target, flags=re.I)
         if re.match(r'https?://', target, re.I) or re.fullmatch(r'(?:[\w-]+\.)+[A-Za-z]{2,}(?:[/?:#].*)?', target):
             url = target if re.match(r'https?://', target, re.I) else 'https://' + target
             validate_url(url)
             return {'match': 'exact', 'command_id': 'axx.desktop.open_url', 'inputs': {'url': url}}
+        if said_page and re.fullmatch(r'(?:siguiente|anterior|\d+|un[oa]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|primera|segunda|tercera|ultima|principal|de\s+(?:arriba|abajo))', name):
+            return None
+        if said_page:
+            return search_result('google', web[1])
         if not re.search(r'[;&|\n\r]', target):
             from .windows_apps import find_app
             try:
-                candidates = find_app(name, plain)
+                candidates = next((rows for known in PROGRAM_NAMES.get(name, (name,)) if (rows := [
+                    row for row in find_app(known, plain) if known == name or re.sub(r'\W', '', known) in re.sub(r'\W', '', plain(row['name']))])), [])
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 return {'match': 'unsupported', 'message': 'No pude consultar las aplicaciones de Windows. Prueba «mis aplicaciones» para reintentar.'}
             if name == 'chrome':
@@ -375,6 +471,8 @@ def resolve_desktop(text, source, context=None):
                 return {'match': 'exact', 'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': candidates[0]['app_id']}}
             if candidates:
                 return {'match': 'ambiguous', 'message': 'Hay varias aplicaciones. Usa «abre» y el nombre completo: ' + ', '.join(c['name'] for c in candidates[:12]), 'candidates': candidates[:12]}
+        if name in APPS['paint'][2]:
+            return {'match': 'exact', 'command_id': 'axx.desktop.open_app', 'inputs': {'app': 'paint'}}
         return {'match': 'unsupported', 'message': 'No encontré una aplicación instalada con ese nombre. Consulta «mis aplicaciones» o indica una dirección web.'}
     search = re.fullmatch(r'(?:busca|buscar|buscame|búscame)\s+en\s+(youtube|google|bing|duckduckgo|internet)\s+(.+)', raw, re.I)
     if search:
@@ -464,6 +562,37 @@ def _audio_output_state():
                 ole32.CoUninitialize()
             except Exception:
                 pass
+
+
+def _program_files(label, app_id):
+    """Executables that prove this program opened: its own file, the documented ones and the known aliases."""
+    from backend.application_catalog import profile_for
+    from backend.workspaces.auto_window import _PROCESS_HINTS, APP_ALIASES
+    found = {re.sub(r'[^a-z0-9]', '', plain(label)) + '.exe'}
+    if executable := re.search(r'([^\\/!]+\.exe)$', app_id, re.I):
+        found.add(executable[1].casefold())
+    try:
+        profile = profile_for(label)
+        found.update(name.casefold() for name in (profile or {}).get('process_names', []))
+    except (OSError, ValueError):
+        pass
+    for key, aliases in APP_ALIASES.items():
+        if plain(label) in aliases:
+            found.update(_PROCESS_HINTS.get(key, ()))
+    return tuple(found - {'explorer.exe', 'cmd.exe', 'powershell.exe', 'applicationframehost.exe'})
+
+
+def opens_at_once(text):
+    """True when «abre X» names exactly one known thing, from memory only: safe to start before the owner finishes talking."""
+    from . import windows_apps
+    said = re.fullmatch(r'(?:abre|abreme|abrir)\s+(?:(?:el|la|mi)\s+)?(.+)', plain(command_text(text, 'voice')).strip(' .,!'))
+    if not said:
+        return False
+    name = plain(target_name(said[1], 'voice'))
+    if name in SITES or any(name in row[2] for row in APPS.values()):
+        return True
+    names = {re.sub(r'\W', '', known) for known in PROGRAM_NAMES.get(name, (name,))}
+    return bool({re.sub(r'\W', '', plain(row['name'])) for row in windows_apps._cache} & names)
 
 
 def open_target(kind, inputs, cancelled=None, control=None):
@@ -691,6 +820,8 @@ def open_target(kind, inputs, cancelled=None, control=None):
             expected_process = 'chrome.exe'
         look = {'timeout': 10.0 if kind == 'installed_app' else 4.0, 'before': before,
                 'aliases': app_aliases, 'expected_process': expected_process}
+        if kind == 'installed_app' and not expected_process:
+            look['processes'] = _program_files(label, app['app_id'])
         try:
             try:
                 observed = observe_foreground(label, cancelled=cancelled, control=control, **look)

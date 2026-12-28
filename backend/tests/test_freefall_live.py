@@ -760,7 +760,7 @@ class LiveServiceTests(unittest.TestCase):
 
     def test_composite_executes_safe_primary_and_defers_second_clause(self):
         with tempfile.TemporaryDirectory() as tmp:
-            text = 'Abre Chrome y después busca una referencia'
+            text = 'Abre Chrome y después haz un resumen de la referencia'
             asr = FakeASR(partials=[text], final=text)
             svc, broker, events, actions, clock = make_service(tmp, asr=asr)
             try:
@@ -772,7 +772,7 @@ class LiveServiceTests(unittest.TestCase):
                 self.assertEqual(len(actions), 1)
                 self.assertEqual(actions[0]['action']['action'], 'open_app')
                 follow = next(e for e in events if e['type'] == 'followup_requested')
-                self.assertEqual(follow['text'], 'busca una referencia')
+                self.assertEqual(follow['text'], 'haz un resumen de la referencia')
                 self.assertEqual(follow['source'], 'composite_followup')
                 self.assertEqual(follow['primary'], 'open_app')
                 self.assertEqual(svc.session(sid).budget['inference_calls'], 0)

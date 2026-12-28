@@ -1,6 +1,6 @@
 [package]
 name = "axx"
-version = "0.38.8"
+version = "0.39.0"
 description = "Axx Desktop Assistant"
 authors = ["Axx Team"]
 license = "MIT"

@@ -229,6 +229,31 @@ def _matches_app(item: dict[str, Any], app_key: str) -> bool:
     return False
 
 
+def app_windows(name: str, windows: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Open windows of one named program, found by its process: a word in a document title never counts."""
+    def squash(value: Any) -> str:
+        return re.sub(r'[^a-z0-9]+', '', plain(value))
+    from backend.actions.command_language import target_name
+    # «guasap», «anti gravity»: closing knows the same spoken names as opening.
+    wanted = squash(target_name(name, 'voice'))
+    if len(wanted) < 2:
+        return []
+    key = next((key for key, aliases in APP_ALIASES.items()
+                if wanted in {squash(alias) for alias in (key, *aliases)}), None)
+    exact, close = [], []
+    for item in (list_candidates() if windows is None else windows):
+        process = squash(str(item.get('process_name') or '').casefold().removesuffix('.exe'))
+        title = str(item.get('title') or '')
+        if key and _matches_app(item, key) or process == wanted or (
+                process == 'applicationframehost' and squash(title) == wanted):
+            exact.append(item)
+        elif len(wanted) >= 4 and process.startswith(wanted) or (
+                # Programs sign their windows last: «Informe - Contaplus».
+                len(wanted) >= 4 and squash(re.split(r'\s[-–—|]\s', title)[-1]) == wanted):
+            close.append(item)
+    return exact or close
+
+
 def _mentioned_apps(query: str) -> list[str]:
     text = plain(query)
     words = tokens(text)

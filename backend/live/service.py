@@ -16,6 +16,7 @@ receipt-verified.  Raw audio is kept in memory only; events store metadata.
 """
 from __future__ import annotations
 
+from backend.actions.desktop import SITES
 from backend.simplicity import verified_command_receipt
 
 import base64
@@ -31,6 +32,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
@@ -338,6 +340,10 @@ class LiveSession:
         self.tts_generation_started_at: float | None = None
         self.tts_queued_text = ''
         self.barge_in_pending: dict[str, Any] | None = None
+        # Moves only when the owner stops or corrects: a cough over AXX's voice does not drop the orders under way.
+        self.order_epoch = 0
+        self.awaiting_yes: dict[str, Any] | None = None
+        self.yes_done: tuple[str, float] | None = None
         self.barge_in_count = 0
         self.duplex_degraded = False
         self.client_info: dict[str, Any] = {}
@@ -516,6 +522,7 @@ class LiveService:
         self._catalog_probe_lock = threading.Lock()
         self._catalog_probe_running = False
         self._native_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-native')
+        self._reason_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-reason')
         self._native_action_lock = threading.RLock()
         self._init_db()
         meter_path = (str(self.live_dir / 'native-usage.db') if str(self.db_path) == ':memory:'
@@ -1381,7 +1388,9 @@ class LiveService:
             on_ended=lambda reason: self._native_ended(session, holder.get('bridge'), reason),
             on_budget_exceeded=lambda reason, usage: self._native_budget_exceeded(session, reason, usage),
             meter=self.native_meter, clock=self.clock, wall_clock=self.wall_clock,
-            tool_submitter=lambda fn: self._native_executor.submit(fn), background=True)
+            # A long answer being thought out must not hold up the next «abre…».
+            tool_submitter=lambda fn: (self._reason_executor if fn.tool == 'axx_reason' else self._native_executor).submit(fn),
+            background=True)
         holder['bridge'] = bridge
         with self._lock:
             current = self._sessions.get(live_session_id)
@@ -1528,6 +1537,11 @@ class LiveService:
             if session.closed:
                 return
             bridge = session.native_bridge
+            if self._answer_to_ask(session, {'id': 'native-' + uuid.uuid4().hex[:10], 'generation_at_start': session.generation}, clean):
+                self._emit(session, 'native.user_transcript', {'text': clean, 'classification': 'PERMISSION_ANSWER', 'executed': False})
+                return
+            if proto.stop_lead(clean):
+                session.order_epoch += 1
             if session.tts_active:
                 classification = proto.classify_interruption(clean, active_kind='speaking')
                 if classification['type'] in ('EMERGENCY_STOP', 'CANCEL_SESSION', 'CANCEL_TASK', 'PAUSE'):
@@ -1612,23 +1626,34 @@ class LiveService:
             if name == 'axx_control':
                 tool = str(arguments.get('tool') or '')
                 inner = arguments.get('arguments')
-                allowed = {'open_app', 'close_app', 'scroll', 'focus_window', 'hotkey', 'click_point', 'point'}
-                if tool not in allowed or not isinstance(inner, dict) or len(json.dumps(inner, ensure_ascii=False)) > 8000:
-                    result = {'ok': False, 'error': 'TOOL_NOT_ALLOWED_OR_INVALID_ARGUMENTS'}
+                allowed = {'order', 'open_app', 'close_app', 'scroll', 'focus_window', 'hotkey', 'click_point', 'point'}
+                checked = proto.validate_tool_call(tool, inner) if tool in allowed else {'valid': False}
+                if not checked['valid'] or not isinstance(inner, dict) or len(json.dumps(inner, ensure_ascii=False)) > 8000:
+                    result = {'ok': False, 'error': 'TOOL_NOT_ALLOWED_OR_INVALID_ARGUMENTS',
+                              'detail': ', '.join(checked.get('errors') or [])[:160]}
+                elif tool == 'hotkey' and not proto.model_may_press(inner['keys']):
+                    result = {'ok': False, 'error': 'Esa tecla la tiene que pulsar el usuario.'}
                 else:
                     with self._lock, self._native_action_lock:
-                        executed = self._execute_tool_call(session, {
-                            'call_id': call_id, 'tool': tool, 'arguments': inner, 'risk': 'native_live'})
+                        if tool == 'order':
+                            executed = self._execute_order_tool(session, call_id, checked['normalized']['text'])
+                        else:
+                            executed = self._execute_tool_call(session, {
+                                'call_id': call_id, 'tool': tool, 'arguments': checked['normalized'], 'risk': 'native_live'})
                     receipt = executed.get('receipt') if isinstance(executed.get('receipt'), dict) else None
                     result = {
-                        'ok': bool(executed.get('ok')) and bool(executed.get('verified')),
+                        'ok': bool(executed.get('ok')) and bool(executed.get('verified') or executed.get('delivered')),
                         'tool': tool, 'verified': bool(executed.get('verified')),
+                        **({'delivered': True} if executed.get('delivered') else {}),
+                        **({'steps': executed['steps']} if executed.get('steps') else {}),
                         'state': executed.get('state'), 'route': 'R0', 'engine': 'reflex',
                         'inference': False,
                         'receipt': self._sanitize_receipt(receipt) if receipt else None,
                     }
                     if not result['ok']:
-                        result['error'] = str(executed.get('reason') or executed.get('error') or 'ACTION_NOT_VERIFIED')[:160]
+                        detail = executed.get('result') if isinstance(executed.get('result'), dict) else {}
+                        result['error'] = str(detail.get('error') or detail.get('reason') or executed.get('reason')
+                                              or executed.get('error') or 'ACTION_NOT_VERIFIED')[:240]
             elif name == 'axx_reason':
                 text = arguments.get('text')
                 if not isinstance(text, str) or not 1 <= len(text.strip()) <= 4000:
@@ -1639,7 +1664,8 @@ class LiveService:
                     preview = proto.resolve_reflex(text, session.context)
                     semantic = (preview.get('primary') if isinstance(preview, dict) and preview.get('kind') == 'composite'
                                 else preview)
-                    if analysis.get('executable') and isinstance(semantic, dict) and semantic.get('kind') == 'reflex':
+                    if (analysis.get('executable') and isinstance(semantic, dict) and semantic.get('kind') == 'reflex'
+                            and not semantic.get('weak')):
                         # REFLEX retains priority and is executed only through axx_control -> CommandService.
                         result = {'ok': False, 'error': 'REFLEX_PRIORITY_USE_AXX_CONTROL',
                                   'route': 'R0', 'inference': False,
@@ -3428,6 +3454,7 @@ class LiveService:
         session.barge_in_event_at = now
         session.state = 'interrupted'
         session.barge_in_pending = {
+            'utterance_id': utterance['id'],
             'tts_generation': old_generation, 'text': old_text, 'phrases': old_phrases,
             'heard': heard, 'detected_at': now, 'event': event,
             'remaining_text': self._remaining_unheard(old_text, old_phrases, heard),
@@ -3609,6 +3636,7 @@ class LiveService:
         if len(utterance['pcm']) < proto.FRAME_BYTES * 5:
             # Chasquidos/ruido muy corto: no despertar Whisper ni penalizar latencia.
             session.utterance = None
+            session.barge_in_pending = None
             if not session.paused and not session.emergency_stopped:
                 session.state = 'listening' if session.audio_active else 'idle'
                 if session.audio_active:
@@ -3916,9 +3944,82 @@ class LiveService:
                         'command_id': plan.get('command_id'), 'partial': True,
                         'stable_prefix': update['stable_text'], 'provisional_suffix': update['provisional_text'],
                         'executable': False, 'prepared': plan.get('status') == 'prepared'})
+            self._start_early(session, utterance, text)
         elif not update['analysis']['executable'] and update['analysis']['reason'] not in ('backchannel',):
             self._invalidate_prepared(session, reason='intent_invalid:' + str(update['analysis']['reason']))
         return update
+
+    def _start_early(self, session: LiveSession, utterance: dict[str, Any], text: str) -> None:
+        """Open the first thing the owner named while he is still saying the rest.
+
+        Only something that opens or shows, named exactly, already followed by another order, heard the
+        same twice in a row and with nothing being taken back. The final transcript never repeats it."""
+        if self.action_executor is None or self._native_active(session) or session.manual_mode or session.active_operation:
+            return
+        clauses = proto.split_clauses(text)
+        first = proto.plain(clauses[0]).strip(' .,!') if clauses else ''
+        same = first and first == utterance.get('early_clause')
+        utterance['early_clause'] = first if len(clauses) > 1 else None
+        if len(clauses) < 2 or not same or utterance.get('committed') or proto.takes_back(text):
+            return
+        from backend.actions.desktop import opens_at_once
+        semantic = proto.resolve_reflex(clauses[0], session.context)
+        if semantic.get('kind') != 'reflex' or semantic.get('action') != 'open_app' or not opens_at_once(clauses[0]):
+            return
+        application = semantic['inputs']['application']
+        if application in ('youtube', 'google') and re.match(r'(?:busca|b[uú]scame|pon|ponme|reproduce)\b', clauses[1], re.I):
+            return  # The rest of the sentence decides the search: one page, not two.
+        utterance['committed'], utterance['committed_app'] = first, application
+        self._emit(session, 'early_action', {'utterance_id': utterance['id'], 'clause': clauses[0]})
+        self._run_orders(session, utterance, [clauses[0]], session.intent_revision, quiet=True)
+
+    def _already_started(self, session: LiveSession, utterance: dict[str, Any], clause: str) -> bool:
+        """The final transcript may word it differently («abre el Spotify»): the same program is the same order."""
+        if not utterance.get('committed'):
+            return False
+        if proto.plain(clause).strip(' .,!') == utterance['committed']:
+            return True
+        semantic = proto.resolve_reflex(clause, session.context)
+        return semantic.get('action') == 'open_app' and (semantic.get('inputs') or {}).get('application') == utterance['committed_app']
+
+    def _answer_to_ask(self, session: LiveSession, utterance: dict[str, Any], text: str) -> bool:
+        """«sí» does the one thing AXX just asked about, «no» drops it, and any other order leaves it behind."""
+        ask = session.awaiting_yes
+        if not ask or not text.strip():
+            return False
+        now = self.clock()
+        if (utterance.get('first_voice_at') or now) < ask['at']:
+            # He was already talking when AXX asked: these words are not the answer.
+            return False
+        native = str(utterance['id']).startswith('native-')
+        if native and ask['from_model'] and not ask.get('heard') and not proto.stop_lead(text) and now - ask['at'] < 4 and (
+                now - ask['at'] < 1 or proto.yes_or_no(text) is None):
+            # Gemini orders before the transcript of that same sentence arrives: it is not an answer either.
+            ask['heard'] = True
+            return False
+        more = proto.yes_and(text)
+        answer = True if more else proto.yes_or_no(text, ask['clause'], ask['label'])
+        if answer is None:
+            if proto.classify_speech(text)['reason'] != 'backchannel':
+                session.awaiting_yes = None
+            elif not native and not session.tts_active:
+                self._speak(session, '¿Sí o no?', kind='permission')
+                self._resume_listening(session, 'waiting_for_yes')
+                return True
+            return False
+        session.awaiting_yes = None
+        if now > ask['until']:
+            return False
+        session.barge_in_pending = None
+        session.tts_active = False
+        self._emit(session, 'permission_answered', {'approved': answer, 'action': ask['semantic'].get('action'), 'clause': ask['clause']})
+        if answer:
+            utterance['generation_at_start'] = session.generation
+            self._run_orders(session, utterance, [ask['clause'], *ask['rest'], *(proto.split_clauses(more) if more else [])], session.intent_revision, approval=ask)
+        else:
+            self._speak(session, 'Está bien, no lo hago.', kind='clarification')
+            self._resume_listening(session, 'permission_declined')
+        return True
 
     def _process_final(self, session: LiveSession, utterance: dict[str, Any], text: str,
                        asr_ms: float, first_voice_at: float, *, from_control: bool = False,
@@ -3943,6 +4044,9 @@ class LiveService:
             'early_reused': bool(early_reused or utterance.get('early_reused')),
             'analysis': update['analysis'], 'semantic_kind': (update.get('semantic') or {}).get('kind') if isinstance(update.get('semantic'), dict) else None,
             'preview_kind': update.get('preview', {}).get('kind') if isinstance(update.get('preview'), dict) else None})
+        if self._answer_to_ask(session, utterance, text):
+            session.utterance = None
+            return update
         if utterance.get('barge_in'):
             return self._finalize_barge_in(session, utterance, text, update)
         if not text:
@@ -3982,7 +4086,17 @@ class LiveService:
 
     def _dispatch_final_text(self, session: LiveSession, utterance: dict[str, Any], text: str,
                              update: dict[str, Any]) -> dict[str, Any]:
-        now = self.clock()
+        stop = proto.stop_lead(text)
+        if stop:
+            # «para y abre Chrome»: the stop never waits its turn behind the orders it is stopping.
+            self._apply_session_control_action(session, {'action': 'pause', 'hold': stop['hold']}, utterance, update['intent_revision'])
+            if not stop['rest']:
+                return update
+            utterance['generation_at_start'] = session.generation
+            update = session.tracker.update(stop['rest'], final=True, now=self.clock())
+            self._sync_intent_revision(session, update)
+            self._contextualize_update(session, update)
+            return self._dispatch_final_text(session, utterance, stop['rest'], update)
         analysis = update['analysis']
         semantic = update.get('semantic')
         preview = update.get('preview') or {}
@@ -4009,6 +4123,8 @@ class LiveService:
                     'quoted': analysis['quoted'], 'conditional': analysis['conditional'],
                     'auto_executed': False, 'intent_revision': update['intent_revision']})
             session.utterance = None
+            if utterance.get('committed') and analysis['reason'] == 'negation':
+                self._speak(session, 'Eso ya lo había abierto; lo demás no lo hago.', kind='clarification')
             if analysis['reason'] == 'question':
                 # Questions never execute as actions, but remain conversation and
                 # continue through the existing chat/model path.
@@ -4024,25 +4140,20 @@ class LiveService:
             semantic = {}
         kind = semantic.get('kind') if semantic else preview.get('kind')
         if preview.get('kind') == 'composite':
-            primary = preview.get('primary') if isinstance(preview.get('primary'), dict) else {}
-            deferred = str(preview.get('deferred_text') or '').strip()
-            if primary.get('kind') == 'reflex':
-                self._execute_reflex(session, utterance, primary, text, update['intent_revision'], clause=primary.get('text') or text)
-            elif primary.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
-                self._emit_clarification(session, primary, utterance, update['intent_revision'])
-            if session.closed or session.utterance is not utterance:
-                return update
-            if deferred:
-                self._request_followup(session, deferred, source='composite_followup',
-                                       intent_revision=update['intent_revision'], primary=primary.get('action'))
-            session.utterance = None
+            clauses = list(preview['clauses'])
+            started = self._already_started(session, utterance, clauses[0])
+            self._run_orders(session, utterance, clauses[1:] if started else clauses, update['intent_revision'], started=started)
+            if session.utterance is utterance:
+                session.utterance = None
             return update
         if isinstance(semantic, dict) and semantic.get('kind') == 'reflex':
             action = semantic.get('action')
             if action in ('pause', 'continue'):
                 self._apply_session_control_action(session, semantic, utterance, update['intent_revision'])
             else:
-                self._execute_reflex(session, utterance, semantic, text, update['intent_revision'])
+                clause = proto.split_clauses(text)[0]
+                started = self._already_started(session, utterance, clause)
+                self._run_orders(session, utterance, [] if started else [clause], update['intent_revision'], started=started)
             if session.utterance is utterance:
                 session.utterance = None
             return update
@@ -4052,10 +4163,97 @@ class LiveService:
             return update
         # Unsupported local intent / free question: let the existing chat/model
         # path answer; never execute fragments or guess an action.
+        clauses = proto.split_clauses(text)
+        if len(clauses) > 1 and self._already_started(session, utterance, clauses[0]):
+            text = ' y '.join(clauses[1:])
         self._request_followup(session, text, source='model_followup',
                                intent_revision=update['intent_revision'], primary=None)
         session.utterance = None
         return update
+
+    def _run_orders(self, session: LiveSession, utterance: dict[str, Any], clauses: list[str],
+                    intent_revision: int, *, quiet: bool = False, started: bool = False,
+                    approval: dict[str, Any] | None = None) -> None:
+        """Carry out the orders of one sentence in order and stop at the first that does not work.
+
+        Spoken orders run on the single action thread, so AXX keeps hearing while a program opens."""
+        spoken = utterance.get('source') is None
+        origin = {'id': utterance['id'], 'first_voice_at': utterance.get('first_voice_at'),
+                  'generation_at_start': utterance.get('generation_at_start', session.generation),
+                  'queued': spoken, 'quiet': quiet}
+        if session.closed or origin['generation_at_start'] != session.generation:
+            return
+        epoch = session.order_epoch
+
+        def standing() -> bool:
+            """Speech over AXX's voice waits for its words: «ajá» changes nothing and «para» ends the orders."""
+            def talking() -> bool:
+                # Only while that very sentence is still being heard: a lost or discarded one must not hold any order.
+                over = session.barge_in_pending
+                return bool(over and session.utterance and session.utterance.get('id') == over.get('utterance_id'))
+            until = time.monotonic() + 20
+            while spoken and talking() and session.order_epoch == epoch and time.monotonic() < until:
+                self._lock.release()
+                try:
+                    time.sleep(.03)
+                finally:
+                    self._lock.acquire()
+            origin['generation_at_start'] = session.generation
+            return not (session.closed or spoken and talking() or session.order_epoch != epoch)
+
+        def run() -> None:
+            primary = None
+            if started and utterance.get('early_error'):
+                self._speak(session, utterance['early_error'], kind='error')
+                return
+            if started and not clauses:
+                # What was opened while he was still talking was the whole order.
+                self._speak(session, 'Listo.', kind='action_result')
+                self._resume_listening(session, 'early_action_done')
+                return
+            for index, clause in enumerate(clauses):
+                if not standing():
+                    return
+                yes = approval if index == 0 else None
+                semantic = yes['semantic'] if yes else proto.resolve_reflex(clause, session.context)
+                if semantic.get('kind') == 'reflex':
+                    result = self._execute_reflex(session, origin, semantic, clause, intent_revision, approval=yes)
+                    if result.get('reason') == 'cancelled_before_dispatch' and standing():
+                        # Nothing was sent and nobody stopped it: a noise only made the preparation stale.
+                        result = self._execute_reflex(session, origin, semantic, clause, intent_revision, approval=yes)
+                    primary = semantic.get('action')
+                    if yes and result.get('executed'):
+                        session.yes_done = (proto.plain(clause), self.clock())
+                    if result.get('reason') == 'needs_yes':
+                        session.awaiting_yes['rest'] = clauses[index + 1:]
+                    if result.get('executed'):
+                        continue
+                    if quiet:
+                        utterance['early_error'] = str(result.get('error') or 'No pude abrir lo primero que pediste.')
+                    if quiet or result.get('reason') != 'unmatched':
+                        return
+                elif semantic.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
+                    self._emit_clarification(session, semantic, origin, intent_revision)
+                    return
+                self._request_followup(session, ' y '.join(clauses[index:]),
+                                       source='composite_followup' if index or len(clauses) > 1 else 'model_followup',
+                                       intent_revision=intent_revision, primary=primary)
+                return
+
+        def locked() -> None:
+            with self._lock:
+                try:
+                    run()
+                except Exception as exc:
+                    # The action thread has no caller to raise to: without this the owner only hears silence.
+                    self._emit(session, 'action_failed', {'intent_revision': intent_revision, 'verified': False, 'error': type(exc).__name__})
+                    self._speak(session, 'Se me trabó esa orden. Repítemela.', kind='error')
+                    self._resume_listening(session, 'order_error')
+
+        if spoken:
+            self._native_executor.submit(locked)
+        else:
+            run()
 
     def _emit_clarification(self, session: LiveSession, semantic: dict[str, Any], utterance: dict[str, Any] | None,
                             intent_revision: int) -> None:
@@ -4123,7 +4321,7 @@ class LiveService:
                                       utterance: dict[str, Any] | None, intent_revision: int) -> None:
         action = semantic.get('action')
         if action == 'pause':
-            session.paused = True
+            session.paused = hold = semantic.get('hold') is not False
             session.tts_active = False
             session.tts_generation += 1
             session.generation += 1
@@ -4133,10 +4331,13 @@ class LiveService:
             self._emit(session, 'intent_ready', {'action': 'pause', 'intent_revision': intent_revision})
             self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation - 1,
                                              'reason': 'user_pause', 'generation': session.generation})
-            self._emit(session, 'paused', {'reason': 'voice_pause', 'intent_revision': intent_revision,
-                                           'cancelled_operations': cancelled})
-            session.state = 'interrupted'
-            self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
+            session.state = 'interrupted' if hold or not session.audio_active else 'listening'
+            self._emit(session, 'paused' if hold else 'work_cancelled', {
+                'reason': 'voice_pause' if hold else 'cancel_task', 'intent_revision': intent_revision,
+                'cancelled_operations': cancelled, 'state': session.state})
+            self._presence.attention(session.presence_session_id, mode=session.state, tts_playing=False)
+            if session.state == 'listening':
+                self._emit(session, 'listening_resumed', {'reason': 'voice_cancel'})
         else:
             if session.manual_mode:
                 self._emit(session, 'control.release_required', {'manual_mode': True, 'action': 'continue'})
@@ -4157,7 +4358,7 @@ class LiveService:
     def _invalidate_prepared(self, session: LiveSession, *, reason: str, keep_revision: int | None = None) -> int:
         count = 0
         for plan_id, plan in list(session.prepared.items()):
-            if plan.get('status') in ('invalidated', 'executed', 'verified', 'failed'):
+            if plan.get('status') in ('invalidated', 'running', 'executed', 'verified', 'failed'):
                 continue
             if keep_revision is not None and plan.get('intent_revision') == keep_revision:
                 continue
@@ -4187,9 +4388,12 @@ class LiveService:
                                     'target_window': None}
         if self.action_resolver is not None:
             try:
-                candidate = self.action_resolver(session.snapshot(), semantic, clause)
+                # A partial keeps the lock (it only prepares); a final order must not stop AXX from listening.
+                candidate = (self.action_resolver(session.snapshot(), semantic, clause) if partial
+                             else self._resolve_unlocked(session, semantic, clause))
                 if isinstance(candidate, dict):
                     resolved.update({k: candidate.get(k) for k in ('command_id', 'inputs', 'target_window', 'resolved', 'error',
+                                                                 'needs_observation', 'unmatched',
                                                                  'pointing', 'observation', 'overlay_annotation')})
             except Exception as exc:
                 resolved['resolve_error'] = str(exc)[:200]
@@ -4208,15 +4412,19 @@ class LiveService:
             'clause': clause[:600], 'partial': bool(partial), 'risk': semantic.get('risk'),
             'effect_class': request.get('effect'), 'status': 'prepared' if command_id else 'unresolved',
             'authorization': decision, 'operation_id': None, 'prepared_at': self.clock(),
-            'resolve_error': resolved.get('resolve_error'), 'target_window': resolved.get('target_window'),
+            'resolve_error': resolved.get('resolve_error') or (
+                None if resolved.get('needs_observation') else resolved.get('error')),
+            'needs_observation': resolved.get('needs_observation'), 'error': resolved.get('error'),
+            'unmatched': resolved.get('unmatched'), 'target_window': resolved.get('target_window'),
             'resolved': resolved.get('resolved'),
             'pointing': copy.deepcopy(resolved.get('pointing')),
             'observation': copy.deepcopy(resolved.get('observation')),
             'overlay_annotation': copy.deepcopy(resolved.get('overlay_annotation')),
         }
         key = f"{intent_revision}:{command_id}:{action}"
-        if key in session.prepared_by_intent and session.prepared.get(session.prepared_by_intent[key], {}).get('status') == 'prepared':
-            return session.prepared[session.prepared_by_intent[key]]
+        earlier = session.prepared.get(session.prepared_by_intent.get(key) or '', {})
+        if earlier.get('status') == 'prepared' and earlier.get('clause') == plan['clause']:
+            return earlier
         session.prepared[plan_id] = plan
         session.prepared_by_intent[key] = plan_id
         if len(session.prepared) > 60:
@@ -4237,9 +4445,28 @@ class LiveService:
             'prepare_ms': plan['prepare_ms'], 'executed': False})
         return plan
 
+    def _resolve_unlocked(self, session: LiveSession, semantic: dict[str, Any], clause: str) -> dict[str, Any]:
+        snapshot = session.snapshot()
+        self._lock.release()
+        try:
+            return self.action_resolver(snapshot, semantic, clause)
+        finally:
+            self._lock.acquire()
+
     def _authorization_request(self, session: LiveSession, semantic: dict[str, Any],
                                resolved: dict[str, Any], clause: str) -> dict[str, Any]:
         action = semantic.get('action')
+        binding = resolved.get('resolved') if isinstance(resolved.get('resolved'), dict) else {}
+        broker = self._broker()
+        if binding.get('matched') is True and binding.get('risk') and hasattr(broker, '_command_request'):
+            # Ask about exactly what CommandService will be asked for: a site is its address, not a missing window.
+            try:
+                return {**broker._command_request(resolved['command_id'], resolved.get('inputs') or {}, binding['risk'],
+                                                  resolved.get('target_window')), 'action': action}
+            except PermissionError:
+                # The window changed under us; without an identity the broker asks to look again.
+                return {'effect': 'input', 'action_id': resolved['command_id'], 'command': resolved['command_id'],
+                        'risk': binding['risk'], 'action': action, 'identity': {}}
         command_id = resolved.get('command_id') or semantic.get('command_id')
         inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else semantic.get('inputs') or {}
         effect = semantic.get('effect_class') or 'local_state'
@@ -4292,11 +4519,15 @@ class LiveService:
         return decision
 
     def _execute_reflex(self, session: LiveSession, utterance: dict[str, Any] | None, semantic: dict[str, Any],
-                        text: str, intent_revision: int, *, clause: str | None = None) -> dict[str, Any]:
+                        text: str, intent_revision: int, *, clause: str | None = None,
+                        approval: dict[str, Any] | None = None) -> dict[str, Any]:
         action = semantic.get('action')
+        from_model = bool((utterance or {}).get('from_model'))
+        # An early action stays silent while the owner is still talking.
+        say = (lambda *_args, **_kwargs: None) if (utterance or {}).get('quiet') else self._speak
         if session.manual_mode:
             return {'executed': False, 'reason': 'manual_control_active'}
-        origin_generation = (utterance or {}).get('generation_at_start', session.generation)
+        origin_generation, epoch, asked = (utterance or {}).get('generation_at_start', session.generation), session.order_epoch, session.awaiting_yes
         if origin_generation != session.generation:
             return {'executed': False, 'reason': 'stale_utterance_generation'}
         if session.closed or session.active_operation:
@@ -4312,7 +4543,9 @@ class LiveService:
         if action in ('pause', 'continue'):
             self._apply_session_control_action(session, semantic, utterance, intent_revision)
             return {'executed': True, 'effect': 'conversation'}
-        if intent_revision != session.tracker.intent_revision and intent_revision != session.intent_revision:
+        # A queued order was already final: new speech does not undo it, only a stop or a correction (generation) does.
+        if (not (utterance or {}).get('queued') and intent_revision != session.tracker.intent_revision
+                and intent_revision != session.intent_revision):
             self._emit(session, 'action_deferred', {'reason': 'stale_intent_revision', 'action': action})
             return {'executed': False, 'reason': 'stale_intent_revision'}
         clause_text = clause or text
@@ -4323,9 +4556,15 @@ class LiveService:
             candidate = session.prepared.get(plan_id)
             if candidate and candidate.get('status') == 'prepared' and candidate.get('intent_revision') == intent_revision:
                 plan = candidate
+        just_resolved = plan is None and self.action_resolver is not None
         if plan is None:
             plan = self._prepare_action(session, utterance, semantic, clause_text, partial=False,
                                         intent_revision=intent_revision)
+            just_resolved = just_resolved and bool(plan) and plan.get('partial') is False
+            if session.manual_mode or session.closed or session.active_operation or session.generation != origin_generation:
+                if plan:
+                    plan['status'] = 'invalidated'
+                return {'executed': False, 'reason': 'cancelled_before_dispatch'}
         if plan is None:
             plan = {'plan_id': 'plan-' + uuid.uuid4().hex[:12], 'intent_revision': intent_revision,
                     'generation': session.generation, 'action': action,
@@ -4343,7 +4582,13 @@ class LiveService:
         resolved = {'command_id': plan.get('command_id'), 'inputs': dict(plan.get('inputs') or {}),
                     'pointing': plan.get('pointing'), 'observation': plan.get('observation'),
                     'overlay_annotation': plan.get('overlay_annotation'),
-                    'target_window': plan.get('target_window'), 'resolved': plan.get('resolved')}
+                    'target_window': plan.get('target_window'), 'resolved': plan.get('resolved'),
+                    'needs_observation': plan.get('needs_observation'), 'error': plan.get('error'),
+                    'unmatched': plan.get('unmatched'), 'resolve_error': plan.get('resolve_error')}
+        if plan.get('unmatched'):
+            # It sounded like an order but nothing here does it: the model answers instead.
+            plan['status'] = 'invalidated'
+            return {'executed': False, 'reason': 'unmatched'}
         if semantic.get('action') == 'switch_window' and isinstance(semantic.get('window'), dict):
             w = semantic['window']
             resolved['target_window'] = {k: w.get(k) for k in ('window_id', 'pid', 'title', 'process_name', 'app_key')}
@@ -4358,9 +4603,9 @@ class LiveService:
             'clause': clause_text[:400], 'generation': session.generation})
         self._presence.attention(session.presence_session_id, mode='preparing')
         self._emit(session, 'interaction_ready', {'plan_id': plan['plan_id']})
-        if self.action_resolver is not None:
+        if self.action_resolver is not None and not just_resolved:
             try:
-                fresh = self.action_resolver(session.snapshot(), semantic, clause_text)
+                fresh = self._resolve_unlocked(session, semantic, clause_text)
                 if not isinstance(fresh, dict):
                     raise ValueError('Resolución de acción inválida.')
                 # Never inherit a stale partial's target or arguments.
@@ -4382,11 +4627,14 @@ class LiveService:
         plan['resolved'] = resolved.get('resolved')
         for key in ('pointing', 'observation', 'overlay_annotation'):
             plan[key] = copy.deepcopy(resolved.get(key))
-        if decision.get('decision') != 'ALLOW':
-            self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
-            return {'executed': False, 'reason': decision.get('reason_code'), 'decision': decision.get('decision')}
+        if from_model and decision.get('decision') == 'DENY':
+            # Without permission a model must not learn which programs or tabs are open.
+            message = self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
+            return {'executed': False, 'reason': decision.get('reason_code'), 'decision': 'DENY', 'error': message}
+        if label := (resolved.get('resolved') or {}).get('label'):
+            semantic = {**semantic, 'speech': f'Le di a {label}.'}
         if resolved.get('resolve_error') or not command_id:
-            message = resolved.get('resolve_error') or 'No pude resolver una acción tipada para esa orden.'
+            message = resolved.get('resolve_error') or resolved.get('error') or 'No pude resolver una acción tipada para esa orden.'
             plan['status'] = 'failed'
             plan['error'] = message
             self._write_action_receipt(session, plan, {'state': 'failed', 'error': {'message': message}},
@@ -4394,18 +4642,56 @@ class LiveService:
             self._emit(session, 'action_failed', {
                 'plan_id': plan['plan_id'], 'intent_revision': intent_revision,
                 'action': action, 'command_id': command_id, 'error': message[:600], 'verified': False})
-            self._speak(session, 'No pude ejecutar esa acción con seguridad.', kind='error')
+            say(session, message[:240], kind='error')
             session.state = 'listening' if session.audio_active else 'idle'
-            return {'executed': False, 'reason': 'unresolved'}
+            return {'executed': False, 'reason': 'unresolved', 'error': message[:240]}
         if resolved.get('needs_observation') is True:
             plan['status'] = 'invalidated'
+            message = str(resolved.get('error') or 'Necesito observar la ventana autorizada antes de hacerlo.')[:240]
             self._emit(session, 'needs_observation', {
                 'plan_id': plan['plan_id'], 'action': action, 'command_id': command_id,
                 'intent_revision': intent_revision,
                 'reason': 'Necesito una observación autorizada y actual de la ventana antes de actuar.'})
-            self._speak(session, 'Necesito observar la ventana autorizada antes de hacerlo.', kind='clarification')
+            say(session, message, kind='clarification')
             session.state = 'listening' if session.audio_active else 'idle'
-            return {'executed': False, 'reason': 'needs_observation'}
+            return {'executed': False, 'reason': 'needs_observation', 'error': message}
+        if decision.get('decision') != 'ALLOW':
+            message = self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
+            return {'executed': False, 'reason': decision.get('reason_code'), 'decision': decision.get('decision'), 'error': message}
+        # What «sí» was said to: the same act on the same window, looked at again now.
+        signature = json.dumps([command_id, label, {k: v for k, v in inputs.items() if k not in ('observation_id', 'x', 'y')}], sort_keys=True, default=str)
+        if approval and approval['signature'] != signature:
+            plan['status'] = 'invalidated'
+            message = 'Ahora hay otra ventana delante, así que no lo hice. Dímelo otra vez.'
+            say(session, message, kind='clarification')
+            self._resume_listening(session, 'approval_changed')
+            return {'executed': False, 'reason': 'approval_changed', 'error': message}
+
+        def ask_owner(question: str) -> dict[str, Any]:
+            plan['status'] = 'awaiting_permission'
+            waiting = session.awaiting_yes
+            if from_model and waiting and waiting['signature'] != signature and self.clock() < waiting['until']:
+                # One question at a time: his «sí» must mean the one he heard.
+                return {'executed': False, 'reason': 'permission_required',
+                        'error': f'Primero falta que el usuario conteste «{waiting["question"]}». Espera su respuesta y vuelve a pedir esto.'}
+            session.awaiting_yes = {'semantic': semantic, 'clause': clause_text, 'signature': signature, 'rest': [], 'question': question,
+                                    'label': label or '', 'from_model': from_model, 'at': self.clock(), 'until': self.clock() + 30}
+            self._emit(session, 'action_awaiting_permission', {
+                'plan_id': plan['plan_id'], 'intent_revision': intent_revision, 'action': action, 'command_id': command_id,
+                'clause': clause_text[:400], 'pending': True, 'say_yes': True, 'question': question, 'executed': False})
+            say(session, question, kind='permission')
+            if not session.tts_active:
+                self._resume_listening(session, 'waiting_for_yes')
+            return {'executed': False, 'reason': 'needs_yes', 'error': f'Falta el «sí» del usuario. Pregúntale «{question}» y espera su '
+                    'respuesta antes de pedir otra cosa: cuando diga «sí», AXX hace este paso solo.' if from_model else question}
+
+        if from_model and (url := str(inputs.get('url') or '')) and url not in SITES.values() and not url.startswith('https://open.spotify.com/search/'):
+            # Any address the model makes up can carry what it has read on this PC, even in the host name.
+            host = urlsplit(url)
+            if host.path.strip('/') or host.query or host.fragment:
+                plan['status'] = 'invalidated'
+                return {'executed': False, 'reason': 'address_refused', 'error': 'Esa dirección la tiene que abrir el usuario.'}
+            return ask_owner(f'¿Abro {host.netloc}?')
         if self.action_executor is None:
             plan['status'] = 'failed'
             self._emit(session, 'action_failed', {
@@ -4443,6 +4729,7 @@ class LiveService:
             plan['status'] = 'invalidated'
             return {'executed': False, 'reason': 'cancelled_before_dispatch'}
         executor_plan = {**plan, 'operation_id': operation_id,
+                         'owner_order': not from_model, 'owner_said_yes': approval is not None,
                          'expected_intent_revision': expected_intent,
                          'expected_generation': expected_generation,
                          'presence_session_id': session.presence_session_id,
@@ -4493,13 +4780,24 @@ class LiveService:
                     or receipt.get('command_id', command_id) != command_id):
                 error_text = 'El recibo no corresponde a esta operación.'
             needs_permission = bool(receipt.get('needs_permission'))
+            if from_model and not needs_permission and session.awaiting_yes is asked:
+                # The conversation moved on to something else: a later «sí» is not about the old question.
+                session.awaiting_yes = None
+            if needs_permission and receipt.get('approvable') and not error_text and session.order_epoch == epoch and not (
+                    session.closed or session.paused or session.emergency_stopped or session.manual_mode):
+                if from_model and not utterance.get('in_words'):
+                    # Bare coordinates or keys cannot be put to the owner as a question he understands.
+                    return {'executed': False, 'reason': 'permission_required', 'error': 'Pídelo con tool «order» y las palabras del usuario.'}
+                spoken = str(semantic.get('speech') or '').rstrip('.')
+                return ask_owner(f'¿Le doy a {label}?' if label else '¿Lo escribo?' if action == 'type_text'
+                            else f'¿{spoken}?' if action in ('hotkey', 'scroll', 'back') and spoken else '¿Lo hago?')
             if needs_permission and not stale and not error_text:
                 plan['status'] = 'awaiting_permission'
-                self._emit_authorization_stop(session, utterance, plan, semantic, {
+                message = self._emit_authorization_stop(session, utterance, plan, semantic, {
                     'decision': 'ASK', 'category': 'ASK_ONCE', 'reason_code': 'EXECUTOR_PERMISSION_REQUIRED',
                     'reason': str(receipt.get('reason') or receipt.get('content') or 'Se requiere autorización.')[:400]},
                     intent_revision)
-                return {'executed': False, 'reason': 'permission_required'}
+                return {'executed': False, 'reason': 'permission_required', 'error': message}
             state = str(receipt.get('state') or '')
             error_obj = receipt.get('error') if isinstance(receipt.get('error'), dict) else None
             verified = not error_text and not needs_permission and verified_command_receipt(receipt)
@@ -4543,12 +4841,32 @@ class LiveService:
                 self._presence.attention(session.presence_session_id, mode='verifying')
                 self.budget_action_without_inference(session)
                 speech = self._verified_speech(semantic, receipt)
-                self._speak(session, speech, kind='action_result')
+                say(session, speech, kind='action_result')
                 session.state = 'listening' if session.audio_active and not session.tts_active else session.state
                 if session.audio_active and not session.tts_active:
                     self._emit(session, 'listening_resumed', {'reason': 'action_verified'})
                 return {'executed': True, 'verified': True, 'operation_id': real_operation,
                         'receipt': plan['receipt'], 'elapsed_ms': elapsed}
+            evidence = receipt.get('evidence') if isinstance(receipt.get('evidence'), dict) else {}
+            if (not error_text and state == 'unknown' and evidence.get('accepted') is True
+                    and evidence.get('verification') in ('input_delivery_only', 'os_handoff')):
+                # Windows took the key or the launch, but nothing here can read its effect: say what was sent, never that it worked.
+                plan['status'] = 'executed'
+                plan['receipt'] = self._sanitize_receipt(receipt)
+                self._write_action_receipt(session, plan, receipt, clause_text, verified=False)
+                launched = evidence['verification'] == 'os_handoff'
+                self._emit(session, 'action_delivered', {
+                    'plan_id': plan['plan_id'], 'operation_id': real_operation, 'intent_revision': intent_revision,
+                    'generation': expected_generation, 'action': action, 'command_id': command_id, 'inputs': inputs,
+                    'verified': False, 'receipt': plan['receipt'], 'inference': False})
+                if action == 'scroll':
+                    session.context['last_scroll_direction'] = 'up' if inputs.get('delta_y', 0) > 0 else 'down'
+                if not stale:
+                    say(session, 'Lo mandé a abrir, pero todavía no veo su ventana.' if launched
+                        else str(semantic.get('speech') or 'Enviado.'), kind='action_result')
+                    session.state = 'listening' if session.audio_active and not session.tts_active else session.state
+                return {'executed': True, 'verified': False, 'delivered': True, 'operation_id': real_operation,
+                        'receipt': plan['receipt']}
             # Failed / unverified / unknown effect: never claim success.
             message = error_text or (error_obj or {}).get('message') or receipt.get('message') or 'La acción no se completó o no pudo verificarse.'
             plan['status'] = 'failed'
@@ -4562,7 +4880,8 @@ class LiveService:
                 'error': str(message)[:600], 'receipt': plan['receipt'], 'verified': False,
                 'inference': False})
             if not stale:
-                self._speak(session, 'No pude completar esa acción; no la marqué como realizada.', kind='error')
+                say(session, f'No pude completarlo: {str(message)[:200]}' if message else
+                    'No pude completar esa acción; no la marqué como realizada.', kind='error')
                 session.state = 'listening' if session.audio_active and not session.tts_active else 'idle'
             return {'executed': False, 'reason': 'failed', 'verified': False, 'error': str(message)[:300]}
 
@@ -4599,7 +4918,8 @@ class LiveService:
 
     def _verified_speech(self, semantic: dict[str, Any], receipt: dict[str, Any]) -> str:
         content = receipt.get('content') if isinstance(receipt.get('content'), str) else None
-        if content and content.strip():
+        # «completé «Entrada sobre ventana observada»» is a receipt title, not something to say out loud.
+        if content and content.strip() and not content.startswith('Listo, completé «'):
             return content.strip()[:600]
         return str(semantic.get('speech') or 'Listo, la acción quedó verificada.').strip()[:600]
 
@@ -4646,8 +4966,12 @@ class LiveService:
 
     def _emit_authorization_stop(self, session: LiveSession, utterance: dict[str, Any] | None,
                                  plan: dict[str, Any], semantic: dict[str, Any],
-                                 decision: dict[str, Any], intent_revision: int) -> None:
+                                 decision: dict[str, Any], intent_revision: int) -> str:
         status = decision.get('decision')
+        message = {'ASK': 'Necesito tu autorización para hacerlo. Actívala en el modo de asistencia de este chat.',
+                   'REQUIRE_REOBSERVATION': 'Necesito observar de nuevo el objetivo antes de actuar.',
+                   'REQUIRE_OS_AUTH': 'Windows necesita tu autenticación para continuar.', 'WAIT_RESOURCE': '',
+                   }.get(status, 'No puedo hacerlo con la autorización actual.')
         base = {'plan_id': plan.get('plan_id'), 'intent_revision': intent_revision,
                 'action': semantic.get('action'), 'command_id': plan.get('command_id') or semantic.get('command_id'),
                 'inputs': plan.get('inputs') or semantic.get('inputs') or {},
@@ -4661,25 +4985,24 @@ class LiveService:
             plan['status'] = 'awaiting_permission'
             self._emit(session, 'permission_required', {**base, 'ask': True})
             self._emit(session, 'action_awaiting_permission', {**base, 'pending': True})
-            self._speak(session, 'Necesito tu autorización para hacerlo. La acción quedó preparada.', kind='permission')
         elif status == 'REQUIRE_REOBSERVATION':
             plan['status'] = 'awaiting_observation'
             self._emit(session, 'needs_observation', {**base, 'pending': True})
-            self._speak(session, 'Necesito observar de nuevo el objetivo antes de actuar.', kind='clarification')
         elif status == 'REQUIRE_OS_AUTH':
             plan['status'] = 'awaiting_os_auth'
             self._emit(session, 'os_auth_required', {**base, 'pending': True})
-            self._speak(session, 'Windows necesita tu autenticación para continuar.', kind='permission')
         elif status == 'WAIT_RESOURCE':
             plan['status'] = 'waiting_resource'
             self._emit(session, 'wait_resource', {**base, 'pending': True})
         else:
             plan['status'] = 'denied'
             self._emit(session, 'action_denied', {**base, 'denied': True, 'reason': decision.get('reason')})
-            self._speak(session, 'No puedo hacerlo con la autorización actual.', kind='permission')
+        if message and not (utterance or {}).get('quiet'):
+            self._speak(session, message, kind='permission')
         if not session.tts_active and session.audio_active and not session.paused:
             session.state = 'listening'
             self._emit(session, 'listening_resumed', {'reason': 'authorization_required'})
+        return message
 
     # ------------------------------------------------------------------
     # TTS streaming phrases + heard-only memory
@@ -4789,7 +5112,7 @@ class LiveService:
         if classification['type'] == 'BACKCHANNEL':
             session.utterance = None
             return update
-        if classification['type'] in ('CORRECTION', 'CHANGE_TARGET') and update['analysis']['executable']:
+        if classification['type'] in ('CORRECTION', 'CHANGE_TARGET') and (update['analysis']['executable'] or proto.stop_lead(text)):
             # The corrected instruction becomes the new intent under a new revision.
             utterance['generation_at_start'] = session.generation
             corrected = str(classification.get('corrected_text') or text).strip()
@@ -4919,6 +5242,7 @@ class LiveService:
         # active unverified operation for corrections, preserve verified effects.
         session.intent_revision += 1
         session.generation += 1
+        session.order_epoch += 1
         self._invalidate_prepared(session, reason='barge_in_' + kind.lower())
         cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower()) if kind in ('CORRECTION', 'CHANGE_TARGET') else []
         self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
@@ -4933,6 +5257,8 @@ class LiveService:
         session.barge_in_pending = None
 
     def _cancel_active_work(self, session: LiveSession, *, reason: str) -> list[str]:
+        session.order_epoch += 1
+        session.awaiting_yes = None
         cancelled: list[str] = []
         active = session.active_operation
         if active and active.get('operation_id'):
@@ -5018,9 +5344,9 @@ class LiveService:
                         'risk': 'local_state', 'speech': f"Cerré {args['application']}."}
         elif tool == 'scroll':
             semantic = {'kind': 'reflex', 'action': 'scroll', 'command_id': 'axx.desktop.input',
-                        'inputs': {'direction': args['direction'], 'magnitude': args['magnitude']},
+                        'inputs': {}, 'direction': args['direction'], 'magnitude': args['magnitude'],
                         'effect_class': 'input', 'risk': 'local_state',
-                        'speech': 'Hecho, desplazamiento verificado.' if False else 'Desplazamiento preparado.'}
+                        'speech': 'Bajo.' if args['direction'] == 'down' else 'Subo.'}
         elif tool == 'focus_window':
             semantic = {'kind': 'reflex', 'action': 'switch_window', 'command_id': 'axx.desktop.window.focus',
                         'inputs': {'window_id': args['window_id'], 'pid': args['pid']},
@@ -5030,7 +5356,7 @@ class LiveService:
             semantic = {'kind': 'reflex', 'action': 'back' if args['keys'] == ['Alt', 'Left'] else 'hotkey',
                         'command_id': 'axx.desktop.input', 'inputs': {'action': 'hotkey', 'keys': args['keys']},
                         'effect_class': 'input', 'risk': 'local_state', 'requires_observation': True,
-                        'speech': 'Atajo preparado.'}
+                        'speech': 'Listo, tecla enviada.'}
         elif tool in ('click_point', 'point'):
             semantic = {'kind': 'reflex', 'action': tool, 'command_id': 'axx.desktop.input' if tool == 'click_point' else 'axx.desktop.pointer.move',
                         'inputs': args, 'point': {'x': args['x'], 'y': args['y']},
@@ -5040,14 +5366,58 @@ class LiveService:
             return {'ok': False, 'call_id': call['call_id'], 'reason': 'tool_not_mapped'}
         # Typed fragments share REFLEX admission, cancellation and verification.
         synthetic = {'id': f"tool-{call['call_id']}", 'first_voice_at': self.clock(),
-                     'generation_at_start': session.generation}
-        result = self._execute_reflex(session, synthetic, semantic, f"tool:{tool}", session.tracker.intent_revision)
-        call['state'] = 'verified' if result.get('verified') else 'failed'
+                     'generation_at_start': session.generation, 'from_model': True}
+        spoken = {'open_app': 'Abre ', 'close_app': 'Cierra '}.get(tool)
+        result = self._execute_reflex(session, synthetic, semantic, spoken + args['application'] if spoken else f"tool:{tool}",
+                                      session.tracker.intent_revision)
+        call['state'] = 'verified' if result.get('verified') else 'delivered' if result.get('delivered') else 'failed'
         call['verified'] = bool(result.get('verified'))
         outcome = {'call_id': call['call_id'], 'tool': tool, 'verified': call['verified'],
                    'state': call['state'], 'receipt': result.get('receipt')}
+        if result.get('delivered'):
+            outcome['delivered'] = True
         self._emit(session, 'tool_action_result', outcome)
         return {'ok': True, **outcome, 'result': result}
+
+    def _execute_order_tool(self, session: LiveSession, call_id: str, text: str) -> dict[str, Any]:
+        """Gemini repeats the owner's words; the same local rules as his voice decide what they do, one step at a time."""
+        if session.manual_mode:
+            return {'ok': False, 'reason': 'manual_control_active'}
+        if text.startswith('/') or not proto.classify_speech(text)['executable']:
+            return {'ok': False, 'reason': 'Eso no es una orden clara.'}
+        steps: list[dict[str, Any]] = []
+        result: dict[str, Any] = {}
+        epoch, clauses = session.order_epoch, proto.split_clauses(text)[:8]
+        for number, clause in enumerate(clauses):
+            semantic = proto.resolve_reflex(clause, session.context)
+            if session.order_epoch != epoch or session.closed:
+                result = {'error': 'El usuario lo interrumpió.'}
+            elif session.yes_done and session.yes_done[0] == proto.plain(clause) and self.clock() - session.yes_done[1] < 3:
+                # The owner's «sí» already did this one; Gemini asks again because it heard the same word. Only once.
+                session.yes_done = None
+                result = {'executed': True, 'verified': False, 'delivered': True}
+            elif re.search(r'https?://|\w\.\w+[/?#]', clause):
+                # A full address can carry what the model has read out of this PC.
+                result = {'error': 'Esa dirección la tiene que abrir el usuario.'}
+            elif semantic.get('kind') != 'reflex' or semantic.get('action') in ('pause', 'continue'):
+                result = {'error': str(semantic.get('speech') or 'No sé hacer ese paso todavía.')}
+            elif semantic.get('model_safe') is False:
+                result = {'error': 'Eso lo tiene que hacer el usuario: escribir, pegar, borrar o dar Enter.'}
+            else:
+                synthetic = {'id': f'tool-{call_id}-{number}', 'first_voice_at': self.clock(),
+                             'generation_at_start': session.generation, 'queued': True, 'from_model': True, 'in_words': True}
+                result = self._execute_reflex(session, synthetic, semantic, clause, session.tracker.intent_revision)
+                if result.get('reason') == 'unmatched':
+                    result = {'error': 'No sé hacer ese paso todavía.'}
+            steps.append({'step': clause[:120], 'done': bool(result.get('executed')), 'verified': bool(result.get('verified')),
+                          **({} if result.get('executed') else {'error': str(result.get('error') or result.get('reason') or '')[:200]})})
+            if not result.get('executed'):
+                break
+        done = all(step['done'] for step in steps)
+        verified = done and all(step['verified'] for step in steps)
+        return {'ok': done, 'verified': verified, **({'delivered': True} if done and not verified else {}),
+                'state': 'verified' if verified else 'delivered' if done else 'failed',
+                'steps': steps, 'result': result, 'receipt': result.get('receipt')}
 
     # ------------------------------------------------------------------
     # Perception / grounding (bounded frames, no raw images stored/sent)
@@ -5743,6 +6113,7 @@ class LiveService:
             pass
         self._asr_executor.shutdown(wait=False, cancel_futures=True)
         self._native_executor.shutdown(wait=False, cancel_futures=True)
+        self._reason_executor.shutdown(wait=False, cancel_futures=True)
         try:
             self.native_meter.close()
         except Exception:

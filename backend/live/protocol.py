@@ -450,7 +450,7 @@ REFLEX_ACTIONS = {
 
 APP_ALIASES = {
     'google chrome': 'chrome', 'chrome': 'chrome', 'crom': 'chrome', 'crome': 'chrome',
-    'croncil': 'chrome', 'cronchil': 'chrome', 'chorome': 'chrome', 'cum': 'chrome',
+    'cronch': 'chrome', 'croncil': 'chrome', 'cronchil': 'chrome', 'chorome': 'chrome', 'cum': 'chrome',
     'navegador chrome': 'chrome', 'google': 'chrome',
     'potifi': 'spotify', 'potify': 'spotify', 'spotifay': 'spotify',
     'espotifi': 'spotify', 'espotifai': 'spotify', 'espotify': 'spotify', 'spotifai': 'spotify',
@@ -474,7 +474,7 @@ NEGATION_RE = re.compile(
     r'\bno\s+(?:abras|abrir|cierres|cerrar|ejecutes|ejecutar|hagas|hacer|toques|tocar|'
     r'busques|buscar|env[ií]es|enviar|compres|comprar|borres|borrar|elimines|eliminar|'
     r'publiques|publicar|sigas|seguir|pongas|poner|muevas|mover|uses|usar)\b|'
-    r'\bno\s+lo\s+hagas\b|\bno\s+quiero\s+que\s+(?:abras|cierres|ejecutes|busques|env[ií]es)\b|'
+    r'\bno\s+l[oa]s?\s+(?:hagas|abras|cierres|toques|pongas|muevas|quites|borres|env[ií]es)\b|\bno\s+quiero\s+que\s+(?:abras|cierres|ejecutes|busques|env[ií]es)\b|'
     r'\b(?:todav[ií]a|aun)\s+no\s+(?:abras|cierres|ejecutes|lo\s+hagas)\b', re.I)
 QUESTION_RE = re.compile(
     r'^(?:[\s¿¡]*)(?:qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde|por\s+qu[eé]|qui[eé]n|cu[aá]l|'
@@ -484,18 +484,168 @@ REPORTED_RE = re.compile(
     r'dice\s+que|escribi[oó]\s+que|texto\s+citar|la\s+cita|citando)\b', re.I)
 CONDITIONAL_RE = re.compile(r'^(?:[\s¡¿]*)(?:si|en\s+caso\s+de\s+que|a\s+menos\s+que|cuando)\b', re.I)
 QUOTED_FULL_RE = re.compile(r'''^[\s]*[«"“'\u2018][^«»"“”'\u2019]+[»"”'\u2019][\s.!?]*$''')
+_CLAUSE_VERB = (
+    r'(?:busca(?:r|me)?|b[uú]scame|abr(?:e|ir|eme)|[aá]breme|cierra(?:me)?|ci[eé]rrame|cerrar|env[ií]a|enviar|escrib(?:e|ir|eme)|escr[ií]beme|haz(?:me)?|'
+    r'hacer|pon(?:er|me|le|lo|la)?|googlea|s[uú]be(?:le|me)?|b[aá]ja(?:le|me)?|ve(?:te)?|entra(?:r)?|m[eé]tete|ll[eé]vame|muestra(?:me)?|mu[eé]strame|se[nñ][aá]la(?:me)?|'
+    r'reprod[uú]ce(?:me)?|minimiza(?:la|lo)?|minim[ií]zal[oa]|maximiza(?:la|lo)?|maxim[ií]zal[oa]|cambia(?:te)?|pasa(?:la|lo|te)?|mueve(?:la|lo)?|m[uú]evel[oa]|quita|teclea|silencia|pausa|recarga|refresca|copia|pega|presiona|pulsa|dale|abras|cierres|busques|pongas|subas|bajes|entres|vayas|minimices|maximices)'
+)
 COMPOSITE_SPLIT_RE = re.compile(
-    r'\s*(?:;|\n+|\s+(?:y\s+)?(?:luego|despu[eé]s)\s*,?\s+|\s+y\s+(?=busca|buscar|abre|abrir|cierra|cerrar|'
-    r'env[ií]a|enviar|escribe|escribir|haz|hacer|pon|poner|sube|baja|ve|muestra|se[nñ]ala|reproduce)\b)\s*',
+    r'\s*(?:;|\n+|[\s,.]+(?:y\s+|e\s+)?(?:luego|despu[eé]s(?!\s+de)|entonces)\s*,?\s+(?:me\s+)?(?=' + _CLAUSE_VERB + r'\b)|'
+    r'[,.]?\s+(?:y|e)\s+(?:tambi[eé]n\s+|adem[aá]s\s+|que\s+|me\s+|ah[ií]\s+)*(?=' + _CLAUSE_VERB + r'\b)|[,.]\s+(?=' + _CLAUSE_VERB + r'\b))\s*',
     re.I)
 
 
-def split_clauses(text: Any) -> list[str]:
+_FILLER_ONLY = re.compile(r'(?:(?:okay|okey|ok|oye|hey|hola|axx|mira|escucha|a\s+ver|por\s+esto|por\s+eso|entonces|ahora|por\s+favor|porfa|'
+                          r'disculpa|perdona|bueno|pues|dale|si|ya|gracias|perfecto|bien|primero|eh|este|no|espera(?:te)?|perdon|mejor|digo)[\s,.]*)+')
+# «abre Chrome abre YouTube»: people chain orders without «y»; only after a first order that opens or closes.
+_RUN_ON_RE = re.compile(r'(?<!que)(?<!donde)(?<!\bse)(?<!\by)(?<!\bo)\s+(?=(?:abre|[aá]breme|cierra|ci[eé]rrame|busca|b[uú]scame|ponl[oa]|maxim[ií]zal[oa]|minim[ií]zal[oa])\b)', re.I)
+_SIDE_BY_SIDE = re.compile(r'(?:pon|coloca|ponme|abre)\s+(.+?)\s+y\s+(.+?)\s+(?:lado\s+a\s+lado|uno\s+al\s+lado\s+del\s+otro|juntos)[.!\s]*', re.I)
+_OPENS_SITE = re.compile(r'(?:(?:me\s+)?(?:puedes|podrias|quiero(?:\s+que)?|necesito(?:\s+que)?)\s+)?(?:abre|abreme|abras|abrir|entra\s+a|entra\s+en|ve\s+a|vete\s+a|metete\s+(?:a|en))\s+(?:el\s+|la\s+|los\s+|las\s+|mis?\s+)?(.{2,40})')
+_WEB_SEARCH = re.compile(r'(?:google\s+)?(?:chrome|edge|firefox|brave|opera|bing|duckduckgo|internet|google)|(?:(?:una|otra|nueva)\s+)*(?:navegador|pestana|pagina|ventana)(?:\s+nueva)?')
+_SEARCH_INSIDE = re.compile(r'(?:busca|buscame|encuentra)\s+.+\s+dentro\s+de\s+.+|(?:busca|buscame|encuentra)\s+.+\s+en\s+(?:el\s+|la\s+)?(?:whatsapp|telegram|discord|word|excel|outlook|gmail|drive|antigravity|instagram|facebook|amazon)|'
+                            r'(?:busca|buscame|encuentra)\s+(?:algo\s+)?en\s+(?:el\s+|la\s+|los\s+|las\s+|mis?\s+)?(?:google\s+drive|whatsapp|telegram|discord|word|excel|outlook|gmail|drive|antigravity|instagram|facebook|amazon|'
+                            r'archivos|documentos|descargas|correos?|mensajes|fotos|carpetas?|pc|computadora)\b.*')
+_OPEN_THERE = re.compile(r'(.*?\b(?:abre|[aá]breme)\s+)(.+?)\s+en\s+(?:la\s+(?:otra|segunda)\s+pantalla|el\s+(?:otro|segundo)\s+monitor)[.!\s]*', re.I)
+
+
+_KNOWN_AFTER_SEE = r'(?:(?:la|el)\s+)?(?:excel|word|chrome|spotify|calculadora|notepad|configuraci[oó]n)(?:\W+(?:por\s+favor|porfa|ahora|ya|gracias))*\W*$'
+_OPENER_RE = re.compile(
+    r'^[\s¡]*(?:(?:oye|hey|hola|axx|okay|okey|ok|bueno|pues|eh|este|primero|por\s+favor|porfa|disculpa|perdona|escucha|entonces)[\s,.:]+(?=\w)|'
+    rf'a\s+ver[\s,]+(?!{_KNOWN_AFTER_SEE})(?=\w)|'
+    # «dale play» and «mira eso» are complete; «dale, abre…» and «mira, abre…» only lead into the order.
+    r's[ií]\s*[,.]\s*(?=\w)|(?:dale|mira|ya|anda|perfecto|gracias|listo)(?:\s*[,.]\s*(?=\w)|\s+(?=(?:me\s+)?(?:puedes|quiero|necesito|abre|[aá]breme|cierra|ci[eé]rrame|busca|b[uú]scame|pon|ponme|entra|escribe|minimiza|maximiza|cambia)\b)))+', re.I)
+_CLOSER_RE = re.compile(r'(?:[\s,.]+(?:por\s+favor|porfa|gracias)|(?<!\bde)(?<!\bhasta)(?<!\bpor)(?<!\by)[\s,]+(?:ahora(?:\s+mismo)?|ya))+[\s.!]*$', re.I)
+
+
+# He stops what is under way, alone or before anything else he says.
+_STOP = r'(?:(?:ya\s+)?(?:para(?:te)?|p[aá]rate|det[eé]nte|det[eé]n|stop|basta)(?:\s+(?:todo|ah[ií]|eso|ya|un\s+(?:momento|segundo|chin|poco)))*|no\s+sigas|cancela(?:lo)?(?:\s+(?:eso|todo))?|olv[ií]dalo|olvida\s+eso|d[eé]jalo(?:\s+as[ií])?|deja\s+eso)'
+_STOP_LEAD = re.compile(rf'[\s¡]*(?:(?:no|axx|oye)[\s,]+)*({_STOP})(?:\s+ya)?(?:[\s,.!]+(?:{_STOP}|ya)\b)*(?:\s*[,.;!]+\s*(?:y\s+)?|\s+y\s+|\s*$)', re.I)
+_YES_WORD = r'(?:si|sip|dale|ok|okey|okay|haz(?:lo|la)|hagal[oa]|claro(?:\s+que\s+si)?|adelante|confirmo|correcto|exacto|vale|por\s+supuesto|de\s+una|(?:es)?ta\s+bien|(?:asi|eso)\s+mismo)'
+_YES_RE = re.compile(rf'(?:(?:por\s+favor|porfa|ya|axx|pues)[\s,.!]+)*{_YES_WORD}(?:[\s,.!]+(?:{_YES_WORD}|por\s+favor|porfa|ya|axx|gracias|pues|senor(?:a|ita)?))*[\s,.!]*')
+_YES_LEAD = re.compile(rf'{_YES_WORD}(?:[\s,.!]+{_YES_WORD})*[\s,.!]+')
+_NO_RE = re.compile(r'(?:no|nop|mejor\s+no|dejalo|cancela(?:lo)?|nada)(?:[\s,.!]+(?:no|gracias|lo\s+hagas|asi|dejalo|nada|eso|mejor|axx))*[\s,.!]*')
+_TOOK_BACK = re.compile(r'(?:,\s*|(?<=\w)\s+)(?:(?:ay|ah|oh)\s+)?(?:no|perd[oó]n|digo|mentira|me\s+equivoqu[eé])(?:[\s,]+(?:no|perd[oó]n|digo|mejor|espera(?:te)?|mentira))*[\s,.]*$', re.I)
+_DICTATES = re.compile(r'(?:^|[,.;]\s*|\b(?:y|luego|despu[eé]s)\s+)(?:escribe|escr[ií]beme|teclea|dicta)\s', re.I)
+_SEARCHES = re.compile(r'(?:b[uú]sca(?:me|r)?|googlea(?:me)?|encuentra)\b', re.I)
+_ASKS = re.compile(r'\b(?:c[oó]mo|qu[eé]|cu[aá]l(?:es)?|cu[aá]ndo|cu[aá]nt[oa]s?|d[oó]nde|qui[eé]n)\b', re.I)
+_INFINITIVE = re.compile(r'(?:abrir|cerrar|buscar|poner|entrar|escribir|hacer|enviar|cambiar|subir|bajar)\b', re.I)
+
+
+def stop_lead(text: Any) -> dict[str, Any] | None:
     raw = _clean_text(text)
+    raw = _OPENER_RE.sub('', raw).strip() or raw
+    raw = _CLOSER_RE.sub('', raw).strip() or raw
+    match = _STOP_LEAD.match(raw)
+    if not match:
+        return None
+    rest = raw[match.end():].strip()
+    if _FILLER_ONLY.fullmatch(plain(rest)) or re.match(r'(?:no|nada)\b', rest, re.I):
+        rest = ''
+    return {'rest': rest, 'hold': not rest and bool(re.match(r'(?:ya\s+)?(?:para|det|stop|basta)|no\s+sigas', plain(match[1])))}
+
+
+def yes_or_no(text: Any, clause: str = '', label: str = '') -> bool | None:
+    """The answer to «¿Cierro la pestaña?»: also «sí, ciérrala», «sí, ciérrame esa» or «sí, cierra la pestaña»."""
+    low = plain(_clean_text(text))
+    if _YES_RE.fullmatch(low):
+        return True
+    if _NO_RE.fullmatch(low):
+        return False
+    if lead := _YES_LEAD.match(low):
+        rest = plain(bare_order(low[lead.end():])).strip(' ,.!')
+        same = re.fullmatch(r'(\w{3,})(?:\s+(?:es[aeo]|est[aeo]|ahi|aqui|ya|pues|rapido))*', rest)
+        if rest == plain(bare_order(clause)).strip(' ,.!') or same and any(
+                word[:3] == same[1][:3] for word in re.findall(r'\w{3,}', plain(f'{clause} {label}'))):
+            return True
+    return None
+
+
+def yes_and(text: Any) -> str:
+    """«sí y abre Word»: the yes, and what comes after it."""
+    raw = _clean_text(text)
+    lead = _YES_LEAD.match(plain(raw))
+    rest = re.match(r'(?:y|e)\s+(?:luego\s+|despu[eé]s\s+|tambi[eé]n\s+)*(?=' + _CLAUSE_VERB + r'\b)', raw[lead.end():], re.I) if lead else None
+    return raw[lead.end() + rest.end():] if rest else ''
+
+
+def money_word(text: Any) -> bool:
+    return bool(_MONEY.search(plain(text)))
+
+
+def bare_order(text: Any) -> str:
+    """The order without «oye AXX», «mira,», «por favor» or the recognizer's full stop; dictated words are left alone."""
+    raw = _clean_text(text)
+    opened = _OPENER_RE.sub('', raw).strip() or raw
+    if re.match(r'(?:escribe|escr[ií]beme|teclea|dicta)\b', opened, re.I):
+        return opened[:-1] if opened.endswith('.') and opened.count('.') == 1 else opened
+    if _DICTATES.search(opened):
+        return opened
+    if _SEARCHES.match(opened):
+        # «busca Gracias a la vida», «busca cómo se dice por favor»: those words are what he is looking for.
+        closed = opened if re.search(r'\b(?:decir|dice|palabra|significa)\b', opened, re.I) else re.sub(r'(?:[\s,.]+(?:por\s+favor|porfa|ahora(?:\s+mismo)?))+[\s.!]*$', '', opened, flags=re.I)
+        return re.sub(r'(?<=\w)[.!\s]+$', '', closed) or raw
+    return re.sub(r'(?<=\w)[.!\s]+$', '', _CLOSER_RE.sub('', opened)) or raw
+
+
+def split_clauses(text: Any) -> list[str]:
+    raw = bare_order(text)
     if not raw:
         return []
+    if side := _SIDE_BY_SIDE.fullmatch(raw):
+        return [f'pon {side[1]} a la izquierda', f'pon {side[2]} a la derecha']
+    if there := _OPEN_THERE.fullmatch(raw):
+        return [there[1] + there[2], f'pon {there[2]} en la otra pantalla']
     parts = [part.strip(' ,') for part in COMPOSITE_SPLIT_RE.split(raw) if part.strip(' ,')]
-    return parts or [raw]
+    if len(parts) > 1 and _FILLER_ONLY.fullmatch(plain(parts[0])):
+        # «Okay, por esto, abre Spotify»: the opening words are not an order of their own.
+        parts = parts[1:]
+    for index, part in enumerate(parts):
+        if re.match(r'^(?:escribe|escr[ií]beme|teclea|dicta)\b', part, re.I):
+            # What the owner dictates is his text, even when it sounds like more orders.
+            return parts[:index] + [raw[raw.index(part):]]
+        if _SEARCHES.match(part):
+            # «busca cómo abrir y cerrar un PDF»: what he is looking for may contain verbs.
+            while index + 1 < len(parts) and _INFINITIVE.match(parts[index + 1]):
+                start, last = raw.index(part), parts.pop(index + 1)
+                part = parts[index] = raw[start:raw.index(last, start + len(part)) + len(last)]
+    parts = [piece for part in parts for piece in (_RUN_ON_RE.split(part) if re.match(r'(?:abre|[aá]breme|cierra|ci[eé]rrame|entra)\b', part, re.I) else [part])]
+    # «abre Spotify, no, abre Chrome»: he took the first one back.
+    parts = [part for index, part in enumerate(parts) if index + 1 == len(parts) or not _TOOK_BACK.search(part)]
+    steps = [step for part in parts for step in _named_list(part)] or [raw]
+    return _join_site([bare_order(step) for step in steps])
+
+
+def _join_site(steps: list[str]) -> list[str]:
+    from backend.actions.desktop import NOT_MUSIC, SITES
+    for index in range(len(steps) - 1, 0, -1):
+        # «abre YouTube y busca gatitos» is one search inside YouTube, not YouTube plus a Google search.
+        site, wanted = _OPENS_SITE.fullmatch(plain(steps[index - 1]).strip(' .!')), steps[index]
+        verb = site and re.match(r'(b[uú]sca(?:me|r)?|pon|ponme|reproduce)\s+(?!lo\s+que\b|l[oa]s?[.!\s]*$)(\S.*)', wanted, re.I)
+        place = re.search(r'\ben\s+(?:(?:el|la|mi)\s+)?(\w+(?:\s\w+)?)[.!\s]*$', plain(wanted))
+        elsewhere = place and place[1] in {*SITES, 'internet', 'chrome', 'navegador', 'pagina', 'pc', 'computadora'}
+        if verb and not elsewhere and plain(verb[1]).startswith('busca') and site[1] not in ('youtube', 'spotify') and not _WEB_SEARCH.fullmatch(site[1]):
+            # What he looks for inside WhatsApp, Drive or a folder is never sent to Google: the chat works it out.
+            steps[index] = wanted.rstrip(' .!') + ' dentro de ' + site[1]
+        elif verb and not elsewhere and site[1] in ('youtube', 'google', 'spotify') and (plain(verb[1]).startswith('busca') or site[1] in ('youtube', 'spotify') and not NOT_MUSIC.match(plain(verb[2]))):
+            steps[index] = wanted.rstrip(' .!') + ' en ' + site[1]
+            if site[1] in ('youtube', 'google'):
+                del steps[index - 1]
+    return steps
+
+
+def _named_list(part: str) -> list[str]:
+    """«abre Word, Excel y YouTube» is three orders, but only when every name is a known program or site."""
+    match = re.fullmatch(r'(.*?\b(?:abre|abrir|[aá]breme|cierra|cerrar|ci[eé]rrame|minimiza|maximiza|restaura))\s+(.+?)[.!\s]*', part, re.I)
+    names = [name for name in re.split(r'\s*,\s*(?:y\s+)?|\s+[ye]\s+', match[2]) if name] if match else []
+    if not 2 <= len(names) <= 6:
+        return [part]
+    from backend.actions.desktop import known_names
+    from backend.actions.windows_apps import listed
+    known = known_names() | set(APP_ALIASES)
+    # «word excel y powerpoint»: the recognizer often drops the comma.
+    names = [piece for name in names for piece in ([name] if plain(name) in known or not all(word in known for word in plain(name).split()) else name.split())]
+    clean = [re.sub(r'^(?:el|la|los|las|mi)\s+', '', plain(name)).strip() for name in names]
+    return [f'{match[1]} {name}' for name in names] if all(name in known or listed(name, plain) for name in clean) else [part]
 
 
 def _canonical_target(raw: str) -> str:
@@ -513,7 +663,9 @@ _POLITE_PREFIX = (
 )
 _ACTION_VERB = (
     r'(?:abre|abrir|abreme|lanza|lanzar|inicia|iniciar|arranca|cierra|cerrar|encierra|'
-    r'baja|sube|pon|poner|cambia|cambiar|busca|buscar|dime|responde|explica|haz|hacer|muestra|'
+    r'baja|bajar|sube|subir|pon|poner|cambia|cambiar|busca|buscar|dime|responde|explica|haz|hacer|muestra|'
+    r'entrar|ir|minimizar|maximizar|restaurar|mover|pasar|escribir|copiar|pegar|guardar|recargar|silenciar|'
+    r'pausar|reproducir|quitar|presionar|volver|cierres|abras|busques|pongas|subas|bajes|entres|vayas|minimices|'
     r'ensenia|reproduce|pausa|continua|sigue|detente)'
 )
 _POLITE_COMMAND_RE = re.compile(r'^[\s¡¿]*' + _POLITE_PREFIX + _ACTION_VERB + r'\b', re.I)
@@ -523,13 +675,13 @@ _CORRECTION_COMMAND_RE = re.compile(
 
 
 def classify_speech(text: Any) -> dict[str, Any]:
-    raw = _clean_text(text)
+    raw = bare_order(text)
     low = plain(raw)
     if not raw or BACKCHANNEL_RE.fullmatch(low):
         return {'executable': False, 'reason': 'backchannel', 'question': False, 'negated': False,
                 'quoted': False, 'conditional': False, 'reported': False}
     reason = None
-    polite_command = bool(_POLITE_COMMAND_RE.match(raw)) and '?' not in raw and '¿' not in raw
+    polite_command = bool(_POLITE_COMMAND_RE.match(raw)) and '?' not in raw and '¿' not in raw and not low.rstrip(' .').endswith(' o no')
     correction_command = bool(_CORRECTION_COMMAND_RE.match(raw)) and '?' not in raw and '¿' not in raw
     if QUOTED_FULL_RE.match(raw) or REPORTED_RE.search(raw):
         reason = 'quoted_or_reported'
@@ -539,7 +691,7 @@ def classify_speech(text: Any) -> dict[str, Any]:
         # "Puedes abrir Spotify" sin signos de interrogación es una orden cortés,
         # no una pregunta; si lleva '?'/'¿' sigue bloqueada como pregunta.
         reason = None
-    elif QUESTION_RE.search(raw) or '?' in raw or '¿' in raw:
+    elif QUESTION_RE.search(raw) or '?' in raw or '¿' in raw or low.rstrip(' .').endswith(' o no'):
         reason = 'question'
     elif CONDITIONAL_RE.search(raw):
         reason = 'conditional'
@@ -576,6 +728,144 @@ def resolve_reflex(text: Any, context: dict[str, Any] | None = None) -> dict[str
     return result
 
 
+_TAKES_BACK = re.compile(r'\b(?:no|espera(?:te)?|mejor|cancela(?:lo)?|olvidalo|olvida|perdon|pero|si|cuando|dejalo|nada|digo)\b')
+
+
+def takes_back(text: Any) -> bool:
+    return bool(_TAKES_BACK.search(plain(text)))
+
+
+def model_may_press(keys: list[str]) -> bool:
+    """Gemini may move around; writing, sending, pasting, saving or deleting stay with the owner."""
+    arrows = {'Left': 'ArrowLeft', 'Right': 'ArrowRight', 'Up': 'ArrowUp', 'Down': 'ArrowDown'}
+    wanted = [arrows.get(key, key) for key in keys]
+    return wanted == ['Alt', 'ArrowLeft'] or any(safe and wanted == allowed for _, allowed, safe, _ in _KEY_ORDERS)
+
+
+_PAGES = {'primera': '1', 'uno': '1', 'segunda': '2', 'dos': '2', 'tercera': '3', 'tres': '3', 'cuarta': '4', 'cuatro': '4',
+          'quinta': '5', 'cinco': '5', 'sexta': '6', 'seis': '6', 'septima': '7', 'siete': '7', 'octava': '8', 'ocho': '8', 'ultima': '9'}
+_WISHES = {'abras': 'abre', 'cierres': 'cierra', 'busques': 'busca', 'pongas': 'pon', 'subas': 'sube', 'bajes': 'baja', 'entres': 'entra',
+           'vayas': 've', 'minimices': 'minimiza', 'maximices': 'maximiza', 'muevas': 'mueve', 'cambies': 'cambia', 'silencies': 'silencia',
+           'pauses': 'pausa', 'reproduzcas': 'reproduce', 'recargues': 'recarga', 'copies': 'copia', 'pegues': 'pega', 'guardes': 'guarda'}
+_TAB = r'(?:pestan(?:a|ita)|tab)'
+_THE = r'(?:(?:la|esta|esa|el|mi)\s+)?'
+_PRESS = r'(?:(?:presiona|pulsa|aprieta|oprime|dale(?:\s+a)?|toca|teclea)\s+(?:(?:la\s+)?tecla\s+(?:de\s+)?)?(?:el\s+|la\s+|a\s+)?)'
+# «dale a entrar» and «toca borrar» name a button on the screen; only a real press names the key.
+_PRESS_KEY = r'(?:(?:presiona|pulsa|aprieta|oprime)\s+(?:(?:la\s+)?tecla\s+(?:de\s+)?)?(?:el\s+|la\s+)?|(?:dale\s+a|toca)\s+la\s+tecla\s+(?:de\s+)?)'
+# Closed list of spoken keys: (sentence, keys, safe for a model to ask for, what LIVE says).
+_KEY_ORDERS = tuple((re.compile(pattern), keys, safe, speech) for pattern, keys, safe, speech in (
+    (rf'(?:abre(?:me)?|abrir|crea|haz|pon(?:me)?|dame)\s+(?:una?\s+|otra\s+)?(?:nueva\s+)?{_TAB}(?:\s+nueva)?(?:\s+mas)?|(?:nueva\s+{_TAB}|{_TAB}\s+nueva)', ['Control', 'T'], True, 'Abro una pestaña.'),
+    (rf'(?:abre|reabre|recupera|restaura|vuelve\s+a\s+abrir|abre\s+de\s+nuevo)\s+{_THE}(?:ultima\s+)?{_TAB}(?:\s+(?:cerrada|que\s+cerre|que\s+se\s+cerro))?', ['Control', 'Shift', 'T'], True, 'Recupero la pestaña.'),
+    (rf'(?:cierra(?:me)?|cerrar|quita(?:me)?)\s+{_THE}{_TAB}(?:\s+(?:actual|activa|de\s+ahora|abierta))?', ['Control', 'W'], True, 'Cierro la pestaña.'),
+    (rf'(?:(?:cambia|pasa|ve|vete|salta)\s+(?:a\s+|de\s+)?)?{_THE}(?:(?:siguiente|proxima|otra)\s+{_TAB}|{_TAB}\s+(?:siguiente|de\s+al\s+lado|de\s+la\s+derecha))|cambia\s+de\s+{_TAB}', ['Control', 'Tab'], True, 'Cambio de pestaña.'),
+    (rf'(?:(?:cambia|pasa|ve|vete|vuelve|regresa)\s+(?:a\s+)?)?{_THE}(?:anterior\s+{_TAB}|{_TAB}\s+(?:anterior|de\s+antes|de\s+la\s+izquierda))', ['Control', 'Shift', 'Tab'], True, 'Vuelvo a la pestaña anterior.'),
+    (r'(?:recarga|refresca|actualiza|recargame|refrescame)(?:\s+(?:(?:la|esta|esa)\s+)?(?:pagina|pestana|web|pantalla)|\s+(?:esto|eso))?', ['F5'], True, 'Recargo.'),
+    (r'(?:(?:ve|ir|vete|avanza|dale)\s+(?:hacia\s+|para\s+|pa\s+)?|(?:hacia|para|pa)\s+)(?:adelante|alante)|(?:(?:ve|vete|pasa|cambia|abre|dale)\s+(?:a\s+)?(?:la\s+)?)?(?:pagina\s+siguiente|(?:siguiente|proxima)\s+pagina)', ['Alt', 'ArrowRight'], True, 'Voy adelante.'),
+    (r'(?:abre|pasa|dale)\s+(?:a\s+)?(?:la\s+)?(?:pagina\s+anterior|anterior\s+pagina)', ['Alt', 'ArrowLeft'], True, 'Voy atrás.'),
+    (r'(?:ve|vete|baja|bajame|llevame|dale)\s+(?:hasta\s+)?(?:al?\s+|el\s+)*(?:final|fondo|ultimo)(?:\s+(?:de\s+)?(?:la\s+)?(?:pagina|documento))?|baja\s+(?:hasta\s+)?abajo(?:\s+del\s+todo)?|baja\s+(?:del\s+)?todo', ['Control', 'End'], True, 'Voy al final.'),
+    (r'(?:ve|vete|sube|subeme|llevame|dale|vuelve)\s+(?:hasta\s+)?(?:al?\s+|el\s+)*(?:principio|inicio|tope|comienzo)(?:\s+(?:de\s+)?(?:la\s+)?(?:pagina|documento))?|sube\s+(?:hasta\s+)?arriba(?:\s+del\s+todo)?|sube\s+(?:del\s+)?todo', ['Control', 'Home'], True, 'Voy al principio.'),
+    (r'(?:pon(?:lo|la|me)?|ponlo|activa|quita|sal\s+de|salir\s+de|entra\s+en)\s+(?:en\s+)?(?:la\s+)?pantalla\s+completa|pantalla\s+completa', ['F11'], True, 'Cambio la pantalla completa.'),
+    (r'(?:busca|encuentra)\s+(?:algo\s+)?en\s+(?:la|esta)\s+pagina|abre\s+(?:el\s+)?buscador\s+de\s+la\s+pagina', ['Control', 'F'], True, 'Abro la búsqueda de la página.'),
+    (r'(?:ve|vete|pon(?:te|me)?|selecciona)\s+(?:a|en|al)?\s*(?:la\s+)?barra\s+de\s+(?:direcciones|busqueda)', ['Control', 'L'], True, 'Voy a la barra de direcciones.'),
+    (r'(?:copia(?:lo|la|me)?|copiar)(?:\s+(?:esto|eso|el\s+texto|la\s+seleccion|lo\s+seleccionado))?', ['Control', 'C'], True, 'Copio.'),
+    (r'(?:selecciona(?:lo|r)?|marca(?:lo)?)\s+todo(?:\s+el\s+texto)?', ['Control', 'A'], True, 'Selecciono todo.'),
+    (r'(?:pega(?:lo|la|me)?|pegar)(?:\s+(?:esto|eso|el\s+texto|aqui|ahi|lo\s+que\s+copie|lo\s+copiado))?', ['Control', 'V'], False, 'Pego.'),
+    (r'(?:corta(?:lo|la)?|cortar)(?:\s+(?:esto|eso|el\s+texto))?', ['Control', 'X'], False, 'Corto.'),
+    (r'(?:deshaz|deshacer|deshazlo|desase|desaslo)(?:\s+(?:eso|esto|lo\s+ultimo|el\s+cambio))?', ['Control', 'Z'], False, 'Deshago.'),
+    (r'(?:rehaz|rehacer|rehazlo)(?:\s+(?:eso|esto|lo\s+ultimo))?', ['Control', 'Y'], False, 'Rehago.'),
+    (r'(?:guarda(?:lo|la|me)?|guardar)(?:\s+(?:esto|eso|el\s+(?:archivo|documento)|los\s+cambios))?', ['Control', 'S'], False, 'Guardo.'),
+    (r'(?:imprime(?:lo|me)?|imprimir)(?:\s+(?:esto|eso|la\s+pagina|el\s+documento))?', ['Control', 'P'], False, 'Abro la ventana de imprimir.'),
+    (rf'{_PRESS}(?:enter|intro)|{_PRESS_KEY}entrar|enter|intro', ['Enter'], False, 'Enter.'),
+    (rf'{_PRESS}(?:escape|esc)|escape', ['Escape'], True, 'Escape.'),
+    (r'(?:dale|presiona|pulsa|toca)\s+al\s+tabulador|' + rf'{_PRESS}(?:tab|tabulador)', ['Tab'], True, 'Tabulador.'),
+    (rf'{_PRESS}(?:espacio|espaciadora|barra\s+espaciadora)', ['Space'], False, 'Espacio.'),
+    (rf'{_PRESS}(?:retroceso|backspace)|{_PRESS_KEY}borrar', ['Backspace'], False, 'Borro.'),
+    (rf'{_PRESS}flecha\s+(?:para\s+|de\s+|hacia\s+)?abajo', ['ArrowDown'], True, 'Abajo.'),
+    (rf'{_PRESS}flecha\s+(?:para\s+|de\s+|hacia\s+)?arriba', ['ArrowUp'], True, 'Arriba.'),
+    (rf'{_PRESS}flecha\s+(?:a\s+la\s+|hacia\s+la\s+)?izquierda', ['ArrowLeft'], True, 'Izquierda.'),
+    (rf'{_PRESS}flecha\s+(?:a\s+la\s+|hacia\s+la\s+)?derecha', ['ArrowRight'], True, 'Derecha.'),
+))
+_NTH_TAB = re.compile(rf'(?:(?:ve|vete|cambia|pasa|abre)\s+(?:a\s+)?)?(?:la\s+)?(?:({"|".join(_PAGES)})\s+{_TAB}|{_TAB}\s+(?:numero\s+)?({"|".join(_PAGES)}|[1-8]))')
+_CONTROL_KEY = re.compile(rf'(?:{_PRESS})?(?:control|ctrl)\s+(?:mas\s+)?(ce|c|ve|uve|v|equis|x|zeta|z|y|a|ese|s|te|t|efe|f)')
+_LETTERS = {'ce': 'C', 've': 'V', 'uve': 'V', 'equis': 'X', 'zeta': 'Z', 'ese': 'S', 'te': 'T', 'efe': 'F'}
+# Names a button, link, tab or option the owner can see. Paying stays with the chat and its approvals.
+_CLICK_RE = re.compile(r'(?:(?:haz|hazle|hacer|da|dale|dame)\s+(?:un\s+)?(?:clic|click|clik|tap)\s+(?:en|a|al|sobre)|(?:pulsa|presiona|toca|aprieta|oprime|dale\s+a|dale\s+al)(?=\s+(?:el\s+|al\s+|en\s+el\s+)?(?:boton|enlace|link|opcion)\b)|toca|dale\s+al?|dale\s+a\s+la)\s+'
+                       r'(?:donde\s+dice\s+|(?:el\s+|la\s+|al\s+|en\s+el\s+)?(?:(?:boton|enlace|link|opcion|pestana)\s+(?:de\s+|que\s+dice\s+)?)?)(.{2,60})')
+_GO_TO_TAB = re.compile(r'(?:ve|vete|cambia|cambiate|pasa|pasame|vuelve|muestrame|abre|llevame)\s+(?:a\s+)?(?:la\s+)?(?:pestana|tab)\s+(?:de\s+|del\s+|que\s+dice\s+)(.{2,60})')
+_MONEY = re.compile(r'\b(?:pag(?:ar|a|o|os|ue)|compr(?:ar|a|e)|pedido|transferir|donar|suscri\w*|elimin\w*|borrar|vaciar|papelera|desinstalar|publicar|'
+                    r'pay|buy|purchase|order|checkout|donate|delete|remove|subscribe|uninstall|publish)\b')
+# «toca una bachata», «dale a la siguiente canción»: music, not a button with that name.
+_PLAYS = re.compile(r'(?:toca|tocame)\s+(?=(?:(?:una?|la|el|algo\s+de|otra)\s+)*(?:cancion|musica|tema|bachata|merengue|salsa|dembow|reggaeton|regueton|tipico|bolero|balada|rock|jazz)\b)')
+_NEXT_SONG = re.compile(r'dale\s+(?:a\s+)?(?:la\s+|el\s+)?(?:siguiente|proxim[ao]|anterior)\s+(?:cancion|pista|tema)|dale\s+al?\s+(?:la\s+)?(?:cancion|pista|tema)\s+(?:siguiente|anterior)')
+_NOT_A_BUTTON = frozenset('ahi alla eso esto primero segundo ultimo todo nada play pausa'.split())
+_SCROLL_SIZE = {'un chin': 240, 'un chinchin': 240, 'un chinito': 240, 'chin': 240, 'un poco': 240, 'un poquito': 240, 'poquito': 240, 'poco': 240,
+                'mas': 480, 'mucho': 960, 'bastante': 960, 'rapido': 960}
+_SCROLL_RE = re.compile(
+    r'(baja|bajar|bajale|bajame|bajalo|desliza|desplaza|desplazate|scroll|scrollea|haz\s+scroll|dale|ve|sigue|sube|subir|subele|subeme|subelo)'
+    r'(?:\s+(?:para|pa|hacia))?(?:\s+(abajo|arriba|bajando|subiendo))?(?:\s+(?:en\s+)?(?:la|esta|el|mi)?\s*(?:pagina|pantalla|web|documento|contenido|lista))?'
+    r'(?:\s+(?:para|pa|hacia))?(?:\s+(abajo|arriba))?((?:\s+(?:un\s+(?:chin(?:chin|ito)?|poc(?:o|ito))|chin|poc(?:o|ito)|mas|mucho|bastante|rapido))*)'
+    r'(?:\s+(?:para|pa|hacia))?(?:\s+(abajo|arriba))?')
+# First words of an order whose meaning the shared typed resolver decides; if it cannot, the sentence goes to the model.
+_ORDER_WORDS = frozenset((
+    'abre abrir abreme busca buscar buscame encuentra pon ponme poner ponle reproduce reproduceme reproducir sube subir subele baja bajar bajale aumenta '
+    'reduce silencia mutea mutealo desmutea pausa reanuda quita para deten continua dale siguiente proxima anterior cancion pista minimiza minimizala maximiza '
+    'maximizala restaura agranda achica esconde enfoca cambia cambiate pasa pasala pasate salta mueve muevela lleva llevame manda trae ve vete entra entrar metete minimizame minimizalo maximizame maximizalo pasame regresa ponlo ponla muevelo googlea reproduceme '
+    'meteme navega accede ir cierra cerrar cierrame sal salir en activa mas menos tira cambiale ensename muestrame muestra').split())
+
+
+def _keys(keys: list[str], safe: bool, speech: str) -> dict[str, Any]:
+    return {'kind': 'reflex', 'action': 'hotkey', 'semantic': 'hotkey', 'keys': keys, 'model_safe': safe,
+            'command_id': 'axx.desktop.input', 'inputs': {'action': 'hotkey', 'keys': keys}, 'effect_class': 'input',
+            'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': speech}
+
+
+def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:
+    """Keys, scrolling and dictation from closed lists; anything else that sounds like an order is left to the typed resolver."""
+    if _SEARCH_INSIDE.fullmatch(low):
+        # A search inside a program is not a Google search: the chat works it out.
+        return None
+    for pattern, keys, safe, speech in _KEY_ORDERS:
+        if pattern.fullmatch(low):
+            return _keys(keys, safe, speech)
+    if match := _NTH_TAB.fullmatch(low):
+        return _keys(['Control', _PAGES.get(match[1] or match[2], match[2])], True, 'Cambio de pestaña.')
+    if match := _CONTROL_KEY.fullmatch(low):
+        letter = _LETTERS.get(match[1], match[1].upper())
+        return _keys(['Control', letter], letter in 'CATF', f'Control {letter}.')
+    if (match := _GO_TO_TAB.fullmatch(low) or _CLICK_RE.fullmatch(low)) and match[1] not in _NOT_A_BUTTON and not _NEXT_SONG.fullmatch(low) and not _MONEY.search(match[1]) \
+            and not re.match(r'(?:prim|segund|tercer|ultim)|(?:volumen|brillo|musica)\b|para\b|(?:clic|click)\b|(?:abajo|arriba|atras|adelante)$', match[1]):
+        return {'kind': 'reflex', 'action': 'click_name', 'semantic': 'click_name', 'target': match[1], 'tab': match.re is _GO_TO_TAB,
+                # Gemini may move through a page; sending or accepting something is the owner's word only.
+                'model_safe': match.re is _GO_TO_TAB, 'command_id': 'axx.desktop.input', 'inputs': {}, 'effect_class': 'input',
+                'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': f'Le di a {match[1]}.'}
+    if match := _SCROLL_RE.fullmatch(low):
+        verb, where = match[1], next((w for w in (match[2], match[3], match[5]) if w), '')
+        direction = ('down' if where in ('abajo', 'bajando') else 'up' if where in ('arriba', 'subiendo')
+                     else 'down' if verb.startswith('baja') else 'up' if verb.startswith('sub') else None)
+        if direction and (where or match[4] or 'pagina' in low or 'pantalla' in low):
+            size = max((n for word, n in _SCROLL_SIZE.items() if re.search(rf'\b{word}\b', match[4] or '')), default=480)
+            if re.search(r'\b(?:chin|chinito|poco|poquito)\b', low):
+                size = 240
+            return {'kind': 'reflex', 'action': 'scroll', 'semantic': 'scroll', 'direction': direction, 'magnitude': size,
+                    'command_id': 'axx.desktop.input', 'requires_observation': True, 'effect_class': 'input',
+                    'risk': 'local_state', 'local_only': True, 'speech': 'Bajo un chin.' if (direction, size) == ('down', 240)
+                    else 'Subo un chin.' if size == 240 else 'Bajo.' if direction == 'down' else 'Subo.'}
+    if match := re.match(r'^[\s¡]*(?:escribe|escr[ií]beme|teclea|dicta)[\s:,]+(?:(?:ah[ií]|aqu[ií])[\s:,]+(?!(?:est[aá]n?|hay|va|vamos|viene|no|se|te|es|fue|tienes?|dice)\b))?(.+)$', raw, re.I | re.S):
+        text = match[1].strip().strip('«»"“”')
+        # «escribe X en Word» names a window and «escribe un poema» asks for writing: neither is dictation.
+        if text and len(text) <= 480 and not re.search(r'\ben\s+(?:el\s+|la\s+)?[\w .-]{2,30}[.!?]*$', text, re.I) \
+                and not re.match(r'(?:un|una|unos|unas|algo|el|la|los|las|me|en|esto|eso|lo|otra\s+vez|de\s+nuevo|codigo)\b|a\s+\w+\s+(?:que|diciendo)\b|'
+                                 r'(?:\w+\s+)?(?:parrafos?|poemas?|correos?|emails?|cartas?|ensayos?|codigo|cuentos?|historias?|ideas?|lineas?|frases?|versos?|articulos?|scripts?)\s+(?:\w+\s+)?(?:sobre|para|de|acerca|que)\b', plain(text)):
+            return {'kind': 'reflex', 'action': 'type_text', 'semantic': 'type_text', 'model_safe': False,
+                    'command_id': 'axx.desktop.input', 'inputs': {'action': 'type_text', 'text': text}, 'effect_class': 'input',
+                    'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': 'Escrito.'}
+    if low.split(' ', 1)[0] in _ORDER_WORDS and ' ' in low or low in (
+            'silencia', 'mutea', 'mutealo', 'desmutealo', 'subele', 'bajale', 'minimizala', 'minimizalo', 'maximizala', 'maximizalo'):
+        return {'kind': 'reflex', 'action': 'order', 'semantic': 'order', 'command_id': None, 'inputs': {}, 'order': low,
+                'weak': True, 'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True, 'speech': 'Listo.'}
+    return None
+
+
 def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] | None:
     low = plain(raw)
     low = re.sub(r'[,.;:!?¡¿]+', ' ', low)
@@ -596,9 +886,29 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
         if cleaned == low:
             break
         low = cleaned
+    # How people really start and end an order: «dale, abre…», «quiero abrir…», «abre otra vez… ahí».
+    low = re.sub(r'\bpa\s+(?:a)?bajo\b', 'para abajo', low)
+    low = re.sub(r'\bpa\b', 'para', low)
+    low = re.sub(r'^(?:(?:eh|este|bueno|pues|dale|anda|primero|no\s+espera(?:te)?|no\s+perdon|mira)\s+)+(?=(?:' + '|'.join(sorted(_ORDER_WORDS - {'para'} | {'lanza', 'ejecuta', 'mejor'})) + r')\b)', '', low)
+    low = re.sub(r'^no\s+((?:abre|cierra|busca|pon)\s+.+?)\s+mejor$', r'\1', low)
+    low = re.sub(r'^(?:quiero|necesito|quisiera)\s+(?=(?:abrir|cerrar|buscar|poner|entrar|ir|subir|bajar|minimizar|maximizar|cambiar|reproducir)\b)', '', low)
+    low = re.sub(r'^(?:vuelve\s+a\s+abrir|reabre)\s+(?!.*\b(?:pestana|tab)\b)', 'abre ', low)
+    low = _PLAYS.sub('reproduce ', low, count=1) if _PLAYS.match(low) else low
+    low = re.sub(r'^(?:googlea|googleame|busca\s+en\s+internet)\s+', 'busca ', low)
+    if low == 'cierra ahi':
+        low = 'cierra eso'
+    if re.match(r'(?:abre|abreme|abrir|cierra|cierrame|cerrar|lanza|entra)\b', low):
+        low = re.sub(r'\s+(?:ahi|aqui|de\s+nuevo|otra\s+vez|rapido|rapidito|de\s+una\s+vez|un\s+momento)$', '', low)
+        low = re.sub(r'^(\w+)\s+(?:(?:me|ahi|otra\s+vez|de\s+nuevo)\s+)+(?=\w)', r'\1 ', low)
+        low = re.sub(r'^(abre|abreme|abrir)\s+(?:una|otra|una\s+nueva)\s+ventana\s+(?:nueva\s+)?de\s+', r'\1 ', low)
+    # «necesito que cierres Spotify» is «cierra Spotify».
+    low = re.sub(r'^(?:me\s+)?(\w+)\b', lambda m: _WISHES.get(m[1], m[0]), low, count=1)
     low = re.sub(r'^(?:no\s*,?\s*)?mejor\s+(?=abre|abrir|cierra|cerrar|encierra|pon|poner|sube|baja|cambia|cambiar|busca|buscar|haz|hacer|muestra|reproduce)', '', low).strip()
     low = re.sub(r'^(?:oh|o|ay|ah)\s+(excel|word|chrome|spotify|calculadora|notepad|configuracion)\s*$', r'abre \1', low).strip()
-    low = re.sub(r'\s+(?:(?:\w+\s+)?es\s+posible|si\s+puedes|por\s+favor|porfa|ahora|ya|gracias)\s*$', '', low).strip()
+    if not _SEARCHES.match(low):
+        low = re.sub(r'\s+(?:(?:\w+\s+)?es\s+posible|si\s+puedes|por\s+favor|porfa|ahora|ya|gracias)\s*$', '', low).strip()
+    if re.match(r'(?:abrir|cerrar|buscar|poner|reproducir|subir|bajar|entrar|salir|cambiar|mover|ir)\b.*\s(?:es|son|era|fue|cansa|cuesta|parece|toma|ayuda|sirve|aburre|da)\b', low) and not _ASKS.search(raw):
+        return None  # «buscar trabajo es difícil» talks about it.
     if low in ('para', 'detente', 'deten', 'pausa', 'pausar', 'stop', 'calla', 'callate', 'silencio',
                'interrumpe', 'interrumpir', 'deten esto'):
         return {'kind': 'reflex', 'action': 'pause', 'semantic': 'pause', 'command_id': None,
@@ -608,8 +918,18 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
         return {'kind': 'reflex', 'action': 'continue', 'semantic': 'continue', 'command_id': None,
                 'effect_class': 'conversation', 'risk': 'none', 'local_only': True,
                 'speech': 'Sigo.'}
+    if low in ('espera', 'esperate', 'espera un momento', 'espera un chin', 'esperate un chin', 'esperate un momento', 'cancela', 'cancelalo',
+               'cancela eso', 'cancela todo', 'olvidalo', 'olvida eso', 'dejalo', 'deja eso', 'dejalo asi', 'no nada'):
+        # Drops what is under way but keeps listening: the next order works without having to say «sigue».
+        return {'kind': 'reflex', 'action': 'pause', 'semantic': 'pause', 'hold': False, 'command_id': None,
+                'effect_class': 'conversation', 'risk': 'none', 'local_only': True, 'speech': 'Listo, lo dejo.'}
+    spoken = _spoken_order(raw, low)
+    if spoken and not spoken.get('weak'):
+        return spoken
+    # «la boca», «una tienda», «eso»: with an article and no such program, it was talk and not an order.
+    talk = bool(re.match(r'(?:abri|abrio|ave|avre)\b|\w+\s+(?:el|la|los|las|un|una|unos|unas|mis?|tus?|sus?|eso|esto|es[ae]|aquello|bien|que|algo|todo|sesion|comillas|parentesis)\b', low)) or low.count(' ') > 3
     # Open exact app.
-    match = re.fullmatch(r'(?:abre|abra|abrir|abreme|abri|abrio|habre|avre|ave|lanza|lanzar|inicia|iniciar|arranca)\s+'
+    match = re.fullmatch(r'(?:abre|abra|abrir|abreme|abri|abrio|habre|avre|ave|lanza|lanzar|lanzame|inicia|iniciar|iniciame|arranca|ejecuta)\s+'
                          r'(?:(?:la|el)\s+)?(?:aplicaci[oó]n\s+|programa\s+)?(.+)', low)
     if match:
         target = _canonical_target(match.group(1))
@@ -623,11 +943,15 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
         # Unknown labels still go through the existing application catalogue at
         # execution time; REFLEX only prepares, never guesses a binary.
         return {'kind': 'reflex', 'action': 'open_app', 'semantic': 'open_app',
-                'command_id': 'axx.app.open', 'inputs': {'application': target},
+                'command_id': 'axx.app.open', 'inputs': {'application': target}, 'maybe_talk': talk,
                 'effect_class': 'navigate', 'risk': 'desktop_open', 'low_risk': True,
                 'executable_on_partial': True, 'needs_catalog_validation': True,
                 'speech': f'Preparo abrir {match.group(1).strip()}.'}
     # Close.
+    if re.match(r'(?:cierra|cierrame|cerrar|quita)\s+(?:(?:toda|todas|todo|todos|las|los|la|el)\s+)*'
+                r'(?:pestanas?|tabs?|todo|todos|todas|demas|ventanas|programas|aplicaciones)\b', low):
+        return {'kind': 'needs_clarification', 'action': 'close_app', 'reason': 'one_window_at_a_time',
+                'speech': 'Todavía cierro de una en una. Dime «cierra la pestaña» o qué programa cierro.'}
     if re.fullmatch(r'cierra(?:me)?\s+(?:eso|esto|esa|esta|la\s+ventana|la\s+aplicaci[oó]n|la\s+app|'
                     r'la\s+ventana\s+activa|esta\s+ventana|esa\s+ventana)', low):
         target = (context.get('current_window') or {}) if isinstance(context.get('current_window'), dict) else {}
@@ -637,28 +961,29 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'inputs': {'application': app} if app else {},
                 'requires_observation': not bool(app), 'risk': 'local_state', 'effect_class': 'local_state',
                 'local_only': True, 'speech': 'Cierro esa ventana.'}
-    match = re.fullmatch(r'(?:cierra|cerrar|cierrame|encierra|encierrame|serra|sierra)\s+(?:(?:la|el|mi)\s+)?(?:(?:aplicaci[oó]n|ventana)\s+(?:de\s+)?)?(.+)', low)
+    match = re.fullmatch(r'(?:cierra|cerrar|cierrame|encierra|encierrame|serra|sierra|quita|quitame|mata|apaga)\s+(?:(?:la|el|mi)\s+)?(?:(?:aplicaci[oó]n|ventana)\s+(?:de\s+)?)?(.+)', low)
     if match:
         target = _canonical_target(match.group(1))
+        if low.startswith(('serra', 'sierra', 'encierra')) and target not in set(APP_ALIASES.values()):
+            # «sierra eléctrica» or «Sierra Leona» are talk, not a misheard «cierra».
+            return None
+        if low.startswith(('quita', 'mata', 'apaga')):
+            from backend.simplicity import _names_known_app
+            if not _names_known_app(target):
+                return spoken
         if target == 'eso' or target.startswith(('esa ', 'esta ')):
             return {'kind': 'reflex', 'action': 'close_active', 'semantic': 'close_active',
                     'command_id': 'axx.desktop.window.close', 'inputs': {}, 'requires_observation': True,
                     'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,
                     'speech': 'Cierro esa ventana.'}
         return {'kind': 'reflex', 'action': 'close_app', 'semantic': 'close_app',
-                'command_id': 'axx.app.close', 'inputs': {'application': target},
+                'command_id': 'axx.app.close', 'inputs': {'application': target}, 'maybe_talk': talk,
                 'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,
                 'speech': f'Cierro {match.group(1).strip()}.'}
     # Scroll / volume follow-ups.
-    if re.search(r'\b(?:baja|bajar)\s+(?:un\s+chin|un\s+poco|un\s+poquito|poquito|chin)\b', low) or low in ('baja un chin', 'baja un poco', 'bajale un chin'):
-        return {'kind': 'reflex', 'action': 'scroll', 'semantic': 'scroll', 'direction': 'down',
-                'magnitude': 240, 'command_id': 'axx.desktop.input', 'requires_observation': True,
-                'effect_class': 'input', 'risk': 'local_state', 'local_only': True, 'speech': 'Bajo un chin.'}
-    if re.search(r'\b(?:sube|subir)\s+(?:un\s+chin|un\s+poco|un\s+poquito|poquito|chin)\b', low) or low in ('sube un chin', 'sube un poco', 'subele un chin'):
-        return {'kind': 'reflex', 'action': 'scroll', 'semantic': 'scroll', 'direction': 'up',
-                'magnitude': 240, 'command_id': 'axx.desktop.input', 'requires_observation': True,
-                'effect_class': 'input', 'risk': 'local_state', 'local_only': True, 'speech': 'Subo un chin.'}
-    if low in ('un poco mas', 'un poco más', 'mas', 'más', 'un chin mas', 'un chin más'):
+    if low in ('mas', 'menos') and not context.get('last_scroll_direction'):
+        return None
+    if low in ('un poco mas', 'un poco más', 'mas', 'más', 'un chin mas', 'un chin más', 'otro chin', 'otro poco', 'otro poquito'):
         direction = context.get('last_scroll_direction') or 'down'
         return {'kind': 'reflex', 'action': 'scroll', 'semantic': 'scroll', 'direction': direction,
                 'magnitude': 180, 'command_id': 'axx.desktop.input', 'requires_observation': True,
@@ -684,7 +1009,7 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'speech': '¿Qué quieres que baje?'}
     # Window switch / correction.
     if re.fullmatch(r'(?:la\s+otra\s+ventana|en\s+la\s+otra\s+ventana|cambia\s+a\s+la\s+otra\s+ventana|'
-                    r'cambia(?:r)?\s+de\s+ventana|siguiente\s+ventana|ventana\s+siguiente|'
+                    r'cambia(?:r)?\s+de\s+ventana|(?:dale\s+(?:a\s+)?)?alt\s+tab|siguiente\s+ventana|ventana\s+siguiente|'
                     r'no\s*,?\s*en\s+(?:la|el)\s+otro(?:a)?|en\s+(?:la|el)\s+otro(?:a)?|la\s+otra)', low):
         candidates = context.get('window_candidates') or context.get('targets') or []
         current = context.get('current_window') if isinstance(context.get('current_window'), dict) else {}
@@ -696,10 +1021,14 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                         'window': other, 'command_id': 'axx.desktop.window.focus',
                         'effect_class': 'input', 'risk': 'local_state', 'local_only': True,
                         'speech': 'Cambio a la otra ventana.'}
+        if 'ventana' in low or 'alt' in low:
+            return {'kind': 'reflex', 'action': 'switch_window', 'semantic': 'switch_window', 'command_id': 'axx.desktop.window.focus',
+                    'effect_class': 'input', 'risk': 'local_state', 'local_only': True, 'speech': 'Cambio a la otra ventana.'}
         return {'kind': 'needs_clarification', 'action': 'switch_window',
                 'reason': 'no_other_window', 'speech': '¿A cuál de las ventanas te refieres?'}
     # Back navigation.
-    if re.fullmatch(r'(?:ve|ir|vuelve|volver|regresa|retrocede)\s+(?:para\s+)?atr[aá]s|'
+    if re.fullmatch(r'(?:ve|ir|vuelve|volver|regresa|retrocede|echa|echate|tira)\s+(?:para\s+|hacia\s+)?atr[aá]s|'
+                    r'(?:ve|vuelve|regresa)\s+a\s+(?:la\s+)?(?:pagina\s+)?anterior|'
                     r'(?:dale\s+)?para\s+atr[aá]s|atr[aá]s|p[aá]gina\s+anterior|'
                     r'vuelve\s+a\s+la\s+p[aá]gina\s+anterior', low):
         return {'kind': 'reflex', 'action': 'back', 'semantic': 'back',
@@ -741,7 +1070,7 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                     'speech': 'Te lo señalo.'}
         return {'kind': 'needs_grounding', 'action': 'point', 'reason': 'no_grounded_target',
                 'speech': '¿Qué quieres que te señale?'}
-    return None
+    return spoken
 
 
 class StableTranscriptTracker:
@@ -1067,6 +1396,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     'click_point': {'required': {'x': 'int', 'y': 'int', 'observation_id': 'str'}, 'optional': {}, 'risk': 'local_state'},
     'hotkey': {'required': {'keys': 'key_list'}, 'optional': {}, 'risk': 'local_state'},
     'point': {'required': {'x': 'int', 'y': 'int'}, 'optional': {'label': 'str'}, 'risk': 'local_state'},
+    'order': {'required': {'text': 'str'}, 'optional': {}, 'risk': 'local_state'},
 }
 IRREVERSIBLE_TOOLS = {'delete', 'publish', 'purchase', 'execute_shell', 'send_message', 'run_command'}
 
@@ -1104,7 +1434,7 @@ def validate_tool_call(name: Any, arguments: Any) -> dict[str, Any]:
             else:
                 normalized[key] = value.strip()
         elif spec == 'app_id':
-            if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_. -]{1,80}', value.strip()):
+            if not isinstance(value, str) or not re.fullmatch(r'[\w. &+()-]{1,80}', value.strip()):
                 errors.append('invalid_app_id:' + key)
             else:
                 normalized[key] = value.strip().casefold()

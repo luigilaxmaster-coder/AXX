@@ -514,6 +514,14 @@ def _generic_pointing_result(commands: Any, text: str, conversation_id: str) -> 
     }
 
 
+def _names_known_app(name: str) -> bool:
+    """The whole name is one known program; «cierra claude code» is not Visual Studio Code."""
+    from backend.workspaces import auto_window
+    name = re.sub(r'\s+(?:normalmente|ahora|ya|completo|porfa|por favor)$', '', name.strip(' .'))
+    return any(name in {_plain_text(alias) for alias in (key, *aliases)}
+               for key, aliases in auto_window.APP_ALIASES.items())
+
+
 def _fast_natural_command(commands: Any, text: str, source: str, conversation_id: str) -> dict[str, Any] | None:
     """Deterministic local window/scroll/pointing commands with AUTO WINDOW target resolution."""
     from backend.actions.command_language import resolve_zero_inference_intent
@@ -555,8 +563,9 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
         # target is a known application; abstract phrases still go to the model.
         for action, verb in (('minimize', 'minimiza'), ('minimize', 'minimizar'), ('maximize', 'maximiza'),
                              ('maximize', 'maximizar'), ('restore', 'restaura'), ('restore', 'restaurar')):
-            if re.fullmatch(rf'(?:{verb})\s+(?:la\s+ventana\s+(?:de\s+)?)?(?:de\s+)?(.+)', normalized):
-                if auto_window._mentioned_apps(text):
+            if named := re.fullmatch(rf'(?:{verb})\s+(?:la\s+ventana\s+(?:de\s+)?)?(?:de\s+)?(?:(?:el|la|mi)\s+)?(.+)', normalized):
+                # The whole rest is one program: «minimiza el riesgo de usar Chrome» and «minimiza Chrome, no» are not orders.
+                if _names_known_app(named[1]):
                     intent = {'intent': 'window_state', 'action': action, 'model_calls': 0}
                     app_window_action = action
                 break
@@ -567,8 +576,9 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
             elif auto_window._mentioned_apps(text) and re.fullmatch(
                     r'(?:trae|traer|pon|poner|enfoca|enfocar)\s+(.+?)\s+al\s+frente', normalized):
                 focus_app = True
-            elif auto_window._mentioned_apps(text) and re.fullmatch(
-                    r'(?:cierra|cerrar|cierrame|sal de|salir de)\s+(?:(?:la|el)\s+)?(.+)', normalized):
+            elif (named := re.fullmatch(
+                    r'(?:cierra|cerrar|cierrame|sal de|salir de)\s+(?:(?:la|el|mi)\s+)?(?:(?:aplicacion|app|programa|ventana)\s+(?:de\s+)?)?(.+)',
+                    normalized)) and _names_known_app(named[1]):
                 close_app = True
             elif re.fullmatch(
                     r'(?:cierra|cerrar|cierrame)\s+(?:esa|esta|la)\s+(?:ventana|aplicacion|app)(?:\s+(?:activa|actual|actualmente))?[.!?]*',
@@ -700,8 +710,8 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
         return None
     # For app-targeted window close, resolve the target automatically and
     # avoid arbitrary choice when several windows are equivalent.
-    if command_id == 'axx.desktop.window.close':
-        from backend.workspaces import auto_window
+    from backend.workspaces import auto_window
+    if command_id == 'axx.desktop.window.close' and auto_window._mentioned_apps(corrected_text):
         picked = auto_window.resolve_window(corrected_text, conversation_id=conversation_id,
                                            last=auto_window.last_target(conversation_id))
         if picked.get('status') == 'AMBIGUOUS':
@@ -817,8 +827,12 @@ def permission_request_text(command_title: str, reason: str, status: dict[str, A
 
 def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, chat: dict[str, Any],
                           resolved: dict[str, Any], source: str = 'text', operation_id: str | None = None,
-                          live_session_id: str | None = None, expected_generation: int | None = None) -> dict[str, Any]:
+                          live_session_id: str | None = None, expected_generation: int | None = None,
+                          owner_spoken: bool = False, owner_approved: bool = False) -> dict[str, Any]:
     """Prepare/execute a resolved deterministic command under the active broker mode.
+
+    ``owner_spoken``: his own words, so a chat he set to «Sin restricciones» applies.
+    ``owner_approved``: he answered «sí» to this same local command; other risks still need their own approval.
 
     Returns a dict with ``needs_permission`` (bool), ``receipt``, ``content``,
     ``command_id``, ``inputs`` and ``title``.
@@ -899,11 +913,14 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
             if not any(p.name == 'memory_scope' or p.kind == _inspect.Parameter.VAR_KEYWORD
                        for p in prepare_params):
                 memory_binding = {}
+        free = (owner_spoken and command.get('requires_approval') and hasattr(commands, '_local_autonomy')
+                and commands._local_autonomy(command_id, conversation_id))
         receipt = commands.prepare(command_id, inputs, source, conversation_id=conversation_id,
-                                   command_mode='auto_safe', channel='desktop', **binding, **memory_binding)
+                                   command_mode='unrestricted' if free else 'auto_safe', channel='desktop', **binding, **memory_binding)
         if operation_id is not None and receipt.get('operation_id') != operation_id:
             raise ValueError('La operación preparada no corresponde a esta solicitud.')
-        if admission and receipt.get('state') == 'prepared' and receipt.get('operation_id'):
+        approved = owner_approved and receipt.get('state') == 'awaiting_approval' and command.get('risk') == 'local_state'
+        if admission and (approved or receipt.get('state') == 'prepared') and receipt.get('operation_id'):
             import inspect
             parameters = inspect.signature(commands.execute).parameters.values()
             supports_admission = any(p.name == '_validate_admission' or p.kind == inspect.Parameter.VAR_KEYWORD
@@ -914,8 +931,8 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
                 if type(commands).__module__ == 'backend.commands':
                     raise PermissionError('El ejecutor no admite la admisión atómica de autorización.')
                 admission = {}
-        if receipt.get('state') == 'prepared' and receipt.get('operation_id'):
-            receipt = commands.execute(receipt['operation_id'], approved=False, **admission)
+        if (approved or receipt.get('state') == 'prepared') and receipt.get('operation_id'):
+            receipt = commands.execute(receipt['operation_id'], approved=approved, **admission)
         elif receipt.get('state') == 'running' and receipt.get('operation_id'):
             receipt = commands.get(receipt['operation_id']) or receipt
     except Exception as exc:

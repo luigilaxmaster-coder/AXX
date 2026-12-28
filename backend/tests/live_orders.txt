@@ -1,0 +1,627 @@
+#apps_open
+abre spotify|open:Spotify
+abreme spotify|open:Spotify
+ábreme el spotify por favor|open:Spotify
+oye axx abre spotify|open:Spotify
+axx abreme el chrome|open:Google Chrome
+abre google chrome|open:Google Chrome
+abre el navegador|open:Google Chrome
+puedes abrir la calculadora|open:calculator
+me puedes abrir word|open:Word
+quiero que abras excel|open:Excel
+quiero abrir excel|open:Excel
+necesito que me abras el discord|open:Discord
+necesito abrir discord|open:Discord
+abre antigravity|open:Antigravity
+abre anti gravity|open:Antigravity
+abre anti-gravity|open:Antigravity
+abre el antigravity ahí|open:Antigravity
+abre visual studio code|open:Visual Studio Code
+abre visual studio|open:Visual Studio Code
+abre el visual code|open:Visual Studio Code
+abre whatsapp|open:WhatsApp
+abre el wasap|open:WhatsApp
+abre el guasap|open:WhatsApp
+abre telegram|open:Telegram
+abre configuración|open:Configuración
+abre los ajustes de windows|open:Configuración
+abre el explorador de archivos|open:explorer
+abre el administrador de tareas|open:Administrador de tareas
+abre obs|open:OBS Studio
+abre obs studio|open:OBS Studio
+abre blender|open:Blender 4.5
+abre photoshop|open:Photoshop
+abre sketchup|open:SketchUp 2024
+abre autocad|open:AutoCAD 2025
+abre claude|open:Claude
+abre la cámara|open:Cámara
+abre paint|open:Paint
+abre el bloc de notas|open:notepad
+abre el block de notas|open:Bloc de notas
+abre power point|open:PowerPoint
+entra a chrome|open:Google Chrome
+entra en spotify|open:Spotify
+ve a spotify|focus:spotify
+métete en discord|open:Discord
+ponme el spotify|spotify.play:
+lánzame el steam|open:Steam
+ejecuta steam|open:Steam
+abre me espotifai|open:Spotify
+abre es potifai|open:Spotify
+habre crom|open:Google Chrome
+abre cronch|open:Google Chrome
+dale abre word|open:Word
+bueno abre word|open:Word
+eh abre word|open:Word
+este abre el word ahí|open:Word
+mira abreme ahí el excel|open:Excel
+abre otra vez spotify|open:Spotify
+abre spotify de nuevo|open:Spotify
+abre spotify rápido|open:Spotify
+abre spotify en la otra pantalla|open:Spotify;state:spotify:move_resize
+abre dos ventanas de chrome|model
+vuelve a abrir chrome|open:Google Chrome
+abre la aplicación de whatsapp|open:WhatsApp
+abre el programa de steam|open:Steam
+abre la app de spotify|open:Spotify
+#apps_close
+cierra spotify|close:spotify
+ciérrame el chrome|close:chrome
+cierra chrome por favor|close:chrome
+puedes cerrar word|close:winword
+quiero que cierres spotify|close:spotify
+cierra el whatsapp ya|close:whatsapp
+sal de spotify|close:spotify
+quita spotify|close:spotify
+mata spotify|close:spotify
+apaga spotify|close:spotify
+cierra eso|close:notepad
+cierra esta ventana|close:notepad
+cierra la ventana|close:notepad
+cierra ahí|close:notepad
+cierra la aplicación de spotify|close:spotify
+cierra todas las ventanas|ask
+cierra todo menos chrome|ask
+cierra todas las aplicaciones|ask
+cierra el explorador|explain
+cierra la calculadora|close:calculatorapp
+#windows_state
+minimiza la ventana|state:notepad:minimize
+minimiza chrome|state:chrome:minimize
+minimízame eso|state:notepad:minimize
+minimiza todo|model
+maximiza la ventana|state:notepad:maximize
+maximiza spotify|state:spotify:maximize
+ponlo en pantalla completa|hotkey:F11
+pon chrome grande|state:chrome:maximize
+restaura la ventana|state:notepad:restore
+mueve la ventana a la izquierda|state:notepad:move_resize
+pon la ventana a la derecha|state:notepad:move_resize
+pon chrome a la izquierda|state:chrome:move_resize
+pon chrome y word lado a lado|state:chrome:move_resize;state:winword:move_resize
+cambia de ventana|focus:chrome
+cambia a la otra ventana|focus:chrome
+la otra ventana|focus:chrome
+cambia a spotify|focus:spotify
+pásame a chrome|focus:chrome
+vete a chrome|focus:chrome
+enfoca chrome|focus:chrome
+trae spotify al frente|focus:spotify
+muéstrame el escritorio|model
+ve al escritorio|explorer.folder:C:\Users\demo\escritorio
+#monitors
+mueve la ventana a la otra pantalla|state:notepad:move_resize
+pasa chrome al otro monitor|state:chrome:move_resize
+pon spotify en la segunda pantalla|state:spotify:move_resize
+manda esa ventana para el otro monitor|state:notepad:move_resize
+revisa la otra pantalla|model
+qué hay en la otra pantalla|model
+mira la pantalla de la derecha|model
+#browser_tabs
+cierra la pestaña|hotkey:Control+W
+cierra esta pestaña|hotkey:Control+W
+cierra todas las pestañas|ask
+cierra todas las pestañas y solo déjame youtube|ask
+cierra las demás pestañas|ask
+abre una pestaña nueva|hotkey:Control+T
+abre otra pestaña|hotkey:Control+T
+nueva pestaña|hotkey:Control+T
+cambia de pestaña|hotkey:Control+Tab
+siguiente pestaña|hotkey:Control+Tab
+pestaña anterior|hotkey:Control+Shift+Tab
+ve a la pestaña de youtube|click:370
+vuelve a abrir la pestaña que cerré|hotkey:Control+Shift+T
+recarga la página|hotkey:F5
+actualiza la página|hotkey:F5
+refresca eso|hotkey:F5
+ve atrás|hotkey:Alt+ArrowLeft
+vuelve atrás|hotkey:Alt+ArrowLeft
+dale para atrás|hotkey:Alt+ArrowLeft
+dale pa atrás|hotkey:Alt+ArrowLeft
+échate para atrás|hotkey:Alt+ArrowLeft
+regresa a la página anterior|hotkey:Alt+ArrowLeft
+ve adelante|hotkey:Alt+ArrowRight
+cuántas pestañas tengo abiertas|model
+#urls_web
+abre youtube|open_url:https://www.youtube.com/
+abreme youtube|open_url:https://www.youtube.com/
+entra a youtube|open_url:https://www.youtube.com/
+ve a youtube|open_url:https://www.youtube.com/
+métete a youtube|open_url:https://www.youtube.com/
+abre you tube|open_url:https://www.youtube.com/
+abre gmail|open_url:https://mail.google.com/
+abre mi correo|open:Correo
+abre facebook|open_url:https://www.facebook.com/
+abre instagram|open_url:https://www.instagram.com/
+abre netflix|open_url:https://www.netflix.com/
+abre twitter|open_url:https://x.com/
+abre tiktok|open_url:https://www.tiktok.com/
+abre amazon|open_url:https://www.amazon.com/
+abre la página de amazon|open_url:https://www.amazon.com/
+abre chatgpt|open:ChatGPT
+abre google|open_url:https://www.google.com/
+abre google maps|open_url:https://www.google.com/maps
+abre google drive|open:Google Drive
+abre wikipedia|open_url:https://es.wikipedia.org/
+abre github|open_url:https://github.com/
+abre github punto com|open_url:https://github.com
+abre elnacional.com.do|open_url:https://elnacional.com.do
+abre la página diariolibre.com|open_url:https://diariolibre.com
+ve a mercadolibre.com|open_url:https://mercadolibre.com
+abre youtube en chrome|app.browse:chrome|https://www.youtube.com/
+abre youtube en el navegador|open_url:https://www.youtube.com/
+abre whatsapp web|open_url:https://web.whatsapp.com/
+abre el banco popular|model
+#web_search
+busca gatitos en youtube|search:youtube|gatitos
+busca en youtube gatitos|search:youtube|gatitos
+búscame en google el clima de santo domingo|search:google|el clima de santo domingo
+busca el precio del dólar|search:google|el precio del dólar
+búscame recetas de mangú|search:google|recetas de mangú
+busca en internet vuelos a nueva york|search:google|vuelos a nueva york
+quiero que busques en youtube a juan luis guerra|search:youtube|a juan luis guerra
+googlea el precio del dólar|search:google|el precio del dolar
+ponme un video de juan luis guerra en youtube|app.youtube:chrome|juan luis guerra
+ponme bachata en youtube|app.youtube:chrome|bachata
+busca bachata en spotify|open_url:https://open.spotify.com/search/bachata
+ponme una canción de romeo santos|app.youtube:chrome|romeo santos
+pon romeo santos en spotify|open_url:https://open.spotify.com/search/romeo%20santos
+busca restaurantes cerca de mí|search:google|restaurantes cerca de mí
+investiga sobre los paneles solares|model
+en youtube busca noticias de hoy|search:youtube|noticias de hoy
+#typing_hotkeys
+escribe hola mundo|type_text:hola mundo
+escribe hola mundo en el chat|model
+escribe hola mundo en antigravity|model
+escribe en whatsapp hola cómo estás|model
+escribe ahí buenos días|type_text:buenos días
+pon hola en el buscador|model
+teclea mi nombre es luis|type_text:mi nombre es luis
+dale enter|hotkey:Enter
+presiona enter|hotkey:Enter
+dale a enter|hotkey:Enter
+pulsa escape|hotkey:Escape
+dale control c|hotkey:Control+C
+presiona control v|hotkey:Control+V
+copia eso|hotkey:Control+C
+pega eso|hotkey:Control+V
+pégalo ahí|hotkey:Control+V
+selecciona todo|hotkey:Control+A
+deshaz eso|hotkey:Control+Z
+guarda el archivo|hotkey:Control+S
+guárdalo|hotkey:Control+S
+borra eso|model
+bórralo todo|model
+dale al tabulador|hotkey:Tab
+alt tab|focus:chrome
+imprime esto|hotkey:Control+P
+#click_by_name
+haz clic en enviar|click:170
+dale clic a enviar|click:170
+dale click a enviar|click:170
+dale a enviar|click:170
+pulsa el botón enviar|click:170
+presiona el botón de aceptar|click:220
+toca donde dice iniciar sesión|click:270
+haz clic ahí|ask
+dale ahí|model
+dale al primero|model
+abre el primer video|model
+dale al primer video|model
+ponle play|model
+señala el botón enviar|model
+señálame dónde está enviar|model
+marca la casilla|model
+haz doble clic en la carpeta|model
+clic derecho ahí|model
+#scroll
+baja un chin|scroll:down
+baja un poco|scroll:down
+sube un chin|scroll:up
+sube un poquito|scroll:up
+bájame la página|scroll:down
+baja la página|scroll:down
+baja más|scroll:down
+sigue bajando|scroll:down
+baja hasta el final|hotkey:Control+End
+ve al final de la página|hotkey:Control+End
+sube hasta arriba|hotkey:Control+Home
+ve al principio|hotkey:Control+Home
+desplázate hacia abajo|scroll:down
+scrollea para abajo|scroll:down
+dale para abajo|scroll:down
+dale pa bajo|scroll:down
+un poco más|scroll:down
+otro chin|scroll:down
+#files_folders
+abre la carpeta de descargas|explorer.folder:C:\Users\demo\descargas
+abre descargas|explorer.folder:C:\Users\demo\descargas
+abre mis documentos|explorer.folder:C:\Users\demo\documentos
+abre el escritorio|explorer.folder:C:\Users\demo\escritorio
+abre la carpeta de imágenes|explorer.folder:C:\Users\demo\imagenes
+busca el archivo factura|file.find:*factura*
+encuentra el archivo contrato|file.find:*contrato*
+abre el archivo contrato punto docx|model
+abre el último archivo que descargué|model
+crea una carpeta nueva|model
+crea una carpeta que se llame proyectos|model
+borra ese archivo|model
+renombra este archivo a informe|model
+mueve este archivo al escritorio|model
+abre el pdf del presupuesto|model
+#volume_media
+sube el volumen|media_key:VolumeUp|2
+súbele el volumen|media_key:VolumeUp|2
+súbele|media_key:VolumeUp|2
+sube el volumen un chin|media_key:VolumeUp|1
+baja el volumen|media_key:VolumeDown|2
+bájale|media_key:VolumeDown|2
+bájale el volumen|media_key:VolumeDown|2
+bájale a la música|media_key:VolumeDown|2
+baja un poco el volumen|media_key:VolumeDown|1
+baja un chin el volumen|media_key:VolumeDown|1
+sube un poco el volumen|media_key:VolumeUp|1
+pon el volumen al cincuenta|model
+pon el volumen al máximo|media_key:VolumeUp|50
+silencia|media_key:VolumeMute|1
+silencia el audio|media_key:VolumeMute|1
+quita el sonido|media_key:VolumeMute|1
+mutea|media_key:VolumeMute|1
+pon música|app.youtube:chrome|música
+pausa la música|media_key:MediaPlayPause|1
+pausa spotify|model
+para la música|media_key:MediaPlayPause|1
+quita la música|media_key:MediaPlayPause|1
+siguiente canción|media_key:MediaNext|1
+pasa la canción|media_key:MediaNext|1
+cambia la canción|media_key:MediaNext|1
+canción anterior|media_key:MediaPrevious|1
+dale play|media_key:MediaPlayPause|1
+reproduce spotify|spotify.play:
+#brightness_system
+sube el brillo|model
+baja el brillo un poco|model
+pon el brillo al cincuenta|model
+activa el wifi|model
+apaga el bluetooth|model
+prende el bluetooth|model
+pon el modo oscuro|model
+abre la configuración de pantalla|open:Configuración
+abre la configuración de sonido|open:Configuración
+bloquea la pantalla|model
+bloquea la computadora|model
+apaga la computadora|model
+reinicia la pc|model
+suspende la computadora|model
+vacía la papelera|model
+conecta los audífonos|model
+cuánta batería tengo|model
+#screenshot_clipboard
+toma una captura de pantalla|model
+haz una captura|model
+tírale una foto a la pantalla|model
+haz un screenshot|model
+graba la pantalla|model
+qué tengo en el portapapeles|model
+pega lo que copié|hotkey:Control+V
+#timers_reminders
+pon un temporizador de cinco minutos|model
+ponme un timer de diez minutos|model
+recuérdame llamar a pedro a las tres|model
+pon una alarma a las siete|model
+avísame en media hora|model
+crea una nota que diga comprar leche|model
+anota comprar pan|model
+agrega a mis tareas pagar la luz|model
+#dictation
+empieza a dictar|model
+activa el dictado|model
+dicta esto|model
+para el dictado|model
+#messages
+mándale un whatsapp a maría que diga ya voy|model
+escríbele a pedro por whatsapp|model
+envíale un correo a juan|model
+redacta un correo para el cliente|model
+abre whatsapp y busca a maría|open:WhatsApp;model
+llama a pedro por whatsapp|model
+#axx_inside
+abre magic pen|model
+abre los spaces|model
+abre los acts|model
+abre el chat|model
+abre las notas de axx|model
+crea un space nuevo|model
+abre la biblioteca|model
+cambia el tema|model
+escóndete|model
+#chained
+entra a chrome y ábreme youtube|open:Google Chrome;open_url:https://www.youtube.com/
+abre chrome y busca el clima|open:Google Chrome;search:google|el clima
+abre chrome y abre youtube|open:Google Chrome;open_url:https://www.youtube.com/
+abre chrome y entra a youtube|open:Google Chrome;open_url:https://www.youtube.com/
+abre chrome y ve a youtube|open:Google Chrome;open_url:https://www.youtube.com/
+abre youtube y busca gatitos|search:youtube|gatitos
+abre spotify y pon música|open:Spotify;spotify.play:
+abre spotify y ponme bachata|open:Spotify;open_url:https://open.spotify.com/search/bachata
+abre antigravity y escribe hola mundo en el chat|open:Antigravity;model
+abre word y escribe una carta|open:Word;model
+abre excel luego abre word|open:Excel;open:Word
+abre excel después cierra chrome|open:Excel;close:chrome
+abre word excel y powerpoint|open:Word;open:Excel;open:PowerPoint
+abre word y excel|open:Word;open:Excel
+abre chrome y maximízalo|open:Google Chrome;state:notepad:maximize
+abre chrome ponlo a la izquierda|open:Google Chrome;state:notepad:move_resize
+cierra spotify y abre youtube|close:spotify;open_url:https://www.youtube.com/
+cierra chrome y spotify|close:chrome;close:spotify
+abre la calculadora y minimiza chrome|open:calculator;state:chrome:minimize
+abre el bloc de notas y pega eso|open:notepad;hotkey:Control+V
+abre chrome abre youtube|open:Google Chrome;open_url:https://www.youtube.com/
+abre chrome busca el clima|open:Google Chrome;search:google|el clima
+primero abre word y luego abre excel|open:Word;open:Excel
+abre discord y entra al canal general|open:Discord;model
+#control
+para|pause
+detente|pause
+espera|pause
+espérate un chin|pause
+cállate|pause
+cancela|pause
+cancela eso|pause
+olvídalo|pause
+sigue|
+continúa|
+dale|
+ok|
+gracias|
+no abre excel mejor|open:Excel
+no mejor abre excel|open:Excel
+no espera abre word|open:Word
+#negatives
+qué hora es|model
+cómo abro spotify|model
+puedes ver mi pantalla|model
+puedes explicarme cómo se abre excel|model
+puedes decirme si spotify está abierto|model
+puedes abrir spotify o no|model
+no abras spotify|
+no quiero abrir spotify|model
+no cierres chrome|
+nunca cierres chrome|model
+todavía no abras word|
+abre los ojos|model
+abre la boca|model
+abre la mente que esto es fácil|model
+abre bien los oídos|model
+abre la puerta|model
+abrió una tienda nueva|model
+abrí una cuenta en el banco ayer|model
+ave maría|model
+ave maría purísima|model
+cierra la boca|model
+cierra la puerta|model
+sierra eléctrica|model
+sierra leona es un país|model
+inicia el partido a las ocho|model
+inicia sesión mañana|model
+arranca el carro|model
+cierra los ojos|model
+baja un poco la voz que me duele la cabeza|model
+sube un poco el precio de la gasolina|model
+la gasolina sube un poco cada semana|model
+el dólar baja un poco hoy|model
+yo le dije a pedro que abre a las ocho|model
+la tienda abre a las ocho|model
+él me dijo que abre chrome|
+estaba pensando en abrir spotify|model
+si llueve abre el paraguas|
+cuando termine abre spotify|model
+abre comillas|model
+sale para la calle|model
+para la semana que viene|model
+más|model
+menos|model
+la otra|ask
+atrás|hotkey:Alt+ArrowLeft
+ahora sí|model
+mira eso|model
+está bien|model
+muestra|ask
+explica qué es excel|model
+excel es un programa|model
+me gusta spotify|model
+oh excel|open:Excel
+ay word|open:Word
+a ver excel|open:Excel
+abre|model
+abre el|model
+cierra|model
+abre la que te dije|model
+abre eso|model
+abre esto|model
+abre aquello que vimos|model
+#revision
+para y abre chrome|open:Google Chrome;pause
+para, para|pause
+para ya, detente|pause
+cancela, no abras más|pause
+para, por favor|pause
+dale a confirmar|explain
+abre youtube y busca cómo hacer pan|search:youtube|cómo hacer pan
+busca cómo abrir y cerrar un pdf|search:google|cómo abrir y cerrar un pdf
+busca recetas de pan y abre word|search:google|recetas de pan;open:Word
+abre youtube y busca bachata en español|search:youtube|bachata en español
+abre youtube y busca noticias en vivo|search:youtube|noticias en vivo
+abre spotify y busca canciones en inglés|open:Spotify;open_url:https://open.spotify.com/search/canciones%20en%20ingl%C3%A9s
+busca la película abre los ojos y cierra spotify|search:google|la película abre los ojos;close:spotify
+busca quién es messi y escribe hola|search:google|quién es messi;type_text:hola
+abre word y escribe muchas gracias|open:Word;type_text:muchas gracias
+escribe ahí está el correo|type_text:ahí está el correo
+escribe aquí hola|type_text:hola
+escribe dos párrafos sobre perros|model
+escribe código para sumar|model
+escribe poemas de amor|model
+escribe a pedro que voy tarde|model
+escribe otra vez el correo|model
+escribe hola|type_text:hola
+ponme en silencio|model
+ponme el volumen más alto|media_key:VolumeUp|3
+ponme al día|model
+reproduce el error|model
+ponme atención|model
+abre youtube y pon el volumen al máximo|open_url:https://www.youtube.com/;media_key:VolumeUp|50
+abre spotify y pon pausa|open:Spotify;media_key:MediaPlayPause|1
+abre discord y pon música|open:Discord;app.youtube:chrome|música
+ponme bachata|app.youtube:chrome|bachata
+abre youtube y pon bachata|app.youtube:chrome|bachata
+abre spotify y pon bachata|open:Spotify;open_url:https://open.spotify.com/search/bachata
+minimiza chrome, no|model
+maximiza word, no|model
+minimiza el riesgo de usar chrome|model
+restaura la copia de whatsapp|model
+minimiza word y spotify|state:winword:minimize;state:spotify:minimize
+minimiza el word por favor|state:winword:minimize
+abre zoom|open:Zoom Workplace
+abre drive|open:Google Drive
+abre todo|model
+abre to do|explain
+abre la tienda|open:Microsoft Store
+busca en whatsapp a maría|model
+busca en gmail la factura|model
+busca en drive el contrato|model
+busca en mis archivos|model
+busca gatitos|search:google|gatitos
+buscar trabajo es difícil|model
+reproducir música cansa|model
+buscar qué es la fotosíntesis|search:google|qué es la fotosíntesis
+quiero ir a la tienda|model
+ve a la tienda|model
+quiero ir a disney|model
+entra a disney|open_url:https://www.disneyplus.com/
+ve a chrome|focus:chrome
+adelante|model
+para adelante|hotkey:Alt+ArrowRight
+dale a entrar|explain
+dale a borrar|model
+toca borrar|model
+presiona borrar|hotkey:Backspace
+dale a la tecla borrar|hotkey:Backspace
+presiona espacio|hotkey:Space
+busca gracias a la vida|search:google|gracias a la vida
+busca muchas gracias|search:google|muchas gracias
+busca cómo se dice por favor|search:google|cómo se dice por favor
+busca gatitos por favor|search:google|gatitos
+busca nirvana ya|search:google|nirvana ya
+mi hermano abre youtube y busca gatitos|model
+cuando ella abre youtube y busca ropa|model
+quiero abrir youtube y buscar gatitos|search:youtube|gatitos
+toca pagar|model
+dale a aceptar|click:220
+toca env|explain
+no abras chrome|
+sí|
+para de hablar|model
+espera, abre chrome|open:Google Chrome
+#revision
+para todo|pause
+ya para|pause
+detente ahí|pause
+para un momento|pause
+basta|pause
+párate|pause
+no sigas|pause
+para eso te llamé|model
+ponme la calculadora|open:calculator
+ponme el word|open:Word
+ponme whatsapp|open:WhatsApp
+ponme youtube|open_url:https://www.youtube.com/
+ponme word al frente|model
+ponme la ventana grande|model
+ponme más volumen|model
+ponme eso más grande|model
+ponme otra canción|model
+ponme blender|open:Blender 4.5
+ponme a romeo santos|app.youtube:chrome|a romeo santos
+ponme claro de luna|app.youtube:chrome|claro de luna
+ponme el reloj|open:Reloj
+ponme una bachata de aventura|app.youtube:chrome|una bachata de aventura
+pon la música más alta|media_key:VolumeUp|3
+pon la música bajita|media_key:VolumeDown|3
+pon la música en pausa|media_key:MediaPlayPause|1
+pon la canción otra vez|model
+pon el video en pantalla completa|model
+pon el tema oscuro|model
+abre spotify y pon play|open:Spotify;media_key:MediaPlayPause|1
+pon el volumen más bajo|media_key:VolumeDown|3
+pon la música de romeo|app.youtube:chrome|romeo
+abre youtube y busca la bachata rosa|search:youtube|la bachata rosa
+ve a youtube y busca la película completa|search:youtube|la película completa
+abre youtube y busca lo nuevo de bad bunny|search:youtube|lo nuevo de bad bunny
+abre gmail y busca la factura|open_url:https://mail.google.com/;model
+abre whatsapp y busca la foto|open:WhatsApp;model
+abre youtube y búscalo|model
+abre whatsapp web y busca a maría|open_url:https://web.whatsapp.com/;model
+abre facebook y busca a juan|open_url:https://www.facebook.com/;model
+abre google drive y busca el contrato|open:Google Drive;model
+abre descargas y busca facturas|explorer.folder:C:\Users\demo\descargas;model
+abre netflix y busca la casa de papel|open_url:https://www.netflix.com/;model
+abre amazon y busca audífonos|open_url:https://www.amazon.com/;model
+abre chrome y busca hoteles|open:Google Chrome;search:google|hoteles
+abre el navegador y busca hoteles|open:Google Chrome;search:google|hoteles
+abre una pestaña nueva y busca hoteles|hotkey:Control+T;search:google|hoteles
+abre google y busca hoteles|search:google|hoteles
+abre spotify y busca bachata|open:Spotify;open_url:https://open.spotify.com/search/bachata
+abre word y busca recetas en google|open:Word;search:google|recetas
+busca en youtube cómo cocinar y luego cierra spotify|search:youtube|cómo cocinar;close:spotify
+busca en google cómo hacer mangú y abre word|search:google|cómo hacer mangú;open:Word
+busca en youtube cómo abrir y cerrar un pdf|search:youtube|cómo abrir y cerrar un pdf
+busca quién es messi y cierra spotify|search:google|quién es messi;close:spotify
+abre la página siguiente|hotkey:Alt+ArrowRight
+abre la página anterior|hotkey:Alt+ArrowLeft
+abre la página tres|model
+página siguiente|hotkey:Alt+ArrowRight
+abre la página de inapa|search:google|inapa
+ve a la página anterior|hotkey:Alt+ArrowLeft
+abre spotify, no, abre chrome|open:Google Chrome
+abre word, no, abre excel|open:Excel
+abre word no perdón abre excel|open:Excel
+abre word y no abras excel|
+abre spotify y abre chrome|open:Spotify;open:Google Chrome
+dale a la siguiente canción|media_key:MediaNext|1
+toca una canción de aventura|app.youtube:chrome|aventura
+toca bachata|app.youtube:chrome|bachata
+toca aceptar|click:220
+dale a la canción anterior|model
+sube el volumen al máximo|media_key:VolumeUp|50
+pon el volumen al cien|media_key:VolumeUp|50
+baja el volumen al mínimo|media_key:VolumeDown|50
+cierra guasap|close:whatsapp
+cierra antigravity y whatsapp|close:antigravity;close:whatsapp
+abre antigravity y spotify|open:Antigravity;open:Spotify
+abre steam y discord|open:Steam;open:Discord
+cierra anti gravity|close:antigravity
+ve a guasap|focus:whatsapp
+búscame recetas de mangú ahora|search:google|recetas de mangú
+encuentra el archivo contrato ahora|file.find:*contrato*
+ve a disney|open_url:https://www.disneyplus.com/
+busca el precio del dólar ahora mismo|search:google|el precio del dólar

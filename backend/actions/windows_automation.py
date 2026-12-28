@@ -503,7 +503,7 @@ def _force_foreground_window(user, kernel, window_id):
     return int(user.GetForegroundWindow() or 0) == window_id
 
 
-def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None, passive=False):
+def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None, passive=False, processes=()):
     """Observe launch/focus state without inferring app readiness from dispatch."""
     if type(timeout) not in (int, float) or not 0.0 <= timeout <= 10.0:
         raise ValueError('Timeout de observación inválido')
@@ -544,7 +544,11 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
                 return {'launch_requested': True, 'window_observed': current is not None, 'foreground_verified': ready,
                         'ready_for_action': ready, 'window': current,
                         'verification': 'process_window_readback' if ready else 'visible_window_observation' if current else 'launch_handoff_only'}
-        matching = [] if expected_process else [row for row in windows if any(expected in _normalize(row['title']) for expected in expected_values)]
+        # A player shows the song as its title, so the program itself counts too.
+        def belongs(row):
+            return (any(expected in _normalize(row['title']) for expected in expected_values)
+                    or bool(processes and str(row.get('title') or '').strip()) and process_name(row['pid']).casefold() in processes)
+        matching = [] if expected_process else [row for row in windows if belongs(row)]
         fresh = [row for row in matching if row['window_id'] not in before_ids]
         selected = fresh or matching
         active = [row for row in selected if row['foreground']]
@@ -565,8 +569,7 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
         elif cancelled.wait(0.15):
             raise ValueError('Observación cancelada antes de confirmar el foco.')
     window_observed = latest is not None
-    title = _normalize(latest.get('title', '')) if latest else ''
-    title_matches = any(expected in title for expected in expected_values)
+    title_matches = bool(latest and belongs(latest))
     window_observed = bool(latest and title_matches)
     foreground_verified = bool(latest and latest.get('foreground') and title_matches)
     ready = foreground_verified
