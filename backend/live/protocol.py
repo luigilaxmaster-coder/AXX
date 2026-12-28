@@ -629,7 +629,7 @@ def split_clauses(text: Any) -> list[str]:
     for index, part in enumerate(parts):
         if re.match(r'^(?:escribe|escr[ií]beme|teclea|dicta)\b', part, re.I):
             # What the owner dictates is his text, even when it sounds like more orders.
-            return parts[:index] + [raw[raw.index(part):]]
+            return _join_site(parts[:index]) + [raw[raw.index(part):]]
         if _SEARCHES.match(part):
             # «busca cómo abrir y cerrar un PDF»: what he is looking for may contain verbs.
             while index + 1 < len(parts) and (_INFINITIVE.match(parts[index + 1])
@@ -830,19 +830,23 @@ _LETTERS = {'ce': 'C', 've': 'V', 'uve': 'V', 'equis': 'X', 'zeta': 'Z', 'ese': 
 _CLICK_RE = re.compile(r'(?:(?:haz|hazle|hacer|da|dale|dame)\s+(?:un\s+)?(?:clic|click|clik|tap)\s+(?:en|a|al|sobre)|(?:pulsa|presiona|toca|aprieta|oprime|dale\s+a|dale\s+al)(?=\s+(?:el\s+|al\s+|en\s+el\s+)?(?:boton|enlace|link|opcion)\b)|toca|dale\s+al?|dale\s+a\s+la)\s+'
                        r'(?:donde\s+dice\s+|(?:el\s+|la\s+|al\s+|en\s+el\s+)?(?:(?:boton|enlace|link|opcion|pestana)\s+(?:de\s+|que\s+dice\s+)?)?)(.{2,60})')
 _GO_TO_TAB = re.compile(r'(?:ve|vete|cambia|cambiate|pasa|pasame|vuelve|muestrame|abre|llevame)\s+(?:a\s+)?(?:la\s+)?(?:pestana|tab)\s+(?:de\s+|del\s+|que\s+dice\s+)(.{2,60})')
-_MONEY = re.compile(r'\b(?:pag(?:ar|a|o|os|ue)|compr(?:ar|a|e)|pedido|transferir|donar|suscri\w*|elimin\w*|borrar|vaciar|papelera|desinstalar|publicar|'
-                    r'pay|buy|purchase|order|checkout|donate|delete|remove|subscribe|uninstall|publish)\b')
+_MONEY = re.compile(r'\b(?:pag(?:ar|a|o|os|ue)|compr(?:ar|a|e)|pedido|transferir|donar|suscri\w*|elimin\w*|borrar?|vaciar|papelera|desinstalar|publicar|'
+                    r'transferencia|dinero|vender|depositar|retirar|apostar|suprimir|postear|tuitear|'
+                    r'pay|payments?|buy|purchase|order|checkout|donate|delete|remove|subscribe|uninstall|publish|'
+                    r'transfer|money|sell|trade|withdraw|deposit|bet|erase|trash|post|tweet)\b')
 # «toca una bachata», «dale a la siguiente canción»: music, not a button with that name.
 _PLAYS = re.compile(r'(?:toca|tocame)\s+(?=(?:(?:una?|la|el|algo\s+de|otra)\s+)*(?:cancion|musica|tema|bachata|merengue|salsa|dembow|reggaeton|regueton|tipico|bolero|balada|rock|jazz)\b)')
 _NEXT_SONG = re.compile(r'dale\s+(?:a\s+)?(?:la\s+|el\s+)?(?:siguiente|proxim[ao]|anterior)\s+(?:cancion|pista|tema)|dale\s+al?\s+(?:la\s+)?(?:cancion|pista|tema)\s+(?:siguiente|anterior)')
 # «marca la casilla recordarme», «desactiva la opción de sonido».
 _CHECK_RE = re.compile(r'(marca|marcame|tilda|activa|activame|desmarca|desmarcame|destilda|desactiva|desactivame|quitale\s+la\s+marca\s+a)\s+(?:en\s+)?(?:la\s+|el\s+)?'
                        r'(?:casilla|casillita|cajita|opcion|interruptor|cuadrito)\s+(?:(?:que\s+dice|donde\s+dice|llamad[ao]|de\s+la|del|de)\s+)?(.{2,60})')
-_SEND_TOO = re.compile(r'[\s,]+(?:y|e)\s+(?:luego\s+|despu[eé]s\s+)?(?:(?:me\s+)?(?:lo|la)\s+(?:env[ií]as|mandas)|env[ií]al[oa]|m[aá]ndal[oa]|(?:dale|presiona|pulsa)\s+(?:a\s+)?(?:enter|intro|enviar))[.!\s]*$', re.I)
+_SEND_TOO = re.compile(r'[\s,]+(?:y|e)\s+(?:luego\s+|despu[eé]s\s+)?(?:(?:me\s+)?(?:lo|la)\s+(?:env[ií]as|mandas)|env[ií]al[oa]|m[aá]ndal[oa]|(?:dale|presiona|pulsa)\s+(?:a\s+)?(?:enter|intro|enviar))'
+                       r'(?:[\s,]+(?:por\s+favor|porfa|gracias|ahora(?:\s+mismo)?|ya))*[.!\s]*$', re.I)
 _COURTESY = re.compile(r'(?:[\s,]+(?:por\s+favor|porfa|gracias|ahora(?:\s+mismo)?|ya))+[.!\s]*$', re.I)
 # The last «en …» of what he dictates may name where it goes; the adapter knows if such a program or box is there.
-_WHERE = re.compile(r'(.+)\s+en\s+(?:(?:el\s+|la\s+)?(?:ventana|chat|programa|aplicaci[oó]n|app)\s+de\s+|el\s+|la\s+)?([\w .+-]{2,30}?)[.!\s]*', re.I | re.S)
-_FIELD = re.compile(r'(?:campo|cuadro|caja|casilla|barra)(?:\s+(?:de\s+la|del|de|que\s+dice)?\s*(.*))?')
+_WHERE = re.compile(r'(.+)\s+en\s+(?:(?:el\s+|la\s+)?(ventana|chat|programa|aplicaci[oó]n|app|grupo|canal|conversaci[oó]n)\s+(?:de\s+(?:la\s+)?|del\s+)|el\s+|la\s+)?([\w .+-]{2,30}?)[.!\s]*', re.I | re.S)
+# «en el campo», «en la caja» alone are ordinary words; a box is «el cuadro de texto» or «el campo nombre».
+_FIELD = re.compile(r'(?:campo|cuadro|caja|casilla|barra)\s+(?:(?:de\s+la|del|de|que\s+dice)\s+)?(.+)')
 # «en el chat», «en el documento»: which one is for the model to work out.
 _SOME_PLACE = re.compile(r'(?:(?:ese|este|esa|esta|otro|otra|mi|un|una)\s+)?(?:chat|conversacion|mensaje|pantalla|documento|pagina|archivo|correo|ventana|computadora|pc|buscador|navegador|hoja|nota|notas)(?:\s.*)?')
 _COPIED = re.compile(r'(?:esto|eso|lo\s+que\s+(?:copie|tengo\s+copiado|esta\s+copiado)|lo\s+copiado|el\s+texto|mi\s+portapapeles|el\s+portapapeles)')
@@ -878,25 +882,27 @@ def _keys(keys: list[str], safe: bool, speech: str) -> dict[str, Any]:
 def _write_in(verb: str, said: str) -> dict[str, Any] | None:
     """«escribe X en Y», «pega X en Y», «escribe en Y X», with «y envíalo» only when he says it."""
     body = _SEND_TOO.sub('', said)
-    send, body = body != said, _COURTESY.sub('', body)
-    paste = plain(verb).startswith('peg')
+    send, paste = body != said, plain(verb).startswith('peg')
+    if paste and re.match(r'en\s', body, re.I):
+        # «pégalo en Word», «pega en Word lo que copié».
+        body = 'esto ' + re.sub(r'\s+(?:esto|eso|lo\s+que\s+(?:copi[eé]|tengo\s+copiado)|lo\s+copiado)[.!\s]*$', '', body, flags=re.I)
     order = {'kind': 'reflex', 'action': 'type_into', 'semantic': 'type_into', 'model_safe': False, 'command_id': 'axx.desktop.input', 'effect_class': 'input',
              'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': 'Escrito.'}
     if not paste and (first := re.match(r'en\s+(?:el\s+|la\s+)?(\S+\s.*)', body, re.I | re.S)):
         if _SOME_PLACE.fullmatch(plain(first[1])) or _FIELD.fullmatch(plain(first[1])):
             return None
         return {**order, 'place': first[1].strip(), 'place_first': True, 'inputs': {'text': '', 'send': send}}
-    if not (match := _WHERE.fullmatch(body)):
+    if not (match := _WHERE.fullmatch(_COURTESY.sub('', body))):
         return None
-    text, place = match[1].strip(' ,').strip('«»"“”'), re.sub(r'\s+', ' ', plain(match[2])).strip(' .')
+    text, place = match[1].strip(' ,').strip('«»"“”'), re.sub(r'\s+', ' ', plain(match[3])).strip(' .')
     copied = paste and _COPIED.fullmatch(plain(text))
     if not text or len(text) > 2000 or _SOME_PLACE.fullmatch(place) or not copied and _ASKED_TO_WRITE.match(plain(text)):
         return None
     field = _FIELD.fullmatch(place)
     return {**order, 'place': place, 'inputs': {'send': send, **({} if copied else {'text': text})},
-            # Not a program nor a box: then «en la playa» was part of what he dictated.
-            **({'whole': said[:-1] if said.endswith('.') and said.count('.') == 1 else said} if not paste and len(said) <= 480 else {}),
-            **({'field': '' if (field[1] or '').strip() in ('', 'texto', 'escribir') else field[1].strip()} if field else {})}
+            # Not a program nor a box: then «en la playa» was part of what he dictated; «en el chat de Pedro» never was.
+            **({'whole': said[:-1] if said.endswith('.') and said.count('.') == 1 else said} if not paste and not match[2] and len(said) <= 480 else {}),
+            **({'field': '' if field[1] in ('texto', 'escribir') else field[1]} if field else {})}
 
 
 def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:

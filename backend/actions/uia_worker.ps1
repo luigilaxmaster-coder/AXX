@@ -369,7 +369,7 @@ public static class AxxClipboardRead {
         $sha = [Security.Cryptography.SHA256]::Create()
         try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($tree.ToString()))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
         $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid; window_title = [string]$root.Current.Name
-            controls = @($items); truncated = ($cut -or $more); searched = $all.Count; tree = $digest; verification = 'uia_named_controls_observed'
+            controls = @($items); truncated = ($cut -or $more); searched = $all.Count; tree = $(if ($cut) { $null } else { $digest }); verification = 'uia_named_controls_observed'
             worker_timings_ms = @{ search_ms = [Math]::Round($searchMs, 1); total_ms = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1) } }
     } elseif ($request.operation -in @('inspect', 'inspect_browser', 'read_content', 'scrape_app')) {
         $accessibilityTimer = [Diagnostics.Stopwatch]::StartNew()

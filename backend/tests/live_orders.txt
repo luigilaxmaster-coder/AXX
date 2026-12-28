@@ -778,3 +778,23 @@ quiero cancelar el apagado|power:cancel
 necesito encender el wifi|radio:wifi|True
 quiero apagar la computadora|power:shutdown|60
 métete en la configuración de sonido|settings:sonido
+escribe hola en whatsapp y mándaselo a pedro|model
+escribe hola en whatsapp a pedro|model
+escribe hola en word y abre chrome|model
+escribe hola en word y ciérralo|model
+escribe hola en el chat de pedro|model
+escribe buenos días en el grupo de la familia|model
+escribe hola en el chat de whatsapp|focus:whatsapp;focus:whatsapp;type_into:Escribe un mensaje:hola
+escribe hola en word y envíalo por favor|focus:winword;focus:winword;type_into:Carta a Discord:hola:enviar
+escribe hola en word por favor|focus:winword;focus:winword;type_into:Carta a Discord:hola
+escribe en whatsapp muchas gracias|focus:whatsapp;focus:whatsapp;type_into:Escribe un mensaje:muchas gracias
+escribe en whatsapp llego ya|focus:whatsapp;focus:whatsapp;type_into:Escribe un mensaje:llego ya
+escribe mi abuelo vive en el campo|type_text:mi abuelo vive en el campo
+escribe hay dinero en la caja|type_text:hay dinero en la caja
+escribe te espero en la terminal de guaguas|model
+escribe 1234 en el campo contraseña|explain
+pégalo en word|focus:winword;focus:winword;paste_into:Carta a Discord:
+pega en word lo que copié|focus:winword;focus:winword;paste_into:Carta a Discord:
+pega en la pared|model
+abre chrome, ponlo al frente y escribe hola|open:Google Chrome;focus:chrome;type_text:hola
+haz clic en transferir dinero|model

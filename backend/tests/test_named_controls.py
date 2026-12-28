@@ -37,14 +37,14 @@ class Lease:
 
 
 class PressTests(unittest.TestCase):
-    def press(self, row, after, press=None):
+    def press(self, row, after, press=None, before=None):
         user = MagicMock()
         user.IsWindow.return_value, user.GetForegroundWindow.return_value = True, 42
         user.GetWindowTextW.side_effect = lambda _, out, n: setattr(out, 'value', 'Ventana')
         lease = Lease()
         inputs = {'observation_id': 'seen', 'window_id': 42, 'pid': 7, 'action': 'click', 'x': 30, 'y': 20, 'control_id': row['control_id']}
         clock = iter(range(0, 10000))
-        with patch.object(uia, 'get_observation', return_value=observed(row)), patch.object(uia, '_windows_api', return_value=(user, None)), \
+        with patch.object(uia, 'get_observation', return_value=before or observed(row)), patch.object(uia, '_windows_api', return_value=(user, None)), \
                 patch.object(uia, 'press_control', side_effect=press) as own, patch.object(uia, 'find_named', return_value=after), \
                 patch.object(desktop_input.time, 'monotonic', side_effect=lambda: next(clock)):
             result = desktop_input.execute_action(inputs, lease)
@@ -68,6 +68,19 @@ class PressTests(unittest.TestCase):
                                  (True, True, True, 'input_delivery_only'))
                 self.assertIn('No vi ningún cambio', result['evidence']['note'])
 
+    def test_a_reading_that_cannot_be_compared_never_counts_as_a_change(self):
+        # An observation of the older kind has no tree nor focus, and reports more kinds of state.
+        inspected = {key: value for key, value in BUTTON.items() if key != 'focused'} | {'state': {'Scroll': {'vertical': 0}}}
+        old = observed(inspected)
+        del old['tree']
+        many = {**observed(), 'truncated': True}
+        for name, row, before, after in (('inspect', inspected, old, observed(BUTTON)), ('unnamed', {**BUTTON, 'name': ''}, None, observed()),
+                                         ('long name', {**BUTTON, 'name': 'a' * 200}, None, observed()), ('too many alike', BUTTON, None, many),
+                                         ('search cut short', BUTTON, None, observed(BUTTON, tree=None))):
+            with self.subTest(name):
+                result, _ = self.press(row, after, before=before)
+                self.assertEqual((result['output']['changed'], result['evidence']['effect_uncertain']), (None, True))
+
     def test_refused_press_is_a_clean_failure_and_the_mouse_is_only_the_fallback(self):
         with self.assertRaises(ValueError) as stopped:
             self.press(BUTTON, observed(BUTTON), ValueError('El control no está disponible'))
@@ -84,17 +97,17 @@ class PressTests(unittest.TestCase):
 
 
 class WriteTests(unittest.TestCase):
-    def write(self, text='hola', send=False, value='', method='focus', reads=True, action='type_into', lost_after=None):
+    def write(self, text='hola', send=False, value='', method='focus', reads=True, action='type_into', lost_after=None, deaf=False, blind_after_enter=False):
         box = {'value': value}
 
         def packet(kind, values):
             for event in values if kind == 'events' else ():
-                if event['type'] == 'text': box['value'] += event['text']
+                if event['type'] == 'text' and not deaf: box['value'] += event['text']
                 if event == {'type': 'key', 'key': 'V', 'down': True}: box['value'] += 'pegado'
-                if event == {'type': 'key', 'key': 'Enter', 'down': True}: box['value'] = ''
+                if event == {'type': 'key', 'key': 'Enter', 'down': True}: box['value'] = None if blind_after_enter else ''
 
         def focused(*_, **__):
-            row = {**BOX, 'value_tail': box['value'][-512:] if reads else None}
+            row = {**BOX, 'value_tail': box['value'][-512:] if reads and box['value'] is not None else None}
             here = lost_after is None or len(lease.typed()) < lost_after
             return {**observed(row), 'focused_control_id': row['control_id'] if here else 'c' * 64}
 
@@ -137,6 +150,15 @@ class WriteTests(unittest.TestCase):
         self.assertNotIn('Enter', lease.keys())
         self.assertTrue(result['evidence']['effect_uncertain'])
         self.assertIn('No lo envié', result['evidence']['note'])
+
+    def test_text_that_was_already_there_is_not_proof_of_writing(self):
+        result, lease, _ = self.write('hola', value='hola', deaf=True, send=True)
+        self.assertEqual((result['output']['written'], result['evidence']['effect_uncertain']), (False, True))
+        self.assertNotIn('Enter', lease.keys())
+
+    def test_a_box_that_cannot_be_read_after_enter_is_not_proof_of_sending(self):
+        result, _, _ = self.write(send=True, blind_after_enter=True)
+        self.assertEqual((result['evidence']['effect_uncertain'], result['evidence']['note']), (True, 'Di Enter, pero no pude comprobar que se enviara.'))
 
     def test_paste_checks_that_the_box_changed(self):
         result, lease, box = self.write(action='paste_into')
@@ -182,11 +204,23 @@ class OneWindow(unittest.TestCase):
                 self.assertFalse(press()['inputs'])
 
     def test_listed_rows_that_cost_money_delete_publish_or_hold_secrets_stay_refused(self):
-        for name in ('Comprar ahora', 'Eliminar cuenta', 'Publicar', 'Mostrar contraseña', 'Copy API key'):
+        for name in ('Comprar ahora', 'Eliminar cuenta', 'Publicar', 'Mostrar contraseña', 'Copy API key',
+                     'Confirm payment', 'Send money', 'Transferencia', 'Withdraw', 'Empty trash', 'Borra todo', 'Post', 'Sell'):
             with self.subTest(name=name):
                 self.rows[0] = {**BUTTON, 'name': name}
                 self.hands.look('chat')
                 self.assertIn('ese lo pulsas tú', self.hands._click({'control_id': 'a' * 64, 'name': name}, 'chat')['error'])
+
+        self.rows[0] = {**BUTTON, 'name': ''}
+        self.hands.look('chat')
+        self.assertIn('ese lo pulsas tú', self.hands._click({'control_id': 'a' * 64, 'name': ''}, 'chat')['error'])
+
+    def test_secret_boxes_are_known_by_their_inner_names_too(self):
+        for inner in ('login_password', 'txtPassword', 'cardNumber', 'card-number', 'recovery_phrase'):
+            with self.subTest(inner=inner):
+                self.rows = [{**BOX, 'name': '', 'automation_id': inner, 'value': 'abc123'}]
+                self.assertEqual(self.hands.look('chat')['controls'][0]['value'], '')
+                self.assertEqual(self.hands._boxes({'controls': self.rows}), [])
 
     def test_only_labels_that_start_with_what_he_said_compete(self):
         self.rows = [{**BUTTON, 'name': 'Reenviar', 'control_id': 'c' * 64}, {**BUTTON, 'name': 'Enviar mensaje'}]
@@ -222,6 +256,23 @@ class GuardTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'incierta'):
                 press(world.commands, None, '2', source='text')
             self.assertIn(press(world.commands, None, '2')['state'], ('prepared', 'awaiting_approval'))
+
+    def test_an_unconfirmed_sending_blocks_the_same_words_but_not_other_words(self):
+        with fixture.World() as world:
+            seen = iter(range(100))
+
+            def write(text, send):
+                run = world.commands.prepare('axx.desktop.input', {
+                    'window_id': 15, 'pid': 1015, 'observation_id': f'obs-{next(seen)}', 'action': 'type_into', 'control_id': '3' * 64, 'text': text, 'send': send},
+                    'voice', command_mode='auto_safe', channel='desktop')
+                with world.commands.db:
+                    world.commands.db.execute("UPDATE command_runs SET state='unknown' WHERE operation_id=?", (run['operation_id'],))
+            write('llego ya', True)
+            with self.assertRaisesRegex(ValueError, 'incierta'):
+                write('llego ya', True)
+            write('otra cosa', True)
+            write('hola', False)
+            write('hola', False)
 
     def test_live_says_it_was_not_confirmed_and_goes_on(self):
         with fixture.World() as world:

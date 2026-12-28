@@ -192,6 +192,9 @@ def _change_after(target, row, control):
     from .smart_pointing import _clean_label
     user, _ = windows._windows_api()
     hwnd, pid = target['observation']['window_id'], target['observation']['pid']
+    label = str(row.get('name') or '')
+    # Without a whole name, the search after the press cannot say that this control is gone.
+    findable = bool(_clean_label(label)) and len(label) < 200
     deadline = time.monotonic() + 2
     while True:
         if control.wait(.15): return None
@@ -201,15 +204,18 @@ def _change_after(target, row, control):
         user.GetWindowTextW(hwnd, title, len(title))
         if title.value != target['window_title']: return 'title'
         try:
-            now = windows.find_named(hwnd, pid, [_clean_label(row.get('name'))], limit=80, cancelled=control)
+            now = windows.find_named(hwnd, pid, [_clean_label(label)], limit=80, cancelled=control)
         except ValueError:
             now = None
         if now:
             same = next((c for c in now['controls'] if c.get('control_id') == row['control_id']), None)
-            if same is None: return 'control_gone'
-            for key in ('state', 'enabled', 'offscreen', 'focused'):
-                if same.get(key) != row.get(key): return key
-            if now.get('tree') != target.get('tree'): return 'content'
+            if same is None and findable and not now.get('truncated'): return 'control_gone'
+            # Another kind of reading may not carry all of this: only what was seen before can have changed.
+            for key in ('state', 'enabled', 'offscreen', 'focused') if same else ():
+                old, new = row.get(key), same.get(key)
+                if key == 'state' and old: old = {name: value for name, value in old.items() if name in (new or {})}
+                if old is not None and old != new: return key
+            if None not in (now.get('tree'), target.get('tree')) and now['tree'] != target['tree']: return 'content'
         if time.monotonic() >= deadline: return None
 
 
@@ -274,7 +280,7 @@ def _write_into(target, row, inputs, control):
                 for offset in range(0, len(piece), 512):
                     if not (seen := cursor()): raise ValueError('El cuadro de texto perdió el cursor')
                     control.targeted(seen, 'events', [{'type':'text','text':piece[offset:offset+512]}])
-                written = bool(wait_for(lambda: tail(cursor()) is not None and _ends_with(tail(cursor()), text), 1.5))
+                written = bool(wait_for(lambda: (now := tail(cursor())) is not None and now != before and _ends_with(now, text), 1.5))
         note, done = '' if written else 'No pude comprobar que quedara escrito.', written
         if inputs['send']:
             done = False
@@ -284,7 +290,7 @@ def _write_into(target, row, inputs, control):
                 last = tail(seen)
                 send(seen, 'Enter')
                 # A chat empties its box when the message leaves.
-                done = bool(wait_for(lambda: (now := cursor()) and not (tail(now) or '').strip() or now and last and not _ends_with(tail(now), last), 1.5))
+                done = bool(wait_for(lambda: (now := tail(cursor())) is not None and (not now.strip() or last and not _ends_with(now, last)), 1.5))
                 note = 'Y lo envié.' if done else 'Di Enter, pero no pude comprobar que se enviara.'
         return {'success': True,
                 'output': {'action': inputs['action'], 'observation_id': inputs['observation_id'], 'window_id': hwnd, 'pid': pid, 'method': result['method'],

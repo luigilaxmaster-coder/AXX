@@ -32,8 +32,8 @@ from backend.live.protocol import _ASKS, WRITE_FOR_ME, money_word
 
 
 # Names of boxes and buttons that hold secrets: their values are never read out and AXX never writes there.
-SECRET = re.compile(r'\b(?:contrasen\w*|password\w*|passcode|passphrase|(?<!palabra )clave|pin|cvv|cvc|token\w*|secret\w*|api ?key|otp|2fa|(?:codigo|code|numero|number)\s+(?:de\s+)?(?:seguridad|security|verificacion|verification|tarjeta|cuenta)|'
-                    r'(?:card|account|routing|security|verification)\s*(?:number|code)|tarjeta|iban|cedula|pasaporte|ssn)\b')
+SECRET = re.compile(r'contrasen|passw|\b(?:passcode|passphrase|(?<!palabra )clave|pin|cvv|cvc|token\w*|secret\w*|api ?key|otp|2fa|(?:codigo|code|numero|number)\s+(?:de\s+)?(?:seguridad|security|verificacion|verification|tarjeta|cuenta)|'
+                    r'(?:card|account|routing|security|verification)\s*(?:number|code)|tarjeta|private key|one time code|seed phrase|recovery (?:key|phrase|code)|frase (?:semilla|de recuperacion)|iban|cedula|pasaporte|ssn)\b')
 TERMINAL = re.compile(r'\b(?:terminal|consola|console|powershell|pwsh|cmd|bash|simbolo del sistema|command prompt)\b|xterm')
 _MESSAGE_BOX = re.compile(r'\b(?:mensaje|message|prompt|chat|pregunta\w*|ask|reply|responde\w*|respuesta|escribe\w*|type a|compose\w*|prosemirror)\b')
 _SEARCH_BOX = re.compile(r'\b(?:busca\w*|busqueda|search|direccion\w*|address|url|find|filtr\w*|filter)\b|omnibox')
@@ -162,6 +162,12 @@ class LiveActionRuntime:
         return next(row for row in rows if row['control_id'] == target['control_id']), ''
 
     @staticmethod
+    def _words(row: dict[str, Any]) -> str:
+        """Everything a control calls itself, with «login_password» and «cardNumber» read as words."""
+        text = ' '.join(str(row.get(key) or '') for key in ('name', 'automation_id', 'class_name'))
+        return plain(re.sub(r'(?<=[a-z])(?=[A-Z])|[_-]', ' ', text))
+
+    @staticmethod
     def _bound(found: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         obs = found['observation']
         return {'window_id': int(obs['window_id']), 'pid': int(obs['pid']), 'observation_id': str(obs['observation_id']), 'control_id': row['control_id']}
@@ -185,7 +191,9 @@ class LiveActionRuntime:
             row = next((row for row in found['controls'] if row['control_id'] == control_id and (row['name'], row['control_type']) == listed
                         and row.get('enabled') is not False and not row.get('offscreen')), None)
             error = 'Ese control ya no está igual; hay que mirar la ventana otra vez.'
-            if row and (money_word(row['name']) or SECRET.search(plain(row['name']))):
+            if row and not row['name'].strip():
+                row, error = None, 'Ese control no dice qué hace; ese lo pulsas tú.'
+            elif row and (money_word(row['name']) or SECRET.search(plain(row['name']))):
                 row, error = None, f'Ese control dice «{row["name"][:60]}»; ese lo pulsas tú.'
         elif semantic.get('tab'):
             row, error = self._named({**found, 'controls': [row for row in found['controls'] if row['control_type'] == 'ControlType.TabItem']}, name, 'una pestaña', exact=False)
@@ -227,6 +235,9 @@ class LiveActionRuntime:
         from backend.workspaces import auto_window
         given, place, field = semantic['inputs'], semantic['place'], semantic.get('field')
         text, window = given.get('text'), None
+        known = lambda name: TERMINAL.fullmatch(name) or name in known_names() or listed(name, plain) or simplicity._names_known_app(name)
+        if field and SECRET.search(field):
+            return {'command_id': 'axx.desktop.input', 'inputs': {}, 'needs_observation': True, 'error': 'Ese campo lo llenas tú.'}
         if field is not None:
             here = self._window(conversation_id)
             boxes = self._boxes(self._find(here, editable=True), field)
@@ -236,18 +247,21 @@ class LiveActionRuntime:
             words = place.split()
             for size in range(min(3, len(words) - 1), 0, -1):
                 name = ' '.join(words[:size]).strip(' ,:')
-                if found := auto_window.app_windows(name):
+                if not TERMINAL.search(plain(name)) and (found := auto_window.app_windows(name)):
                     window, place, text = found[0], name, ' '.join(words[size:])
                     break
             if window is None or WRITE_FOR_ME.match(plain(text)):
                 return {'command_id': None, 'inputs': {}, 'unmatched': True}
-        elif found := auto_window.app_windows(place):
+        elif not TERMINAL.search(place) and (found := auto_window.app_windows(place)):
             window = found[0]
         if window is None:
-            if field is None and (TERMINAL.search(place) or place in known_names() or listed(place, plain) or simplicity._names_known_app(place)):
+            if field is None and known(place):
                 return {'command_id': 'axx.desktop.input', 'inputs': {}, 'needs_observation': True,
                         'error': f'No veo ninguna ventana de {place} abierta donde pueda escribir.'}
-            if not semantic.get('whole'):
+            words = place.split()
+            # «en WhatsApp y mándaselo a Pedro», «en Word y abre Chrome»: more than a place, and not something to type either.
+            if not semantic.get('whole') or field is None and any(
+                    known(name) or auto_window.app_windows(name) for name in (' '.join(words[:size]) for size in range(1, min(4, len(words))))):
                 return {'command_id': None, 'inputs': {}, 'unmatched': True}
             return self._input({'action': 'type_text', 'inputs': {'text': semantic['whole']}}, conversation_id) | {'speech': 'Escrito.', 'question': '¿Lo escribo?'}
         observed = simplicity._observed_window(window)
@@ -264,7 +278,7 @@ class LiveActionRuntime:
     @staticmethod
     def _boxes(found: dict[str, Any] | None, field: str = '') -> list[dict[str, Any]]:
         """Boxes a person could write in, best first; never a password, a card number or a terminal."""
-        words = lambda row: plain(f"{row.get('name', '')} {row.get('automation_id', '')} {row.get('class_name', '')}")
+        words = LiveActionRuntime._words
         rows = [row for row in (found or {}).get('controls', []) if row.get('enabled') is not False and not row.get('offscreen') and row.get('read_only') is False
                 and row['control_type'] in ('ControlType.Edit', 'ControlType.Document', 'ControlType.ComboBox') and not SECRET.search(words(row)) and not TERMINAL.search(words(row))]
         if field:
@@ -296,7 +310,7 @@ class LiveActionRuntime:
         return {'window': {'title': str(window.get('title') or '')[:200], 'program': window.get('process_name') or '',
                            'window_id': window['window_id'], 'pid': window['pid']} if window else {},
                 'controls': [{'n': number, 'control_id': row['control_id'], 'type': row['control_type'].removeprefix('ControlType.'), 'name': row['name'],
-                              'value': '' if SECRET.search(plain(f"{row['name']} {row.get('automation_id', '')}")) else row.get('value') or '',
+                              'value': '' if SECRET.search(self._words(row)) else row.get('value') or '',
                               'state': ', '.join(_STATES[key][value] for key, value in (row.get('state') or {}).items() if value in _STATES.get(key, {})),
                               'enabled': row.get('enabled') is not False} for number, row in enumerate(rows, 1)],
                 'windows': windows, 'truncated': found is None or bool(found.get('truncated'))}
