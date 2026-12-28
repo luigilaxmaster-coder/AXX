@@ -755,3 +755,5 @@ abre word y ponlo al frente|open:Word;focus:winword
 no pongas word al frente|
 ponme discord al frente|model
 dale a la canción siguiente|media_key:MediaNext|1
+escribe en word un poema sobre el mar|model
+escribe en word código para sumar|model

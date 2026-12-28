@@ -841,8 +841,10 @@ _FIELD = re.compile(r'(?:campo|cuadro|caja|casilla|barra)(?:\s+(?:de\s+la|del|de
 # «en el chat», «en el documento»: which one is for the model to work out.
 _SOME_PLACE = re.compile(r'(?:(?:ese|este|esa|esta|otro|otra|mi|un|una)\s+)?(?:chat|conversacion|mensaje|pantalla|documento|pagina|archivo|correo|ventana|computadora|pc|buscador|navegador|hoja|nota|notas)(?:\s.*)?')
 _COPIED = re.compile(r'(?:esto|eso|lo\s+que\s+(?:copie|tengo\s+copiado|esta\s+copiado)|lo\s+copiado|el\s+texto|mi\s+portapapeles|el\s+portapapeles)')
-_ASKED_TO_WRITE = re.compile(r'(?:un|una|unos|unas|algo|el|la|los|las|me|en|esto|eso|lo|otra\s+vez|de\s+nuevo|codigo)\b|a\s+\w+\s+(?:que|diciendo)\b|'
-                             r'(?:\w+\s+)?(?:parrafos?|poemas?|correos?|emails?|cartas?|ensayos?|codigo|cuentos?|historias?|ideas?|lineas?|frases?|versos?|articulos?|scripts?)\s+(?:\w+\s+)?(?:sobre|para|de|acerca|que)\b')
+# «escribe un poema», «escribe código para…»: he wants it written for him, not those words.
+WRITE_FOR_ME = re.compile(r'(?:un|una|unos|unas|algo|otra\s+vez|de\s+nuevo|codigo)\b|a\s+\w+\s+(?:que|diciendo)\b|'
+                              r'(?:\w+\s+)?(?:parrafos?|poemas?|correos?|emails?|cartas?|ensayos?|codigo|cuentos?|historias?|ideas?|lineas?|frases?|versos?|articulos?|scripts?)\s+(?:\w+\s+)?(?:sobre|para|de|acerca|que)\b')
+_ASKED_TO_WRITE = re.compile(r'(?:el|la|los|las|me|en|esto|eso|lo)\b|' + WRITE_FOR_ME.pattern)
 _NOT_A_BUTTON = frozenset('ahi alla eso esto primero segundo ultimo todo nada play pausa'.split())
 _SCROLL_SIZE = {'un chin': 240, 'un chinchin': 240, 'un chinito': 240, 'chin': 240, 'un poco': 240, 'un poquito': 240, 'poquito': 240, 'poco': 240,
                 'mas': 480, 'mucho': 960, 'bastante': 960, 'rapido': 960}

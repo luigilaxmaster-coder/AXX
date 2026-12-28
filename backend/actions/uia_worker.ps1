@@ -30,7 +30,7 @@ try {
     } else {
         $request = [Console]::In.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
     }
-        if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture','inspect','locate_tabs','find_named','focused_edit')) {
+    if ($null -eq $request -or $request.operation -isnot [string] -or $request.operation -cnotin @('clipboard', 'focused_edit', 'capture', 'inspect', 'inspect_browser', 'locate_tabs', 'read_content', 'locate_edit', 'set_value', 'invoke', 'check_value', 'locate_folder', 'scrape_app', 'set_state', 'read_grid', 'read_value', 'find_named', 'press', 'append_text')) {
         throw 'Operación UI Automation desconocida.'
     }
     if ($request.operation -eq 'clipboard') {

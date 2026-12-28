@@ -28,7 +28,7 @@ _PLACE = re.compile(r'(?:pon|ponme|mueve|pasa|manda|lleva|tira|coloca|deja)\s+(?
 
 from backend import simplicity
 from backend.actions.desktop import APPS, plain
-from backend.live.protocol import _ASKS, money_word
+from backend.live.protocol import _ASKS, WRITE_FOR_ME, money_word
 
 
 # Names of boxes and buttons that hold secrets: their values are never read out and AXX never writes there.
@@ -39,6 +39,7 @@ _MESSAGE_BOX = re.compile(r'\b(?:mensaje|message|prompt|chat|pregunta\w*|ask|rep
 _SEARCH_BOX = re.compile(r'\b(?:busca\w*|busqueda|search|direccion\w*|address|url|find|filtr\w*|filter)\b|omnibox')
 _STATES = {'Toggle': {'On': 'activado', 'Off': 'desactivado', 'Indeterminate': 'a medias'}, 'SelectionItem': {True: 'seleccionado'},
            'ExpandCollapse': {'Expanded': 'abierto', 'Collapsed': 'cerrado'}}
+
 
 
 class LiveActionRuntime:
@@ -238,7 +239,7 @@ class LiveActionRuntime:
                 if found := auto_window.app_windows(name):
                     window, place, text = found[0], name, ' '.join(words[size:])
                     break
-            else:
+            if window is None or WRITE_FOR_ME.match(plain(text)):
                 return {'command_id': None, 'inputs': {}, 'unmatched': True}
         elif found := auto_window.app_windows(place):
             window = found[0]

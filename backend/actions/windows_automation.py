@@ -27,6 +27,7 @@ MAX_UITEXT = 8192
 UIA_TIMEOUT_SECONDS = 8
 FIND_TIMEOUT_SECONDS = 9
 PRESS_TIMEOUT_SECONDS = 5
+SPARE_WRITER_SECONDS = 60
 OBSERVATION_SESSION_ID = str(uuid.uuid4())
 OBSERVATION_MAX_AGE = 15.0
 RESIDENT_READS = ('capture', 'read_content', 'inspect', 'locate_tabs', 'find_named', 'focused_edit')
@@ -554,9 +555,13 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
                     or bool(processes and str(row.get('title') or '').strip()) and process_name(row['pid']).casefold() in processes)
         matching = [] if expected_process else [row for row in windows if belongs(row)]
         fresh = [row for row in matching if row['window_id'] not in before_ids]
-        selected = fresh or matching
-        active = [row for row in selected if row['foreground']]
-        latest = active[0] if active else fresh[0] if fresh else selected[0] if selected else None
+        active = [row for row in matching if row['foreground']]
+        # Never pick an arbitrary background window when the requested title
+        # matches more than one target. A single foreground, newly opened, or
+        # matching window is enough to identify the intended application.
+        latest = (active[0] if len(active) == 1 else None if active else
+                  fresh[0] if len(fresh) == 1 else None if fresh else
+                  matching[0] if len(matching) == 1 else None)
         if latest:
             if not latest['foreground'] and not passive:
                 try:
@@ -654,6 +659,8 @@ def find_control(window_id, expected_pid, name, cancelled=None):
 
 def find_named(window_id, expected_pid, names=(), *, editable=False, values=False, limit=20, cancelled=None):
     """Usable controls anywhere in the window whose label is, or else contains, one of these cleaned names; all of them without names."""
+    if names or editable:
+        _warm_writer()
     return _uia({'operation': 'find_named', 'window_id': _positive_int(window_id, 'window_id'), 'pid': _positive_int(expected_pid, 'pid'),
                  'names': [str(name)[:200] for name in names][:4], 'editable': editable, 'values': values, 'limit': limit}, cancelled=cancelled, timeout=FIND_TIMEOUT_SECONDS)
 
@@ -803,12 +810,63 @@ def invoke_control(window_id, expected_pid, control_id, expected_title, expected
                  'control_id': control_id, 'expected_title': expected_title, 'expected_name': expected_name}, cancelled=cancelled)
 
 
+_POWERSHELL = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+_WORKER = Path(__file__).with_name('uia_worker.ps1')
+_spare = []
+_spare_lock = threading.Lock()
+
+
+def _start_worker():
+    # Windows PowerShell execution policy applies to script files. Pass the
+    # fixed, packaged worker as a command payload instead of changing policy.
+    # Keep the Windows command line below 32K regardless of worker size/CRLF.
+    # This loader is constant; the bundled path is an environment value, and
+    # application arguments remain JSON on stdin, never script source.
+    loader = "& ([scriptblock]::Create([IO.File]::ReadAllText($env:AXX_UIA_WORKER, [Text.Encoding]::UTF8)))"
+    encoded_worker = base64.b64encode(loader.encode('utf-16-le')).decode('ascii')
+    runtime_names = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PSMODULEPATH'}
+    env = {key: value for key, value in os.environ.items() if key.upper() in runtime_names}
+    env['AXX_UIA_WORKER'] = str(_WORKER.resolve())
+    return subprocess.Popen([str(_POWERSHELL), '-NoLogo', '-NoProfile', '-NonInteractive', '-MTA',
+                             '-EncodedCommand', encoded_worker],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env)
+
+
+def _warm_writer():
+    """Loading PowerShell is most of what a press costs: start the next one-shot worker while its target is being looked for. It waits for its only request."""
+    with _spare_lock:
+        if os.name != 'nt' or _spare and _spare[0].poll() is None:
+            return
+        _spare.clear()
+        try:
+            process = _start_worker()
+        except OSError:
+            return
+        _spare.append(process)
+
+    def discard():
+        with _spare_lock:
+            if process not in _spare:
+                return
+            _spare.remove(process)
+        process.kill()
+        process.communicate()
+    timer = threading.Timer(SPARE_WRITER_SECONDS, discard)
+    timer.daemon = True
+    timer.start()
+
+
+def _take_spare():
+    with _spare_lock:
+        process = _spare.pop() if _spare else None
+    return process if process and process.poll() is None else None
+
+
 def _uia(payload, cancelled=None, timeout=None):
     if os.name != 'nt':
         raise ValueError('UI Automation requiere Windows.')
-    executable = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-    script = Path(__file__).with_name('uia_worker.ps1')
-    if not executable.is_file() or not script.is_file():
+    if not _POWERSHELL.is_file() or not _WORKER.is_file():
         raise ValueError('El worker UI Automation no está disponible en este runtime.')
     payload = dict(payload)
     if payload['operation'] in ('set_state', 'read_grid', 'read_value', 'press', 'append_text'):
@@ -834,7 +892,7 @@ def _uia(payload, cancelled=None, timeout=None):
     encoded_worker = base64.b64encode(loader.encode('utf-16-le')).decode('ascii')
     runtime_names = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PSMODULEPATH'}
     env = {key: value for key, value in os.environ.items() if key.upper() in runtime_names}
-    env['AXX_UIA_WORKER'] = str(script.resolve())
+    env['AXX_UIA_WORKER'] = str(_WORKER.resolve())
     started_at = time.time()
     started_monotonic = time.monotonic()
     observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit', 'focused_edit', 'find_named')
@@ -888,10 +946,7 @@ def _uia(payload, cancelled=None, timeout=None):
                 raise ValueError(str(reason or 'UI Automation no confirmó el resultado.')[:1000])
             return finish(res, 'windows_uia_resident')
     try:
-        process = subprocess.Popen([str(executable), '-NoLogo', '-NoProfile', '-NonInteractive', '-MTA',
-                                    '-EncodedCommand', encoded_worker],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env)
+        process = payload['operation'] in ('press', 'append_text', 'set_state') and _take_spare() or _start_worker()
         input_bytes = request.encode('utf-8')
         first_communicate = True
         while True:
