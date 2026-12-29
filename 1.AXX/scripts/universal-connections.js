@@ -613,6 +613,12 @@
     mBtn.onclick = () => openGoogleMcpModal('mcp');
     qa.append(gBtn, mBtn);
 
+    const diveBtn = el('button', 'uc-qa-btn uc-dive-btn');
+    diveBtn.type = 'button';
+    diveBtn.append(svgIcon('sparkles', false), el('span', null, 'Configurar AXX DIVE'));
+    diveBtn.onclick = () => { if (A.diveSetup && typeof A.diveSetup.open === 'function') A.diveSetup.open({ tab: 'setup' }); };
+    qa.append(diveBtn);
+
     const quickGroup = el('nav', 'uc-nav-group');
     const attnN = state.capabilities.filter(needsAttention).length;
     for (const q of [

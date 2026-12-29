@@ -14,6 +14,7 @@ from typing import Any
 from backend.inference.router import NoRedirect
 from backend.inference.vault import connection_binding
 from .local_discovery import build_connections_matrix, discover_local_environment
+from .space_workstations import bind_workstation_resources
 
 _FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
 _PROTECTED_PREFIXES = ('security:', 'guardian:', 'vault:', 'sentinel:')
@@ -52,6 +53,36 @@ MCP_QUICK_TEMPLATES: list[dict[str, Any]] = [
         'use_google_auth': False,
         'icon_id': 'brand-obsidian',
         'icon_color': 'violet',
+    },
+    {
+        'id': 'figma_mcp',
+        'title': 'Figma Remote MCP',
+        'description': 'Lectura de diseños, tokens y componentes (requiere token en Vault; herramientas inician desactivadas)',
+        'transport': 'streamable_http',
+        'url': 'https://mcp.figma.com/mcp',
+        'use_google_auth': False,
+        'icon_id': 'brand-figma',
+        'icon_color': 'violet',
+    },
+    {
+        'id': 'notion_mcp',
+        'title': 'Notion Remote MCP',
+        'description': 'Consulta y organización de páginas y bases de datos (requiere autorización OAuth/token)',
+        'transport': 'streamable_http',
+        'url': 'https://mcp.notion.com/mcp',
+        'use_google_auth': False,
+        'icon_id': 'brand-notion',
+        'icon_color': 'obsidian',
+    },
+    {
+        'id': 'blender_mcp',
+        'title': 'Blender Local MCP',
+        'description': 'Automatización de escenas 3D, GLB y render vía loopback local',
+        'transport': 'streamable_http',
+        'url': 'http://127.0.0.1:9876/mcp',
+        'use_google_auth': False,
+        'icon_id': 'brand-blender',
+        'icon_color': 'coral',
     },
     {
         'id': 'custom_http_mcp',
@@ -350,6 +381,15 @@ class ConvergenceRoutes:
             return True
         if sub == 'ledger':
             self.handler._send_json(200, self.hub.cost_ledger.summary())
+            return True
+        if sub == 'ecosystem':
+            host = getattr(self.handler, 'mcp_host', None) or getattr(self.rt, 'mcp_host', None)
+            cfg_path = getattr(self.handler, 'config_path', None)
+            self.handler._send_json(200, self.hub.ecosystem_snapshot(
+                mcp_host=host,
+                config_path=cfg_path,
+                probe_network=_q('probe', '0') in ('1', 'true'),
+            ))
             return True
         if sub == 'connections/matrix':
             host = getattr(self.handler, 'mcp_host', None) or getattr(self.rt, 'mcp_host', None)
@@ -860,6 +900,22 @@ class ConvergenceRoutes:
                 return True
             if sub == 'spaces/instantiate-template':
                 res = self.hub.create_space_from_template(str(body['template_id']), name=body.get('name'))
+                self.handler._send_json(200, res)
+                return True
+            if sub == 'spaces/bind-resources':
+                res = bind_workstation_resources(
+                    str(body['template_id']),
+                    models=body.get('models') if isinstance(body.get('models'), dict) else None,
+                    connections=body.get('connections') if isinstance(body.get('connections'), list) else None,
+                    applications=body.get('applications') if isinstance(body.get('applications'), list) else None,
+                    resources=body.get('resources') if isinstance(body.get('resources'), list) else None,
+                    files=body.get('files') if isinstance(body.get('files'), list) else None,
+                    mcp_tools=body.get('mcp_tools') if isinstance(body.get('mcp_tools'), list) else None,
+                )
+                self.handler._send_json(200, res)
+                return True
+            if sub == 'acts/sync-voices':
+                res = self.hub.sync_default_act_voices(force=bool(body.get('force', False)))
                 self.handler._send_json(200, res)
                 return True
             if sub == 'live/dispatch':

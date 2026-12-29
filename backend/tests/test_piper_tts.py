@@ -82,7 +82,7 @@ class PiperSpeechTests(unittest.TestCase):
         self.assertEqual(result['engine'], 'piper-onnx')
         self.assertFalse(result['playback_verified'])
         # Nobody spoke for a while: the loaded voice leaves memory, and comes back when it is needed.
-        service._rest()
+        service._stop()
         self.assertFalse(service.status()['ready'])
         self.assertTrue(service.synthesize({'voice': uri, 'text': 'Hola otra vez, soy Axx.'})['audio_base64'])
 
@@ -242,3 +242,72 @@ class PiperSpeechTests(unittest.TestCase):
         tail = stream_master.flush_tail()
         self.assertTrue(np.all(np.isfinite(tail)))
         self.assertEqual(len(tail), stream_master._delay)
+
+    def test_idle_auto_reap_stops_worker_and_respawns_cleanly(self):
+        script = ("import base64,io,json,sys,wave\n"
+                  "b=io.BytesIO();w=wave.open(b,'wb');w.setparams((1,2,22050,0,'NONE',''));w.writeframes(bytes(4410));w.close()\n"
+                  "print(json.dumps({'ready':True}),flush=True)\n"
+                  "for line in sys.stdin:\n"
+                  " r=json.loads(line)\n"
+                  " print(json.dumps({'id':r['id'],'audio_base64':base64.b64encode(b.getvalue()).decode()}),flush=True)\n")
+        started = []
+
+        def spawn(_command, **kwargs):
+            proc = subprocess.Popen([sys.executable, '-u', '-c', script], stdin=kwargs['stdin'], stdout=kwargs['stdout'])
+            started.append(proc)
+            return proc, None
+
+        uri = 'piper:axx-reap-es'
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('backend.speech.piper_tts.spawn_managed_process', side_effect=spawn), \
+                patch.object(PiperSpeechService, '_models', lambda self: {uri: ('axx-reap-es', 'Reap', 'es-DO')}):
+            service = PiperSpeechService(Path(directory), idle_timeout_seconds=0.35)
+            try:
+                self.assertEqual(service.status()['idle_timeout_seconds'], 0.35)
+                service.synthesize({'voice': uri, 'text': 'Primera frase única.'})
+                self.assertTrue(service.status()['worker_alive'])
+                self.assertEqual(len(started), 1)
+                deadline = time.monotonic() + 2.5
+                while service.status()['worker_alive'] and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertFalse(service.status()['ready'])
+                self.assertFalse(service.status()['worker_alive'])
+                self.assertIsNotNone(started[0].wait(2))
+                # Uncached phrase cleanly respawns a new worker.
+                service.synthesize({'voice': uri, 'text': 'Segunda frase distinta.'})
+                self.assertEqual(len(started), 2)
+                self.assertTrue(service.status()['worker_alive'])
+            finally:
+                service.close()
+
+    def test_prewarm_phrases_caches_to_disk_and_stops_worker(self):
+        buf = io.BytesIO()
+        with wave.open(buf, 'wb') as out:
+            out.setnchannels(1); out.setsampwidth(2); out.setframerate(22050)
+            out.writeframes(b'\x01\x00' * 2205)
+        fake_wav = buf.getvalue()
+        uri = 'piper:axx-morcito-es'
+        with tempfile.TemporaryDirectory() as directory:
+            service = PiperSpeechService(Path(directory))
+            service.python.parent.mkdir(parents=True)
+            service.python.touch()
+            service.models.mkdir()
+            (service.models / 'axx-morcito-es.onnx').touch()
+            (service.models / 'axx-morcito-es.onnx.json').write_text(
+                json.dumps({'axx': {'label': 'Axxmorcito', 'language': 'es-DO'}}), encoding='utf-8'
+            )
+            with patch.object(service, '_process_expressive_piper', return_value=fake_wav) as synth, \
+                    patch.object(service, '_stop', wraps=service._stop) as stop_spy:
+                report = service.prewarm_phrases(uri, ('Listo.', 'Entendido.'), close_after=True)
+                self.assertEqual(report['generated'], 2)
+                self.assertEqual(report['already_cached'], 0)
+                self.assertTrue(report['worker_stopped'])
+                self.assertFalse(report['worker_alive'])
+                self.assertEqual(synth.call_count, 2)
+                self.assertGreaterEqual(stop_spy.call_count, 1)
+            # Simulate cold restart: clear RAM cache and verify zero spawns.
+            service._audio_cache.clear()
+            with patch.object(service, '_process_expressive_piper', side_effect=AssertionError('must hit disk cache')):
+                res = service.synthesize({'voice': uri, 'text': 'Listo.'})
+                self.assertTrue(res['audio_base64'])
+                self.assertFalse(service.status()['worker_alive'])

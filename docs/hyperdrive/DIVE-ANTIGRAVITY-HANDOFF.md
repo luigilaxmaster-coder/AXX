@@ -226,3 +226,88 @@ Los 5 perfiles modifican realmente `live.profile` (`setup`, `tts`, `engine`) y `
 - **Defectos pendientes en `backend/live/service.py` (no tocado por Antigravity; verificación estática en `bae5e17c`):**
   - **Defect 4 (`ground()` pre-filtro `window_id`):** **ABIERTO** (`true`).
   - **Defect 6 (`_ollama_cloud_key()` shadowing de `axxx3`):** **ABIERTO** (`true`).
+
+---
+
+## Actualización Fases 3 y 4 — Rendimiento Piper, `gemma4:31b` Multi-Turno, ASR Dominicano, One-Touch DIVE + ULTRA CONVERGENCE y Suite Final 0.40.0
+
+**Fecha:** 2026-12-29
+**Base sincronizada:** `ee875601` (`claude/axx-vertex`). *(Nota de coordinación: Claude ya fusionó nuestra Fase 2 en `f1d70a16` y resolvió los Defectos 4 y 6 en `8003b636`; Antigravity no tocó `backend/live/service.py` ni ningún archivo del núcleo LIVE ni `Axx.html`.)*
+
+### 1. Reducción de arranque frío de Piper sin procesos persistentes (`backend/speech/piper_tts.py`, `resources/piper_worker.py`)
+
+- **Diagnóstico real del cuello de botella (`build/dive-support/piper-cold-start-bench.json`, `LOCAL_REAL_EFFECT`):**
+  - La lectura de disco es despreciable (`es_MX-ald-medium.onnx` 60.3 MB: **111.1 ms**; `es_ES-carlfm-x_low.onnx` 26.8 MB: **29.2 ms**).
+  - La inicialización de **`onnxruntime 1.31.1 InferenceSession`** domina el arranque frío (**7,485.4 ms** en `es_MX-ald-medium`, **8,946.8 ms** en `es_ES-carlfm-x_low`) independientemente de `GraphOptimizationLevel`, `enable_mem_pattern`, `enable_cpu_mem_arena` o hilos (`path_t1` 6.78 s, `path_t8` 6.67 s).
+  - Por tanto `es_ES-carlfm-x_low` **NO** acelera el arranque frío frente a `es_MX-ald-medium` (12,415.8 ms vs 12,873.4 ms frío total); se mantiene `es_MX-ald-medium` con `ORT_ENABLE_ALL` + `ORT_SEQUENTIAL` + `log_severity_level=3`.
+- **Optimización implementada (0 descargas, 0 procesos residuales):**
+  - **Pre-calentamiento de caché en disco (`prewarm_phrases(..., close_after=True)`):** pre-sintetizó las 7 frases puente DIVE (`Listo.`, `Entendido.`, `Un momento.`, `Aquí estoy.`, `Abriendo.`, `Perfecto.`, `Listo, ya está.`) en 12.3 s y cerró el worker de inmediato (`worker_alive: false`).
+  - **Respuesta fría instantánea desde disco:** una instancia nueva de `PiperSpeechService` respondió `"Listo."` en **`309.6 ms` con `worker_spawned: false`** (vs **`12,873.4 ms`** frío sin caché → **41.6× más rápido** y cero proceso lanzado).
+  - **Auto-cierre por inactividad (`idle_timeout_seconds=180.0`, `AXX_PIPER_IDLE_SECONDS`):** temporizador daemon seguro que libera el worker tras 180 s de reposo. Validado en vivo con TTL=1.5 s (PID `34156` cerrado en `1,573.2 ms`, `lingering_worker_alive: false`).
+- **Tests:** `backend/tests/test_piper_tts.py` (**12/12 PASS**, incluye `test_idle_auto_reap_stops_worker_and_respawns_cleanly` y `test_prewarm_phrases_caches_to_disk_and_stops_worker`).
+
+### 2. Evaluación real multi-turno de `gemma4:31b` en español dominicano (`scripts/bench_gemma4_multiturn.py` → `build/dive-support/gemma4-multiturn-eval.json`)
+
+- **Escenario (`REAL_PROVIDER`, conexión `axx1.1`, 6 turnos con historial completo y streaming):** T1 saludo dominicano (*"Klk Axx..."*), T2 3 pasos de audio aptos para voz, T3 tool calling `open_application("Spotify")`, T4 integración de resultado `role: "tool"` + recuerdo del paso 2, T5 pivote de tema (*"Espérate, olvídate de eso por un chin..."*) + explicación técnica, T6 restricción estricta de 1 oración limpia para voz alta.
+- **Coste real facturado total (balance `$18.44885 → $18.44569`):** **`$0.00316`** para los 3 modelos × 6 turnos (18 turnos streaming).
+
+| Modelo | TTFT medio (ms) | TTFT p50 (ms) | Turno medio (ms) | Tok/s medio | Chars `reasoning` | Bugs vacíos | Tool T3 | Recall T4 | 1 oración T6 | Est. USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: | :---: | ---: |
+| **`gemma4:31b`** ⭐ | **299.8** | **313.4** | **504.7** | 69.6 | **0** | **0** | ✅ (373.4 ms) | ✅ | ✅ | **$0.00051** |
+| `mimo-v2.6-pro` | 605.2 | 611.3 | 1108.1 | 75.8 | 370 | 0 | ✅ (862.2 ms) | ✅ | ✅ | $0.00276 |
+| `deepseek-v4.1-flash:1214` | 807.4 | 768.3 | 1139.0 | 115.7 | 1783 | 0 | ✅ (566.6 ms) | ✅ | ✅ | $0.00066 |
+
+**Decisión respaldada por evidencia:** `gemma4:31b` es **2.0× más rápido** que `mimo-v2.6-pro`, **2.7× más rápido** que `deepseek-v4.1-flash:1214`, tiene **0 caracteres de `reasoning` bloat**, **5.4× menor coste** que `mimo-v2.6-pro` y 100% de acierto en los 6 turnos.
+
+### 3. Español dominicano en ASR y matriz de alternativas a Faster Whisper (`backend/speech/dominican_asr_lexicon.py`, `backend/speech/offline_asr.py`, `scripts/bench_dominican_asr.py`)
+
+- **Lexicón idempotente y seguro:** `DOMINICAN_VOICE_CONTEXT` + `normalize_dominican_transcript()` (corrige `abre MEST`, `espotifai`, `baja/sube/espera on tin`, `anti gravity`, `chorome`, `en obsidiana`, `git hub`, `free cad`, `ke lo ke`, `ta bien`, `habré Spotify`, sin romper `"habré terminado"` ni `"piedra de obsidiana"`).
+- **Benchmark local 12 frases D01–D12 (`build/dive-support/dominican-asr-eval.json`, `LOCAL_REAL_EFFECT`, audio proxy `piper:es_MX-ald-medium`, 0 descargas, $0):**
+
+| Configuración (`faster-whisper-base` int8 CPU) | WER medio | CER medio | Keywords | p50 (ms) |
+| --- | ---: | ---: | :---: | ---: |
+| `A_raw_baseline` (sin prompt ni lexicón) | 0.5812 | 0.2413 | 6/17 (35.3%) | 1156.7 |
+| `B_previous_axx` (prompt y reglas anteriores) | 0.4913 | 0.2156 | 13/17 (76.5%) | 1203.6 |
+| **`C_dominican_lexicon_b1`** (`beam_size=1`) | **0.3315** (−16.0 pp vs B) | **0.1631** | **14/17 (82.3%)** | 1270.7 |
+| **`D_dominican_lexicon_b2`** (`beam_size=2`) | **0.2940** (−19.7 pp vs B) | **0.1410** | **14/17 (82.3%)** | 1280.4 |
+
+- **Alternativas evaluadas (cero descargas automáticas):**
+  - **Mejor mejora local recomendada:** `canary-180m-flash` (208 MB Q8_0 ya catalogado en `dictation-models.json`, botón opcional en *Ajustes → Voz*).
+  - **Opción Whisper drop-in:** `faster-whisper-small` (465 MB).
+  - **Pesadas / solo dictado:** `parakeet-tdt-0.6b-v3` (705 MB), `whisper-medium` (793 MB).
+  - **No recomendada para `es-DO`:** `sensevoice` (enfocado CJK/EN).
+  - **Cloud pago opcional (no activado):** `deepgram-nova-3` (~180 ms, requiere clave y autorización explícita).
+- *Nota honesta:* `faster-whisper-base` aún falla puntualmente en pronunciaciones españolas de marcas inglesas (`Blender`→`bren de`, `GitHub`→`heat, un...`); validación con micrófono y hablante dominicano real pendiente en aceptación física.
+
+### 4. One-Touch DIVE, persistencia y expansión ULTRA CONVERGENCE (7 dominios)
+
+- **`backend/live/dive_setup.py` + `http_api.py` + `1.AXX/scripts/live/dive-setup-ui.{js,css}`:**
+  - `evaluate_dive_stack()` + `auto_configure_test_and_save(..., prewarm_cache=False)` + rutas `GET /axx-api/live/dive-setup/evaluate` y `POST /axx-api/live/dive-setup/auto-configure` + botón **«Auto-configurar, probar y guardar»** (incluye métricas multi-turno de `gemma4:31b`, auto-reap Piper 180 s y `evaluate_asr_alternatives()`).
+  - **Persistencia verificada tras reinicio simulado** (`test_auto_configure_and_act_voices_persist_across_restart`): SQLite real conserva `hybrid_duplex`, VAD/AEC/denoise, `intelligence_profile.preference='auto'` y las 12 voces de Acts (`piper`, `es-DO`).
+- **`backend/convergence/ecosystem_bundle.py` + `http_routes.py` + `local_discovery.py` + `1.AXX/scripts/universal-connections.{js,css}`:**
+  - Fachada unificada de 7 dominios (`connections`, `obsidian`, `libraries`, `creativity`, `spatial`, `acts`, `spaces`) + `ensure_default_act_voices()` idempotente para los 12 Acts (sin VMs simuladas: `simulated_vms_created: 0`).
+  - Plantillas MCP ampliadas a **8** (`google_workspace_mcp`, `github_mcp`, `obsidian_mcp`, **`figma_mcp`**, **`notion_mcp`**, **`blender_mcp`**, `custom_http_mcp`, `custom_stdio_mcp`; herramientas inician desactivadas).
+  - Matriz `build_connections_matrix()` ampliada con `local_ai_runtimes` (`ollama_local`, `lm_studio`), `libraries_runtime` (`numpy`, `PIL`, `trimesh`, `scipy`, `onnxruntime`, `faster_whisper`, `av`) y `dominican_asr_lexicon`.
+  - Validado: **`UNIVERSAL_CONNECTIONS_UI_PASS`** (`node 1.AXX/scripts/test-universal-connections.cjs`) y `scripts/validate_dive_convergence_0400.py` (`build/dive-support/convergence-0400-validation.json`, cero gasto cloud).
+
+### 5. Suite integral automatizada y protocolo físico final 0.40.0
+
+- **Runner automatizado:** `scripts/run_final_0400_acceptance.py` → `build/dive-support/final-0400-acceptance.json` → **`automated_all_pass=True`**:
+  - `UNIT_SOURCE`: pytest **56/56 PASS** (7 archivos), `node_ui=True`, `git diff --check=True`
+  - `LOCAL_REAL_EFFECT`: `piper=True`, `asr=True`, `conv=True`, `agy=True`
+  - `REAL_PROVIDER`: `bench16=True`, `multiturn=True`
+  - `BROWSER_FIXTURE`: `True` (`build/dive-support/screenshots/dive-setup-auto.png`)
+  - `SECURITY_INVARIANTS`: `True` (`protected_files_touched=[]`, `windows_defender_realtime=True`, `auto_grant=False`, `auto_purchase_credits=False`, `ax_connect_reserve_pct=30`)
+  - `PHYSICAL_HUMAN`: **14 escenarios (`P01`–`P14`) registrados honestamente como `PENDING_PHYSICAL_ACCEPTANCE`**.
+- **Protocolo físico para el propietario:** `docs/hyperdrive/FINAL-0400-ACCEPTANCE-PROTOCOL.md`.
+
+### 6. Integración sugerida para Claude (`8003b636` → sin conflictos en voz/convergencia)
+
+- **Archivos sin conflicto directo con Claude (`ee875601..8003b636`):**
+  - `backend/speech/piper_tts.py`, `resources/piper_worker.py`, `backend/tests/test_piper_tts.py`
+  - `backend/speech/dominican_asr_lexicon.py`, `backend/speech/offline_asr.py`, `backend/speech/universal_voice.py`, `backend/tests/test_dominican_asr_lexicon.py`
+  - `backend/convergence/ecosystem_bundle.py`, `backend/convergence/__init__.py`, `backend/convergence/http_routes.py`, `backend/convergence/local_discovery.py`
+  - `1.AXX/scripts/universal-connections.{js,css}`
+  - `backend/tests/test_ultra_convergence_ecosystem.py`, `scripts/bench_piper_cold_start.py`, `scripts/bench_gemma4_multiturn.py`, `scripts/bench_dominican_asr.py`, `scripts/validate_dive_convergence_0400.py`, `scripts/run_final_0400_acceptance.py`, `docs/hyperdrive/FINAL-0400-ACCEPTANCE-PROTOCOL.md`
+- **Archivos a reconciliar con cuidado al mergear (editados por ambos desde `ee875601`):** `backend/live/dive_setup.py`, `backend/live/http_api.py`, `1.AXX/scripts/live/dive-setup-ui.{js,css}`, `scripts/verify_dive_support_e2e.py`.
+- **Pendientes del propietario:** reautenticar `axxx3` (HTTP 401), aceptar `AXX LIVE — PERSONAL` (P6/I2), Google OAuth PKCE opcional, descarga opcional de `canary-180m-flash` (208 MB), y ejecutar `docs/hyperdrive/FINAL-0400-ACCEPTANCE-PROTOCOL.md`.

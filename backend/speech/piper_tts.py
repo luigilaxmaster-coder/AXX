@@ -37,9 +37,33 @@ MODELS = {
     'piper:es_MX-ald-medium': ('es_MX-ald-medium', 'Piper · México · Ald · media', 'es-MX'),
 }
 MAX_AUDIO = 12 * 1024 * 1024
-IDLE_SECONDS = 20 * 60
 MAX_DISK_CACHE = 32 * 1024 * 1024
 MAX_DISK_CACHE_FILES = 256
+# A shorter rest brought the slow first phrase back in the middle of a quiet conversation.
+DEFAULT_IDLE_TIMEOUT_SECONDS = 20 * 60.0
+DEFAULT_DIVE_BRIDGE_PHRASES = (
+    'Listo.',
+    'Entendido.',
+    'Un momento.',
+    'Aquí estoy.',
+    'Abriendo.',
+    'Perfecto.',
+    'Listo, ya está.',
+)
+
+
+def _resolve_idle_timeout(value: float | None) -> float | None:
+    if value is None:
+        raw = os.environ.get('AXX_PIPER_IDLE_SECONDS', '').strip()
+        if raw:
+            try:
+                parsed = float(raw)
+                return parsed if parsed > 0 else None
+            except ValueError:
+                return DEFAULT_IDLE_TIMEOUT_SECONDS
+        return DEFAULT_IDLE_TIMEOUT_SECONDS
+    parsed = float(value)
+    return parsed if parsed > 0 else None
 
 
 PRIVATE_VOICE = re.compile(r'axx-[a-z0-9]+(?:-[a-z0-9]+){0,4}')
@@ -69,21 +93,23 @@ def _private_meta(config_path: Path, name: str):
 
 
 class PiperSpeechService:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, *, idle_timeout_seconds: float | None = None):
         self.root = Path(data_dir) / 'speech' / 'piper'
         self.python = self.root / '.venv' / 'Scripts' / 'python.exe'
         self.models = self.root / 'models'
         self.script = (Path(sys._MEIPASS) / 'speech' / 'piper_worker.py'
                        if getattr(sys, 'frozen', False) else Path(__file__).parents[2] / 'resources' / 'piper_worker.py')
+        self.idle_timeout_seconds = _resolve_idle_timeout(idle_timeout_seconds)
         self._lock = threading.RLock()
         self._busy = threading.Lock()
         self._worker = None
+        self._idle_timer: threading.Timer | None = None
+        self._last_used_mono = 0.0
         self._prepared = set()
         self._preparing = None
         self._last_error = None
         self._cancelled = threading.Event()
         self._audio_cache = {}
-        self._idle = None
 
     def _models(self):
         if not self.python.is_file() or not self.script.is_file():
@@ -116,14 +142,62 @@ class PiperSpeechService:
 
     def status(self):
         with self._lock:
-            return {'available': self.available, 'ready': bool(self._worker),
+            alive = bool(self._worker and self._worker[0].poll() is None)
+            return {'available': self.available, 'ready': alive, 'worker_alive': alive,
+                    'idle_timeout_seconds': self.idle_timeout_seconds,
                     'preparing_voice': self._preparing, 'prepared_voices': sorted(self._prepared),
                     'error': self._last_error}
 
+    def _cancel_idle_timer(self):
+        with self._lock:
+            timer, self._idle_timer = self._idle_timer, None
+        if timer is not None:
+            timer.cancel()
+
+    def _arm_idle_timer(self):
+        timeout = self.idle_timeout_seconds
+        if timeout is None or timeout <= 0:
+            return
+        with self._lock:
+            if not self._worker or self._worker[0].poll() is not None:
+                return
+            self._last_used_mono = time.monotonic()
+            old, self._idle_timer = self._idle_timer, None
+            if old is not None:
+                old.cancel()
+            scheduled_at = self._last_used_mono
+
+            def _reap():
+                with self._lock:
+                    if not self._worker or self._idle_timer is None:
+                        return
+                    if self._preparing is not None or self._busy.locked():
+                        return
+                    if time.monotonic() - scheduled_at < max(0.0, timeout - 0.05):
+                        return
+                if not self._busy.acquire(blocking=False):
+                    return
+                try:
+                    with self._lock:
+                        if self._preparing is not None or self._last_used_mono != scheduled_at:
+                            return
+                    self._stop()
+                finally:
+                    self._busy.release()
+
+            timer = threading.Timer(timeout, _reap)
+            timer.name = 'axx-piper-idle-reap'
+            timer.daemon = True
+            self._idle_timer = timer
+            timer.start()
+
     def _stop(self):
         with self._lock:
+            timer, self._idle_timer = self._idle_timer, None
             worker, self._worker = self._worker, None
             self._prepared.clear()
+        if timer is not None:
+            timer.cancel()
         if worker:
             process, job, _ = worker
             terminate_process_tree(process, job)
@@ -134,20 +208,7 @@ class PiperSpeechService:
                     except (OSError, ValueError): pass
 
     def close(self):
-        if self._idle: self._idle.cancel()
         self._stop()
-
-    def _rest_later(self):
-        # The loaded voice holds memory: it stays through a conversation and leaves once nobody uses it.
-        if self._idle: self._idle.cancel()
-        self._idle = threading.Timer(IDLE_SECONDS, self._rest)
-        self._idle.daemon = True
-        self._idle.start()
-
-    def _rest(self):
-        if self._busy.acquire(blocking=False):
-            try: self._stop()
-            finally: self._busy.release()
 
     def cancel_active(self):
         if not self._busy.locked():
@@ -246,13 +307,50 @@ class PiperSpeechService:
                     self._request(uri)
                     # The first phrase also loads the phonemizer and the sound filters: pay for that now, not when he waits.
                     self._process_expressive_piper(uri, 'Hola, ¿qué tal?', 0, 100)
-                    self._rest_later()
             except SpeechError as error:
                 with self._lock: self._last_error = str(error)
             finally:
                 with self._lock: self._preparing = None
+                self._arm_idle_timer()
         threading.Thread(target=load, name='axx-piper-prepare', daemon=True).start()
         return self.status()
+
+    def prewarm_phrases(self, uri: str, phrases=DEFAULT_DIVE_BRIDGE_PHRASES, *,
+                        rate: int = 0, volume: int = 100, close_after: bool = True) -> dict:
+        """Populate persistent disk cache for short DIVE phrases, optionally stopping the worker."""
+        if not isinstance(uri, str) or uri not in self._models():
+            raise SpeechError('INVALID_REQUEST', 'Selecciona una voz Piper instalada')
+        clean = [str(p).strip() for p in (phrases or ()) if isinstance(p, str) and 1 <= len(p.strip()) <= 240]
+        if not clean:
+            return {'voice': uri, 'prewarmed': 0, 'worker_stopped': False}
+        t0 = time.perf_counter()
+        generated = 0
+        cached = 0
+        try:
+            for phrase in clean:
+                spoken, _ = prepare_spoken_text(phrase, self._models()[uri][2])
+                model_file = self.models / (self._models()[uri][0] + '.onnx')
+                mtime = model_file.stat().st_mtime_ns if model_file.is_file() else 0
+                disk_path = self._disk_cache_path(uri, spoken, rate, volume, mtime)
+                if self._read_disk_cache(disk_path) is not None:
+                    cached += 1
+                    continue
+                self.synthesize({'voice': uri, 'text': phrase, 'rate': rate, 'volume': volume})
+                generated += 1
+        finally:
+            if close_after:
+                self._stop()
+            else:
+                self._arm_idle_timer()
+        return {
+            'voice': uri,
+            'total_phrases': len(clean),
+            'generated': generated,
+            'already_cached': cached,
+            'worker_stopped': bool(close_after),
+            'worker_alive': self.status()['worker_alive'],
+            'duration_ms': round((time.perf_counter() - t0) * 1000.0, 1),
+        }
 
     def _apply_warmth_to_wav(self, raw_wav: bytes, clause=None, mood: str = 'neutral', voice_id: str = '') -> bytes:
         _, HumanizerDSP = _prosody()
@@ -476,5 +574,5 @@ class PiperSpeechService:
         except (ValueError, KeyError, wave.Error):
             raise SpeechError('PROCESS_FAILURE', 'Piper devolvió audio inválido') from None
         finally:
-            self._rest_later()
             self._busy.release()
+            self._arm_idle_timer()

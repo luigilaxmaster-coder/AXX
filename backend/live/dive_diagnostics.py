@@ -77,7 +77,7 @@ def diagnose_and_repair_axx(
     config_path: str | Path | None = None,
     probe_network: bool = True,
     apply_repairs: bool = True,
-    preferred_fallback_model: str = 'glm-5.3-flash',
+    preferred_fallback_model: str = dive_setup.BENCHMARKED_MODELS['fast_chat_tools'],
 ) -> dict[str, Any]:
     """Run all 12 diagnostic checks and apply only safe, reversible local repairs."""
     t0 = time.perf_counter()

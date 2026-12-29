@@ -229,6 +229,49 @@ class UniversalVoiceEngine:
             'mcp_per_frame': False,
         }
 
+    def configure_pipeline(
+        self,
+        *,
+        asr_provider: str | None = None,
+        tts_provider: str | None = None,
+        transport: str | None = None,
+        vad_enabled: bool | None = None,
+        aec_enabled: bool | None = None,
+        denoising_enabled: bool | None = None,
+        pause_detection_ms: int | None = None,
+        turn_detection: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist validated voice pipeline selections without downloading weights or enabling billing."""
+        cur = self.get_pipeline_config()
+        asr = str(asr_provider or cur['asr_provider'])
+        tts = str(tts_provider or cur['tts_provider'])
+        tr = str(transport or cur['transport'])
+        if asr not in self._asr_meta:
+            raise ValueError(f'Unknown ASR provider: {asr!r}')
+        if tts not in self._tts_meta:
+            raise ValueError(f'Unknown TTS provider: {tts!r}')
+        if tr not in REALTIME_TRANSPORTS:
+            raise ValueError(f'Unknown realtime transport: {tr!r}')
+        pause_ms = cur['pause_detection_ms'] if pause_detection_ms is None else max(120, min(int(pause_detection_ms), 3000))
+        with self._lock, self._db:
+            self._db.execute(
+                '''UPDATE uc_voice_pipeline_config SET
+                       asr_provider=?, tts_provider=?, transport=?,
+                       vad_enabled=?, aec_enabled=?, denoising_enabled=?,
+                       pause_detection_ms=?, turn_detection=?, updated_at=?
+                   WHERE id=1''',
+                (
+                    asr, tts, tr,
+                    1 if (cur['vad_enabled'] if vad_enabled is None else bool(vad_enabled)) else 0,
+                    1 if (cur['aec_enabled'] if aec_enabled is None else bool(aec_enabled)) else 0,
+                    1 if (cur['denoising_enabled'] if denoising_enabled is None else bool(denoising_enabled)) else 0,
+                    pause_ms,
+                    str(turn_detection or cur['turn_detection'])[:64],
+                    time.time(),
+                ),
+            )
+        return self.get_pipeline_config()
+
     def transcribe(
         self,
         audio_bytes: bytes,
