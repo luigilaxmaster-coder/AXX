@@ -816,6 +816,13 @@ class InferenceAdapter:
             return self._error(request_id, 'INVALID_REQUEST', 'Local-only content cannot use remote inference', upstream_attempted=False)
         active = ActiveRequest(request_id, time.monotonic() + deadline_ms / 1000, cancel_event, dispatch_observer, source_policy)
         active.partials = envelope.get('partials') is True and source_policy is None and _legacy_provider is None
+        # An interrupted question frees its turn a moment after it is cancelled; the one replacing it waits for that.
+        until = time.monotonic() + min(5, deadline_ms / 1000)
+        while time.monotonic() < until and not active.is_cancelled():
+            with self.lock:
+                holder = self.active_requests.get(self.conversation_locks.get(conversation_id))
+            if holder is None or not holder.is_cancelled(): break
+            time.sleep(.02)
         with self.lock:
             if active.is_cancelled() or request_id in self.cancelled_early:
                 return self._error(request_id, 'CANCELLED', 'Request cancelled before registration', upstream_attempted=False)

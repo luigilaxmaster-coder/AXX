@@ -8017,7 +8017,7 @@ var Axx;
                 if (!ctrl.signal.aborted) {
                     this.action('error');
                     if (liveSpeech.enabled) this._forceVoiceReplyOnce = true; // the lead word already used it
-                    this.speakReply('No pude responderte. ' + this.error(e)); // speaks only when voice was expected
+                    this.speakReply('No pude responderte. ' + this.error(e).replace(/^[A-Z][A-Z0-9_]+:\s*|\s*\(HTTP \d+\)/g, '')); // speaks only when voice was expected, without codes
                 }
                 else
                     this.action('cancel');

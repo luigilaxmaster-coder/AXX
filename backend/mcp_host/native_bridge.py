@@ -5,13 +5,14 @@ import asyncio
 import hashlib
 import hmac
 import json
+from pathlib import Path
 import secrets
 import socket
 import threading
 import time
 
 from .client_manager import Transport
-from .native_gateway import GATEWAY_TOOL, GatewayUnavailable, load_gateway_config, ensure_gateway
+from .native_gateway import GATEWAY_TOOL, GatewayUnavailable, load_gateway_config, ensure_gateway, local_gateway
 
 
 NATIVE_TOOLS = frozenset({
@@ -60,6 +61,7 @@ class NativeMcpBridge:
             if not self.gateway or self.closed: return False
             try:
                 self._start(self.warming)
+                if self.state_dir: local_gateway().keep_awake(Path(self.state_dir)/'anythingmcp')
                 return True
             except (ValueError, OSError): return False  # the first real action retries and reports it
 

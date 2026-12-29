@@ -152,6 +152,12 @@ def remember_runtime(folder, distribution, enabled):
         if temporary: temporary.unlink(missing_ok=True)
 
 
+def keep_awake(folder):
+    """The stack may still be up from the previous Axx, whose keeper ended with it; WSL would sleep seconds later."""
+    saved = json.loads((folder/RUNTIME_NAME).read_text(encoding='utf-8'))
+    if saved.get('enabled') is True: wsl_keeper(folder, saved.get('distribution'))
+
+
 def resume(folder, cancelled=None):
     """Resume the configured containers only: no provisioning, pulls or secret changes."""
     from backend.inference.process_manager import spawn_managed_process, terminate_process_tree

@@ -18,6 +18,14 @@ class GatewayUnavailable(ValueError):
     """A known prerequisite failed before a native action was admitted."""
 
 
+def local_gateway():
+    script = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[2]))/'scripts/anythingmcp-local.py'
+    spec = importlib.util.spec_from_file_location('axx_local_gateway',script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def ensure_gateway(config, state_dir, cancelled):
     def available():
         verify_wsl_network(config)
@@ -31,11 +39,8 @@ def ensure_gateway(config, state_dir, cancelled):
         return False
     except (OSError, ValueError): pass
     if state_dir is None: raise GatewayUnavailable('La pasarela de control del PC no está disponible.')
-    script = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[2]))/'scripts/anythingmcp-local.py'
-    spec = importlib.util.spec_from_file_location('axx_local_gateway',script)
-    module = importlib.util.module_from_spec(spec)
     try:
-        spec.loader.exec_module(module)
+        module = local_gateway()
         module.resume(Path(state_dir)/'anythingmcp',cancelled)
         available()
         return True

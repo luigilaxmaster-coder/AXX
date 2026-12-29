@@ -239,6 +239,7 @@ ERROR_GENERIC = {
     'UPSTREAM_POLICY': 'El proveedor bloqueó la solicitud por su política de contenido.',
     'DEADLINE_EXCEEDED': 'La solicitud superó el tiempo máximo de espera.',
     'CANCELLED': 'La solicitud fue detenida.',
+    'BUSY': 'Todavía estaba terminando lo anterior. Repítemelo en un momento.',
     'STATE_UNAVAILABLE': 'El estado local no está disponible; revisa los diagnósticos.',
     'INVALID_REQUEST': 'La solicitud no tiene los datos necesarios.',
     'ACT_DISABLED': 'El Act está deshabilitado.',

@@ -88,6 +88,10 @@ class GatewayRecoveryTests(unittest.TestCase):
             bridge.gateway = {'gateway_url': 'http://127.0.0.1:4000/mcp/x'}
             with patch.object(bridge, '_start') as start:
                 self.assertTrue(bridge.warm()); start.assert_called_once_with(bridge.warming)  # the connection too, not only the gateway
+            bridge.state_dir = 'owned'
+            with patch.object(bridge, '_start'), patch.object(native_bridge, 'local_gateway') as local:
+                self.assertTrue(bridge.warm())  # already up: still kept awake
+                local.return_value.keep_awake.assert_called_once_with(Path('owned/anythingmcp'))
             entered = threading.Event()
             def slow(_config, _state, cancelled):
                 entered.set()
