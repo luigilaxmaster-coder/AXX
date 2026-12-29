@@ -59,6 +59,8 @@ REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro
 SLOW_DECODE_MS, LONG_SPEECH_BYTES = 800.0, proto.SAMPLE_RATE * 2 * 4  # 4 s of speech
 TASK_OPENERS = ('Voy con eso.', 'Dale, déjame ver cómo se hace.', 'Ahora mismo, dame un momentito.', 'Okey, estoy en eso.', 'Ya lo estoy mirando.', 'Claro, voy a hacerlo.')
 RESULT_OPENERS = ('Listo', 'Ya está', 'Hecho', 'Ahí lo tienes', 'Perfecto', 'Ya', 'Eso es', 'Todo bien')
+# Measured on 2026-12-29 through AXX: this one talks fastest, but chose the right step 20 of 32 times against 30 for the first below.
+TALK_MODEL = 'gemma4:31b'
 TASK_MODELS = ('deepseek-v4.1-flash', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'glm-5.3-flash', 'gemma4:31b')
 
 
@@ -4572,7 +4574,8 @@ class LiveService:
         else:
             preferred = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).models['R1']
             access = self._live_cloud_access(session.profile)
-            choices = [(name, model) for model in dict.fromkeys((preferred, *TASK_MODELS)) for name, known in allowed
+            wanted = TASK_MODELS if preferred == TALK_MODEL else (preferred, *TASK_MODELS)
+            choices = [(name, model) for model in dict.fromkeys(wanted) for name, known in allowed
                        if known == model and access.get(name) != 'REJECTED']
         return next(({'provider_name': name, 'model': model} for name, model in choices if (name, model) in allowed), None)
 

@@ -4,16 +4,10 @@ Reuses existing AXX authorities (one_touch, CredentialVault, UnifiedIntelligence
 UniversalConvergenceHub, McpHost, hardware_snapshot, native_capture, sounddevice) —
 NEVER creates a parallel configuration store, NEVER leaks secrets, NEVER auto-grants P0-P6.
 
-Default model assignments are backed by REAL Ollama Cloud benchmark receipts
-(`build/dive-support/ollama-cloud-benchmark.json`, 2026-12-29, 16 live models, $0.0139 spend):
-- R0 REFLEX: local deterministic (<5 ms, $0)
-- R1 fast chat & tools: `glm-5.3-flash` (tool TTFT 396.7 ms, p50 295.9 / p95 312.3 ms, cancel 0.39 ms)
-- R1 interactive vision & grounding: `gemma4:31b` (vision TTFT 367.4 ms, IoU 0.975, p50 336.4 ms)
-- R1 OCR/label fallback: `mistral-large-4` (IoU 0.85, explicit text label verification)
-- R2 complex reasoning: `mimo-v2.6-pro` (tool TTFT 572.1 ms, p50 479.6 / p95 503.2 ms)
-- Economy: `mimo-v2.6-flash` / `beam`
-- Fallback: `deepseek-v4.1-flash:1214` (tool TTFT 635.7 ms)
-- Gemini Native: optional/unauthorized; AX Connect: 30% reserve
+Default models come from a comparison run through the owner's installed AXX on 2026-12-29
+(docs/hyperdrive/PROJECT_INFINITY.md): `gemma4:31b` answers fastest and reads the screen,
+`deepseek-v4.1-flash` picks the right step of a task, `mimo-v2.6-pro` takes complex reasoning.
+They are a starting point: LIVE skips what is missing or rejected, and the owner can choose others.
 """
 from __future__ import annotations
 
@@ -36,7 +30,7 @@ from backend.live import one_touch
 # Benchmark-backed recommended model routing (verified against live 30-model Ollama Cloud catalog).
 BENCHMARKED_MODELS: dict[str, str] = {
     'reflex': 'local:reflex',
-    'fast_chat_tools': 'glm-5.3-flash',
+    'fast_chat_tools': 'gemma4:31b',
     'vision_grounding': 'gemma4:31b',
     'vision_ocr_fallback': 'mistral-large-4',
     'complex_reasoning': 'mimo-v2.6-pro',
@@ -59,9 +53,9 @@ DIVE_PROFILES: dict[str, dict[str, Any]] = {
     'recommended': {
         'id': 'recommended',
         'label': 'Automático recomendado',
-        'description': 'REFLEX local + glm-5.3-flash para voz/herramientas (p50 296 ms) + gemma4:31b para visión (IoU 0.975) + mimo-v2.6-pro para problemas complejos. Voz Piper es-MX cálida y faster-whisper-base.',
+        'description': 'Órdenes claras sin modelo, gemma4:31b para conversar y ver la pantalla, deepseek-v4.1-flash para las tareas de varios pasos y mimo-v2.6-pro para lo complejo. Conserva tu voz en su versión rápida.',
         'intelligence_preference': 'auto',
-        'fast_model': 'glm-5.3-flash',
+        'fast_model': 'gemma4:31b',
         'reasoning_model': 'mimo-v2.6-pro',
         'vision_model': 'gemma4:31b',
         'fallback_model': 'deepseek-v4.1-flash:1214',
@@ -73,10 +67,10 @@ DIVE_PROFILES: dict[str, dict[str, Any]] = {
     'fast': {
         'id': 'fast',
         'label': 'Máxima velocidad',
-        'description': 'Prioriza mínima latencia de respuesta y cancelación (<350 ms p95): REFLEX + glm-5.3-flash + gemma4:31b + Piper es-MX caliente.',
+        'description': 'Lo que antes contesta: gemma4:31b para conversar y ver, sin esperar a un modelo de razonamiento, y tu voz en su versión rápida.',
         'intelligence_preference': 'fast',
-        'fast_model': 'glm-5.3-flash',
-        'reasoning_model': 'glm-5.3-flash',
+        'fast_model': 'gemma4:31b',
+        'reasoning_model': 'gemma4:31b',
         'vision_model': 'gemma4:31b',
         'fallback_model': 'deepseek-v4.1-flash:1214',
         'voice': 'piper',
@@ -101,10 +95,10 @@ DIVE_PROFILES: dict[str, dict[str, Any]] = {
     'economy': {
         'id': 'economy',
         'label': 'Económico',
-        'description': 'Minimiza coste por token manteniendo herramientas confiables: REFLEX + mimo-v2.6-flash ($0.14/$0.28 por millón) + gemma4:31b + Piper local gratis.',
+        'description': 'El menor gasto por respuesta: mimo-v2.6-flash para conversar, deepseek-v4.1-flash para razonar y la voz hecha en tu PC.',
         'intelligence_preference': 'economy',
         'fast_model': 'mimo-v2.6-flash',
-        'reasoning_model': 'glm-5.3-flash',
+        'reasoning_model': 'deepseek-v4.1-flash',
         'vision_model': 'gemma4:31b',
         'fallback_model': 'beam',
         'voice': 'piper',
@@ -117,7 +111,7 @@ DIVE_PROFILES: dict[str, dict[str, Any]] = {
         'label': 'Personalizado',
         'description': 'Selecciona explícitamente modelos, voz TTS y micrófono manteniendo las protecciones de Vault, Guardian y la reserva AX Connect del 30%.',
         'intelligence_preference': 'manual',
-        'fast_model': 'glm-5.3-flash',
+        'fast_model': 'gemma4:31b',
         'reasoning_model': 'mimo-v2.6-pro',
         'vision_model': 'gemma4:31b',
         'fallback_model': 'deepseek-v4.1-flash:1214',
@@ -204,8 +198,8 @@ def _speech_inventory() -> dict[str, Any]:
         'livekit': has_livekit,
         'pipecat': has_pipecat,
         'elevenlabs': has_elevenlabs,
-        'selected_asr': 'faster-whisper-base (int8 CPU, 0.1875 WER es-MX)' if has_fw else 'unavailable',
-        'selected_tts': 'piper:es_MX-ald-medium (138-583 ms warm)' if has_piper_mod else ('windows_sapi' if has_sapi else 'unavailable'),
+        'selected_asr': 'faster-whisper-base (int8, en tu PC)' if has_fw else 'unavailable',
+        'selected_tts': 'piper (en tu PC)' if has_piper_mod else ('windows_sapi' if has_sapi else 'unavailable'),
         'sapi_spanish_warning': 'Windows SAPI en este equipo solo tiene voces en-US e it-IT (sin voz española).' if has_sapi else None,
         'aec_note': 'La detección energética por sí sola no elimina eco fuerte de altavoces; usar auriculares o AEC3 físico.',
     }

@@ -380,6 +380,12 @@ class LiveTaskTests(unittest.TestCase):
             self.assertEqual(world.live._task_route(world.session)['provider_name'], 'otra')
             world.scope['authorized_destinations'] = [DESTINATION]
             self.assertIsNone(world.live._task_route(world.session))
+            # The model that talks fastest is not the one that picks steps best; any other choice of his goes first.
+            world.live._live_cloud_access = lambda profile: {}
+            world.scope['authorized_destinations'] = [{**DESTINATION, 'model': model} for model in ('gemma4:31b', 'beam', 'deepseek-v4.1-flash')]
+            for chosen, used in (('gemma4:31b', 'deepseek-v4.1-flash'), ('beam', 'beam')):
+                world.session.profile['setup'] = {**(world.session.profile.get('setup') or {}), 'fast_model': chosen}
+                self.assertEqual(world.live._task_route(world.session)['model'], used)
         for change in ({'send_to_model': False}, {'input': False}, {'authorized_destinations': [{'provider_name': 'ollama', 'model': 'caro'}]}):
             with self.subTest(change=change), TaskWorld() as world:
                 world.scope.update(change)

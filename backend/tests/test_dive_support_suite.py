@@ -141,7 +141,7 @@ def test_08_multiple_profiles_modify_effective_config(tmp_path: Path):
     ip = UnifiedIntelligenceProfile(str(tmp_path / 'intel.db'))
     try:
         r_fast = dive_setup.apply_dive_profile('fast', {}, live_service=svc, intelligence_profile=ip)
-        assert r_fast['effective_config']['fast_model'] == 'glm-5.3-flash'
+        assert r_fast['effective_config']['fast_model'] == 'gemma4:31b'
         assert r_fast['effective_config']['intelligence_preference'] == 'fast'
         assert r_fast['security_preserved']['auto_grant'] is False
         assert r_fast['security_preserved']['ax_connect_reserve_pct'] == 30
@@ -232,7 +232,7 @@ def test_12_diagnostics_surfaces_401_and_repairs_safe_items(tmp_path: Path):
     assert by_id['permissions_insufficient']['status'] == 'NEEDS_OWNER'
     assert res['security_preserved']['auto_grant'] is False
     assert res['security_preserved']['user_data_deleted'] is False
-    assert svc.get_profile()['setup']['fast_model'] == 'glm-5.3-flash'
+    assert svc.get_profile()['setup']['fast_model'] == 'gemma4:31b'
     assert svc.get_profile()['setup']['input_device'] == 'auto'
 
 
@@ -261,7 +261,7 @@ def test_14_config_persists_across_restart(tmp_path: Path):
     svc2 = _FakeLiveService(tmp_path)
     ip2 = UnifiedIntelligenceProfile(str(tmp_path / 'intel.db'))
     try:
-        assert svc2.get_profile()['setup']['fast_model'] == 'glm-5.3-flash'
+        assert svc2.get_profile()['setup']['fast_model'] == 'gemma4:31b'
         assert svc2.get_profile()['setup']['reasoning_model'] == 'mimo-v2.6-pro'
         assert svc2.get_profile()['setup']['voice'] == 'piper'
         loaded = ip2.public()
