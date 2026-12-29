@@ -11,8 +11,8 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from backend.speech.speech_text import prepare_spoken_text, spanish_integer
-from backend.speech.offline_asr import OfflineTranscriptionService, excessive_repetition, model_path, guard_worker_imports, InferenceOnlyImports, worker_main, MAX_AUDIO, _ASRRequest
+from backend.speech.speech_text import detect_voice_language, prepare_spoken_text, spanish_integer
+from backend.speech.offline_asr import OfflineTranscriptionService, _normalize_spanish_transcript, _trim_asr_silence, excessive_repetition, model_path, guard_worker_imports, InferenceOnlyImports, worker_main, MAX_AUDIO, _ASRRequest
 from backend.speech.windows_tts import SpeechError
 
 
@@ -504,6 +504,33 @@ class SpokenTextTests(unittest.TestCase):
         # Missing accents restoration
         self.assertEqual(prepare_spoken_text('Revisa el codigo de la musica con el microfono y la cancion', 'es')[0],
                          'Revisa el código de la música con el micrófono y la canción.')
+
+    def test_detect_voice_language_prefers_spanish_for_accentless_spanish(self):
+        self.assertEqual(detect_voice_language('Perfecto, ya lo tengo listo.'), 'es')
+        self.assertEqual(detect_voice_language('Claro, reviso el archivo ahora mismo.'), 'es')
+        self.assertEqual(detect_voice_language('¿Cómo estás hoy?'), 'es')
+        self.assertEqual(detect_voice_language('Hello, how can I help you today?'), 'en')
+        self.assertEqual(detect_voice_language('Sure, I am ready.'), 'en')
+        self.assertEqual(detect_voice_language('Hello', 'es-DO'), 'es')
+        self.assertEqual(detect_voice_language('Hola', 'en-US'), 'en')
+
+    def test_spanish_asr_normalization_preserves_axx_and_habre(self):
+        self.assertEqual(_normalize_spanish_transcript('Hola Axx, dime que pasa'), 'Hola Axx, dime que pasa')
+        self.assertEqual(_normalize_spanish_transcript('Ya habré terminado esto'), 'Ya habré terminado esto')
+        self.assertEqual(_normalize_spanish_transcript('Hola ax morcito, abreme Spotify'), 'Hola Axxmorcito, abre Spotify')
+        self.assertEqual(_normalize_spanish_transcript('Abre a x x en Spotifai'), 'Abre Axx en Spotify')
+        self.assertEqual(_normalize_spanish_transcript('Hola axx morcito'), 'Hola Axxmorcito')
+
+    def test_trim_asr_silence_trims_dead_air_and_keeps_speech(self):
+        import numpy as np
+        sr = 16000
+        lead = np.zeros(int(sr * 1.0), dtype=np.float32)
+        speech = (0.3 * np.sin(2 * np.pi * 220 * np.arange(int(sr * 0.8)) / sr)).astype(np.float32)
+        trail = np.zeros(int(sr * 1.0), dtype=np.float32)
+        combined = np.concatenate([lead, speech, trail])
+        trimmed = _trim_asr_silence(combined, sr)
+        self.assertLess(len(trimmed), len(combined))
+        self.assertGreaterEqual(len(trimmed), len(speech))
 
 
 if __name__ == '__main__':

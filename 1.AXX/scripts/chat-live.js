@@ -3,10 +3,12 @@
  'use strict';if(!Axx?.isNative()||!Axx.symbiosis||Axx.liveConversation)return;
  const s=Axx.symbiosis,c=Axx.companion,$=id=>document.getElementById(id);
  let revision=0,starting=false,lastError='',turnStarted=0,firstAudio=0,turnRecognition=null;
- let pauseMs=600;try{const raw=localStorage.getItem('axx.live.pause'),saved=raw===null?NaN:Number(raw);if([0,450,600,700,900,1500,2500].includes(saved))pauseMs=saved;}catch{}
+ let pauseMs=600;try{const raw=localStorage.getItem('axx.live.pause'),saved=raw===null?NaN:Number(raw);if([0,350,450,600,700,900,1500,2500].includes(saved))pauseMs=saved;}catch{}
+ let fastVoice=false;try{fastVoice=localStorage.getItem('axx.live.fastVoice')==='1';}catch{}
+ let bargeInEnabled=true;try{const raw=localStorage.getItem('axx.live.bargeIn');if(raw!==null)bargeInEnabled=raw!=='0';}catch{}
  const toggle=document.createElement('button');toggle.id='chat-live-toggle';toggle.type='button';toggle.className='chat-live-launch';toggle.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/></svg><span>Voz en vivo</span>';toggle.title='Hablar con Axx: escucha, responde y vuelve a escuchar';toggle.setAttribute('aria-label','Voz en vivo: conversar con Axx');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','chat-live');document.querySelector('#chat-form .composer-bottom > div')?.append(toggle);
  const card=document.createElement('section');card.id='chat-live';card.hidden=true;card.setAttribute('aria-label','Conversación por voz');
- card.innerHTML='<div class="chat-live-heading"><strong>Conversación por voz</strong><button id="chat-live-close" type="button" aria-label="Cerrar conversación por voz">×</button></div><p id="chat-live-status" role="status" aria-live="polite">Habla y deja una pausa. Axx responderá y volverá a escucharte.</p><div class="chat-live-controls"><button id="chat-live-start" type="button">Iniciar</button><button id="chat-live-finish" type="button" hidden>Responder ahora</button><button id="chat-live-interrupt" type="button" hidden>Interrumpir y hablar</button><button id="chat-live-stop" type="button" hidden>Terminar</button></div><small id="chat-live-metrics"></small><details><summary>Voz, ritmo y privacidad</summary><div class="chat-live-settings"><label>Voz<select id="chat-live-voice"></select></label><label>Modelo para voz<select id="chat-live-model"><option value="">Mismo del chat</option></select></label><label>Pausa para responder<select id="chat-live-pause"><option value="450">Ultra rápida · 0,45 s</option><option value="600">Ágil · 0,6 s</option><option value="700">Rápida · 0,7 s</option><option value="900">Estándar · 0,9 s</option><option value="1500">Tranquila · 1,5 s</option><option value="2500">Pausada · 2,5 s</option><option value="0">Manual · yo decido</option></select></label></div><p class="chat-live-privacy">Micrófono y transcripción local. El texto y el contexto elegido van al modelo del chat. El micrófono se pausa mientras Axx responde.</p></details>';
+ card.innerHTML='<div class="chat-live-heading"><strong>Conversación por voz</strong><button id="chat-live-close" type="button" aria-label="Cerrar conversación por voz">×</button></div><p id="chat-live-status" role="status" aria-live="polite">Habla y deja una pausa. Axx responderá y volverá a escucharte.</p><div class="chat-live-controls"><button id="chat-live-start" type="button">Iniciar</button><button id="chat-live-finish" type="button" hidden>Responder ahora</button><button id="chat-live-interrupt" type="button" hidden>Interrumpir y hablar</button><button id="chat-live-stop" type="button" hidden>Terminar</button></div><small id="chat-live-metrics"></small><details><summary>Voz, ritmo y privacidad</summary><div class="chat-live-settings"><label>Voz<select id="chat-live-voice"></select></label><label>Modelo para voz<select id="chat-live-model"><option value="">Mismo del chat</option></select></label><label>Pausa para responder<select id="chat-live-pause"><option value="350">Instantánea · 0,35 s</option><option value="450">Ultra rápida · 0,45 s</option><option value="600">Ágil · 0,6 s</option><option value="700">Rápida · 0,7 s</option><option value="900">Estándar · 0,9 s</option><option value="1500">Tranquila · 1,5 s</option><option value="2500">Pausada · 2,5 s</option><option value="0">Manual · yo decido</option></select></label><label class="chat-live-check"><input id="chat-live-fast-voice" type="checkbox"> Modo tiempo real sin trabas (Piper rápido en vivo)</label><label class="chat-live-check"><input id="chat-live-barge-in" type="checkbox"> Interrumpir hablando (manos libres)</label></div><p class="chat-live-privacy">Micrófono y transcripción local. El texto y el contexto elegido van al modelo del chat. El micrófono se pausa mientras Axx responde.</p></details>';
  $('chat-workspace').append(card);
  const voiceStatus=document.createElement('p');voiceStatus.id='chat-live-voice-status';voiceStatus.className='chat-live-privacy';voiceStatus.setAttribute('role','status');card.querySelector('.chat-live-settings').after(voiceStatus);
  const style=document.createElement('style');style.textContent=`
@@ -23,6 +25,7 @@
  $('chat-live-status').before(signal);
  const route=document.createElement('p');route.className='chat-live-route';route.id='chat-live-route';$('chat-live-metrics').after(route);
  $('chat-workspace').append(card);$('chat-live-pause').value=String(pauseMs);
+ $('chat-live-fast-voice').checked=fastVoice;$('chat-live-barge-in').checked=bargeInEnabled;
  const inputMonitor=document.createElement('div');inputMonitor.className='chat-live-input';inputMonitor.innerHTML='<div><span id="chat-live-input-label">Entrada de micrófono</span><span id="chat-live-input-state">Apagado</span></div><meter id="chat-live-level" min="0" max="100" value="0" aria-label="Nivel de entrada del micrófono"></meter>';$('chat-live-status').after(inputMonitor);
  const inputSetting=document.createElement('label');inputSetting.textContent='Micrófono';const inputSelect=document.createElement('select');inputSelect.id='chat-live-microphone';inputSetting.append(inputSelect);card.querySelector('.chat-live-settings').prepend(inputSetting);
  const interruptSetting=document.createElement('label'),interruptMode=document.createElement('select');
@@ -115,7 +118,7 @@
  function stop(){
   const owned=starting||s.liveActive||s.liveBusy,previous=turn;
   const cancelTurn=current(previous),lib=Axx.commandLibrary;
-  revision++;turn=null;starting=false;rearmPending=false;setMode(false);
+  revision++;turn=null;starting=false;rearmPending=false;setMode(false);Axx.nativeVoice.bargeIn?.stop();
   let cancellation=Promise.resolve(true);
   if(owned){
    s.stopListening();
@@ -150,7 +153,7 @@
    models();
    if(c.data.prefs.voiceModel&&(c.data.prefs.selection_mode==='automatic_free'||!c.brain.models.includes(c.data.prefs.voiceModel)))throw Error('El modelo para voz no está disponible en esta conexión. Elige Mismo del chat o un modelo de la lista.');
    await Axx.prepareSpeechAudio?.();
-   Axx.nativeVoice.prepareVoice(s.reader.voiceURI);
+   Axx.nativeVoice.prepareVoice(Axx.nativeVoice.resolveLiveVoice(s.reader.voiceURI,true));
    if(id!==revision)return;
    s.startListening('live');
   }catch(e){if(id===revision)lastError=e.message||String(e);}
@@ -197,8 +200,14 @@
   if(s.liveActive&&s.reader.state==='speaking'&&turnStarted&&!firstAudio)firstAudio=performance.now()-turnStarted;
   card.dataset.phase=listen?'listening':speaking?'speaking':active?'processing':'idle';
   const monitoring=Axx.nativeVoice.activeCapture?.owner===interruption;
-  const hint=voiceEnabled?'Di «Axx, para» o «Axx, corrige…»':'Para hablar durante la respuesta pulsa Interrumpir';
-  $('chat-live-route').textContent=(c.data.prefs.provider==='chatgpt'?'ChatGPT + voz local de Axx':'Modelo + voz local de Axx')+' · '+hint;
+  const hasLivePlayer=!!(s.reader.nativeStream||s.reader.nativeAudio);
+  if(s.liveActive&&speaking&&hasLivePlayer&&bargeInEnabled&&!voiceEnabled&&!document.hidden&&!Axx.nativeVoice.activeCapture){
+   Axx.nativeVoice.bargeIn?.start(()=>{if(s.liveActive&&['speaking','starting'].includes(s.reader.state))void interrupt();});
+  }else if(Axx.nativeVoice.bargeIn?.active){
+   Axx.nativeVoice.bargeIn.stop();
+  }
+  const hint=voiceEnabled?'Di «Axx, para» o «Axx, corrige…»':bargeInEnabled?'habla o pulsa Espacio para interrumpir':'pulsa Espacio o Interrumpir';
+  $('chat-live-route').textContent=(c.data.prefs.provider==='chatgpt'?'ChatGPT + voz local de Axx':'Ollama / Modelo en tiempo real + voz local')+(fastVoice?' · Piper rápido':' · MOSS principal')+' · '+hint;
   const status=starting?'Preparando conversación…':lastError||(!s.liveActive?'Pulsa Iniciar para conversar.':preparing?'Preparando y comprobando el micrófono…':listen?'Te escucho. Habla y deja una pausa, o pulsa Responder ahora.':speaking?(s.reader.state==='starting'?'Preparando la voz…':'Axx está hablando. Puedes interrumpir.'):s.liveBusy?'Preparando la respuesta…':'Transcribiendo tu voz localmente…');
   if($('chat-live-status').textContent!==status)$('chat-live-status').textContent=status;
   const input=Axx.nativeVoice.inputLevel,level=(listen&&input?.owner===s.dictation||monitoring&&input?.owner===interruption)?input:null;
@@ -226,7 +235,11 @@
  toggle.onclick=()=>{if(s.liveActive||starting){stop();}else{void start();}};
  $('chat-live-start').onclick=start;$('chat-live-stop').onclick=stop;$('chat-live-interrupt').onclick=()=>interrupt();
  $('chat-live-finish').onclick=()=>s.dictation.finish();$('chat-live-close').onclick=()=>{stop();card.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();};
-  $('chat-live-pause').onchange=e=>{const v=parseInt(e.target.value,10);pauseMs=[0,450,600,700,900,1500,2500].includes(v)?v:600;try{localStorage.setItem('axx.live.pause',String(pauseMs));}catch{}};
+  $('chat-live-pause').onchange=e=>{const v=parseInt(e.target.value,10);pauseMs=[0,350,450,600,700,900,1500,2500].includes(v)?v:600;try{localStorage.setItem('axx.live.pause',String(pauseMs));}catch{}};
+  $('chat-live-fast-voice').onchange=e=>{fastVoice=e.target.checked;try{localStorage.setItem('axx.live.fastVoice',fastVoice?'1':'0');}catch{}if(fastVoice)Axx.nativeVoice.prepareVoice(Axx.nativeVoice.resolveLiveVoice(s.reader.voiceURI,true));render();};
+  $('chat-live-barge-in').onchange=e=>{bargeInEnabled=e.target.checked;try{localStorage.setItem('axx.live.bargeIn',bargeInEnabled?'1':'0');}catch{}if(!bargeInEnabled)Axx.nativeVoice.bargeIn?.stop();render();};
+  const onBargeKey=e=>{if(e.code!=='Space'||e.repeat||e.ctrlKey||e.altKey||e.metaKey||!s.liveActive||!['speaking','starting'].includes(s.reader.state))return;const tag=e.target?.tagName;if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(tag)||e.target?.isContentEditable)return;e.preventDefault();void interrupt();};
+  document.addEventListener('keydown',onBargeKey);
   $('chat-live-model').onchange=e=>{const m=e.target.value;if(m&&(!c.brain.connected||c.data.prefs.selection_mode==='automatic_free'||!c.brain.models.includes(m))){lastError='Selecciona un modelo disponible en esta conexión.';models();render();return;}c.data.prefs.voiceModel=m;lastError='';c.save();render();};
  $('chat-live-microphone').onchange=e=>{Axx.nativeVoice.liveDeviceId=e.target.value;try{localStorage.setItem('axx.live.microphone',e.target.value);}catch{lastError='No se pudo guardar el micrófono seleccionado.';}render();};
  const deviceChange=()=>{void microphones();};navigator.mediaDevices?.addEventListener?.('devicechange',deviceChange);
@@ -235,7 +248,7 @@
   if(monitorTurn&&(!s.liveActive||!current(monitorTurn)||!voiceEnabled))releaseMonitor();
   if(!card.hidden){monitor();render();}
  },200);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',()=>{stop();clearInterval(poll);navigator.mediaDevices?.removeEventListener?.('devicechange',deviceChange);});
- Axx.liveConversation={start,stop,interrupt:()=>interrupt(),show,interruption,get active(){return s.liveActive;},get pauseMs(){return pauseMs;},get firstAudioMs(){return firstAudio;}};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('pagehide',()=>{stop();clearInterval(poll);document.removeEventListener('keydown',onBargeKey);navigator.mediaDevices?.removeEventListener?.('devicechange',deviceChange);});
+ Axx.liveConversation={start,stop,interrupt:()=>interrupt(),show,interruption,get active(){return s.liveActive;},get pauseMs(){return pauseMs;},get fastVoice(){return fastVoice;},get bargeIn(){return bargeInEnabled;},get firstAudioMs(){return firstAudio;}};
  render();
 })(window.Axx);

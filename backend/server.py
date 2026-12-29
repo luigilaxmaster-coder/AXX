@@ -1156,7 +1156,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
 
                 envelope = {'provider_name': body.get('provider_name', ''), 'model': body.get('model', ''), 'task': body.get('axx_task', 'chat'), 'messages': body.get('messages', []),
                     'generation': {key: body[key] for key in ('temperature', 'max_tokens', 'tools') if key in body}}
-                for key in ('request_id', 'conversation_id', 'deadline_ms', 'sensitivity', 'selection_mode'):
+                for key in ('request_id', 'conversation_id', 'deadline_ms', 'sensitivity', 'selection_mode', 'partials'):
                     if key in body:
                         envelope[key] = body[key]
                 tier_choice = None
@@ -1711,7 +1711,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             cont_gen = dict(envelope.get('generation', {}))
                             if not allow_more_tools:
                                 cont_gen.pop('tools', None)
-                            cont_envelope = {**envelope, 'messages': cont_messages, 'generation': cont_gen}
+                            cont_envelope = {**envelope, 'partials': False, 'messages': cont_messages, 'generation': cont_gen}
                             try:
                                 from backend.inference.budget import InferenceCostGate
                                 budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
@@ -1809,6 +1809,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 default_model=act.get('model') or 'default',
                             ),
                         )
+            elif path == '/axx-api/chat/partial':
+                request_id, after = body.get('request_id'), body.get('after', 0)
+                if not isinstance(request_id, str) or type(after) is not int or after < 0:
+                    raise ValueError('request_id is required')
+                self._send_json(200, self.adapter.partial(request_id, after))
             elif path == '/axx-api/chat/cancel':
                 request_id = body.get('request_id')
                 if not isinstance(request_id, str):

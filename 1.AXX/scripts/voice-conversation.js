@@ -57,12 +57,36 @@
             return final ? text.length : 0;
         },
         select(context) {
-            const choices = (Axx.voicePhrases || []).filter(item => item.context === context);
-            if (!choices.length) return '';
-            const index = this.nextPhrase?.[context] || 0;
-            const phrase = choices[index % choices.length];
-            this.nextPhrase = { ...this.nextPhrase, [context]: index + 1 };
-            return phrase.text;
+            const contexts = Array.isArray(context) ? context : [context];
+            const pool = (Axx.voicePhrases || []).filter(item => contexts.includes(item.context));
+            if (!pool.length) return '';
+            const key = contexts.slice().sort().join('+');
+            this._decks = this._decks || {};
+            let last = this._lastPhrase?.[key] || '';
+            if (!last) {
+                try { last = localStorage.getItem('axx.voice.lastPhrase.' + key) || ''; } catch {}
+            }
+            let deck = this._decks[key];
+            if (!deck || !deck.length) {
+                deck = pool.map(item => item.text);
+                for (let i = deck.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [deck[i], deck[j]] = [deck[j], deck[i]];
+                }
+                if (deck.length > 1 && deck[deck.length - 1] === last) {
+                    [deck[0], deck[deck.length - 1]] = [deck[deck.length - 1], deck[0]];
+                }
+                this._decks[key] = deck;
+            }
+            let phrase = deck.pop();
+            if (phrase === last && deck.length > 0) {
+                const alt = deck.pop();
+                deck.push(phrase);
+                phrase = alt;
+            }
+            this._lastPhrase = { ...this._lastPhrase, [key]: phrase };
+            try { localStorage.setItem('axx.voice.lastPhrase.' + key, phrase); } catch {}
+            return phrase;
         },
         preview(language = 'es') {
             const style = Axx.companion?.data?.prefs?.personalityStyle || 'natural';
@@ -78,6 +102,8 @@
             const style = Axx.companion?.data?.prefs?.personalityStyle;
             if (/^(hola|buenas|buenos dias|buenas tardes|buenas noches)$/.test(words))
                 return this.select(style === 'playful' || style === 'psycho' ? style + '_greeting' : 'greeting');
+            if (/^(me escuchas|estas ahi|sigues ahi|oye axx|hey axx)$/.test(words))
+                return this.select('greeting');
             if (/^(gracias|muchas gracias|te lo agradezco)$/.test(words) && style === 'playful') return 'De nada. El comité de patitos también celebra.';
             if (/^(gracias|muchas gracias|te lo agradezco)$/.test(words) && style === 'psycho') return 'De nada. Mi tostadora imaginaria reclamó el mérito; se lo negué.';
             if (/^(adios|hasta luego|nos vemos)$/.test(words) && style === 'playful') return 'Hasta luego. Que los dragones de papel te acompañen.';
@@ -99,7 +125,7 @@
             else if (/\b(?:terminal|powershell|cmd|comando)\b/.test(query)) context = 'terminal_lead';
             else if (/\b(?:archivo|carpeta|documento)\b/.test(query)) context = 'file_lead';
             else if (/\b(?:ventana|escritorio|aplicaci[oó]n)\b/.test(query)) context = 'desktop_lead';
-            return this.select(context);
+            return this.select(context === 'general_lead' ? ['general_lead', 'thinking_lead'] : context);
         },
         finish(reader) {
             if (!reader) return;

@@ -228,8 +228,85 @@
         }
         return browserPause.call(this);
     };
+    state.resolveLiveVoice = (voiceURI, forceLive = false) => {
+        if (!Axx.liveConversation?.fastVoice || (!forceLive && !Axx.symbiosis?.liveActive)) return voiceURI;
+        if (!voiceURI || !voiceURI.startsWith('moss:')) return voiceURI;
+        if (voiceURI.startsWith('moss:axx-morcito') && state.voices.some(v => v.name === 'piper:axx-morcito-es'))
+            return 'piper:axx-morcito-es';
+        const fast = state.voices.find(v => v.name === 'piper:axx-morcito-es')
+            || state.voices.find(v => v.engine === 'piper-onnx' && /^es/i.test(v.language || ''));
+        return fast ? fast.name : voiceURI;
+    };
+    state.bargeIn = (() => {
+        let active = false, gen = 0, timer = null, stream = null, ctx = null;
+        const stop = () => {
+            gen++; active = false;
+            if (timer !== null) { clearInterval(timer); timer = null; }
+            if (ctx) { void ctx.close().catch(() => {}); ctx = null; }
+            if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+        };
+        const start = onTrigger => {
+            if (active || window.__contractCalls || state.activeCapture || document.hidden) return;
+            if (!navigator.mediaDevices?.getUserMedia || typeof onTrigger !== 'function') return;
+            const id = ++gen; active = true;
+            const device = state.liveDeviceId || '';
+            void (async () => {
+                try {
+                    const mic = await navigator.mediaDevices.getUserMedia({
+                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(device ? { deviceId: { exact: device } } : {}) },
+                        video: false,
+                    });
+                    if (id !== gen || state.activeCapture || document.hidden) { mic.getTracks().forEach(t => t.stop()); if (id === gen) stop(); return; }
+                    stream = mic;
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) { stop(); return; }
+                    const audioCtx = new Ctx(), src = audioCtx.createMediaStreamSource(mic), analyser = audioCtx.createAnalyser();
+                    analyser.fftSize = 1024;
+                    if (typeof audioCtx.createBiquadFilter === 'function') {
+                        const hp = audioCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110; hp.Q.value = 0.707;
+                        const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3600; lp.Q.value = 0.707;
+                        src.connect(hp); hp.connect(lp); lp.connect(analyser);
+                    } else { src.connect(analyser); }
+                    ctx = audioCtx;
+                    await audioCtx.resume().catch(() => {});
+                    if (id !== gen || audioCtx.state !== 'running') { if (id === gen) stop(); return; }
+                    const buf = new Float32Array(analyser.fftSize);
+                    const startedAt = performance.now();
+                    let bleedFloor = 0.006, loudFrames = 0;
+                    timer = setInterval(() => {
+                        if (id !== gen || !active || state.activeCapture || document.hidden) { stop(); return; }
+                        if (audioCtx.state !== 'running') { stop(); return; }
+                        analyser.getFloatTimeDomainData(buf);
+                        let sum = 0;
+                        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+                        const rms = Math.sqrt(sum / buf.length);
+                        // Wait 350 ms for OS echo cancellation to converge
+                        if (performance.now() - startedAt < 350) {
+                            bleedFloor = bleedFloor * 0.75 + Math.min(rms, 0.06) * 0.25;
+                            return;
+                        }
+                        const triggerThreshold = Math.max(0.036, bleedFloor * 3.2 + 0.012);
+                        if (rms > triggerThreshold) {
+                            loudFrames++;
+                            if (loudFrames >= 5) {
+                                stop();
+                                onTrigger();
+                            }
+                        } else {
+                            loudFrames = 0;
+                            bleedFloor = rms < bleedFloor ? bleedFloor * 0.85 + rms * 0.15 : bleedFloor * 0.992 + Math.min(rms, 0.04) * 0.008;
+                        }
+                    }, 40);
+                } catch {
+                    if (id === gen) stop();
+                }
+            })();
+        };
+        return { get active() { return active; }, start, stop };
+    })();
     proto.speakCurrent = function () {
-        const voiceURI=this.turnVoiceProfile?.voiceURI??this.voiceURI,rate=this.turnVoiceProfile?.rate??this.rate,lang=this.turnVoiceProfile?.lang??this.lang;
+        const rawVoiceURI=this.turnVoiceProfile?.voiceURI??this.voiceURI,rate=this.turnVoiceProfile?.rate??this.rate,lang=this.turnVoiceProfile?.lang??this.lang;
+        const voiceURI=!this.turnVoiceProfile?state.resolveLiveVoice(rawVoiceURI):rawVoiceURI;
         if (!Axx.isNative() || (!window.__contractCalls && voiceURI?.startsWith('web:') && 'speechSynthesis' in window)) {
             const previous = [this.voiceURI,this.rate,this.lang];
             this.voiceURI = voiceURI?.startsWith('web:')?voiceURI.slice(4):voiceURI;this.rate=rate;this.lang=lang;
@@ -285,6 +362,8 @@
                 audio.onerror = () => { if (!valid()) return; this.cancelUtterance(); this.state = 'error'; this.onError?.('No se pudo reproducir el WAV de Windows. El texto se conserva.'); this.onChange?.(); };
                 if (this.nativeAudioChain) await this.nativeAudioChain.context.resume();
                 if (!valid()) return;
+                this.nativeVoiceName = voice.name;
+                this.prefetchNativeNext();
                 await audio.play();
             } catch (error) {
                 if (generation !== this.generation) return;
@@ -350,7 +429,7 @@
                     this.recorder = null; this.chunks = []; this.bytes = 0; this.release();
                     void this.submit(blob, id);
                 };
-                recorder.start(500); this.timer = setTimeout(() => {
+                recorder.start(100); this.timer = setTimeout(() => {
                     if (id !== this.generation) return;
                     if (this.isInterruption && !this.lastVoiceAt) {
                         // Never transcribe a silent monitoring window.
@@ -376,7 +455,17 @@
                 const Ctx = window.AudioContext || window.webkitAudioContext;
                 if (!Ctx) throw new Error('El analizador de voz no está disponible. Actualiza WebView2 y vuelve a iniciar.');
                 const ctx = new Ctx(), src = ctx.createMediaStreamSource(stream), analyser = ctx.createAnalyser();
-                analyser.fftSize = 1024; src.connect(analyser); this.vadCtx = ctx;
+                analyser.fftSize = 1024;
+                if (typeof ctx.createBiquadFilter === 'function') {
+                    const highpass = ctx.createBiquadFilter();
+                    highpass.type = 'highpass'; highpass.frequency.value = 95; highpass.Q.value = 0.707;
+                    const lowpass = ctx.createBiquadFilter();
+                    lowpass.type = 'lowpass'; lowpass.frequency.value = 4000; lowpass.Q.value = 0.707;
+                    src.connect(highpass); highpass.connect(lowpass); lowpass.connect(analyser);
+                } else {
+                    src.connect(analyser);
+                }
+                this.vadCtx = ctx;
                 try { await Promise.race([ctx.resume(), new Promise((_,reject)=>{this.resumeTimer=setTimeout(()=>reject(new Error('El audio está suspendido. Vuelve a pulsar Iniciar para activar el micrófono.')),2500);}),new Promise(resolve=>{this.resumeCancelled=resolve;})]); }
                 finally { clearTimeout(this.resumeTimer); this.resumeTimer=null; this.resumeCancelled=null; }
                 if (id !== this.generation) return;
@@ -392,16 +481,17 @@
                     let sum = 0;
                     for (let i = 0; i < buf.length; i++) sum += buf[i]*buf[i];
                     const rms = Math.sqrt(sum / buf.length), now = performance.now();
-                    const calibrating = now-startedAt < 480 || calibration.length < 6;
+                    const calibrating = now-startedAt < 240 || calibration.length < 6;
                     if(calibrating){
                         // A partial first analyser frame must not become the
                         // baseline. Require enough samples even under UI load.
                         calibration.push(rms);const settled=calibration.slice(-5).sort((a,b)=>a-b);
                         noiseFloor=settled[Math.floor(settled.length/2)];
                     }else if(ready){ready();ready=null;this.calibrationCancelled=null;}
-                    const threshold=Math.max(.004,Math.min(.08,noiseFloor*2.5+.002));
+                    const onsetThreshold=Math.max(.004,Math.min(.08,noiseFloor*2.5+.002));
+                    const threshold=heardSpeech?Math.max(.0032,onsetThreshold*0.72):onsetThreshold;
                     const voiced=!calibrating&&noiseFloor<.04&&rms>threshold;
-                    if (voiced) { voiceFrames++; if(voiceFrames>=2)heardSpeech = true; lastVoiceAt = now; if (heardSpeech) this.lastVoiceAt = now; }
+                    if (voiced) { voiceFrames++; if(voiceFrames>=3)heardSpeech = true; lastVoiceAt = now; if (heardSpeech) this.lastVoiceAt = now; }
                     else {
                         voiceFrames=0;
                         if(!calibrating)noiseFloor = rms<noiseFloor ? noiseFloor*.85+rms*.15 : noiseFloor*.997+Math.min(rms,.08)*.003;
@@ -413,7 +503,7 @@
                         else if (!heardSpeech && now - startedAt > noSpeechTimeout) this.fail(id,new Error('No se detectó una frase. Revisa el nivel y el micrófono elegido; también puedes pulsar Responder ahora.'));
                     }
                     if(id===this.generation)state.inputLevel={owner:this.owner,rms,noise_floor:noiseFloor,threshold,heard_speech:heardSpeech,last_voice_at:heardSpeech?lastVoiceAt:null,at:now,phase:calibrating?'calibrating':voiced?'voice':noiseFloor>=.04?'noise':'quiet',device:stream.getAudioTracks()[0]?.label||'Micrófono'};
-                }, 80);
+                }, 40);
                 await calibrated;
         }
         release() { clearTimeout(this.timer); this.timer = null; clearInterval(this.vadTimer); this.vadTimer = null; clearTimeout(this.resumeTimer); this.resumeTimer=null; this.resumeCancelled?.(); this.resumeCancelled=null; this.calibrationCancelled?.(); this.calibrationCancelled=null; if (this.vadCtx) { void this.vadCtx.close().catch(() => {}); this.vadCtx = null; } if (this.stream && this.borrowedMeter) Axx.voice13?.meter.stop(); else this.stream?.getTracks().forEach(track => track.stop()); this.stream = null; this.borrowedMeter = false; if(state.inputLevel?.owner===this.owner)state.inputLevel=null; }
@@ -939,5 +1029,5 @@
             const result = await Axx.backendRequest('POST', '/axx-api/memory/read', { recipe_id: recipe.id }); memoryResult.textContent = JSON.stringify(result, null, 2);
         });
     }
-    window.addEventListener('pagehide', () => { for (const session of state.sessions) session.stop(); Axx.symbiosis?.reader.stop(); Axx.voice13?.reader.stop(); });
+    window.addEventListener('pagehide', () => { state.bargeIn?.stop(); for (const session of state.sessions) session.stop(); Axx.symbiosis?.reader.stop(); Axx.voice13?.reader.stop(); });
 })(window.Axx);

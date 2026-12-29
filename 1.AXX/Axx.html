@@ -5428,9 +5428,20 @@ var Axx;
                             ...(legacyLocal ? {legacy_local: legacyLocal} : {}),
                             ...(p.live_context ? { live_context: p.live_context } : {}),
                             ...(p.axx_tools ? { axx_tools: true } : {}),
-                            ...(p.act_id ? { act_id: p.act_id, act_revision: p.act_revision } : {})
+                            ...(p.act_id ? { act_id: p.act_id, act_revision: p.act_revision } : {}),
+                            ...(p.provider === 'bridge' && !legacyLocal && !window.__contractCalls ? { partials: true } : {})
                         };
-                        const data = await Axx.backendRequest('POST', '/axx-api/chat', payload, ctrl.signal);
+                        let answered = false;
+                        // The answer is shown and spoken while the model writes it.
+                        if (payload.partials) void (async () => {
+                            let shown = '';
+                            while (!answered && !ctrl.signal.aborted) {
+                                const live = await Axx.backendRequest('POST', '/axx-api/chat/partial', { request_id: requestId, after: shown.length }, ctrl.signal);
+                                if (!answered && !ctrl.signal.aborted && typeof live?.text === 'string' && live.text.length > shown.length) onDelta(shown = live.text);
+                                if (!live?.active) await new Promise(done => setTimeout(done, 150));
+                            }
+                        })().catch(() => {});
+                        const data = await Axx.backendRequest('POST', '/axx-api/chat', payload, ctrl.signal).finally(() => { answered = true; });
                         if (ctrl.signal.aborted)
                             throw new DOMException('Solicitud cancelada', 'AbortError');
                         const msgObj = data.choices?.[0]?.message;
@@ -7911,7 +7922,8 @@ var Axx;
             const receiveSpeech = (value, final = false) => {
                 if (value && Axx.stopLoadingAudio) Axx.stopLoadingAudio();
                 if (!liveSpeech.enabled || typeof value !== 'string') return;
-                if (!value.startsWith(liveSpeech.previous)) { liveSpeech.enabled = false; return; }
+                // A tool result replaces what was written before it: say the new text, never the old one twice.
+                if (!value.startsWith(liveSpeech.previous.trimEnd())) liveSpeech.offset = 0;
                 liveSpeech.previous = value;
                 while (liveSpeech.offset < value.length) {
                     const leading = value.slice(liveSpeech.offset).match(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u);
@@ -7922,11 +7934,21 @@ var Axx;
                     const rest = value.slice(liveSpeech.offset);
                     let length = Axx.voiceConversation.phraseLength(rest, final);
                     if (length < 1) break;
-                    if (length < 38 && length < rest.length) {
-                        const tail = rest.slice(length).replace(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u, '');
-                        const skip = rest.length - length - tail.length;
-                        const nextLen = Axx.voiceConversation.phraseLength(tail, final);
-                        if (nextLen > 0 && length + skip + nextLen <= 165) length += skip + nextLen;
+                    if (!liveSpeech.started) {
+                        if (length < 24 && length < rest.length) {
+                            const tail = rest.slice(length).replace(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u, '');
+                            const skip = rest.length - length - tail.length;
+                            const nextLen = Axx.voiceConversation.phraseLength(tail, final);
+                            if (nextLen > 0 && length + skip + nextLen <= 120) length += skip + nextLen;
+                        }
+                    } else {
+                        while (length < 80 && length < rest.length) {
+                            const tail = rest.slice(length).replace(/^[\s\uFE00-\uFE0F\u2600-\u27BF\u{1F000}-\u{1FAFF}]+/u, '');
+                            const skip = rest.length - length - tail.length;
+                            const nextLen = Axx.voiceConversation.phraseLength(tail, final);
+                            if (nextLen <= 0 || length + skip + nextLen > 165) break;
+                            length += skip + nextLen;
+                        }
                     }
                     speakPart(rest.slice(0, length));
                     liveSpeech.offset += length;
@@ -7939,7 +7961,7 @@ var Axx;
                         const lead = Axx.voiceConversation.leadFor(raw, this.data.prefs.voiceLanguage);
                         if (lead) speakPart(lead);
                     }
-                }, 4200) : null;
+                }, 1250) : null;
             try {
                 const chatPrefs = { ...this.data.prefs, prompt_mode: isVoiceTurn ? 'voice' : 'conversation', model: effectiveModel, ...(memoryToken ? { memoryToken, memory_scope:{...memoryToken.memory_scope}, memory_context_id:memoryToken.memory_context_id } : {}), ...(effectiveApiConn ? { apiConnection: effectiveApiConn } : {}), ...(isVoiceTurn ? { max_tokens: 384, voice_turn: true } : {}) };
                 if (liveRoute) Object.assign(chatPrefs, { provider: 'bridge', selection_mode: 'manual', allow_fallback: false,

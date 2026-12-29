@@ -39,6 +39,7 @@
       </section>`;
     view.prepend(ui);
     let active = null, listing = {conversations:[],groups:[],default_mode:'ask'}, ready = false, initialDraftEdited = false;
+    const savedRows = new Map();
     let chain = Promise.resolve(), timer, busy = false, operations=[], contextRevision=0, rotating=null;
     // Only retain a serial and the existing write promise, never a second
     // transcript. Companion polls must wait for writes, not create new ones.
@@ -65,7 +66,7 @@
         lib.invalidateMemory?.(id);Axx.skillLibrary?.invalidateMemory?.(id);Axx.capabilityWorkshop?.invalidateMemory?.(id);Axx.connect?.invalidateMemory?.(id);Axx.anticipation?.invalidateMemory?.(id);c.invalidateMissionAttention?.(id);
         if(active?.id!==id)return;
         editSerial++;
-        clearTimeout(timer);c.cancelRequest();c.streamElement=null;c.brain.lastRoute=null;
+        clearTimeout(timer);savedRows.clear();c.cancelRequest();c.streamElement=null;c.brain.lastRoute=null;
     }
     function applyRow(row,preserveDraft=false){
         if(!validScope(row.memory_scope,row.id))throw Error('El chat no confirmó su generación de memoria.');
@@ -73,6 +74,7 @@
         const memory_context_id=contextId(row),changed=known&&(known.generation!==row.memory_scope.generation||memoryContexts.get(row.id)!==memory_context_id);
         if(changed)invalidateMemory(row.id);
         memoryScopes.set(row.id,{...row.memory_scope});memoryContexts.set(row.id,memory_context_id);
+        savedRows.clear();for(const m of row.messages)savedRows.set(m.id,JSON.stringify(m));
         const draft=preserveDraft?$('chat-input').value:(c.data.prefs.keepHistory?row.draft:'');
         editSerial++;
         active={...row,memory_scope:{...row.memory_scope},memory_context_id,draft,...(preserveDraft&&draft?{draft_at:Date.now()}: {})};memoryBlocked.delete(row.id);
@@ -104,7 +106,8 @@
         clearTimeout(timer);
         // While the server rotates this chat's context a snapshot of the old context must not be written.
         if (!ready || !body || rotating===body.id) return chain;
-        const task=chain.catch(()=>{}).then(async()=>{ for(let i=0;i<Math.max(body.messages.length,1);i+=10){const current=memoryScopes.get(body.id);if(memoryBlocked.has(body.id)||current?.generation!==body.memory_scope.generation||memoryContexts.get(body.id)!==body.memory_context_id)return;await api('save',{...body,messages:body.messages.slice(i,i+10)});} }); chain=task;
+        // Only what the server does not hold yet travels: resending a long chat on every change blocked the next question.
+        const task=chain.catch(()=>{}).then(async()=>{ const fresh=body.messages.filter(m=>savedRows.get(m.id)!==JSON.stringify(m));for(let i=0;i<Math.max(fresh.length,1);i+=10){const current=memoryScopes.get(body.id);if(memoryBlocked.has(body.id)||current?.generation!==body.memory_scope.generation||memoryContexts.get(body.id)!==body.memory_context_id)return;const part=fresh.slice(i,i+10);await api('save',{...body,messages:part});for(const m of part)savedRows.set(m.id,JSON.stringify(m));} }); chain=task;
         queuedSerial = serial;
         try { await task; }
         catch (failure) {
@@ -286,7 +289,7 @@
     $('cw-context-open').onclick=showContext;$('cw-context-close').onclick=()=>{$('cw-context').hidden=true;view.classList.remove('cw-browsing','cw-contexting');$('cw-context-open').focus();};
     $('cw-add-note').onclick=run(async token=>{const value=$('cw-note').value.trim();if(!value)return;await api('context',{group_id:active.group_id,text:value},token);if(!isMemoryTokenCurrent(token))return;$('cw-note').value='';await refreshActiveContext();showContext();});
     const keep=$('keep-history'), keepChange=keep.onchange;
-    keep.onchange=run(async()=>{keepChange?.();if(!keep.checked){await flush();await api('forget',{});} });
+    keep.onchange=run(async()=>{keepChange?.();if(!keep.checked){await flush();await api('forget',{});savedRows.clear();} });
     // Refresh context before every inference, including persistent Connect threads.
     const brainChat=c.brain.chat.bind(c.brain);
     c.brain.chat=async function(p,messages,signal,onDelta) {

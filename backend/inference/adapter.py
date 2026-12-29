@@ -23,6 +23,7 @@ from .process_manager import spawn_managed_process, terminate_process_tree
 
 MAX_WORKER_INPUT = 3 * 1024 * 1024
 MAX_WORKER_OUTPUT = 8 * 1024 * 1024
+MAX_PARTIAL_TEXT = 100_000
 MAX_WORKER_ERROR = 64 * 1024
 SOURCE_CHANNEL = b'AXX-SOURCE-1\n'
 MAX_SOURCE_FRAME = 512
@@ -189,6 +190,7 @@ class ActiveRequest:
         self.cancel_event = cancel_event
         self.dispatch_observer = dispatch_observer
         self.source_policy = source_policy
+        self.partials, self.text = False, ''
 
     def is_cancelled(self):
         return self.cancelled or (self.cancel_event is not None and self.cancel_event.is_set())
@@ -266,6 +268,17 @@ def worker_main(state_path: str) -> int:
         dispatched = True
         if 'axx_web' in request:
             result = cloud_web(config, request)
+        elif data.get('partials') is True and not source_channel:
+            parts = []
+            def progress(event):
+                if event.get('type') == 'done':
+                    parts.clear()  # A retry starts its own text.
+                elif event.get('type') == 'text_delta':
+                    parts.append(event['delta'])
+                    # Private reasoning is never shown or spoken.
+                    text = re.sub(r'(?is)<think>.*?(?:</think>|$)', '', ''.join(parts)).lstrip()
+                    sys.stdout.buffer.write(json.dumps({'partial': text}).encode('utf-8') + b'\n'); sys.stdout.buffer.flush()
+            result = router.chat_stream(request, on_chunk=progress, deadline_time=deadline, http_receipts=http_receipts)
         else:
             result = router.chat(request, deadline_time=deadline, http_receipts=http_receipts, **source_options)
         response, code = {'ok': True, 'result': result}, 0
@@ -466,6 +479,8 @@ class InferenceAdapter:
         if active.source_policy is not None:
             active.source_policy.authorize(deadline_mono=active.deadline_mono, cancelled=active.is_cancelled)
             envelope['source_policy'] = {'version': 1, 'allowed_profile_ids': list(active.source_policy.allowed_profile_ids)}
+        if active.partials:
+            envelope['partials'] = True
         data = json.dumps(envelope,
                          allow_nan=False).encode('utf-8')
         if len(data) > MAX_WORKER_INPUT:
@@ -498,6 +513,20 @@ class InferenceAdapter:
                     target.extend(chunk)
             finally:
                 pipe.close()
+        def collect_partials():
+            try:
+                while True:
+                    line = proc.stdout.readline(MAX_WORKER_OUTPUT + 1)
+                    if not line:
+                        break
+                    if line.startswith(b'{"partial":') and line.endswith(b'\n'):
+                        active.text = json.loads(line)['partial'][:MAX_PARTIAL_TEXT]
+                    elif len(output) + len(line) > MAX_WORKER_OUTPUT:
+                        overflow.set(); break
+                    else:
+                        output.extend(line)
+            finally:
+                proc.stdout.close()
         def collect_source():
             total = 0
             try:
@@ -523,6 +552,7 @@ class InferenceAdapter:
             finally:
                 proc.stdout.close()
         stdout_reader = (threading.Thread(target=collect_source, daemon=True) if active.source_policy is not None
+                         else threading.Thread(target=collect_partials, daemon=True) if active.partials
                          else threading.Thread(target=collect, args=(proc.stdout, output, MAX_WORKER_OUTPUT), daemon=True))
         readers = [stdout_reader,
                    threading.Thread(target=collect, args=(proc.stderr, errors, MAX_WORKER_ERROR), daemon=True)]
@@ -659,6 +689,17 @@ class InferenceAdapter:
             for pipe_thread in [writer, *readers]:
                 pipe_thread.join(timeout=max(0, cleanup_deadline - time.monotonic()))
 
+    def partial(self, request_id: str, after: int = 0, wait: float = .4) -> dict:
+        """Text a running answer has produced so far; waits briefly for more than `after` characters."""
+        until = time.monotonic() + wait
+        while True:
+            with self.lock:
+                active = self.active_requests.get(request_id)
+            text = active.text if active else ''
+            if len(text) > after or time.monotonic() >= until:
+                return {'active': active is not None, 'text': text}
+            time.sleep(.03)
+
     def web(self, provider_name: str, kind: str, value: str) -> dict:
         """Search or read the public web through the owner's Ollama Cloud connection."""
         if kind not in ('search', 'fetch') or not isinstance(value, str) or not 1 <= len(value.strip()) <= 2000:
@@ -771,6 +812,7 @@ class InferenceAdapter:
         if envelope.get('sensitivity', 'public') not in ('public', 'approved_sensitive'):
             return self._error(request_id, 'INVALID_REQUEST', 'Local-only content cannot use remote inference', upstream_attempted=False)
         active = ActiveRequest(request_id, time.monotonic() + deadline_ms / 1000, cancel_event, dispatch_observer, source_policy)
+        active.partials = envelope.get('partials') is True and source_policy is None and _legacy_provider is None
         with self.lock:
             if active.is_cancelled() or request_id in self.cancelled_early:
                 return self._error(request_id, 'CANCELLED', 'Request cancelled before registration', upstream_attempted=False)
