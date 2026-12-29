@@ -7890,6 +7890,7 @@ var Axx;
             // A cut or failed question stays in the history marked as unanswered; otherwise the model answers it now instead of the new one.
             for (const m of this.data.messages.filter(m => m.source === 'model' && m.id !== response.id && ['complete', 'interrupted', 'error'].includes(m.status) && ['user', 'assistant'].includes(m.role)).slice(-24))
                 context.push({ role: m.role, content: !m.text || m.status !== 'complete' && /^(Solicitud interrumpida|No se pudo obtener una respuesta)\./.test(m.text) ? '(Esto quedó sin contestar.)' : m.text + (m.heard ? '\n(Me interrumpió: en voz alta solo oyó hasta «…' + m.heard + '».)' : '') });
+            if (liveRoute) context.push({ role: 'system', content: Axx.voiceConversation.nothingDone });
             this.sayStatus('Esperando al modelo · puedes detener la solicitud.');
             const row = node('chat-log').querySelector('[data-message-id="' + response.id + '"]');
             this.streamElement = row?.querySelector('.message-body') || null;

@@ -41,6 +41,8 @@
             return true;
         },
         instructions: 'MODO VOZ: Conversa con naturalidad como una persona cercana y fluida en el idioma del usuario. Empieza por una respuesta útil y directa, usando de una a tres frases bien conectadas y fáciles de escuchar; amplía solo si la petición lo necesita. Usa ritmo conversacional humano, conectores hablados naturales y matices expresivos en el vocabulario, la cadencia y los remates sin alterar los hechos. No escribas emojis, listas, viñetas, asteriscos, comillas decorativas, Markdown, URLs, código ni identificadores técnicos salvo que te los pidan. Evita frases mecánicas sobre tu inactividad entre mensajes, saludos repetidos, coletillas, anunciar que estás pensando y preguntas de cierre automáticas. No afirmes emociones reales ni acciones sin un recibo del ejecutor. Si te corrigen, incorpora la corrección sin repetir la equivocación. ',
+        // Last thing the model reads on a LIVE turn: without it a misheard order got «ya lo hice» 5 times out of 24; with it, none.
+        nothingDone: '(Aviso de AXX, no lo menciones: en este turno no se ha ejecutado ninguna acción; nada se abrió, cerró, pulsó, escribió, borró ni cambió. La frase viene de un micrófono y puede estar mal oída. Si es una pregunta o charla, contéstala normal. Si parece una orden, di en pocas palabras qué entendiste y pide que te la repita; nunca digas que está hecha ni que la estás haciendo.)',
         phraseLength(text, final = false, first = false) {
             const limit = 180;
             for (const match of text.matchAll(/[.!?:](?=\s|$)/g)) {

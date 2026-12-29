@@ -46,7 +46,23 @@ VOICE_CONTEXT = _DOMINICAN_VOICE_CONTEXT or (
     'Okay, vamos a ponernos serios. Hola Axx, ayúdame con esto, abre, busca, configura, '
     'transcribe en español claro y natural.'
 )
+# Whisper copies the style it is shown: orders spelled as orders. Measured on 72 short phrases (3 voices): 15 -> 47 exact.
+ORDERS_CONTEXT = (
+    'Axx, Spotify, WhatsApp, YouTube, Obsidian, Antigravity, Chrome, Excel, Blender, ChatGPT. '
+    'Órdenes y charla en español dominicano. Pulsa el tres. Pulsa más. Dale a aceptar. Haz clic en enviar. '
+    'Marca la casilla. Cierra Chrome. Abre la calculadora. Para. Sigue. Espera. Cancela. Borra eso. '
+    'Quita el sonido. Apaga el wifi. Pon música. Baja un chin. Sube el volumen. Maximiza la ventana. '
+    'Vuelve atrás. Escribe hola. Busca un hotel. Explícame por qué. ¿Qué hora es? No, la otra.'
+)
+# With that hint a bare noise comes out as an order, but the model scores it as «not speech»: noises >= 0.11, speech <= 0.03 even as loud as the noise.
+# shortcut: measured with the base model only; the other sizes keep VOICE_CONTEXT until they are measured.
+NOISE_LIMIT = .08
 SPANISH_CORRECTIONS = (
+    # Misheard verbs, only where nothing but the order makes sense.
+    (re.compile(r'^(\W*)(?:posa|poza|olsa|puesa|pulza|bulsa)(?=\s+(?:el|la|más|menos|igual|por|entre|\d)\b)', re.IGNORECASE), r'\1Pulsa'),
+    (re.compile(r'^(\W*)(?:c[eé]dra|sieda|sierra|si\s+era)(?=\s+(?:la|el)\s+(?:calculadora|ventana|pestaña|configuración|aplicación|bloc)\b)', re.IGNORECASE), r'\1Cierra'),
+    (re.compile(r'\bporra(?=\s+(?:todo|eso|esto)\b)', re.IGNORECASE), 'borra'),
+    (re.compile(r'\b(?:blog|vlog|block|bloco)\s+de\s+notas\b', re.IGNORECASE), 'bloc de notas'),
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
     (re.compile(r'\b(?:abreme|ábreme)\b', re.IGNORECASE), 'abre'),
@@ -270,14 +286,16 @@ def worker_main(raw=None):
             load_ms=round((loaded-decoded)*1000)
             req_lang = request.get('language')
             use_es_prompt = (req_lang is None or str(req_lang).startswith('es')) and request['task'] == 'transcribe'
+            orders = use_es_prompt and Path(requested_model).name == 'faster-whisper-base'
             generated,info=model.transcribe(audio,language=req_lang,task=request['task'],
-                beam_size=1,best_of=1,temperature=(0.0, 0.2),
+                beam_size=2 if orders else 1,best_of=1,temperature=(0.0, 0.2),
                 compression_ratio_threshold=2.2,log_prob_threshold=-1.0,no_speech_threshold=0.55,
                 condition_on_previous_text=False,vad_filter=False,max_new_tokens=224,
-                initial_prompt=VOICE_CONTEXT if use_es_prompt else None)
+                initial_prompt=ORDERS_CONTEXT if orders else VOICE_CONTEXT if use_es_prompt else None)
             segments=[]
             for segment in generated:
                 if len(segments)>=128: raise SpeechError('INVALID_RESPONSE','Too many transcription segments')
+                if orders and segment.no_speech_prob > NOISE_LIMIT: continue
                 seg_text = segment.text.strip()[:4000]
                 if (info.language or req_lang or '').startswith('es'):
                     seg_text = _normalize_spanish_transcript(seg_text)

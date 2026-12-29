@@ -65,3 +65,35 @@ def test_alternatives_matrix_is_honest_and_zero_download(tmp_path: Path):
     dg = next(a for a in res['alternatives'] if a['id'] == 'deepgram-nova-3')
     assert dg['paid'] is True
     assert dg['installed'] is False
+
+
+def test_misheard_orders_become_orders_and_plain_talk_is_left_alone():
+    from backend.speech.offline_asr import _normalize_spanish_transcript as fix
+    for heard, said in (('Posa el 5.', 'Pulsa el 5.'), ('Olsa más.', 'Pulsa más.'), ('Cédra la calculadora.', 'Cierra la calculadora.'),
+                        ('Si era la calculadora.', 'Cierra la calculadora.'), ('No, porra todo.', 'No, borra todo.'),
+                        ('Abre el blog de notas.', 'Abre el bloc de notas.')):
+        assert fix(heard) == said
+    for said in ('Posa para la foto.', 'Si era la una, no lo sé.', 'La Sierra la visité ayer.', 'Me duele la porra.', 'Mira mi blog de viajes.'):
+        assert fix(said) == said
+
+
+def test_noise_is_never_an_order(tmp_path: Path):
+    """The hint that spells orders right makes the base model answer noise with «Vuelve atrás»; its own score drops it."""
+    import base64, io, random, struct, wave
+    import pytest
+    from backend.speech.offline_asr import OfflineTranscriptionService, model_path
+    if model_path() is None or model_path().name != 'faster-whisper-base':
+        pytest.skip('needs the base recognizer')
+    asr = OfflineTranscriptionService(tmp_path)
+    rng = random.Random(3)
+    try:
+        for n, (length, fade) in enumerate(((9000, 0), (16000, 0), (24000, 0), (12000, 1600), (20000, 5000))):
+            out = io.BytesIO()
+            with wave.open(out, 'wb') as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+                w.writeframes(b''.join(struct.pack('<h', int(rng.gauss(0, 2500) * (2 ** (-i / fade) if fade else 1))) for i in range(length)))
+            heard = asr.transcribe({'request_id': f'noise-{n}', 'audio_base64': base64.b64encode(out.getvalue()).decode(),
+                                    'mime': 'audio/wav', 'language': 'es'})
+            assert heard['text'] == '', heard['text']
+    finally:
+        asr.close()
