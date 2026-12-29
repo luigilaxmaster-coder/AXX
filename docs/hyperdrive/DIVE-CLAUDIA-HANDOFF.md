@@ -3,7 +3,7 @@
 **Checkpoint:** 2026-12-28
 **Rama de entrega:** codex/axx-dive-integration. El fix funcional de salida está en `999f43e0c359d1e5cff7d96c8776237ed2935e59`; el build/instalador verificado se generó desde `31ec3d54a7688868fe287c8b90ca94b5c388670d`, árbol limpio.
 **Base:** 3dcf546f1ff2623738a9dcc92fe68d7a19b1dc1b, descendiente del checkpoint 6ee1d2615470079acdd8fc3977899ddac0fedbba.
-**Estado de entrega:** build 0.39.1, Companion final e instalación verificados. El push de la rama se ejecuta después del commit de este handoff; no se publicó release.
+**Estado de entrega:** build 0.39.1, Companion final e instalación verificados; `codex/axx-dive-integration` está empujada y sigue a `origin`; no se publicó release.
 **Build:** PASS, 7/7 pasos, source commit `31ec3d54`; instalador NSIS SHA-256 `ED9EB3919BE289715CB6C25837D1A07D511BB4AC71524FE2299D7C135402F597`.
 **Companion:** PASS final, 303 inputs; 16 contract, 156 backend (1 skipped), 90 browser, 8 selector.
 **Ollama Cloud:** catálogo HTTP 200 con 30 modelos; tres chat POST dieron HTTP 401, cero casos evaluados y cero tokens. No se cambió modelo ni fallback.

@@ -1,6 +1,6 @@
 # PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
 
-Fuente: codex/axx-dive-integration; fix de salida `999f43e0` sobre la base integrada 50d0112a, desde 3dcf546f. Build/instalador final verificados desde `31ec3d54`; handoff y push de la rama en cierre.
+Fuente: codex/axx-dive-integration; fix de salida `999f43e0` sobre la base integrada 50d0112a, desde 3dcf546f. Build/instalador final verificados desde `31ec3d54`; handoff actualizado y rama empujada a `origin`.
 
 - El build final de 0.39.1 pasó 7/7 pasos con árbol limpio; instalador SHA-256 `ED9EB3919BE289715CB6C25837D1A07D511BB4AC71524FE2299D7C135402F597`.
 - Companion final PASS: 303 inputs y cuatro pasos (16 contrato, 156 backend/1 omitida, 90 browser, 8 selector).
