@@ -78,7 +78,7 @@ Con menos de 100 muestras, p99 es diagnóstico de cola. La primera UIA incluye s
 
 No repetir suites enfocadas, benchmark, APK build/lint ni pruebas Rust: sus recibos están arriba. El cambio de salida invalida el instalador anterior y su Companion receipt; ejecuta primero el build documentado y Companion contra el commit actual, luego la instalación verificada:
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -EvidenceDirectory build/dive/release-final-999f43e0
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -PythonExecutable build/dive/python-env/locked-install/Scripts/python.exe -PythonDependencyLock build/dive/python-env/windows-python312.lock.txt -PythonInstallReport build/dive/python-env/locked-install-report.json -CargoTargetDirectory build/dive/cargo-target -WorkerTargetDirectory build/dive/worker-target -SkipBackend -EvidenceDirectory build/dive/release-final-999f43e0
     python scripts/validate_companion.py --output build/dive/final-999f43e0/companion-validation.json
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-verified-windows.ps1 -BuildResult build/dive/release-final-999f43e0/build-result.json -EvidenceDirectory build/dive/release-final-999f43e0
 
