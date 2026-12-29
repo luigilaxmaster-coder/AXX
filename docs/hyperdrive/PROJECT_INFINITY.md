@@ -1,13 +1,15 @@
 # PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
 
-Fuente: codex/axx-dive-integration @ 999f43e0 (fix de salida) sobre la base integrada 50d0112a, desde 3dcf546f. Rebuild y Companion final pendientes antes de instalar; push del branch permanece sujeto al gate de entrega.
+Fuente: codex/axx-dive-integration; fix de salida `999f43e0` sobre la base integrada 50d0112a, desde 3dcf546f. Build/instalador final verificados desde `31ec3d54`; handoff y push de la rama en cierre.
 
-- El build 50d0112a pasó 7/7 pasos, pero quedó superseded al cambiar la ruta de salida. No instalar ese artefacto. El rebuild exacto de 999f43e0 está pendiente.
-- Companion 50d0112a PASS previo; 302 inputs y cuatro pasos. Ejecutar de nuevo para 999f43e0 antes de instalar.
+- El build final de 0.39.1 pasó 7/7 pasos con árbol limpio; instalador SHA-256 `ED9EB3919BE289715CB6C25837D1A07D511BB4AC71524FE2299D7C135402F597`.
+- Companion final PASS: 303 inputs y cuatro pasos (16 contrato, 156 backend/1 omitida, 90 browser, 8 selector).
 - Deltas actuales de Claude 0.40 se usaron como source of truth y sus árboles permanecen intactos: system HEAD 5748e05a25aa071abc27949dfbd131dcd94f93e2; apps HEAD c74bb590590374ee4d6842e7ad867f919a28b64d.
 - Ollama Cloud catálogo HTTP 200/30 modelos; chat HTTP 401 en tres solicitudes, cero casos evaluados. No se escogió modelo ni cambió fallback.
 - No interferencia nativa INCONCLUSIVE: foco 0, puntero 214 y LastInputInfo 214 en receipt anterior a integrar 0.40. Requiere corrida atribuible.
-- El usuario autorizó terminar AXX 0.30.1 tras fallar “Salir de Axx” desde bandeja y Ajustes. PID 28320 y sus hijos terminaron; la verificación encontró cero procesos Axx. 0.39.1 requiere rebuild, Companion y el instalador verificado.
+- El usuario autorizó terminar AXX 0.30.1 tras fallar “Salir de Axx” desde bandeja y Ajustes. PID 28320 y sus hijos terminaron; la verificación encontró cero procesos Axx. Después se instaló 0.39.1; PID 2772 sigue activo. CUA no validó el botón de salida porque sus coordenadas cayeron sobre Chrome; no se terminó el PID nuevo.
+- Recibos finales: `build/dive/release-final-999f43e0/build-result.json`, `installed-runtime.json`, `installed-files.json`, `security-preflight.json` y `build/dive/final-999f43e0/companion-validation.json`.
+- Defender permanece activo; amenazas AXX activas 0, detecciones históricas 14, revisión Microsoft NOT_VERIFIED. Esta evidencia no borra detecciones históricas ni establece seguridad.
 - Android nuevo dispositivo: build debug 0.2.37/code 58 PASS; 23 unit tests, lint, firma histórica y hash APK PASS; instalación PASS y MainActivity foreground/focused. Sin captura visual, pairing ni pruebas físicas de voz/acciones/concurrencia. Receipt: build/dive/android-new-device/.
 - El usuario pidió 20 subagentes profesionales que trabajen. Se registran 20 especialistas en cuatro teams; una misión read-only de auditoría y 19 misiones de implementación, pruebas, benchmark o entrega: DIVE-SWARM-ROSTER.md.
 - La salida de bandeja y Ajustes usa `request_application_exit` y evita esperar por la consulta del monitor; las posiciones siguen guardándose con debounce y en el cierre normal. Prueba Rust: 35 passed, 0 failed, 2 ignored.

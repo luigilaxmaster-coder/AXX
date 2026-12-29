@@ -1,10 +1,11 @@
 # PROJECT DIVE — recuperación LIVE para Skydive / Freefall
 
-**Fuente:** 0.39.1 en codex/axx-dive-integration, fix de salida en commit 999f43e0 sobre la integración 50d0112a. Rama aislada desde 3dcf546f; no se editó el checkout raíz ni los worktrees fuente Claude 0.40.
-**Build:** el build de 50d0112a fue PASS pero quedó superseded por el fix de salida. Rebuild limpio requerido para 999f43e0.
-**Companion:** PASS previo con 302 inputs para 50d0112a; receipt nuevo de 999f43e0 pendiente.
+**Fuente:** 0.39.1 en codex/axx-dive-integration, fix de salida en `999f43e0` sobre la integración 50d0112a. El build/instalador final se generó desde `31ec3d54` con árbol limpio; no se editó el checkout raíz ni los worktrees fuente Claude 0.40.
+**Build:** PASS, 7/7 pasos. Instalador NSIS SHA-256 `ED9EB3919BE289715CB6C25837D1A07D511BB4AC71524FE2299D7C135402F597`.
+**Companion:** PASS final, 303 inputs: 16 contract, 156 backend (1 skipped), 90 browser, 8 selector.
 **Swarm:** 20 especialistas profesionales en cuatro teams; 19 misiones implementaron, probaron, midieron o integraron; una hizo auditoría read-only. Ver DIVE-SWARM-ROSTER.md.
-**Gates abiertos:** Ollama Cloud chat HTTP 401; no interferencia nativa INCONCLUSIVE; rebuild/Companion e instalación Windows pendientes. PID 28320 de 0.30.1 fue terminado con autorización; comprobación posterior: cero Axx.exe. Android 0.2.37/code 58 local debug instalado y MainActivity foreground/focused; pairing y aceptación física de funciones siguen pendientes.
+**Instalación:** Windows 0.39.1 PASS desde el instalador verificado; runtime iniciado, backend autenticado por host y HTTP no autenticado 401. Cierre visible del build nuevo sin aceptar: CUA resolvió el clic sobre Chrome. No se terminó el PID 2772.
+**Gates abiertos:** Ollama Cloud chat HTTP 401; no interferencia nativa INCONCLUSIVE; validación visual de salida y aceptación física de voz/acciones/concurrencia/recuperación pendientes. Defender activo, cero amenazas AXX activas, 14 detecciones históricas y revisión Microsoft NOT_VERIFIED. El PID 28320 de 0.30.1 se terminó con autorización. Android 0.2.37/code 58 debug está instalado y MainActivity quedó foreground/focused; pairing y aceptación física de funciones siguen pendientes.
 
 ## Contrato de producto
 
@@ -67,7 +68,7 @@ Las referencias se usaron para comparar arquitectura. Sus cifras no son evidenci
 |---|---|
 | Apps 0.40 | 113 tests + 1.657 subtests PASS |
 | Controles/sistema 0.40 | 166 tests + 1.791 subtests PASS, solapa pruebas de apps |
-| Companion | 16 contrato, 156 backend (1 skipped), 90 browser, 8 selector; receipt 302 inputs PASS |
+| Companion previo | `build/dive/final-50d0112a/companion-validation.json`; 302 inputs | PASS histórico; superseded por cambios posteriores |
 | Música Notch | test-notch-ui.cjs PASS source/browser |
 | Cursor virtual | test-virtual-cursors.cjs PASS source/browser, no movimiento físico |
 | TTS cancelación | test-custom-speech-cancel-race.cjs y test-custom-speech.cjs PASS source/browser, no acústica |
@@ -75,9 +76,12 @@ Las referencias se usaron para comparar arquitectura. Sus cifras no son evidenci
 | LIVE benchmark | 30 × 12 casos, 7/7 robustness; source/fixture |
 | Ollama Cloud | GET catálogo 200/30 modelos; 3 chat POST 401, cero casos |
 | No interferencia nativa | INCONCLUSIVE, última receipt: foco 0, puntero 214, LastInputInfo 214; corrida anterior a integración 0.40 |
-| Build 0.39.1 anterior | PASS, source 50d0112a, siete pasos exit 0; superseded por el exit fix |
+| Build Windows 0.39.1 | `build/dive/release-final-999f43e0/build-result.json`; source `31ec3d54` | PASS, árbol limpio, siete pasos exit 0; instalador SHA-256 `ED9EB3919BE289715CB6C25837D1A07D511BB4AC71524FE2299D7C135402F597` |
+| Companion final | `build/dive/final-999f43e0/companion-validation.json`; 303 inputs | PASS: 16 contrato, 156 backend (1 omitida), 90 browser, 8 selector |
+| Windows instalado | `build/dive/release-final-999f43e0/installed-runtime.json` y `installed-files.json` | PASS: 0.39.1 iniciada; hash instalado `95876316288441ADD94594C0A22A7CAEF9B8455488B662DA94103C86B43960F5`; backend autenticado por host; HTTP sin token 401 |
+| Salida visible | CUA sobre el runtime instalado | BLOCKED: el driver dirige el clic a Chrome; no se ejecutó acción ni se terminó PID 2772 |
 | Android nuevo dispositivo | APK debug 0.2.37/code 58; recibos en build/dive/android-new-device/ | tests/lint/hash/firma/install PASS; Activity foreground/focus PASS. Sin captura visual, pairing, micrófono, acciones ni concurrencia |
-| Windows build/install/publicación | Rebuild/Companion/installer final pendientes | 0.30.1 terminó con autorización; 0.39.1 aún no instalada ni publicada |
+| Publicación Windows 0.39.1 | No publicada | Instalación local PASS; publicación bloqueada por Ollama 401, Defender/Microsoft NOT_VERIFIED y aceptación instalada/física incompleta |
 
 ### Latencias nativas por etapa
 
@@ -97,6 +101,6 @@ LIVE source/fixture para open_app Hybrid, n=30: p50/p95/p99 7.786/13.471/14.520 
 
 1. El propietario reautentica Ollama Cloud desde Ajustes; después ejecutar la arena autorizada. Si sigue 401, detener y conservar routing.
 2. Repetir no interferencia con atribución del input; el resultado presente es inconclusive y anterior a los deltas 0.40.
-3. Coordinar aceptación física instalada de voz, acciones, concurrencia y recuperación; verificar Defender antes de instalar.
-4. Completar instalación/publicación solo con gates satisfechos y autorización del propietario. El build local y Companion no sustituyen esos gates.
+3. Resolver el destino CUA y aceptar visualmente la salida de 0.39.1; coordinar aceptación física instalada de voz, acciones, concurrencia y recuperación. Defender está activo, pero Microsoft aún no verificó las detecciones históricas.
+4. No publicar hasta que Ollama Cloud, seguridad y aceptación nativa/física tengan evidencia suficiente. El build local, Companion y runtime instalado no sustituyen esos gates.
 5. Claudia no repite pruebas ni build ya respaldados; ver DIVE-CLAUDIA-HANDOFF.md y DIVE-SWARM-ROSTER.md.
