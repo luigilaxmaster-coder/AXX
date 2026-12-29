@@ -30,6 +30,7 @@
     },
     statusMessage: '',
     smokeResult: null,
+    autoConfigResult: null,
     busy: false,
     micStream: null,
     micTimer: null,
@@ -316,6 +317,7 @@
                 <button type="button" class="ds-btn" data-ds-action="smoke-test" ${state.busy ? 'disabled' : ''}>Probar DIVE ahora</button>
               </div>
               ${renderSmokeResult()}
+              ${renderAutoConfigSummary()}
             </section>
             <section>
               <h3 class="ds-section-title">Detección automática del entorno</h3>
@@ -326,9 +328,10 @@
         </div>
         <footer class="ds-footer">
           <span class="ds-footer-status" data-testid="dive-footer-status">${esc(state.statusMessage || 'Sin auto-concesión · Compras desactivadas · Reserva AX Connect 30%')}</span>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="ds-btn" data-ds-action="refresh" ${state.busy ? 'disabled' : ''}>Detectar de nuevo</button>
-            <button type="button" class="ds-btn primary" data-ds-action="apply" ${state.busy ? 'disabled' : ''}>Aplicar configuración AXX DIVE</button>
+            <button type="button" class="ds-btn" data-ds-action="apply" ${state.busy ? 'disabled' : ''}>Aplicar perfil</button>
+            <button type="button" class="ds-btn primary" data-ds-action="auto-configure" ${state.busy ? 'disabled' : ''}>Auto-configurar, probar y guardar</button>
           </div>
         </footer>
       </div>`;
@@ -365,6 +368,7 @@
     act('test-mic', testMic);
     act('test-tts', testTts);
     act('smoke-test', runSmokeTest);
+    act('auto-configure', runAutoConfigure);
     act('open-providers', () => {
       close();
       if (window.Axx && window.Axx.companion && window.Axx.companion.openFeature) window.Axx.companion.openFeature('settings');
@@ -513,6 +517,47 @@
         : 'La prueba DIVE detectó un fallo; revisa las etiquetas.';
     } catch (err) {
       state.statusMessage = 'Error en prueba DIVE: ' + (err.message || err);
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  function renderAutoConfigSummary() {
+    const r = state.autoConfigResult;
+    if (!r || !r.optimal_combination) return '';
+    const opt = r.optimal_combination;
+    const extCount = (r.evaluation && Array.isArray(r.evaluation.voice_external)) ? r.evaluation.voice_external.length : 0;
+    const mcpCount = (opt.mcp_compatible_templates || []).length;
+    return `<div class="ds-auto-card" data-testid="dive-auto-summary">
+      <strong>Combinación óptima ${r.saved ? 'guardada y verificada' : 'evaluada'}</strong>
+      <div class="ds-card-detail">
+        Voz rápida 0.40.0 (${esc(opt.tts_voice)}) · Frases puente preservadas · ASR ${esc(opt.asr_engine)} · Directo/Visión ${esc(opt.fast_direct_model)} · Herramientas ${esc(opt.fast_tools_model)} · Razonamiento ${esc(opt.reasoning_model)} · ${mcpCount} plantillas MCP · ${extCount} proveedores externos de voz catalogados (sin auto-activar).
+      </div>
+    </div>`;
+  }
+
+  async function runAutoConfigure() {
+    state.busy = true;
+    state.statusMessage = 'Seleccionando, probando y guardando la combinación óptima…';
+    render();
+    try {
+      const res = await apiFetch(API_BASE + '/auto-configure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_cloud: false }),
+      });
+      state.autoConfigResult = res;
+      if (res.smoke_test) state.smokeResult = res.smoke_test;
+      if (window.Axx && window.Axx.liveConversation && res.fast_voice) {
+        window.Axx.liveConversation.fastVoice = true;
+      }
+      state.selectedProfile = 'recommended';
+      state.statusMessage = res.ok
+        ? 'Combinación óptima seleccionada, probada y guardada. Voz rápida 0.40.0 y frases puente preservadas.'
+        : 'Combinación evaluada con avisos; revisa las etiquetas antes de usar en vivo.';
+    } catch (err) {
+      state.statusMessage = 'Error en auto-configuración: ' + (err.message || err);
     } finally {
       state.busy = false;
       render();

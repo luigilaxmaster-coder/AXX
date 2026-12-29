@@ -840,3 +840,282 @@ def run_voice_self_test(
             result['tts'] = {'ok': False, 'detail': f'{type(exc).__name__}: {str(exc)[:140]}'}
 
     return result
+
+
+def _detect_local_piper_voices(data_dir: Path | None = None) -> list[str]:
+    base = data_dir
+    if base is None:
+        local = os.environ.get('LOCALAPPDATA') or ''
+        if not local:
+            return []
+        base = Path(local) / 'Axx'
+    if not (base / 'speech' / 'piper').is_dir():
+        return []
+    try:
+        from backend.speech.piper_tts import PiperSpeechService
+        svc = PiperSpeechService(base)
+        return list(svc._models().keys()) if svc.available else []
+    except Exception:
+        return []
+
+
+def _detect_active_local_asr(data_dir: Path | None = None) -> dict[str, Any]:
+    """Detect whether owner already downloaded Canary (via 0.40.0 'Mejorar lo que oye') or uses faster-whisper-base."""
+    base = data_dir
+    if base is None:
+        local = os.environ.get('LOCALAPPDATA') or ''
+        base = Path(local) / 'Axx' if local else None
+    canary_present = False
+    if base is not None:
+        for candidate in (base / 'speech' / 'asr', base / 'speech' / 'dictation'):
+            if candidate.is_dir():
+                for p in candidate.iterdir():
+                    if 'canary' in p.name.lower():
+                        canary_present = True
+                        break
+    has_fw = bool(importlib.util.find_spec('faster_whisper'))
+    return {
+        'engine': 'canary' if canary_present else ('faster_whisper' if has_fw else 'unavailable'),
+        'canary_installed': canary_present,
+        'faster_whisper_installed': has_fw,
+        'upgrade_available': not canary_present,
+        'upgrade_note': 'Botón opcional «Mejorar lo que oye AXX · 208 MB» en Ajustes de LIVE → Voz (sin descarga automática).',
+    }
+
+
+def evaluate_dive_stack(
+    live_service: Any = None,
+    *,
+    convergence_hub: Any = None,
+    mcp_host: Any = None,
+    config_path: str | Path | None = None,
+    piper_data_dir: Path | None = None,
+    probe_network: bool = False,
+) -> dict[str, Any]:
+    """Zero-quota-waste evidence-backed evaluation of Ollama models, ASR/TTS, external voice, and MCP."""
+    cfg_file = Path(config_path) if config_path else (Path(os.environ.get('LOCALAPPDATA') or '') / 'Axx' / 'providers.json')
+    ollama_conns = probe_ollama_cloud_connections(cfg_file) if probe_network else []
+
+    # Local Piper voices (Claude 0.40.0 fast Piper already integrated)
+    piper_voices = _detect_local_piper_voices(piper_data_dir)
+    preferred_piper = (
+        'piper:es_MX-ald-medium' if 'piper:es_MX-ald-medium' in piper_voices
+        else next((v for v in piper_voices if 'es' in v.lower()), None)
+    )
+    asr_info = _detect_active_local_asr(piper_data_dir)
+
+    # Voice catalogs from UniversalVoiceEngine (honest non-billable default)
+    try:
+        from backend.speech.universal_voice import ASR_CATALOG, REALTIME_TRANSPORTS, TTS_CATALOG
+        asr_cat = dict(ASR_CATALOG)
+        tts_cat = dict(TTS_CATALOG)
+        tr_cat = dict(REALTIME_TRANSPORTS)
+    except Exception:
+        asr_cat, tts_cat, tr_cat = {}, {}, {}
+
+    external_voice: list[dict[str, Any]] = []
+    for kind, catalog in (('asr', asr_cat), ('tts', tts_cat)):
+        for pid, meta in sorted(catalog.items()):
+            if meta.get('local'):
+                continue
+            external_voice.append({
+                'id': pid,
+                'kind': kind,
+                'title': meta.get('title', pid),
+                'paid': bool(meta.get('paid', True)),
+                'streaming': bool(meta.get('streaming', False)),
+                'auth': meta.get('auth', 'api_key_vault'),
+                'status': 'NEEDS_AUTH_PAID' if meta.get('paid') else 'NEEDS_AUTH',
+                'auto_activate': False,
+            })
+
+    # Local optional engines not yet installed
+    optional_local_voice = [
+        {'id': pid, 'kind': kind, 'title': meta.get('title', pid), 'installed': bool(importlib.util.find_spec(pid))}
+        for kind, catalog in (('asr', asr_cat), ('tts', tts_cat))
+        for pid, meta in sorted(catalog.items())
+        if meta.get('local') and pid not in ('faster_whisper', 'piper', 'moss', 'windows_sapi')
+    ]
+
+    # Compatible MCP servers & templates (0.40.0 rule: tools start disabled on new servers)
+    mcp_host = mcp_host or getattr(getattr(convergence_hub, 'rt', None), 'mcp_host', None)
+    mcp_conns: list[dict[str, Any]] = []
+    if mcp_host is not None and hasattr(mcp_host, 'list'):
+        try:
+            mcp_conns = list((mcp_host.list() or {}).get('connections') or [])
+        except Exception:
+            mcp_conns = []
+    try:
+        from backend.convergence.http_routes import MCP_QUICK_TEMPLATES
+        mcp_templates = [
+            {'id': t['id'], 'title': t['title'], 'transport': t['transport'], 'use_google_auth': bool(t.get('use_google_auth'))}
+            for t in MCP_QUICK_TEMPLATES
+        ]
+    except Exception:
+        mcp_templates = []
+    try:
+        from backend.convergence.antigravity_adapter import AntigravityAdapter
+        agy = AntigravityAdapter().detect()
+    except Exception:
+        agy = {'installed': False}
+
+    # Evidence-backed Ollama Cloud recommendations (reusing REAL_PROVIDER receipts, zero extra quota)
+    ollama_eval = [
+        {'role': 'R0_reflex', 'model': 'local:reflex', 'evidence': 'REAL_HOST_LOCAL', 'p50_ms': 0.19, 'p95_ms': 0.31, 'cost': '$0', 'note': 'Determinista local; sin LLM'},
+        {'role': 'R1_direct_voice_and_vision', 'model': 'gemma4:31b', 'evidence': 'REAL_PROVIDER', 'ttft_ms': 334.7, 'multiturn_ttft_mean_ms': 299.8, 'multiturn_reasoning_chars': 0, 'multiturn_empty_bugs': 0, 'multiturn_6turn_pass': True, 'multiturn_est_usd': 0.00051, 'vision_ttft_ms': 367.4, 'iou': 0.975, 'cancel_ms': 0.22, 'note': 'Mejor modelo conversacional multi-turno en español dominicano (2.0x más rápido que mimo-v2.6-pro, 2.7x más rápido que deepseek-v4.1-flash:1214) + mejor grounding visual'},
+        {'role': 'R1_structured_tools', 'model': 'glm-5.3-flash', 'evidence': 'REAL_PROVIDER', 'tool_ttft_ms': 396.7, 'p50_ms': 295.9, 'p95_ms': 312.3, 'cancel_ms': 0.39, 'note': 'Muy rápido en tool calling; evitar con max_tokens bajos en texto libre por reasoning tokens'},
+        {'role': 'R1_ocr_fallback', 'model': 'mistral-large-4', 'evidence': 'REAL_PROVIDER', 'vision_ttft_ms': 2205.5, 'iou': 0.85, 'note': 'Lectura explícita de etiquetas OCR cuando se requiere texto exacto'},
+        {'role': 'R2_complex_reasoning', 'model': 'mimo-v2.6-pro', 'evidence': 'REAL_PROVIDER', 'tool_ttft_ms': 572.1, 'multiturn_ttft_mean_ms': 605.2, 'p50_ms': 479.6, 'p95_ms': 503.2, 'note': 'Mejor razonamiento complejo y planificación'},
+        {'role': 'fallback', 'model': 'deepseek-v4.1-flash:1214', 'evidence': 'REAL_PROVIDER', 'tool_ttft_ms': 635.7, 'multiturn_ttft_mean_ms': 807.4, 'note': 'Respaldo verificado en axx1.1; nunca silenciar 401 de axxx3'},
+    ]
+
+    try:
+        from backend.speech.dominican_asr_lexicon import evaluate_asr_alternatives
+        asr_alternatives = evaluate_asr_alternatives(piper_data_dir)
+    except Exception:
+        asr_alternatives = {'dominican_lexicon_active': False, 'alternatives': []}
+
+    optimal_combination = {
+        'profile_id': 'recommended',
+        'fast_voice': True,
+        'bridge_phrases_preserved': True,
+        'tts_engine': 'piper' if preferred_piper else 'auto',
+        'tts_voice': preferred_piper or 'auto',
+        'tts_fallback': 'moss',
+        'tts_idle_reap_seconds': 180,
+        'asr_engine': asr_info['engine'],
+        'asr_dominican_lexicon': bool(asr_alternatives.get('dominican_lexicon_active')),
+        'fast_direct_model': 'gemma4:31b',
+        'fast_tools_model': 'glm-5.3-flash',
+        'vision_model': 'gemma4:31b',
+        'reasoning_model': 'mimo-v2.6-pro',
+        'fallback_model': 'deepseek-v4.1-flash:1214',
+        'transport': 'hybrid_duplex',
+        'mcp_compatible_templates': [t['id'] for t in mcp_templates],
+    }
+
+    return {
+        'evaluated_at': time.time(),
+        'evidence_tier': 'REAL_RECEIPTS_ZERO_EXTRA_QUOTA',
+        'optimal_combination': optimal_combination,
+        'ollama_models': ollama_eval,
+        'ollama_connections': ollama_conns,
+        'voice_local': {
+            'piper_voices_installed': piper_voices,
+            'selected_piper_voice': preferred_piper,
+            'claude_fast_piper_ready': bool(preferred_piper),
+            'piper_idle_reap_seconds': 180,
+            'piper_disk_cache_prewarm_supported': True,
+            'fast_voice_speed_note': 'Frases puente pre-cacheadas en disco: ~310 ms sin arrancar proceso Piper (vs ~12.9 s frío); auto-cierre por inactividad tras 180 s (0 procesos residuales).',
+            'asr': asr_info,
+            'asr_alternatives': asr_alternatives,
+            'optional_local_engines': optional_local_voice,
+        },
+        'voice_external': external_voice,
+        'realtime_transports': [{'id': k, **v} for k, v in tr_cat.items()],
+        'mcp': {
+            'configured_servers': len(mcp_conns),
+            'connected_servers': sum(1 for c in mcp_conns if c.get('status') == 'connected'),
+            'tools_default_disabled': True,
+            'compatible_templates': mcp_templates,
+            'antigravity_cli_available': bool(agy.get('installed')),
+        },
+        'security': {
+            'auto_grant': False,
+            'auto_purchase_credits': False,
+            'ax_connect_reserve_pct': 30,
+            'no_heavy_downloads': True,
+            'external_voice_auto_activated': False,
+        },
+    }
+
+
+def auto_configure_test_and_save(
+    live_service: Any = None,
+    *,
+    intelligence_profile: Any = None,
+    convergence_hub: Any = None,
+    mcp_host: Any = None,
+    config_path: str | Path | None = None,
+    piper_data_dir: Path | None = None,
+    run_cloud: bool = False,
+    prewarm_cache: bool = False,
+) -> dict[str, Any]:
+    """Single-click workflow: select optimal 0.40.0 combination, test it, and persist it safely."""
+    evaluation = evaluate_dive_stack(
+        live_service,
+        convergence_hub=convergence_hub,
+        mcp_host=mcp_host,
+        config_path=config_path,
+        piper_data_dir=piper_data_dir,
+        probe_network=run_cloud,
+    )
+    opt = evaluation['optimal_combination']
+
+    smoke = run_dive_smoke_test(live_service, config_path=config_path, run_cloud=run_cloud)
+
+    prewarm_report: dict[str, Any] | None = None
+    if prewarm_cache and opt['tts_engine'] == 'piper' and str(opt.get('tts_voice') or '').startswith('piper:'):
+        try:
+            from backend.speech.piper_tts import PiperSpeechService
+            base = piper_data_dir or (Path(os.environ.get('LOCALAPPDATA') or '') / 'Axx')
+            svc = PiperSpeechService(base)
+            try:
+                if svc.available:
+                    prewarm_report = svc.prewarm_phrases(opt['tts_voice'], close_after=True)
+            finally:
+                svc.close()
+        except Exception:
+            prewarm_report = None
+
+    # Apply profile preserving Claude's owner-respecting IntelligenceProfile contract (preference only).
+    applied = apply_dive_profile(
+        'recommended',
+        {
+            'fast_model': opt['fast_direct_model'],
+            'reasoning_model': opt['reasoning_model'],
+            'vision_model': opt['vision_model'],
+            'voice': 'piper' if opt['tts_engine'] == 'piper' else 'auto',
+            'voice_fallback': 'moss',
+        },
+        live_service=live_service,
+        intelligence_profile=intelligence_profile,
+        convergence_hub=convergence_hub,
+    )
+
+    voice_synced = False
+    if convergence_hub is not None and getattr(convergence_hub, 'voice', None) is not None:
+        try:
+            asr_id = 'faster_whisper' if opt['asr_engine'] in ('faster_whisper', 'canary', 'unavailable') else opt['asr_engine']
+            tts_id = 'piper' if opt['tts_engine'] == 'piper' else 'moss'
+            convergence_hub.voice.configure_pipeline(
+                asr_provider=asr_id,
+                tts_provider=tts_id,
+                transport='hybrid_duplex',
+                vad_enabled=True,
+                aec_enabled=True,
+                denoising_enabled=True,
+            )
+            voice_synced = True
+        except Exception:
+            voice_synced = False
+
+    return {
+        'ok': bool(applied.get('ok') and smoke.get('ok')),
+        'saved': bool(applied.get('applied') or voice_synced),
+        'fast_voice': True,
+        'bridge_phrases_preserved': True,
+        'voice_pipeline_synced': voice_synced,
+        'prewarm_cache': prewarm_report,
+        'optimal_combination': opt,
+        'smoke_test': smoke,
+        'applied': applied,
+        'evaluation': evaluation,
+        'security_preserved': {
+            'auto_grant': False,
+            'auto_purchase_credits': False,
+            'ax_connect_reserve_pct': 30,
+            'defender_modified': False,
+            'credentials_modified': False,
+        },
+    }

@@ -1429,6 +1429,11 @@ body[data-ui-theme="light"] #uc-center .uc-swatch[data-color="obsidian"] {
   gap: 6px;
 }
 
+#uc-center .uc-dive-btn {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
 #uc-center .uc-qa-btn {
   appearance: none;
   display: inline-flex;

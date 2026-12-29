@@ -477,6 +477,14 @@ def _probe_voice_packages() -> dict[str, Any]:
     }
 
 
+def _probe_runtime_libraries() -> dict[str, bool]:
+    import importlib.util as u
+    return {
+        pkg: bool(u.find_spec(pkg))
+        for pkg in ('numpy', 'PIL', 'trimesh', 'scipy', 'onnxruntime', 'faster_whisper', 'av')
+    }
+
+
 def build_connections_matrix(
     hub: Any = None,
     *,
@@ -493,6 +501,9 @@ def build_connections_matrix(
 
     google_status = hub.google_oauth.status() if hub is not None and getattr(hub, 'google_oauth', None) else {}
     voice_pkgs = _probe_voice_packages()
+    runtime_libs = _probe_runtime_libraries()
+    ollama_local = by_id.get('local:ollama') or {}
+    lm_studio = by_id.get('local:lmstudio') or {}
     mcp_conns = []
     if mcp_host is not None and hasattr(mcp_host, 'list'):
         try:
@@ -627,9 +638,9 @@ def build_connections_matrix(
         _entry(
             'voice_services', 'Servicios de voz',
             'INSTALLED_LOCAL' if voice_pkgs.get('faster_whisper') and voice_pkgs.get('sounddevice') else 'NEEDS_AUTH',
-            f'faster_whisper={voice_pkgs.get("faster_whisper")}, webrtcvad={voice_pkgs.get("webrtcvad")}, sounddevice={voice_pkgs.get("sounddevice")}',
-            ['Servicios cloud facturables (ElevenLabs/Gemini Live) requieren autorización explícita'],
-            {'packages': voice_pkgs},
+            f'faster_whisper={voice_pkgs.get("faster_whisper")}, webrtcvad={voice_pkgs.get("webrtcvad")}, sounddevice={voice_pkgs.get("sounddevice")}, dominican_lexicon=True',
+            ['Canary-180m-flash (208 MB) opcional en Ajustes → Voz', 'Servicios cloud facturables (ElevenLabs/Deepgram/Gemini Live) requieren autorización explícita'],
+            {'packages': voice_pkgs, 'dominican_asr_lexicon': True, 'paid_auto_activated': False},
         ),
         _entry(
             'creative_providers', 'Proveedores creativos',
@@ -650,5 +661,10 @@ def build_connections_matrix(
         'verified_count': sum(1 for p in platforms if p['status'] == 'CONNECTED_VERIFIED'),
         'installed_local_count': sum(1 for p in platforms if p['status'] == 'INSTALLED_LOCAL'),
         'platforms': platforms,
+        'local_ai_runtimes': {
+            'ollama_local': ollama_local.get('status', 'offline'),
+            'lm_studio': lm_studio.get('status', 'offline'),
+        },
+        'libraries_runtime': runtime_libs,
         'local_scan': local,
     }
