@@ -159,14 +159,16 @@ def _probe_capability(hub: Any, cap: dict[str, Any]) -> dict[str, Any]:
     vault_path = str(compat.get('vault_path') or '').strip()
     if vault_path:
         p = Path(vault_path)
+        t0 = time.perf_counter()
         ok = p.is_dir()
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         new_status = 'verified' if ok else 'degraded'
-        hub.registry.update_capability_meta(cid, health_status=new_status, latency_ms_estimate=5.0)
+        hub.registry.update_capability_meta(cid, health_status=new_status, latency_ms_estimate=latency_ms)
         return {
             'capability_id': cid,
             'health_status': new_status,
             'probe_kind': 'vault_directory',
-            'latency_ms': 5.0,
+            'latency_ms': latency_ms,
             'reachable': ok,
             'detail': 'Directorio accesible' if ok else 'No se encontró la carpeta del vault',
             'authorization': hub.registry.check_authorization(cid),
@@ -230,7 +232,7 @@ def _probe_capability(hub: Any, cap: dict[str, Any]) -> dict[str, Any]:
         'capability_id': cid,
         'health_status': cap['health_status'],
         'probe_kind': 'registry_state',
-        'latency_ms': cap.get('latency_ms_estimate', 0.0),
+        'latency_ms': 0.0,  # Nothing was contacted.
         'reachable': cap['health_status'] in ('verified', 'connected', 'available'),
         'detail': 'Estado actual del registro (sin endpoint HTTP directo)',
         'authorization': hub.registry.check_authorization(cid),

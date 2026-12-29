@@ -309,7 +309,8 @@ def main() -> int:
                     page.evaluate(FIXTURE)
                     page.evaluate('() => { Axx.flow.openCatalogGroup("all"); Axx.flow.render(); }')
                     assert page.locator('#flow-grid [data-tool=spaces]').count() == 1
-                    page.locator('#flow-grid [data-tool=spaces]').click()
+                    # The catalog opens beside the avatar in its own native window; these widths only apply to the studio.
+                    page.locator('#flow-grid [data-tool=spaces]').dispatch_event('click')
                     page.wait_for_selector('#axx-spaces-studio .ss-tile')
                     assert page.locator('#axx-spaces-studio .ss-tile').count() == 3
                     accessibility = [check_accessibility(page)]

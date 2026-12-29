@@ -114,6 +114,11 @@
     incompatible: 'Incompatible',
   };
 
+  // Only a time measured in this session is shown; what the catalog estimates is not a fact.
+  const measuredMs = {};
+  const stateLabel = (cap, hs) => hs === 'verified' && !measuredMs[cap.capability_id] ? 'Listo' : STATE_LABELS[hs];
+  const remember = probe => { if (probe && probe.capability_id && probe.latency_ms > 0) measuredMs[probe.capability_id] = probe.latency_ms; return probe; };
+
   const FLOW_OPTIONS = [
     { id: 'preset', label: 'Preset oficial / OpenAI-compat' },
     { id: 'url', label: 'API REST / URL compatible' },
@@ -559,17 +564,17 @@
     state.sweeping = true;
     render();
     let ok = 0;
-    let totalMs = 0;
+    const times = [];
     for (const c of targets) {
       try {
-        const res = await api('POST', 'connections/test', { capability_id: c.capability_id });
+        const res = remember(await api('POST', 'connections/test', { capability_id: c.capability_id }));
         if (res && res.reachable !== false) ok += 1;
-        totalMs += Number((res && res.latency_ms) || c.latency_ms_estimate || 0);
+        if (res && res.latency_ms > 0) times.push(res.latency_ms);
       } catch (_err) { /* continue */ }
     }
     state.sweeping = false;
     await refresh();
-    showToast(`${ok}/${targets.length} activas · latencia media ${Math.round(totalMs / Math.max(1, targets.length))} ms`);
+    showToast(`${ok}/${targets.length} activas${times.length ? ` · latencia media ${Math.round(times.reduce((a, b) => a + b, 0) / times.length)} ms` : ''}`);
   }
 
   function renderSidebar() {
@@ -870,10 +875,9 @@
     const st = el('div', 'uc-status-line');
     const dot = el('span', 'uc-dot');
     dot.dataset.state = hs;
-    const parts = [STATE_LABELS[hs]];
-    if (typeof cap.latency_ms_estimate === 'number' && cap.latency_ms_estimate > 0) parts.push(`${Math.round(cap.latency_ms_estimate)} ms`);
-    st.append(dot, el('span', null, parts.join(' · ')));
-    const bars = signalBars(cap.latency_ms_estimate);
+    const ms = measuredMs[cap.capability_id];
+    st.append(dot, el('span', null, `${stateLabel(cap, hs)}${ms ? ` · ${Math.round(ms)} ms` : ''}`));
+    const bars = signalBars(ms);
     if (bars) st.append(bars);
 
     const rightMeta = el('div', 'uc-card-meta-right');
@@ -906,8 +910,9 @@
     const st = el('div', 'uc-status-line uc-list-hide-sm');
     const dot = el('span', 'uc-dot');
     dot.dataset.state = hs;
-    st.append(dot, el('span', null, `${STATE_LABELS[hs]}${cap.latency_ms_estimate ? ' · ' + Math.round(cap.latency_ms_estimate) + ' ms' : ''}`));
-    const bars = signalBars(cap.latency_ms_estimate);
+    const ms = measuredMs[cap.capability_id];
+    st.append(dot, el('span', null, `${stateLabel(cap, hs)}${ms ? ` · ${Math.round(ms)} ms` : ''}`));
+    const bars = signalBars(ms);
     if (bars) st.append(bars);
 
     const tags = el('div', 'uc-card-meta-right uc-list-hide-sm');
@@ -998,7 +1003,7 @@
       probeBtn.onclick = async () => {
         try {
           const res = await api('POST', 'connections/test', { capability_id: cap.capability_id });
-          state.lastProbe = res;
+          state.lastProbe = remember(res);
           await refresh();
           showToast(res && res.detail ? `Prueba: ${res.detail}` : 'Conexión comprobada');
         } catch (err) {
@@ -1019,7 +1024,7 @@
         const pDot = el('span', 'uc-dot');
         pDot.dataset.state = state.lastProbe.health_status || 'verified';
         const authTxt = state.lastProbe.authenticated_probe ? ' · Auth Vault' : '';
-        banner.append(pDot, el('span', null, `${STATE_LABELS[state.lastProbe.health_status] || state.lastProbe.health_status} · ${state.lastProbe.latency_ms || 0} ms · ${state.lastProbe.detail || ''}${authTxt}`));
+        banner.append(pDot, el('span', null, `${STATE_LABELS[state.lastProbe.health_status] || state.lastProbe.health_status}${state.lastProbe.latency_ms > 0 ? ` · ${state.lastProbe.latency_ms} ms` : ''} · ${state.lastProbe.detail || ''}${authTxt}`));
         body.append(banner);
       }
 
@@ -1103,7 +1108,7 @@
         if (!key) { showToast('Introduce una credencial'); return; }
         try {
           const res = await api('POST', 'connections/credentials', { capability_id: cap.capability_id, action: 'save', api_key: key, auto_test: true });
-          state.lastProbe = res.probe || null;
+          state.lastProbe = remember(res.probe || null);
           await refresh();
           showToast(res.probe && res.probe.detail ? `Guardada · ${res.probe.detail}` : 'Guardada en DPAPI Vault');
         } catch (err) {

@@ -21,7 +21,7 @@
   const GEOMETRY = Object.freeze({
     header: 44, footer: 54, inset: 22,
     expanded: {
-      orbit: [596, 536], home: [596, 536], parallel: [620, 440],
+      orbit: [596, 570], home: [596, 570], parallel: [620, 440],
       media: [440, 490], agents: [620, 650], voice: [540, 432],
       resources: [600, 524], recall: [590, 444], portal: [624, 520], intent: [608, 548],
       chat: [660, 688], spaces: [640, 668]
