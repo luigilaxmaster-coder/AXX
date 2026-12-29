@@ -1,14 +1,16 @@
 # PROJECT INFINITY — checkpoint vigente DIVE 0.39.1
 
-Fuente: codex/axx-dive-integration @ 50d0112a077ff3ecbceeb56d335c6d3da4f28be7, desde la base 3dcf546f. Código de 0.39.1 integrado; commit y push del branch separados de instalación/publicación.
+Fuente: codex/axx-dive-integration @ 999f43e0 (fix de salida) sobre la base integrada 50d0112a, desde 3dcf546f. Rebuild y Companion final pendientes antes de instalar; push del branch permanece sujeto al gate de entrega.
 
-- Build final PASS: build/dive/release-final-50d0112a/build-result.json; source_tree_clean=true, siete pasos exit 0. NSIS 507,321,887 bytes; SHA-256 C4768EC6E0DBC77E087825FE1F16E6F86ED4E0C5A91D8183707EF0AAB9C802A0. Axx.exe SHA-256 01E98CD18A14AA8B4F2454CC8754ACE926C0A52556001DF22F9C80769ABAB278.
-- Companion PASS; 302 inputs, cuatro pasos; contract 16, backend/mobile 156 con 1 skipped, browser 90, selector 8. Receipt: build/dive/final-50d0112a/companion-validation.json.
+- El build 50d0112a pasó 7/7 pasos, pero quedó superseded al cambiar la ruta de salida. No instalar ese artefacto. El rebuild exacto de 999f43e0 está pendiente.
+- Companion 50d0112a PASS previo; 302 inputs y cuatro pasos. Ejecutar de nuevo para 999f43e0 antes de instalar.
 - Deltas actuales de Claude 0.40 se usaron como source of truth y sus árboles permanecen intactos: system HEAD 5748e05a25aa071abc27949dfbd131dcd94f93e2; apps HEAD c74bb590590374ee4d6842e7ad867f919a28b64d.
 - Ollama Cloud catálogo HTTP 200/30 modelos; chat HTTP 401 en tres solicitudes, cero casos evaluados. No se escogió modelo ni cambió fallback.
 - No interferencia nativa INCONCLUSIVE: foco 0, puntero 214 y LastInputInfo 214 en receipt anterior a integrar 0.40. Requiere corrida atribuible.
-- AXX permanece instalada en 0.30.1, última versión observada. No se instaló ni publicó 0.39.1. Aceptación física de voz/acciones/concurrencia sigue pendiente.
+- El usuario autorizó terminar AXX 0.30.1 tras fallar “Salir de Axx” desde bandeja y Ajustes. PID 28320 y sus hijos terminaron; la verificación encontró cero procesos Axx. 0.39.1 requiere rebuild, Companion y el instalador verificado.
+- Android nuevo dispositivo: build debug 0.2.37/code 58 PASS; 23 unit tests, lint, firma histórica y hash APK PASS; instalación PASS y MainActivity foreground/focused. Sin captura visual, pairing ni pruebas físicas de voz/acciones/concurrencia. Receipt: build/dive/android-new-device/.
 - El usuario pidió 20 subagentes profesionales que trabajen. Se registran 20 especialistas en cuatro teams; una misión read-only de auditoría y 19 misiones de implementación, pruebas, benchmark o entrega: DIVE-SWARM-ROSTER.md.
+- La salida de bandeja y Ajustes usa `request_application_exit` y evita esperar por la consulta del monitor; las posiciones siguen guardándose con debounce y en el cierre normal. Prueba Rust: 35 passed, 0 failed, 2 ignored.
 - Checkpoint, evidencia y siguiente acción exacta: DIVE-CLAUDIA-HANDOFF.md. Diseño y límites de producto: PROJECT-DIVE.md.
 
 ## Registro histórico SKYLINE — no operativo para DIVE

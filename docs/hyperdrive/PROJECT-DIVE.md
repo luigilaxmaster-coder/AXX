@@ -1,10 +1,10 @@
 # PROJECT DIVE — recuperación LIVE para Skydive / Freefall
 
-**Fuente:** 0.39.1 en codex/axx-dive-integration, commit 50d0112a077ff3ecbceeb56d335c6d3da4f28be7. Rama de entrega aislada desde 3dcf546f; no se editó el checkout raíz ni los worktrees fuente Claude 0.40.
-**Build:** PASS para 50d0112a, siete pasos exit 0, árbol limpio. Artefactos/recibos: build/dive/release-final-50d0112a/.
-**Companion:** PASS con 302 inputs; receipt validado. Ruta: build/dive/final-50d0112a/companion-validation.json.
+**Fuente:** 0.39.1 en codex/axx-dive-integration, fix de salida en commit 999f43e0 sobre la integración 50d0112a. Rama aislada desde 3dcf546f; no se editó el checkout raíz ni los worktrees fuente Claude 0.40.
+**Build:** el build de 50d0112a fue PASS pero quedó superseded por el fix de salida. Rebuild limpio requerido para 999f43e0.
+**Companion:** PASS previo con 302 inputs para 50d0112a; receipt nuevo de 999f43e0 pendiente.
 **Swarm:** 20 especialistas profesionales en cuatro teams; 19 misiones implementaron, probaron, midieron o integraron; una hizo auditoría read-only. Ver DIVE-SWARM-ROSTER.md.
-**Gates abiertos:** Ollama Cloud chat devuelve HTTP 401; no interferencia nativa INCONCLUSIVE; aceptación física de micrófono, altavoces, acciones y concurrencia pendiente. No instalado ni publicado.
+**Gates abiertos:** Ollama Cloud chat HTTP 401; no interferencia nativa INCONCLUSIVE; rebuild/Companion e instalación Windows pendientes. PID 28320 de 0.30.1 fue terminado con autorización; comprobación posterior: cero Axx.exe. Android 0.2.37/code 58 local debug instalado y MainActivity foreground/focused; pairing y aceptación física de funciones siguen pendientes.
 
 ## Contrato de producto
 
@@ -71,12 +71,13 @@ Las referencias se usaron para comparar arquitectura. Sus cifras no son evidenci
 | Música Notch | test-notch-ui.cjs PASS source/browser |
 | Cursor virtual | test-virtual-cursors.cjs PASS source/browser, no movimiento físico |
 | TTS cancelación | test-custom-speech-cancel-race.cjs y test-custom-speech.cjs PASS source/browser, no acústica |
+| Rust desktop exit delta | `cargo test --release --locked --manifest-path src-tauri\Cargo.toml --lib`: 35 passed, 0 failed, 2 ignored |
 | LIVE benchmark | 30 × 12 casos, 7/7 robustness; source/fixture |
 | Ollama Cloud | GET catálogo 200/30 modelos; 3 chat POST 401, cero casos |
 | No interferencia nativa | INCONCLUSIVE, última receipt: foco 0, puntero 214, LastInputInfo 214; corrida anterior a integración 0.40 |
-| Build 0.39.1 | PASS, source 50d0112a, siete pasos exit 0, source tree clean |
-| Installed/physical | no aceptado: voz, barge-in, acciones, concurrencia Acts/Spaces, recuperación y Android |
-| Publicación | no hecha |
+| Build 0.39.1 anterior | PASS, source 50d0112a, siete pasos exit 0; superseded por el exit fix |
+| Android nuevo dispositivo | APK debug 0.2.37/code 58; recibos en build/dive/android-new-device/ | tests/lint/hash/firma/install PASS; Activity foreground/focus PASS. Sin captura visual, pairing, micrófono, acciones ni concurrencia |
+| Windows build/install/publicación | Rebuild/Companion/installer final pendientes | 0.30.1 terminó con autorización; 0.39.1 aún no instalada ni publicada |
 
 ### Latencias nativas por etapa
 
