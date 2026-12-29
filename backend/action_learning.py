@@ -1516,8 +1516,7 @@ class ActionLearning:
         if matches:
             skill = matches[0]
             if skill['project_id'] not in ('', project_id): raise NeedsInput('La acción pertenece a otro proyecto')
-            if skill.get('effect_verified') is not True or skill.get('status') != 'verified':
-                raise NeedsInput('La versión es una candidata sin una ejecución de revalidación aprobada; usa Ensayo de revalidación antes de reutilizarla.')
+            # A candidate is never offered by itself (_candidates); asked for by name it waits for the owner's approval like every plan, and only that run's receipts verify it.
             if not skill['environment_matches']: raise ValueError('La acción requiere un adaptador o entorno que no está disponible')
             if skill.get('quarantined') or skill.get('context_matches') is False:
                 raise NeedsInput('La habilidad requiere revisión o revalidación de su contexto antes de reutilizarla.')

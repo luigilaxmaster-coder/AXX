@@ -517,6 +517,8 @@ class SpokenTextTests(unittest.TestCase):
     def test_spanish_asr_normalization_preserves_axx_and_habre(self):
         self.assertEqual(_normalize_spanish_transcript('Hola Axx, dime que pasa'), 'Hola Axx, dime que pasa')
         self.assertEqual(_normalize_spanish_transcript('Ya habré terminado esto'), 'Ya habré terminado esto')
+        self.assertEqual(_normalize_spanish_transcript('Habré terminado en un rato'), 'Habré terminado en un rato')
+        self.assertEqual(_normalize_spanish_transcript('Habré Chrome'), 'abre Chrome')
         self.assertEqual(_normalize_spanish_transcript('Hola ax morcito, abreme Spotify'), 'Hola Axxmorcito, abre Spotify')
         self.assertEqual(_normalize_spanish_transcript('Abre a x x en Spotifai'), 'Abre Axx en Spotify')
         self.assertEqual(_normalize_spanish_transcript('Hola axx morcito'), 'Hola Axxmorcito')

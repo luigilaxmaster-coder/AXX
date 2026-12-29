@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from backend.actions.executor import ActionExecutor
 from backend.commands import CommandService, ApprovalRequired
-from backend.action_learning import ActionLearning, NeedsInput
+from backend.action_learning import ActionLearning
 
 
 class Model:
@@ -256,8 +256,11 @@ class ActionLearningTests(unittest.TestCase):
         self.assertEqual(candidate['version'], 2)
         self.assertFalse(candidate['effect_verified'])
         self.assertEqual(candidate['status'], 'candidate')
-        with self.assertRaises(NeedsInput):
-            self.learning._select(candidate['title'], '', self.learning.context(''))
+        asked_by_name = self.learning.propose(candidate['title'])
+        self.assertEqual((asked_by_name['state'], asked_by_name['steps'][0]['inputs']['path']), ('awaiting_approval', 'candidate.txt'), asked_by_name)
+        with self.assertRaises(ApprovalRequired):
+            self.learning.execute(asked_by_name['operation_id'])
+        self.assertFalse(self.learning.skills.get(action_id, 2)['effect_verified'])
         self.assertEqual(self.learning._candidates(candidate['title'], ''), [])
 
         holdout = self.learning.prepare_revalidation(

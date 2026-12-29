@@ -41,7 +41,9 @@ VOICE_CONTEXT = (
 SPANISH_CORRECTIONS = (
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
-    (re.compile(r'\b(?:habré|abreme|ábreme)\b', re.IGNORECASE), 'abre'),
+    (re.compile(r'\b(?:abreme|ábreme)\b', re.IGNORECASE), 'abre'),
+    # «Habré Chrome» is «abre Chrome»; «habré terminado» is what it says.
+    (re.compile(r'^(\W*)habré\b(?!\s+(?:\w+(?:ado|ido|ído)|hecho|dicho|visto|puesto|escrito|abierto|vuelto|sido)\b)', re.IGNORECASE), r'\1abre'),
     (re.compile(r'\b(?:espotifai|espotify|spotifai|spotifay|potifi|potifí|potify|potifay|espotifi|espotifay|espotifí)\b', re.IGNORECASE), 'Spotify'),
     (re.compile(r'\b(?:encierva|encierba)\b', re.IGNORECASE), 'encierra'),
     (re.compile(r'\ben\s+cierra\s+(?:me|mi)\b', re.IGNORECASE), 'encierra mi'),
