@@ -301,6 +301,19 @@ def check_main(page, base):
       routing:{available:false,route:'R2',model:null}})""")
     page.wait_for_function("() => document.querySelector('#ffl-detail').textContent.includes('No hay un modelo listo para LIVE')")
     assert page.evaluate('() => window.__routingCalls.length') == 1
+    # A question asked while the previous one is still closing is answered, not dropped; what fails is said aloud.
+    page.evaluate("""() => {
+      const c = Axx.companion; window.__spoken = []; window.__speakReal = c.speakReply; window.__cancelReal = c.cancelRequest;
+      c.speakReply = text => window.__spoken.push(text);
+      c.pending = {}; c.cancelRequest = () => setTimeout(() => { c.pending = null; }, 300);
+      const ask = (text, n) => window.__fflTest.socket.emit({type:'followup_requested', text, intent_revision:n,
+        live_session_id:'live-test-1', routing:{available:true,route:'R1',model:'m',provider_name:'p',selection_mode:'manual'}});
+      ask('Pregunta mientras cierra', 32);
+      setTimeout(() => { c.send = async () => { throw new Error('sin red'); }; ask('Pregunta que falla', 33); }, 900);
+    }""")
+    page.wait_for_function("() => window.__routingCalls.some(c => c.text === 'Pregunta mientras cierra')")
+    page.wait_for_function("() => window.__spoken.some(t => t.includes('sin red'))")
+    page.evaluate("() => { Axx.companion.speakReply = window.__speakReal; Axx.companion.cancelRequest = window.__cancelReal; }")
     page.evaluate("""() => {
       Axx.companion.send = window.__routingSend;
       window.__axxLiveTest.onFollowup = window.__routingHook;

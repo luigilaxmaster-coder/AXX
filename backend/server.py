@@ -2951,7 +2951,6 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         # Reverse shutdown cancels policy leases before closing their ASR worker.
         services.insert(services.index(anticipation), transcription)
         anticipation.attach_transcription(transcription)
-        transcription.warm()
         # The first Start-menu read takes seconds: do it now, not on the owner's first «abre…».
         from backend.actions.windows_apps import warm as warm_app_inventory
         warm_app_inventory()
@@ -3015,6 +3014,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             computer_use=computer_use,
         )
         services.append(server.evolution_runtime)
+        transcription.preferred = lambda: server.evolution_runtime.activation.preferred_model('dictation')
+        transcription.warm()
         from backend.agents.syndicate import provision_once
         try:
             provision_once(server.evolution_runtime)

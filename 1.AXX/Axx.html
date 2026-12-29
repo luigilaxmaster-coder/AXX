@@ -8007,8 +8007,10 @@ var Axx;
                 if (!response.text)
                     response.text = ctrl.signal.aborted ? 'Solicitud interrumpida. Consulta Comandos para comprobar si hubo algún efecto.' : 'No se pudo obtener una respuesta. ' + this.error(e);
                 this.sayStatus(ctrl.signal.aborted ? 'Solicitud detenida. El texto parcial se conserva.' : this.error(e), !ctrl.signal.aborted);
-                if (!ctrl.signal.aborted)
+                if (!ctrl.signal.aborted) {
                     this.action('error');
+                    this.speakReply('No pude responderte. ' + this.error(e)); // speaks only when voice was expected
+                }
                 else
                     this.action('cancel');
             }

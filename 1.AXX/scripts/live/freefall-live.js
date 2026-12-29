@@ -1617,6 +1617,13 @@
     render();
   }
 
+  // The owner is listening, not reading: whatever AXX could not answer is also said aloud.
+  function sayUnanswered(text) {
+    setDetail(text);
+    Axx.companion._forceVoiceReplyOnce = true;
+    Axx.companion.speakReply?.(text);
+  }
+
   async function dispatchFollowup(event) {
     if (S.localControlHold || S.session?.manual_mode === true) return;
     const text = String(event.text || '').trim();
@@ -1639,16 +1646,21 @@
       && typeof prefs.model === 'string' && prefs.model.trim().length > 0;
     if (!manualConnect && event.routing && event.routing.available !== true) {
       const why = String(event.routing.reason || '').slice(0, 140);
-      setDetail(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
+      sayUnanswered(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
       return;
     }
     try {
-      // A newer spoken turn replaces one still waiting; otherwise send() would silently drop it.
+      // A newer spoken turn replaces one still waiting; send() drops a question while the old one is still closing.
+      S.lastFollowup = key;
       if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
+      const busy = () => Axx.companion.pending || Axx.companion.connecting || Axx.companion.externalBusy;
+      for (let i = 0; i < 80 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 100));
+      if (S.lastFollowup !== key || !S.active) return;
+      if (busy()) { sayUnanswered('Todavía estoy terminando lo anterior. Repítemelo en un momento.'); return; }
       Axx.companion._forceVoiceReplyOnce = key;
       await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
     } catch (error) {
-      setDetail(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
+      sayUnanswered(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {
       // The sentence that replaced this one still needs its spoken answer.
       if (Axx.companion._forceVoiceReplyOnce === key) Axx.companion._forceVoiceReplyOnce = false;

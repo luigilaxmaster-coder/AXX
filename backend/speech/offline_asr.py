@@ -308,6 +308,8 @@ class OfflineTranscriptionService:
     def __init__(self,data_dir):
         self.data_dir=Path(data_dir)/'speech'
         self.model_path=model_path()
+        self.preferred=lambda:None  # the model the owner chose in Ajustes, when the app wires it
+        self._preferred_broken=None
         self._busy=threading.Lock();self._lock=threading.Lock();self._active=None
         self._io_lock=threading.Lock();self._worker=None;self._closed=False
         self._requests={};self._used_request_ids=set()
@@ -322,7 +324,8 @@ class OfflineTranscriptionService:
             pid=getattr(worker[0],'pid',None) if alive else None
             started=self._worker_started_at if alive else None
             idle=round(max(0.0,time.monotonic()-self._last_activity),3) if alive else 0.0
-        return {'engine':'faster-whisper','model':self.model_path.name.removeprefix('faster-whisper-') if self.model_path else 'tiny','available':bool(self.model_path and importlib.util.find_spec('faster_whisper')),
+        engine,chosen=self._chosen('es','transcribe')
+        return {'engine':engine,'model':chosen.name.removeprefix('faster-whisper-') if chosen else 'tiny','available':bool(self.model_path and importlib.util.find_spec('faster_whisper')),
                 'device':'cpu','compute_type':'int8','local_only':True,'external_calls':0,'max_duration_seconds':MAX_SECONDS,
                 'input_storage':'process_memory','input_transport':'bounded_worker_pipe',
                 'busy':self._busy.locked() or self._io_lock.locked(),
@@ -331,10 +334,19 @@ class OfflineTranscriptionService:
                 'request_cancel_supported':True,'explicit_request_id_limit':MAX_REQUEST_IDS,
                 'context_deadline_max_seconds':60,'legacy_deadline_seconds':90}
 
+    def _chosen(self,language,task):
+        """The owner's recognizer when it is installed and fits; otherwise the one AXX ships."""
+        model=self.preferred()
+        if model and model!=self._preferred_broken:
+            try:return dictation_models.resolve(model,self.model_path,language,task)
+            except SpeechError:pass
+        return 'faster-whisper',self.model_path
+
     def warm(self):
         if not self.status()['available']: return
         def prepare():
-            try:self._execute({'model_path':str(self.model_path),'warmup':True})
+            engine,path=self._chosen('es','transcribe')
+            try:self._execute({'model_path':str(path),'engine':engine,'warmup':True})
             except Exception as exc:LOG.warning('Local transcription warmup failed: %s',exc)
         threading.Thread(target=prepare,name='axx-asr-warmup',daemon=True).start()
 
@@ -464,7 +476,7 @@ class OfflineTranscriptionService:
                  or (mime.startswith('audio/ogg') and raw.startswith(b'OggS'))
                  or (mime.startswith('audio/mp4') and raw[4:8]==b'ftyp'))
         if not valid:raise SpeechError('INVALID_REQUEST','Audio signature does not match its MIME type')
-        engine, selected_model = dictation_models.resolve(body['model'], self.model_path, language, task) if 'model' in body else ('faster-whisper', self.model_path)
+        engine, selected_model = dictation_models.resolve(body['model'], self.model_path, language, task) if 'model' in body else self._chosen(language, task)
         if engine == 'faster-whisper' and not ('model' in body and importlib.util.find_spec('faster_whisper') or 'model' not in body and self.status()['available']):raise SpeechError('NOT_SUPPORTED','El modelo local de transcripción o su motor no está disponible.')
         if not self._busy.acquire(False):raise SpeechError('BUSY','Local transcription is busy')
         context=None
@@ -480,7 +492,13 @@ class OfflineTranscriptionService:
                 context=_ASRRequest(request_id,context_owner,deadline_mono,cancel_event=cancel_event)
                 self._requests[request_id]=context
             request={'audio_base64':encoded,'model_path':str(selected_model),'language':language,'task':task,'engine':engine}
-            result=self._execute(request,_context=context,wait_for_io=deadline_mono is None and cancel_event is None)
+            try:result=self._execute(request,_context=context,wait_for_io=deadline_mono is None and cancel_event is None)
+            except SpeechError as exc:
+                if 'model' in body or selected_model==self.model_path or exc.code not in ('PROCESS_FAILURE','INVALID_REQUEST','NOT_SUPPORTED'):raise
+                # A damaged download must not leave AXX deaf: use the shipped recognizer until the next start.
+                self._preferred_broken=self.preferred();LOG.warning('Chosen recognizer failed: %s',exc)
+                request.update(model_path=str(self.model_path),engine='faster-whisper');context.completed=False
+                result=self._execute(request,_context=context,wait_for_io=deadline_mono is None and cancel_event is None)
             if context.is_cancelled():raise SpeechError('CANCELLED','Local transcription was cancelled')
             result=dict(result)
             result['request_id']=request_id

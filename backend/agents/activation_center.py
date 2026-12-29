@@ -467,6 +467,11 @@ class ActivationCenterService:
             )
         return {'selected': True, 'task': task, 'model': match}
 
+    def preferred_model(self, task: str) -> str | None:
+        with self._lock:
+            row = self._db.execute('SELECT model_id FROM nexus_model_preferences WHERE task=?', (task,)).fetchone()
+        return row['model_id'] if row else None
+
     def cancel_model_download(self, model_id: str) -> dict[str, Any]:
         """Signal cooperative cancellation for an active GGUF download so temp files are removed safely."""
         with self._lock:
