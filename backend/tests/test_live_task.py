@@ -85,7 +85,7 @@ class LiveTaskTests(unittest.TestCase):
             self.assertIn('type_text:gatitos', world.done)
             self.assertIn('hotkey:Enter', world.done)
             self.assertEqual(world.kinds().count('action_awaiting_permission'), 1)
-            self.assertEqual(world.replies()[-1], 'Ya está.')
+            self.assertTrue(until(lambda: world.replies()[-1] == 'Ya está.'), world.replies())  # said just after the task ends
             world.tell('guarda la lista en la carpeta')
             self.assertTrue(until(lambda: world.kinds().count('task_finished') == 2))
             self.assertIn('hotkey:Control+S', world.done)
