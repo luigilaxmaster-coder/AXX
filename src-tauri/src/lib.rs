@@ -553,11 +553,7 @@ fn window_action(action: String, app: AppHandle) -> Result<(), String> {
             Ok(())
         }
         "quit" => {
-            app.state::<HostState>()
-                .quitting
-                .store(true, Ordering::Relaxed);
-            resident::persist(&app);
-            app.exit(0);
+            request_application_exit(&app);
             Ok(())
         }
         "close" => window.hide(),
@@ -565,6 +561,18 @@ fn window_action(action: String, app: AppHandle) -> Result<(), String> {
         _ => return Err("Unknown window action".into()),
     }
     .map_err(|e| e.to_string())
+}
+
+/// Request shutdown without waiting for a final native window-state query.
+///
+/// Position changes are checkpointed by the debounced `preferences_dirty` worker
+/// and by the ordinary close handler, so shutdown does not need another monitor query.
+pub(crate) fn request_application_exit(app: &AppHandle) {
+    app.state::<HostState>()
+        .quitting
+        .store(true, Ordering::Release);
+    log::info!("Axx shutdown requested by the owner");
+    app.exit(0);
 }
 
 #[tauri::command]
