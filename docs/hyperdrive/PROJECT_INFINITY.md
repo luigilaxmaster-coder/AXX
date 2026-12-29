@@ -401,3 +401,17 @@ Instalado desde `39a3dfc9`; 4 de 4 hashes, Defender activo y sin detecciones. Lo
 | Magic Pen 3D en 0.38.6 | FAIL_REAL | 0 de 4 intentos reales terminaron en la app instalada. Fuente con Gemma real: 3 de 5 antes de quitar del aviso las piezas que la etapa no puede usar |
 | `codex/axx-functional-recovery@6a692cd4` | Revisada, no integrada | Acts solo cloud, arranque de la pasarela y traducción ya están resueltos aquí por otra vía; integrarla duplicaría esas piezas. Sus metadatos de visión por modelo no aplican al Chat de escritorio, que no adjunta imágenes |
 | `claude/axx-project-restore-u6yrr5@dbd2b2af` | Integrada | Sonido de Dive sin duplicar; `test-dive.cjs` PASS |
+
+
+## DIVE · checkpoint operativo 2026-12-29
+
+**Rama:** `codex/axx-dive-integration` · **HEAD/remote:** `87eb3fce400f549e79a7686755175fb147fda1df` · **versión fuente:** 0.39.1.
+
+- Build exacto PASS (7/7; árbol limpio al compilar): `build/dive/release-final-87eb3fce/build-result.json`. NSIS: 507,338,498 bytes; SHA-256 `534ED297F5DE4A8321FA6E457B912CAE9C2BA3F4EF6A47E5E09F5EA6182BF826`.
+- Companion exacto PASS: 303 inputs, contract 16, backend 156 (1 skip), browser 90, selector 8. Recibo `build/dive/final-87eb3fce/companion-validation.json`.
+- Cambio de identidad de ventana: 42 tests PASS y 1 SKIP. Medición de fuente Windows, 30 muestras por app: AXX p50/p95/p99 6.430/8.415/9.043 ms; Calculator 9.237/15.140/16.922 ms. No equivale a timing de instalador, comparación antes/después ni prueba end-to-end. Véase `build/dive/final-87eb3fce/window-inventory-latency.json` y el gráfico en `docs/hyperdrive/evidence/DIVE-WINDOW-EVIDENCE-87EB3FCE.png`.
+- Instalación del commit `87eb3fce` BLOQUEADA por proceso activo PID 2772. El instalador oficial rechazó continuar; no se forzó el cierre. El proceso observado pertenece a `C:\Users\luigi\AppData\Local\Programs\Axx\Axx.exe`; su instalación previa corresponde al commit `31ec3d54`, no al candidato nuevo.
+- Defender: protección activa, 0 detecciones AXX activas, 14 históricas, revisión Microsoft NOT_VERIFIED. Ollama Cloud: catálogo 30 modelos HTTP 200; chat HTTP 401, cero evaluaciones. `adb devices -l` no mostró dispositivo. No publicación ni aceptación física nueva.
+- Captura CUA enlazada al AX de AXX devolvió imagen de Chrome. No es evidencia de aceptación visual; corregir el mapeo antes de probar acciones visuales.
+
+**Próxima acción:** cierre normal del PID 2772; si falla, obtener autorización explícita para terminar ese PID. Luego instalar el artefacto exacto con `scripts/install-verified-windows.ps1`, verificar hashes instalados y resolver la captura de ventana. No volver a compilar ni regenerar Companion si sus inputs no cambian. Después, reautenticar Ollama en AXX Settings y continuar el delta LIVE/Lite con métricas por etapa, baseline/candidato y aceptación física. Handoff operativo completo: [DIVE-CLAUDIA-HANDOFF.md](DIVE-CLAUDIA-HANDOFF.md).
