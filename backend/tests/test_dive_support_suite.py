@@ -310,3 +310,32 @@ def test_protocol_defect_5_para_un_segundo_and_otra_pestana():
     assert c['corrected_text'].lower() == 'abre la otra pestaña'
     rf = protocol.resolve_reflex(c['corrected_text'])
     assert rf is not None and rf.get('action') == 'hotkey' and rf.get('keys') == ['Control', 'Tab']
+
+
+def test_voice_self_test_prefers_piper_over_sapi():
+    fake_piper = {
+        'ok': True,
+        'engine': 'piper:es_MX-ald-medium',
+        'voice': 'piper:es_MX-ald-medium',
+        'language': 'es',
+        'mime': 'audio/wav',
+        'audio_base64': 'UklGRg==',
+        'bytes': 64,
+        'latency_ms': 142.0,
+        'external_calls': 0,
+    }
+    with mock.patch.object(dive_setup, '_try_piper_tts_wav', return_value=fake_piper) as m_piper:
+        out = dive_setup.run_voice_self_test(mode='tts', tts_engine='auto')
+    m_piper.assert_called_once()
+    assert out['tts']['engine'] == 'piper:es_MX-ald-medium'
+    assert out['tts']['external_calls'] == 0
+
+
+def test_run_dive_smoke_test_offline_contract():
+    fake_conns = [{'name': 'axx1.1', 'status': 'CONNECTED_VERIFIED', 'http_status': 200}]
+    with mock.patch.object(dive_setup, 'probe_ollama_cloud_connections', return_value=fake_conns):
+        out = dive_setup.run_dive_smoke_test(run_cloud=False)
+    assert out['ok'] is True
+    assert out['run_cloud'] is False
+    ids = {c['id'] for c in out['checks']}
+    assert {'reflex', 'capture_z_order', 'speech', 'antigravity', 'ollama_auth'}.issubset(ids)

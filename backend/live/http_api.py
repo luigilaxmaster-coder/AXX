@@ -392,6 +392,18 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
             phrase=str(body.get('phrase') or 'Hola, AXX DIVE está listo para escucharte.')[:240],
         ))
         return True
+    if path == '/axx-api/live/dive-setup/smoke-test':
+        if set(body) - {'run_cloud'}:
+            raise ValueError('Parámetros de smoke test no admitidos.')
+        run_cloud = body.get('run_cloud', False)
+        if type(run_cloud) is not bool:
+            raise ValueError('run_cloud debe ser booleano.')
+        handler._send_json(200, dive_setup.run_dive_smoke_test(
+            live,
+            config_path=getattr(handler, 'config_path', None),
+            run_cloud=run_cloud,
+        ))
+        return True
     if path == '/axx-api/live/dive-setup/diagnose-repair':
         if set(body) - {'probe_network', 'apply_repairs'}:
             raise ValueError('Parámetros de diagnóstico no admitidos.')

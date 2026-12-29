@@ -75,6 +75,13 @@ window.Axx = {{
     if (path.endsWith('/profiles')) return {{ profiles: window.__MOCK_PROFILES__ }};
     if (path.endsWith('/diagnose-repair')) return window.__MOCK_DIAG__;
     if (path.endsWith('/apply')) return {{ ok: true, applied: true, applied_changes: ['live.profile', 'intelligence_profile'] }};
+    if (path.endsWith('/smoke-test')) return {{ ok: true, duration_ms: 412.5, evidence_tier: 'REAL_HOST_PLUS_PROVIDER', checks: [
+      {{ id: 'reflex', title: 'REFLEX local', status: 'OK', latency_ms: 0.12, detail: 'Control+Tab' }},
+      {{ id: 'capture_z_order', title: 'Captura Z-order', status: 'OK', latency_ms: 4.2, detail: 'visible_ratio=1.0' }},
+      {{ id: 'speech', title: 'Voz local (ASR/TTS)', status: 'OK', latency_ms: null, detail: 'piper+faster-whisper' }},
+      {{ id: 'antigravity', title: 'Antigravity CLI', status: 'OK', latency_ms: 1.5, detail: 'agy 1.5.20' }},
+      {{ id: 'ollama_ttft', title: 'Ollama Cloud TTFT', status: 'OK', latency_ms: 365.0, detail: 'axx1.1 / glm-5.3-flash' }}
+    ] }};
     if (path.endsWith('/voice-test')) return {{ mic: {{ ok: true, device_name: 'Gruppo microfoni Intel', rms: 0.042 }}, tts: {{ ok: true, engine: 'piper:es_MX-ald-medium', latency_ms: 145 }} }};
     return {{}};
   }}
@@ -98,9 +105,11 @@ window.Axx = {{
         page.on('pageerror', lambda e: summary['page_errors'].append(str(e)))
         page.set_content(html, wait_until='load')
 
-        # Dark mode setup
+        # Dark mode setup + 1-click smoke test strip
         page.evaluate("() => window.Axx.diveSetup.open({ theme: 'dark', tab: 'setup' })")
         page.wait_for_selector('[data-testid="dive-auth-alert"]', timeout=5000)
+        page.click('[data-ds-action="smoke-test"]')
+        page.wait_for_selector('[data-testid="dive-smoke-strip"]', timeout=5000)
         page.wait_for_timeout(150)
         dark_path = shots_dir / 'dive-setup-dark.png'
         page.screenshot(path=str(dark_path))
