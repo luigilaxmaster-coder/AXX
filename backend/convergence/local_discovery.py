@@ -127,6 +127,75 @@ _LOCAL_BINARIES: tuple[dict[str, Any], ...] = (
         'icon_id': 'code',
         'icon_color': 'indigo',
     },
+    {
+        'id': 'bin:antigravity',
+        'capability_id': 'agents:antigravity_cli',
+        'title': 'Antigravity',
+        'category': 'agents',
+        'description': 'CLI oficial `agy` y servidor ACP para coordinación de agentes',
+        'names': ('agy', 'agy.exe'),
+        'globs': (str(Path(os.environ.get('LOCALAPPDATA') or '') / 'agy' / 'bin' / 'agy.exe'),),
+        'icon_id': 'sparkles',
+        'icon_color': 'indigo',
+    },
+    {
+        'id': 'bin:claude_code',
+        'capability_id': 'agents:claude_code_cli',
+        'title': 'Claude Code',
+        'category': 'agents',
+        'description': 'CLI oficial `claude` para desarrollo asistido',
+        'names': ('claude', 'claude.exe'),
+        'globs': (),
+        'icon_id': 'brand-anthropic',
+        'icon_color': 'amber',
+    },
+    {
+        'id': 'bin:codex',
+        'capability_id': 'agents:codex_cli',
+        'title': 'Codex CLI',
+        'category': 'agents',
+        'description': 'CLI oficial `codex` (sujeto a reserva AX Connect 30%)',
+        'names': ('codex', 'codex.cmd', 'codex.ps1'),
+        'globs': (),
+        'icon_id': 'brand-openai',
+        'icon_color': 'obsidian',
+    },
+    {
+        'id': 'app:spotify',
+        'capability_id': 'applications:spotify_desktop',
+        'title': 'Spotify',
+        'category': 'applications',
+        'description': 'Reproductor de escritorio controlable por voz',
+        'names': ('spotify', 'Spotify.exe'),
+        'globs': (
+            str(Path(os.environ.get('APPDATA') or '') / 'Spotify' / 'Spotify.exe'),
+            str(Path(os.environ.get('LOCALAPPDATA') or '') / 'Microsoft' / 'WindowsApps' / 'Spotify.exe'),
+        ),
+        'icon_id': 'music',
+        'icon_color': 'mint',
+    },
+    {
+        'id': 'app:figma',
+        'capability_id': 'design:figma_desktop',
+        'title': 'Figma Desktop',
+        'category': 'creative',
+        'description': 'Diseño de interfaces y prototipos (API/MCP requiere token)',
+        'names': ('figma', 'Figma.exe'),
+        'globs': (str(Path(os.environ.get('LOCALAPPDATA') or '') / 'Figma' / 'Figma.exe'),),
+        'icon_id': 'brand-figma',
+        'icon_color': 'violet',
+    },
+    {
+        'id': 'app:notion',
+        'capability_id': 'knowledge:notion_desktop',
+        'title': 'Notion Desktop',
+        'category': 'knowledge',
+        'description': 'Espacio de trabajo y bases de conocimiento (API requiere token)',
+        'names': ('notion', 'Notion.exe'),
+        'globs': (str(Path(os.environ.get('LOCALAPPDATA') or '') / 'Programs' / 'Notion' / 'Notion.exe'),),
+        'icon_id': 'brand-notion',
+        'icon_color': 'obsidian',
+    },
 )
 
 
@@ -328,4 +397,258 @@ def discover_local_environment(
         },
         'items': items,
         'registered_ids': registered_ids,
+    }
+
+
+def probe_ollama_cloud_connections(config_path: Path | None = None, *, timeout: float = 4.0) -> list[dict[str, Any]]:
+    """Probe each configured ollama_cloud entry safely via CredentialVault (never hides 401)."""
+    cfg_file = config_path or (Path(os.environ.get('LOCALAPPDATA') or '') / 'Axx' / 'providers.json')
+    if not cfg_file.is_file():
+        return []
+    try:
+        cfg = json.loads(cfg_file.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return []
+    try:
+        from backend.inference.vault import CredentialVault
+        vault = CredentialVault(cfg_file)
+    except Exception:
+        return []
+    results: list[dict[str, Any]] = []
+    for entry in (cfg.get('providers') or []):
+        if not isinstance(entry, dict) or entry.get('kind') != 'ollama_cloud':
+            continue
+        name = str(entry.get('name') or 'ollama_cloud')
+        key = None
+        try:
+            key = vault.api_key(entry)
+        except Exception:
+            key = None
+        row: dict[str, Any] = {
+            'name': name,
+            'enabled': bool(entry.get('enabled')),
+            'model': entry.get('model'),
+            'base_url': entry.get('base_url'),
+            'budget_mode': entry.get('budget_mode') or 'unknown',
+            'has_vault_key': bool(key),
+            'http_status': None,
+            'status': 'NEEDS_AUTH',
+            'balance_usd': None,
+            'error': None,
+        }
+        if key:
+            t0 = time.perf_counter()
+            req = urllib.request.Request(
+                'https://ollama.com/api/balance',
+                headers={'Authorization': 'Bearer ' + key, 'Accept': 'application/json'},
+                method='GET',
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    row['http_status'] = int(getattr(resp, 'status', 200))
+                    raw = json.loads(resp.read(16_000).decode('utf-8'))
+                    included = (raw.get('included') or {}) if isinstance(raw, dict) else {}
+                    purchased = (raw.get('purchased') or {}) if isinstance(raw, dict) else {}
+                    row['balance_usd'] = {
+                        'included': included.get('balance_usd'),
+                        'allowance': included.get('allowance_usd'),
+                        'purchased': purchased.get('balance_usd'),
+                    }
+                    row['status'] = 'CONNECTED_VERIFIED'
+            except urllib.error.HTTPError as exc:
+                row['http_status'] = int(exc.code)
+                row['status'] = 'AUTH_EXPIRED' if exc.code in (401, 403) else 'ERROR'
+                row['error'] = f'HTTP {exc.code}'
+                if exc.code in (401, 403):
+                    row['action_required'] = f'Reautenticar la conexión "{name}" en Ajustes → Proveedores (Vault).'
+            except Exception as exc:
+                row['status'] = 'OFFLINE'
+                row['error'] = type(exc).__name__
+            row['latency_ms'] = round((time.perf_counter() - t0) * 1000.0, 1)
+        results.append(row)
+    return results
+
+
+def _probe_voice_packages() -> dict[str, Any]:
+    import importlib.util as u
+    return {
+        pkg: bool(u.find_spec(pkg))
+        for pkg in ('faster_whisper', 'webrtcvad', 'sounddevice', 'pyaudio', 'onnxruntime', 'piper', 'livekit', 'pipecat')
+    }
+
+
+def build_connections_matrix(
+    hub: Any = None,
+    *,
+    mcp_host: Any = None,
+    config_path: Path | None = None,
+    probe_network: bool = True,
+) -> dict[str, Any]:
+    """Return an honest 17-platform verification matrix (never marks catalog entries connected)."""
+    local = discover_local_environment(hub, mcp_host=mcp_host, auto_register=False)
+    by_id = {it['id']: it for it in local['items']}
+    ollama_conns = probe_ollama_cloud_connections(config_path) if probe_network else []
+    ollama_verified = [c for c in ollama_conns if c['status'] == 'CONNECTED_VERIFIED']
+    ollama_expired = [c for c in ollama_conns if c['status'] == 'AUTH_EXPIRED']
+
+    google_status = hub.google_oauth.status() if hub is not None and getattr(hub, 'google_oauth', None) else {}
+    voice_pkgs = _probe_voice_packages()
+    mcp_conns = []
+    if mcp_host is not None and hasattr(mcp_host, 'list'):
+        try:
+            mcp_conns = list((mcp_host.list() or {}).get('connections') or [])
+        except Exception:
+            mcp_conns = []
+
+    def _entry(pid: str, title: str, status: str, detail: str, missing: list[str], extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        out = {
+            'id': pid,
+            'title': title,
+            'status': status,
+            'connected': status == 'CONNECTED_VERIFIED',
+            'detail': detail,
+            'missing_requirements': missing,
+        }
+        if extra:
+            out.update(extra)
+        return out
+
+    gh = by_id.get('bin:gh') or {}
+    blender = by_id.get('bin:blender') or {}
+    freecad = by_id.get('bin:freecad') or {}
+    comfy = by_id.get('local:comfyui') or {}
+    n8n = by_id.get('local:n8n') or {}
+    ffmpeg = by_id.get('bin:ffmpeg') or {}
+    agy = by_id.get('bin:antigravity') or {}
+    codex = by_id.get('bin:codex') or {}
+    claude = by_id.get('bin:claude_code') or {}
+    figma = by_id.get('app:figma') or {}
+    notion = by_id.get('app:notion') or {}
+    vaults = [it for it in local['items'] if it['kind'] == 'obsidian_vault']
+
+    if ollama_verified and ollama_expired:
+        ol_status = 'PARTIAL_AUTH_EXPIRED'
+        ol_detail = f'{len(ollama_verified)} verificada(s), {len(ollama_expired)} con HTTP 401 ({", ".join(c["name"] for c in ollama_expired)})'
+        ol_missing = [f'Reautenticar {", ".join(c["name"] for c in ollama_expired)} en Ajustes → Proveedores']
+    elif ollama_verified:
+        ol_status = 'CONNECTED_VERIFIED'
+        ol_detail = f'{len(ollama_verified)} conexión(es) verificada(s) HTTP 200'
+        ol_missing = []
+    elif ollama_expired:
+        ol_status = 'AUTH_EXPIRED'
+        ol_detail = f'HTTP 401 en {", ".join(c["name"] for c in ollama_expired)}'
+        ol_missing = ['Reautenticar credencial Ollama Cloud en Ajustes → Proveedores']
+    else:
+        ol_status = 'NEEDS_AUTH' if not probe_network else 'NOT_CONFIGURED'
+        ol_detail = 'Sin verificación de red ejecutada' if not probe_network else 'Sin conexiones Ollama Cloud verificadas'
+        ol_missing = ['Configurar y verificar API key de Ollama Cloud en Vault']
+
+    platforms = [
+        _entry('ollama_cloud', 'Ollama Cloud', ol_status, ol_detail, ol_missing, {'connections': ollama_conns}),
+        _entry(
+            'google_workspace', 'Google Workspace',
+            'CONNECTED_VERIFIED' if google_status.get('connected') else 'NEEDS_AUTH',
+            'OAuth PKCE activo en Vault DPAPI' if google_status.get('connected') else 'Pendiente de autorización OAuth PKCE',
+            [] if google_status.get('connected') else ['Autorizar Google OAuth PKCE en Centro Universal de Conexiones'],
+        ),
+        _entry(
+            'github', 'GitHub',
+            'INSTALLED_LOCAL' if gh.get('status') == 'installed' else 'NEEDS_AUTH',
+            f'CLI detectado: {gh.get("endpoint_url")}' if gh.get('status') == 'installed' else 'CLI `gh` no instalado',
+            ['Verificar `gh auth status` o conectar GitHub MCP'],
+        ),
+        _entry(
+            'figma', 'Figma',
+            'INSTALLED_LOCAL' if figma.get('status') == 'installed' else 'NEEDS_AUTH',
+            'App de escritorio instalada' if figma.get('status') == 'installed' else 'No detectado localmente',
+            ['Configurar token personal de Figma en Vault o MCP remoto'],
+        ),
+        _entry(
+            'notion', 'Notion',
+            'INSTALLED_LOCAL' if notion.get('status') == 'installed' else 'NEEDS_AUTH',
+            'App de escritorio instalada' if notion.get('status') == 'installed' else 'No detectado localmente',
+            ['Configurar token de integración Notion en Vault o MCP remoto'],
+        ),
+        _entry(
+            'obsidian', 'Obsidian',
+            'INSTALLED_LOCAL' if vaults else 'NOT_INSTALLED',
+            f'{len(vaults)} vault(s) local(es) detectado(s)' if vaults else 'Sin vaults detectados en %APPDATA%\\obsidian\\obsidian.json',
+            [] if vaults else ['Instalar Obsidian o autorizar carpeta de notas local'],
+            {'vaults': [v['endpoint_url'] for v in vaults]},
+        ),
+        _entry(
+            'blender', 'Blender',
+            'INSTALLED_LOCAL' if blender.get('status') == 'installed' else 'NOT_INSTALLED',
+            blender.get('endpoint_url') or 'No encontrado en PATH ni Program Files',
+            [] if blender.get('status') == 'installed' else ['Instalar Blender para exportación GLB/render local'],
+        ),
+        _entry(
+            'freecad', 'FreeCAD',
+            'INSTALLED_LOCAL' if freecad.get('status') == 'installed' else 'NOT_INSTALLED',
+            freecad.get('endpoint_url') or 'No encontrado en PATH ni Program Files',
+            [] if freecad.get('status') == 'installed' else ['Instalar FreeCAD para CAD paramétrico STEP/STL'],
+        ),
+        _entry(
+            'comfyui', 'ComfyUI',
+            'CONNECTED_VERIFIED' if comfy.get('status') == 'running' else 'OFFLINE',
+            'Servidor local activo en 127.0.0.1:8188' if comfy.get('status') == 'running' else 'No escucha en 127.0.0.1:8188',
+            [] if comfy.get('status') == 'running' else ['Iniciar servidor local ComfyUI si se desean nodos locales'],
+        ),
+        _entry(
+            'n8n', 'n8n',
+            'CONNECTED_VERIFIED' if n8n.get('status') == 'running' else 'OFFLINE',
+            'Servidor local activo en 127.0.0.1:5678' if n8n.get('status') == 'running' else 'No escucha en 127.0.0.1:5678',
+            [] if n8n.get('status') == 'running' else ['Iniciar n8n local o configurar webhook autorizado'],
+        ),
+        _entry(
+            'ffmpeg', 'FFmpeg',
+            'INSTALLED_LOCAL' if ffmpeg.get('status') == 'installed' else 'NOT_INSTALLED',
+            ffmpeg.get('endpoint_url') or 'No encontrado en PATH',
+            [] if ffmpeg.get('status') == 'installed' else ['Instalar FFmpeg'],
+        ),
+        _entry(
+            'antigravity', 'Antigravity (agy)',
+            'INSTALLED_LOCAL' if agy.get('status') == 'installed' else 'NOT_INSTALLED',
+            agy.get('endpoint_url') or 'CLI agy no encontrado',
+            [] if agy.get('status') == 'installed' else ['Instalar Antigravity CLI (`agy`)'],
+        ),
+        _entry(
+            'codex', 'Codex CLI',
+            'INSTALLED_LOCAL' if codex.get('status') == 'installed' else 'NOT_INSTALLED',
+            codex.get('endpoint_url') or 'CLI codex no encontrado',
+            ['Mantener reserva AX Connect 30%'],
+        ),
+        _entry(
+            'claude_code', 'Claude Code',
+            'INSTALLED_LOCAL' if claude.get('status') == 'installed' else 'NOT_INSTALLED',
+            claude.get('endpoint_url') or 'CLI claude no encontrado',
+            [] if claude.get('status') == 'installed' else ['Instalar Claude Code CLI'],
+        ),
+        _entry(
+            'voice_services', 'Servicios de voz',
+            'INSTALLED_LOCAL' if voice_pkgs.get('faster_whisper') and voice_pkgs.get('sounddevice') else 'NEEDS_AUTH',
+            f'faster_whisper={voice_pkgs.get("faster_whisper")}, webrtcvad={voice_pkgs.get("webrtcvad")}, sounddevice={voice_pkgs.get("sounddevice")}',
+            ['Servicios cloud facturables (ElevenLabs/Gemini Live) requieren autorización explícita'],
+            {'packages': voice_pkgs},
+        ),
+        _entry(
+            'creative_providers', 'Proveedores creativos',
+            'CONNECTED_VERIFIED' if comfy.get('status') == 'running' else 'NEEDS_AUTH',
+            'ComfyUI local activo' if comfy.get('status') == 'running' else 'Requiere clave en Vault (Runway/Veo/Kling) o ComfyUI local',
+            ['Autorizar proveedor creativo en Vault (auto-compra desactivada)'],
+        ),
+        _entry(
+            'mcp_tools', 'Herramientas MCP',
+            'CONNECTED_VERIFIED' if any(c.get('status') == 'connected' for c in mcp_conns) else 'OFFLINE',
+            f'{len(mcp_conns)} servidor(es) configurado(s), {sum(1 for c in mcp_conns if c.get("status") == "connected")} conectado(s)',
+            [] if any(c.get('status') == 'connected' for c in mcp_conns) else ['Conectar un servidor MCP desde Acceso rápido'],
+        ),
+    ]
+    return {
+        'scanned_at': time.time(),
+        'total_platforms': len(platforms),
+        'verified_count': sum(1 for p in platforms if p['status'] == 'CONNECTED_VERIFIED'),
+        'installed_local_count': sum(1 for p in platforms if p['status'] == 'INSTALLED_LOCAL'),
+        'platforms': platforms,
+        'local_scan': local,
     }

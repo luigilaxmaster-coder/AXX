@@ -12,6 +12,7 @@ from ctypes import wintypes as W
 import io
 import os
 import threading
+import time
 from typing import Any
 
 from PIL import Image
@@ -21,6 +22,30 @@ DIB_RGB_COLORS = 0
 BI_RGB = 0
 SRCCOPY = 0x00CC0020
 CAPTUREBLT = 0x40000000
+GA_ROOT = 2
+MONITOR_DEFAULTTONEAREST = 2
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
+MIN_VISIBLE_RATIO_FOR_SCREEN_BLT = 0.8
+
+_GEN_LOCK = threading.Lock()
+_CAPTURE_GENERATION = 0
+
+
+def _next_capture_generation() -> int:
+    global _CAPTURE_GENERATION
+    with _GEN_LOCK:
+        _CAPTURE_GENERATION += 1
+        return _CAPTURE_GENERATION
+
+
+def _process_name_for_pid(pid: int) -> str | None:
+    if not pid or pid <= 0:
+        return None
+    try:
+        import psutil  # type: ignore
+        return psutil.Process(int(pid)).name()
+    except Exception:
+        return None
 
 
 class _BitmapInfoHeader(C.Structure):
@@ -90,6 +115,16 @@ def _win32_gdi():
         user.GetWindowThreadProcessId.restype = W.DWORD
         user.SetThreadDpiAwarenessContext.argtypes = [C.c_void_p]
         user.SetThreadDpiAwarenessContext.restype = C.c_void_p
+        user.GetForegroundWindow.argtypes = []
+        user.GetForegroundWindow.restype = W.HWND
+        user.WindowFromPoint.argtypes = [W.POINT]
+        user.WindowFromPoint.restype = W.HWND
+        user.GetAncestor.argtypes = [W.HWND, W.UINT]
+        user.GetAncestor.restype = W.HWND
+        user.MonitorFromWindow.argtypes = [W.HWND, W.DWORD]
+        user.MonitorFromWindow.restype = W.HMONITOR
+        user.GetDpiForWindow.argtypes = [W.HWND]
+        user.GetDpiForWindow.restype = W.UINT
         gdi.CreateCompatibleDC.argtypes = [W.HDC]
         gdi.CreateCompatibleDC.restype = W.HDC
         gdi.CreateDIBSection.argtypes = [W.HDC, C.POINTER(_BitmapInfo), W.UINT, C.POINTER(C.c_void_p), W.HANDLE, W.DWORD]
@@ -106,6 +141,150 @@ def _win32_gdi():
         gdi.GdiFlush.restype = W.BOOL
         _GDI_CACHE = (user, gdi)
         return _GDI_CACHE
+
+
+def _dwm_extended_bounds(hwnd: Any, fallback: dict[str, int]) -> dict[str, int]:
+    """Return DWM visible frame bounds (excluding invisible resize shadows) when available."""
+    try:
+        dwmapi = C.WinDLL('dwmapi', use_last_error=True)
+        get_attr = dwmapi.DwmGetWindowAttribute
+        get_attr.argtypes = [W.HWND, W.DWORD, C.c_void_p, W.DWORD]
+        get_attr.restype = C.c_long
+        rect = W.RECT()
+        hr = get_attr(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, C.byref(rect), C.sizeof(rect))
+        if hr == 0 and rect.right > rect.left and rect.bottom > rect.top:
+            return {
+                'x': int(rect.left),
+                'y': int(rect.top),
+                'width': int(rect.right - rect.left),
+                'height': int(rect.bottom - rect.top),
+            }
+    except Exception:
+        pass
+    return dict(fallback)
+
+
+def get_window_provenance(window_id: int, expected_pid: int | None = None, *, user: Any = None) -> dict[str, Any]:
+    """Collect read-only Win32 identity, monitor, DPI, foreground, and DWM frame provenance."""
+    if user is None:
+        user, _ = _win32_gdi()
+    hwnd = W.HWND(int(window_id))
+    rect = W.RECT()
+    if not user.GetWindowRect(hwnd, C.byref(rect)):
+        raise OSError('GetWindowRect falló')
+    bounds = {
+        'x': int(rect.left),
+        'y': int(rect.top),
+        'width': int(rect.right - rect.left),
+        'height': int(rect.bottom - rect.top),
+    }
+    visible_bounds = _dwm_extended_bounds(hwnd, bounds)
+    actual_pid = W.DWORD()
+    user.GetWindowThreadProcessId(hwnd, C.byref(actual_pid))
+    fg_raw = user.GetForegroundWindow()
+    fg_hwnd = int(fg_raw) if fg_raw else 0
+    mon_raw = user.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+    monitor_id = int(mon_raw) if mon_raw else 0
+    try:
+        dpi = int(user.GetDpiForWindow(hwnd) or 96)
+    except Exception:
+        dpi = 96
+    pid_val = int(actual_pid.value)
+    return {
+        'window_id': int(window_id),
+        'pid': pid_val,
+        'pid_matches': True if expected_pid is None else pid_val == int(expected_pid),
+        'window_bounds': bounds,
+        'visible_bounds': visible_bounds,
+        'foreground_window_id': fg_hwnd,
+        'is_foreground': fg_hwnd == int(window_id),
+        'monitor_id': monitor_id,
+        'dpi': dpi,
+    }
+
+
+def verify_window_surface_ownership(
+    window_id: int,
+    expected_pid: int,
+    bounds: dict[str, int] | None = None,
+    *,
+    user: Any = None,
+    sample_grid: int = 3,
+    min_visible_ratio: float = MIN_VISIBLE_RATIO_FOR_SCREEN_BLT,
+    process_name_fn=None,
+) -> dict[str, Any]:
+    """Verify via Win32 Z-order hit-testing that expected_pid owns the visible desktop pixels.
+
+    Used BEFORE any screen-DC BitBlt fallback so an occluded window (e.g. AXX behind Chrome)
+    fails closed instead of returning another application's pixels stamped with AXX's HWND/PID.
+    """
+    if user is None:
+        user, _ = _win32_gdi()
+    if process_name_fn is None:
+        process_name_fn = _process_name_for_pid
+    hwnd = W.HWND(int(window_id))
+    prov = get_window_provenance(window_id, expected_pid, user=user)
+    target_bounds = bounds if isinstance(bounds, dict) and bounds.get('width', 0) > 0 and bounds.get('height', 0) > 0 else prov['visible_bounds']
+    if isinstance(bounds, dict) and prov.get('visible_bounds'):
+        # Prefer DWM visible bounds (no invisible drop shadow) clamped inside requested bounds.
+        vb = prov['visible_bounds']
+        if vb['width'] > 0 and vb['height'] > 0:
+            target_bounds = vb
+
+    grid = max(2, int(sample_grid))
+    x0 = int(target_bounds['x'])
+    y0 = int(target_bounds['y'])
+    w = int(target_bounds['width'])
+    h = int(target_bounds['height'])
+    pad_x = max(1, int(w * 0.12))
+    pad_y = max(1, int(h * 0.12))
+    xs = [x0 + pad_x + int((w - 2 * pad_x) * i / max(1, grid - 1)) for i in range(grid)]
+    ys = [y0 + pad_y + int((h - 2 * pad_y) * j / max(1, grid - 1)) for j in range(grid)]
+
+    owned = 0
+    total = 0
+    occluders_by_key: dict[tuple[int, int], dict[str, Any]] = {}
+    for py in ys:
+        for px in xs:
+            total += 1
+            hit = user.WindowFromPoint(W.POINT(int(px), int(py)))
+            if not hit:
+                occluders_by_key[(0, 0)] = {'hwnd': 0, 'pid': 0, 'process_name': 'unknown'}
+                continue
+            root = user.GetAncestor(hit, GA_ROOT) or hit
+            hit_pid = W.DWORD()
+            user.GetWindowThreadProcessId(root, C.byref(hit_pid))
+            r_hwnd = int(root)
+            r_pid = int(hit_pid.value)
+            if r_pid == int(expected_pid):
+                owned += 1
+            else:
+                key = (r_hwnd, r_pid)
+                if key not in occluders_by_key:
+                    occluders_by_key[key] = {
+                        'hwnd': r_hwnd,
+                        'pid': r_pid,
+                        'process_name': process_name_fn(r_pid) or f'pid:{r_pid}',
+                    }
+
+    visible_ratio = round(owned / max(1, total), 4)
+    occluding = list(occluders_by_key.values())
+    z_order_verified = bool(not occluding and visible_ratio >= float(min_visible_ratio))
+    return {
+        'window_id': int(window_id),
+        'expected_pid': int(expected_pid),
+        'owned_points': owned,
+        'total_points': total,
+        'visible_ratio': visible_ratio,
+        'min_visible_ratio': float(min_visible_ratio),
+        'z_order_verified': z_order_verified,
+        'occluding_windows': occluding,
+        'foreground_window_id': prov['foreground_window_id'],
+        'is_foreground': prov['is_foreground'],
+        'monitor_id': prov['monitor_id'],
+        'dpi': prov['dpi'],
+        'visible_bounds': prov['visible_bounds'],
+    }
 
 
 class _ReusableDib:
@@ -258,24 +437,63 @@ def capture_window_fast(
             raise ValueError('La geometría cambió durante la captura; observa de nuevo.')
         if bounds['width'] <= 0 or bounds['height'] <= 0:
             raise ValueError('La ventana tiene dimensiones nulas.')
+        generation = _next_capture_generation()
+        provenance = get_window_provenance(int(window_id), int(expected_pid), user=user)
+        execution_context = {
+            'thread_id': threading.get_ident(),
+            'dpi_awareness': 'per_monitor_v2',
+            'captured_at_monotonic': round(time.monotonic(), 4),
+        }
+
+        def _require_unoccluded_for_screen_blt() -> dict[str, Any]:
+            ownership = verify_window_surface_ownership(
+                int(window_id), int(expected_pid), bounds, user=user
+            )
+            if not ownership['z_order_verified']:
+                occluders = ', '.join(
+                    f"{o['process_name']}(pid={o['pid']},hwnd={o['hwnd']})"
+                    for o in ownership['occluding_windows']
+                ) or 'unknown'
+                raise ValueError(
+                    f"CAPTURE_OCCLUDED_BY_OTHER_WINDOW: visible_ratio={ownership['visible_ratio']:.2f}, "
+                    f"target_pid={int(expected_pid)}, occluders=[{occluders}]"
+                )
+            return ownership
+
         dib = _thread_dib(user, gdi)
         reused = dib.ensure_size(bounds['width'], bounds['height'])
         printed = bool(user.PrintWindow(hwnd, dib.dc, PW_RENDERFULLCONTENT))
         method = 'print_window'
+        surface_isolated = True
+        z_order_verified = True
+        ownership: dict[str, Any] | None = None
         if not printed:
+            ownership = _require_unoccluded_for_screen_blt()
             if not gdi.BitBlt(dib.dc, 0, 0, bounds['width'], bounds['height'], dib.screen, bounds['x'], bounds['y'], SRCCOPY | CAPTUREBLT):
                 raise OSError('PrintWindow y BitBlt fallaron')
             method = 'bitblt'
+            surface_isolated = False
         image, is_black = dib.to_image()
         if is_black:
-            # Retry once with BitBlt in case a layered/GPU surface ignored PrintWindow
-            if method == 'print_window' and gdi.BitBlt(
-                dib.dc, 0, 0, bounds['width'], bounds['height'], dib.screen, bounds['x'], bounds['y'], SRCCOPY | CAPTUREBLT
-            ):
-                image, is_black = dib.to_image()
-                method = 'bitblt_fallback'
+            # Retry once with BitBlt ONLY if the target window actually owns the visible pixels.
+            if method == 'print_window':
+                ownership = _require_unoccluded_for_screen_blt()
+                if gdi.BitBlt(
+                    dib.dc, 0, 0, bounds['width'], bounds['height'], dib.screen, bounds['x'], bounds['y'], SRCCOPY | CAPTUREBLT
+                ):
+                    image, is_black = dib.to_image()
+                    method = 'bitblt_fallback'
+                    surface_isolated = False
             if is_black:
                 raise ValueError('La captura nativa devolvió una imagen negra.')
+        # Re-verify identity, geometry, monitor, and DPI after pixel read.
+        after_prov = get_window_provenance(int(window_id), int(expected_pid), user=user)
+        if (not after_prov['pid_matches']
+                or uia.process_started(expected_pid) != expected_birth
+                or after_prov['window_bounds'] != bounds
+                or after_prov['monitor_id'] != provenance['monitor_id']
+                or after_prov['dpi'] != provenance['dpi']):
+            raise ValueError('CAPTURE_CONTEXT_CHANGED: la identidad, geometría, monitor o DPI cambió durante la captura.')
         if cancelled is not None and cancelled.is_set():
             raise ValueError('Captura cancelada.')
         if max(image.size) > max_side:
@@ -288,6 +506,15 @@ def capture_window_fast(
             'pid': int(expected_pid),
             'process_started': expected_birth,
             'window_bounds': bounds,
+            'visible_bounds': after_prov['visible_bounds'],
+            'monitor_id': after_prov['monitor_id'],
+            'dpi': after_prov['dpi'],
+            'foreground_window_id': after_prov['foreground_window_id'],
+            'capture_generation': generation,
+            'execution_context': execution_context,
+            'surface_isolated': surface_isolated,
+            'z_order_verified': z_order_verified,
+            'surface_ownership': ownership,
             'width': image.width,
             'height': image.height,
             'jpeg': base64.b64encode(jpeg_bytes).decode('ascii'),
