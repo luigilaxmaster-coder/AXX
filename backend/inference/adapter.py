@@ -402,6 +402,7 @@ class InferenceAdapter:
                 return False
             with req.lock:
                 if req.completed or req.terminal_state:
+                    self.cancelled_early.append(request_id)  # that call is over; its next tool round must not start
                     return False
                 req.cancelled, req.terminal_state = True, 'CANCELLED'
                 proc, job = req.process, req.job

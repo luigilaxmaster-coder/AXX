@@ -1821,9 +1821,12 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 request_id = body.get('request_id')
                 if not isinstance(request_id, str):
                     raise ValueError('request_id is required')
-                if self.provider:
-                    self.provider.cancel(request_id)
                 cancelled = self.adapter.cancel(request_id)
+                if self.provider:
+                    try:
+                        self.provider.cancel(request_id)
+                    except ProviderError as exc:
+                        if exc.code != 'NOT_FOUND': raise  # the cloud was answering it, not AX Connect
                 if body.get('axx_tools') is True and self.connect:
                     receipt = self.connect.cancel_task(chat_tools.operation_id(request_id))
                     cancelled = cancelled or receipt.get('cancel_requested') is True

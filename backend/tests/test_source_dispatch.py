@@ -116,6 +116,17 @@ class SourceDispatchTests(unittest.TestCase):
         self.assertFalse(self.adapter.active_requests)
         self.assertFalse(self.adapter.conversation_locks)
 
+    def test_cancelling_between_two_tool_rounds_stops_the_next_one(self):
+        from backend.inference.adapter import ActiveRequest
+        over = ActiveRequest('ronda', time.monotonic() + 60); over.completed = True
+        self.adapter.active_requests['ronda'] = over
+        self.assertFalse(self.adapter.cancel('ronda'))
+        self.adapter.active_requests.pop('ronda')
+        with patch('backend.inference.adapter.spawn_managed_process') as spawn:
+            result = self.adapter.route({'request_id': 'ronda', 'messages': [{'role': 'user', 'content': 'synthetic'}]})
+        self.assertEqual(result['error']['code'], 'CANCELLED')
+        spawn.assert_not_called()
+
     def test_a_question_waits_for_the_one_it_replaces_only_if_that_was_cancelled(self):
         import threading
         from backend.inference.adapter import ActiveRequest

@@ -436,6 +436,25 @@ def check_main(page, base):
     }""")
     assert len(heard['loud']) == 2 and heard['loud'][1].startswith('No pude responderte'), heard
     assert heard['muted'] == [], heard
+    # What he cut, or what failed, reaches the next question marked as unanswered; a half answer is kept.
+    history = page.evaluate("""async () => {
+      const c=Axx.companion, brain=c.brain.chat, speak=c.speakReply, saved=c.data.messages, sent=[];
+      const ask=(text,chat)=>{c.brain.chat=chat;return Object.getPrototypeOf(c).send.call(c,text,
+        {source:'voice',liveRoute:{available:true,route:'R1',model:'m',provider_name:'p'}});};
+      const cut=words=>(p,m,signal,onDelta)=>new Promise((_,no)=>{if(words)onDelta(words);
+        signal.addEventListener('abort',()=>no(new DOMException('x','AbortError')));setTimeout(()=>c.pending.abort(),50);});
+      try {
+        c.speakReply=()=>{}; c.data.messages=[];
+        await ask('Explícame qué son las mareas',cut(''));
+        await ask('Explícame qué es la gravedad',cut('La gravedad atrae'));
+        await ask('Explícame por qué llueve tanto',async()=>{throw new Error('sin red');});
+        await ask('Explícame qué es un eclipse',async(p,m)=>{sent.push(p.max_tokens,...m.slice(1).map(x=>x.content));return {text:'ok',route:{model:'m'}};});
+        return sent;
+      } finally {c.brain.chat=brain;c.speakReply=speak;c.data.messages=saved;}
+    }""")
+    assert history[:7] == [1200, 'Explícame qué son las mareas', '(Esto quedó sin contestar.)', 'Explícame qué es la gravedad',
+                           'La gravedad atrae', 'Explícame por qué llueve tanto', '(Esto quedó sin contestar.)'], history
+    assert len(history) == 8 and history[7].startswith('Explícame qué es un eclipse'), history
     return page.evaluate('() => window.__fflTest.requests.length')
 
 

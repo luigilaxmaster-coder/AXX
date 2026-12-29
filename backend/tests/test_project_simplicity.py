@@ -89,6 +89,15 @@ class IntelligenceProfileTests(unittest.TestCase):
              'capabilities': ['text'], 'tasks': ['chat']},
         ]}
 
+    def test_a_confirmation_names_what_was_done(self):
+        from backend import simplicity
+        said = lambda command, **receipt: simplicity.local_reply_text('Orden', command, {'state': 'succeeded', 'command_id': command, **receipt})
+        with patch.object(simplicity, 'verified_command_receipt', return_value=True):
+            self.assertEqual(said('axx.desktop.open_app', output={'label': 'Calculadora'}), 'Listo, abrí Calculadora.')
+            self.assertEqual(said('axx.desktop.window.close', inputs={'expected_title': 'Carta - Bloc de notas'}), 'Listo, cerré Bloc de notas.')
+            self.assertEqual(said('axx.desktop.window.close'), 'Listo, cerré la ventana solicitada.')
+            self.assertEqual(said('axx.desktop.media_key', inputs={'key': 'VolumeUp'}), 'Listo, subí el volumen.')
+
     def test_spaced_provider_ref_resolves_to_real_connection(self):
         self.assertEqual(resolve_provider_name(self.config(), 'axx-11'), 'axx 11')
 

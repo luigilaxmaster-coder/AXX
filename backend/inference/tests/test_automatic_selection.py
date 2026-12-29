@@ -515,6 +515,23 @@ class AutomaticSelectionTests(unittest.TestCase):
         self.assertTrue(result['ok'], result)
         self.assertEqual([payload['max_tokens'] for _, payload in self.calls], [512, 4096])
 
+    def test_a_model_that_stops_without_a_word_is_asked_once_more(self):
+        self.config['providers'] = [self.provider('r')]
+        adapter = self.adapter()
+        silent = {'choices': [{'message': {'role': 'assistant', 'content': ''}, 'finish_reason': 'stop'}]}
+        spoken = {'choices': [{'message': {'role': 'assistant', 'content': 'listo'}, 'finish_reason': 'stop'}]}
+        def transport(provider, payload, timeout):
+            self.calls.append((provider['name'], dict(payload)))
+            return copy.deepcopy(silent if len(self.calls) == 1 else spoken)
+        adapter.router.transport = transport
+        result = self.request(adapter)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(result['message']['content'], 'listo')
+        self.assertEqual([len(payload['messages']) for _, payload in self.calls], [1, 2])
+        self.calls.clear(); spoken['choices'][0]['message']['content'] = ''
+        self.assertFalse(self.request(adapter, upstream_attempt_budget=2)['ok'])
+        self.assertEqual(len(self.calls), 2)
+
     def test_explicit_budget_is_not_expanded_after_a_length_stop(self):
         self.config['providers'] = [self.provider('r', max_output_tokens=8192)]
         self.responses['r'] = {'choices': [{'message': {'role': 'assistant', 'content': ''}, 'finish_reason': 'length'}]}

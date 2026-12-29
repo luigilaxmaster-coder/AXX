@@ -427,7 +427,7 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
       assert.equal(turn.requests[0].model, model);
       assert.equal(turn.requests[0].provider_name, 'contract-fixture');
       assert.equal(turn.requests[0].stream, false);
-      assert.equal(turn.requests[0].max_tokens === 384, voice, name + ' must apply voice brevity only to an explicit voice turn');
+      assert.equal(turn.requests[0].max_tokens === 1200, voice, name + ' must apply voice brevity only to an explicit voice turn');
       assert.equal(turn.requests[0].messages[0].content, 'Controlled prompt contract: '+(voice?'voice':'conversation'));
       assert(turn.messages.some(message => message.role === 'user' && message.text === turn.text));
       assert(turn.messages.some(message => message.role === 'assistant' && message.text === 'Contract fixture response' && message.model === model && message.status === 'complete'), name + ' must finish with the actual model response');

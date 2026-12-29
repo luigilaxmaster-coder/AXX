@@ -1701,9 +1701,12 @@ class Router:
                     # A reasoning model can spend a small adaptive target (vision 512, tools 256)
                     # entirely on thinking and return no text. Retry this provider once with room,
                     # as a separately admitted and counted attempt; otherwise fail as before.
-                    roomier = reasoning_headroom(request, payload, p) if getattr(empty, 'finish_reason', None) == 'length' else None
+                    cut = getattr(empty, 'finish_reason', None) == 'length'
+                    roomier = reasoning_headroom(request, payload, p) if cut else None
+                    # Others simply stop without a word, mostly after a tool: they answer when asked once more.
+                    silent = not cut and getattr(empty, 'answered', False)
                     remaining = deadline_time - time.monotonic()
-                    if roomier is None or remaining <= 1 or attempt_budget_used + attempt_cost > attempt_limit:
+                    if roomier is None and not silent or remaining <= 1 or attempt_budget_used + attempt_cost > attempt_limit:
                         raise
                     if source_profile_ids is not None:
                         source_attempt_guard(profile_id(p))
@@ -1712,7 +1715,10 @@ class Router:
                     attempts += 1
                     attempt_budget_used += attempt_cost
                     accounting.update(upstream_attempts=attempts, attempt_budget_used=attempt_budget_used)
-                    payload['max_tokens'] = roomier
+                    if silent:
+                        payload['messages'] = [*payload['messages'], {'role': 'user', 'content': 'Tu respuesta llegó vacía. Contesta ahora.'}]
+                    else:
+                        payload['max_tokens'] = roomier
                     resp = self.transport(p, payload, timeout=min(call_timeout, remaining), **transport_options)
                     validated_resp = self._validate_response_message(resp)
                 if structured and _local_choice(p, request):
