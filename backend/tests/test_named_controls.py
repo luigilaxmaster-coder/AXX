@@ -3,10 +3,13 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from backend.actions import desktop_input, windows_automation as uia
+import base64
+from backend.actions import artifact_verification, desktop_input, native_capture, windows_automation as uia
 from backend.actions.computer_tools import ComputerTool
 from backend.actions.windows_automation import UncertainEffect
-from backend.live.runtime_adapter import LiveActionRuntime
+from backend import simplicity
+from backend.live.runtime_adapter import LiveActionRuntime, place
+from backend.live.task import describe
 from backend.tests import live_orders_world as fixture
 from backend.workspaces import auto_window
 
@@ -179,6 +182,7 @@ class OneWindow(unittest.TestCase):
         self.hands = LiveActionRuntime(None)
         for target, name, value in ((auto_window, 'resolve_window', lambda *a, **k: {'status': 'FOUND', 'window': self.window}),
                                     (auto_window, 'list_candidates', lambda *a, **k: [self.window] * 25),
+                                    (native_capture, 'capture_window_fast', MagicMock(side_effect=ValueError('sin captura'))),
                                     (uia, 'find_named', lambda *a, **k: observed(*self.rows))):
             mock = patch.object(target, name, value); mock.start(); self.addCleanup(mock.stop)
 
@@ -187,7 +191,8 @@ class OneWindow(unittest.TestCase):
                       {**BUTTON, 'control_id': 'f' * 64, 'name': 'Silencio', 'state': {'Toggle': 'On'}}]
         seen = self.hands.look('chat')
         self.assertEqual([row['value'] for row in seen['controls']], ['', '', '', 'Santiago', ''])
-        self.assertEqual(seen['controls'][0], {'n': 1, 'control_id': 'a' * 64, 'type': 'Button', 'name': 'Enviar', 'value': '', 'state': '', 'enabled': True})
+        self.assertEqual(seen['controls'][0], {'n': 1, 'control_id': 'a' * 64, 'type': 'Button', 'name': 'Enviar', 'automation_id': '', 'place': 'arriba izquierda',
+                                                'value': '', 'state': '', 'enabled': True})
         self.assertEqual((seen['controls'][4]['state'], len(seen['windows']), seen['truncated'], seen['window']['program']), ('activado', 20, False, 'rara.exe'))
         self.assertNotIn('123', str(seen))
 
@@ -211,9 +216,59 @@ class OneWindow(unittest.TestCase):
                 self.hands.look('chat')
                 self.assertIn('ese lo pulsas tú', self.hands._click({'control_id': 'a' * 64, 'name': name}, 'chat')['error'])
 
-        self.rows[0] = {**BUTTON, 'name': ''}
-        self.hands.look('chat')
-        self.assertIn('ese lo pulsas tú', self.hands._click({'control_id': 'a' * 64, 'name': ''}, 'chat')['error'])
+        for name, inner in (('', 'btnPay'), ('', 'delete-account'), ('Continuar', 'checkoutButton'), ('', 'showPassword')):
+            with self.subTest(inner=inner):
+                self.rows[0] = {**BUTTON, 'name': name, 'automation_id': inner}
+                self.hands.look('chat')
+                self.assertIn('ese lo pulsas tú', self.hands._click({'control_id': 'a' * 64, 'name': name}, 'chat')['error'])
+
+    def test_a_control_without_a_name_is_known_by_its_kind_place_and_id(self):
+        self.rows[0] = {**BUTTON, 'name': '', 'automation_id': 'btnGear', 'bounds': {'x': 350, 'y': 10, 'width': 40, 'height': 20}}
+        row = self.hands.look('chat')['controls'][0]
+        self.assertEqual((row['name'], row['automation_id'], row['place']), ('', 'btnGear', 'arriba derecha'))
+        self.assertEqual(self.hands._click({'control_id': 'a' * 64, 'name': ''}, 'chat')['label'], 'control sin nombre (botón, arriba derecha)')
+        window = {'x': 0, 'y': 0, 'width': 300, 'height': 300}
+        self.assertEqual([place({'x': x, 'y': y, 'width': 0, 'height': 0}, window) for x, y in ((150, 290), (150, 150), (10, 150), (300, 300), (-9, -9))],
+                         ['abajo centro', 'centro', 'centro izquierda', 'abajo derecha', 'arriba izquierda'])
+
+    def drawn(self, *texts, error=None):
+        """A game: no controls, and these words in a picture half the size of the window."""
+        self.rows = [{**BUTTON, 'name': 'Cerrar'}]
+        lines = [{'text': text, 'box': [[100, 50 + 20 * n], [140, 50 + 20 * n], [140, 60 + 20 * n], [100, 60 + 20 * n]], 'recognizer_score': .9} for n, text in enumerate(texts)]
+        picture = {'jpeg': base64.b64encode(b'x').decode(), 'width': 200, 'height': 150, 'window_bounds': observed()['observation']['window_bounds']}
+        for target, name, value in ((native_capture, 'capture_window_fast', lambda *a, **k: picture), (uia, 'process_started', lambda pid: '1'),
+                                    (simplicity, '_observed_window', lambda window: observed()),
+                                    (artifact_verification, 'run_inspector', MagicMock(side_effect=error, return_value={'lines': lines}))):
+            mock = patch.object(target, name, value); mock.start(); self.addCleanup(mock.stop)
+
+    def test_a_window_without_controls_is_read_by_the_local_ocr(self):
+        self.drawn('Jugar', 'Comprar monedas', 'Jugar')
+        seen = self.hands.look('chat')
+        self.assertEqual([(row['n'], row['type'], row['name'], row['place']) for row in seen['controls'][1:]],
+                         [(2, 'texto', 'Jugar', 'centro'), (3, 'texto', 'Comprar monedas', 'centro'), (4, 'texto', 'Jugar', 'centro')])
+        self.assertNotIn('jpeg', str(seen))
+        press = lambda n: self.hands._click({'control_id': seen['controls'][n]['control_id'], 'name': seen['controls'][n]['name']}, 'chat')
+        self.assertEqual(press(3)['inputs'], {'window_id': 42, 'pid': 7, 'observation_id': 'seen', 'action': 'click', 'x': 240, 'y': 190})
+        self.assertIn('ese lo pulsas tú', press(2)['error'])
+        self.drawn('Pausa')
+        self.assertIn('ya no está igual', press(1)['error'])
+
+    def test_drawn_secrets_and_a_missing_reader_are_said_and_nothing_is_passed_on(self):
+        self.drawn('Contraseña', 'hunter2')
+        seen = self.hands.look('chat')
+        self.assertIn('datos privados', seen['note'])
+        self.assertNotIn('hunter2', str(seen))
+        self.drawn(error=ValueError('OCR_UNAVAILABLE'))
+        seen = self.hands.look('chat')
+        self.assertIn('no está disponible', describe(seen))
+        self.assertEqual(len(seen['controls']), 1)
+
+    def test_a_terminal_or_a_password_box_is_never_read_as_a_picture(self):
+        for title, row in (('Windows PowerShell', None), ('Ventana', {**BOX, 'name': 'Contraseña'})):
+            with self.subTest(title=title):
+                self.drawn('Jugar')
+                self.rows, self.window['title'] = [row] if row else [], title
+                self.assertNotIn('Jugar', str(self.hands.look('chat')))
 
     def test_secret_boxes_are_known_by_their_inner_names_too(self):
         for inner in ('login_password', 'txtPassword', 'cardNumber', 'card-number', 'recovery_phrase'):

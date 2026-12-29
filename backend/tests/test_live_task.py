@@ -67,7 +67,7 @@ class TaskWorld(World):
 
 class LiveTaskTests(unittest.TestCase):
     def test_which_sentences_become_tasks(self):
-        for said in ('marca la casilla de recordar', 'descarga ese archivo', 'créame una carpeta nueva', 'quiero que organices el escritorio', 'mándale un mensaje a Pedro'):
+        for said in ('encuentra el botón de guardar', 'localiza dónde está el menú de idioma', 'marca la casilla de recordar', 'descarga ese archivo', 'créame una carpeta nueva', 'quiero que organices el escritorio', 'mándale un mensaje a Pedro'):
             self.assertTrue(tasks.wants_action(said), said)
         for said in ('dime qué hora es', 'cuéntame un chiste', '¿cómo está la bolsa?', 'no marques eso', 'ayer abrí Word y se cerró', 'traduce hola al inglés', 'gracias'):
             self.assertFalse(tasks.wants_action(said), said)
@@ -201,6 +201,42 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(until(world.finished))
             self.assertEqual(world.done, [])
             self.assertFalse(world.finished()['ok'])
+
+    def test_a_control_without_a_name_is_pressed_only_after_his_yes(self):
+        with patch.dict(BUTTONS[1], name='', automation_id='btnGear'), TaskWorld({'steps': [{'press': 2}]}, mode='unrestricted') as world:
+            world.tell('abre los ajustes de esa ventana')
+            self.assertTrue(until(world.question), world.kinds())
+            self.assertIn('2. Button «» id=btnGear lugar=arriba izquierda', world.asked[0][1]['messages'][1]['content'])
+            self.assertEqual((world.question(), world.done), ('¿Le doy al control sin nombre (botón, arriba izquierda)?', []))
+            world.tell('sí')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['click:220'])
+        with patch.dict(BUTTONS[1], name='', automation_id='btnPay'), TaskWorld({'steps': [{'press': 2}]}, mode='unrestricted') as world:
+            world.tell('abre los ajustes de esa ventana')
+            self.assertTrue(until(lambda: world.question() or world.finished()), world.kinds())
+            world.tell('sí')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, [])
+
+    def test_showing_where_something_is_moves_the_pointer_and_presses_nothing(self):
+        for said in ('señala el botón de descargas', 'muéstrame dónde está el botón de descargas', 'enséñame dónde está el botón de descargas',
+                     'busca dónde está el botón de descargas'):
+            with self.subTest(said=said), TaskWorld({'steps': [{'point': 6}]}, {'done': True, 'say': 'Es ese.'}, mode='unrestricted') as world:
+                world.tell(said)
+                self.assertTrue(until(world.finished), world.kinds())
+                self.assertEqual([step for step in world.done if not step.startswith('focus:')], ['pointer.move:420|110'])
+        with TaskWorld({'steps': [{'press': 6}]}, mode='unrestricted') as world:  # A model that presses instead has to ask first.
+            world.tell('señala el botón de descargas')
+            self.assertTrue(until(world.question), world.kinds())
+            self.assertEqual((world.question(), world.done), ('¿Le doy a Descargas?', []))
+
+    def test_pointing_needs_the_same_permission_as_pressing(self):
+        for step in ('point', 'press'):
+            with self.subTest(step=step), TaskWorld({'steps': [{step: 6}]}, granted=False) as world:
+                world.tell('abre la lista de descargas')
+                self.assertTrue(until(world.finished), world.kinds())
+                self.assertEqual((world.done, world.finished()['ok']), ([], True))
+                self.assertIn('no se hizo', world.asked[1][1]['messages'][1]['content'])
 
     def test_a_task_started_by_gemini_needs_its_own_yes(self):
         with TaskWorld({'steps': [{'type': 'hola'}]}, {'done': True}, {'steps': [{'type': 'adios'}]}, mode='unrestricted') as world:
