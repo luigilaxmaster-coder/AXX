@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
+import uuid
 from typing import Any
 
 from backend.actions.windows_system import ADAPTERS as SYSTEM_ADAPTERS, owner_question
@@ -386,6 +387,23 @@ class LiveActionRuntime:
                               'state': ', '.join(_STATES[key][value] for key, value in (row.get('state') or {}).items() if value in _STATES.get(key, {})),
                               'enabled': row.get('enabled') is not False} for number, row in enumerate(rows, 1)],
                 'windows': windows, 'truncated': found is None or bool(found.get('truncated')), 'note': note}
+
+    def start_act(self, act: str, work: str) -> dict[str, Any] | None:
+        """The same mission the chat's axx_autopilot_mission creates. None when that Act is not working today: then nobody was asked anything."""
+        from backend.connect.chat_tools import start_mission
+        from backend.workspaces.spaces import ACTS
+        runtime = self._runtime()
+        pilot = getattr(runtime, 'autopilot', None)
+        if pilot is None:
+            return None
+        # Only an Act whose name the team picker knows ends up in the mission's team.
+        name = act and next((row['name'] for row in runtime.registry.list_profiles(include_disabled=False)
+                             if plain(row['name']) == plain(act) and row['name'].upper() in ACTS and not row.get('draining')), None)
+        if name is None:
+            return None
+        mission_id = 'mission-' + uuid.uuid4().hex[:12]
+        start_mission(pilot, mission_id, f'{name}: {work}' if name else work, work)
+        return {'act': name, 'state': lambda: pilot.get_mission(mission_id)['state']}
 
     def _close(self, name: str, conversation_id: str) -> dict[str, Any]:
         """Close only a window whose own program carries the name the owner said."""

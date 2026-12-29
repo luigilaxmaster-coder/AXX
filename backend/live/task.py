@@ -119,6 +119,8 @@ class Task:
         """Whether a sentence is about this task. An order AXX does by itself goes on its own way; the model only hears of it."""
         if analysis.get('reason') == 'backchannel':
             return self.resume()
+        if proto.act_order(text):
+            return False
         if proto.classify_interruption(text)['type'] == 'PAUSE':
             return self.pause()
         if self.waiting:

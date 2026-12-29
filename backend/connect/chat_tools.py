@@ -800,6 +800,11 @@ def _command_checks(runtime, policy, command_id, inputs, commands, target_identi
         cid, command_id, inputs, risk=command.get('risk'), target_identity=target_identity)}
 
 
+def start_mission(autopilot: Any, mission_id: str, goal: str, title: str) -> dict[str, Any]:
+    return autopilot.create_mission(mission_id, goal, [{'id': 'req-1', 'description': title}],
+                                    budget_usd=1.5)  # the same planning limit as a Space mission
+
+
 def _execute_omnis_tool(
     tool_name: str,
     inputs: dict[str, Any],
@@ -888,8 +893,7 @@ def _execute_omnis_tool(
             if not title:
                 raise ValueError('Se requiere title o goal para crear una misión en Autopilot')
             mid = str(inputs.get('mission_id') or f'mission-{op_id[-12:]}').strip()
-            created = ap.create_mission(mid, str(inputs.get('goal') or title), [{'id': 'req-1', 'description': title}],
-                                        budget_usd=1.5)  # the same planning limit as a Space mission
+            created = start_mission(ap, mid, str(inputs.get('goal') or title), title)
             return {'consultative': False, 'verification': 'sqlite_persisted', 'output': {'action': 'created', 'mission': created}}
         mid = str(inputs.get('mission_id') or '').strip()
         if not mid:

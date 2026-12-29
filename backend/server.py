@@ -2976,7 +2976,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             speech_getter=lambda: speech,
             config_path=config_path, start_background=True,
             reasoner=make_adapter_reasoner(adapter) if adapter is not None else None,
-            screen_reader=live_runtime.look, always_confirm=always_confirm)
+            screen_reader=live_runtime.look, always_confirm=always_confirm, act_starter=live_runtime.start_act)
         live._anticipation = anticipation
         services.append(live)
         memory_adapter = AiMemoryAdapter(start_owned=True, data_dir=state_dir / 'ai-memory')
