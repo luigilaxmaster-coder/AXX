@@ -5459,7 +5459,8 @@ var Axx;
                                 const altMsg = receipt.error?.alternative ? ' Alternativa: ' + receipt.error.alternative : '';
                                 status = 'Resultado de herramienta sin confirmar (estado ' + receipt.state + ').' + errMsg + altMsg;
                             }
-                            text = [text, status].filter(Boolean).join('\n\n');
+                            // A finished lookup adds nothing to what was already answered.
+                            if (!(text && receipt?.consultative && receipt.state === 'succeeded')) text = [text, status].filter(Boolean).join('\n\n');
                         }
                         if (data.axx_tools_status === 'unsupported') text = (text || '') + '\nHerramientas no disponibles para este modelo o modo de conexión.';
                         const reason = data.choices?.[0]?.finish_reason || (toolCalls?.length ? 'tool_calls' : '');

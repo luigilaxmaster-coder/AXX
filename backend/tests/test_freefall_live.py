@@ -1001,6 +1001,53 @@ class LiveServiceTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_a_question_that_interrupts_reaches_the_panel_after_many_interruptions(self):
+        # The panel ignores any event numbered below the last one it saw.
+        for text in ('Dime en una frase qué es la fotosíntesis.', 'No, mejor abre la calculadora.'):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                svc, broker, events, actions, clock = make_service(tmp)
+                try:
+                    session = svc.session(create_attached(svc, events))
+                    session.intent_revision, session.tracker.intent_revision = 11, 9
+                    with svc._lock:
+                        session.tts_active = True
+                        utterance = {'id': 'u', 'barge_in': True, 'generation_at_start': session.generation,
+                                     'first_voice_at': clock()}
+                        session.utterance, seen = utterance, len(events)
+                        update = session.tracker.update(text, final=True, now=clock())
+                        svc._finalize_barge_in(session, utterance, text, update)
+                    wait_for(lambda: any(e['type'] in ('followup_requested', 'action_verified') for e in events[seen:]))
+                    numbers = [e['intent_revision'] for e in events[seen:]]
+                    self.assertEqual(numbers, sorted(numbers), [(e['type'], e['intent_revision']) for e in events[seen:]])
+                finally:
+                    svc.close()
+
+    def test_talking_over_the_voice_keeps_the_words_already_heard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, clock = make_service(tmp)
+            try:
+                sid = create_attached(svc, events)
+                session = svc.session(sid)
+                seq, ms = feed_sequence(svc, sid, clock, silence=30, speech=8)
+                utterance = session.utterance
+                heard = len(utterance['pcm'])
+                svc.handle_control(sid, {'type': 'barge_in.manual', 'reason': 'local_double_talk_reader'})
+                self.assertIs(session.utterance, utterance)
+                feed_sequence(svc, sid, clock, seq, ms, speech=5)
+                self.assertGreater(len(utterance['pcm']), heard)
+                self.assertFalse(utterance['cancelled'])
+                # The stop button still drops what was coming in.
+                svc.handle_control(sid, {'type': 'barge_in.manual', 'reason': 'button'})
+                self.assertIsNone(session.utterance)
+                self.assertTrue(utterance['cancelled'])
+                # Speech noticed right after cutting AXX off reaches further back than usual.
+                seq, ms = feed_sequence(svc, sid, clock, seq + 5, ms + 100, silence=60)
+                svc.handle_control(sid, {'type': 'barge_in.manual', 'reason': 'local_double_talk_reader'})
+                feed_sequence(svc, sid, clock, seq, ms, speech=8)
+                self.assertEqual(session.utterance['pre_roll_frames'], proto.PRE_ROLL_FRAMES * 2)
+            finally:
+                svc.close()
+
     def test_barge_in_explicit_partial_correction_fences_active_operation_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             cancelled = []

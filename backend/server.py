@@ -1711,6 +1711,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             cont_gen = dict(envelope.get('generation', {}))
                             if not allow_more_tools:
                                 cont_gen.pop('tools', None)
+                                if not has_uncertain_or_approval:
+                                    # Out of tool rounds: some models return nothing unless told to answer now.
+                                    cont_messages.append({'role': 'user', 'content': 'Contesta ya con lo que tienes, sin usar más herramientas.'})
                             cont_envelope = {**envelope, 'partials': False, 'messages': cont_messages, 'generation': cont_gen}
                             try:
                                 from backend.inference.budget import InferenceCostGate

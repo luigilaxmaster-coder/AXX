@@ -1073,7 +1073,7 @@ def natural_tool_receipt(receipt: dict[str, Any] | None) -> str:
     if state == 'succeeded' and (verified_command_receipt(receipt) or
                                  (receipt.get('consultative') and 'postconditions_passed' not in receipt)):
         if receipt.get('consultative'):
-            return 'Consulta completada. Los detalles técnicos están disponibles en la tarjeta de la herramienta.'
+            return 'Lo consulté, pero me quedé sin respuesta. Repítemelo, por favor.'
         return 'Acción completada y verificada.'
     if state == 'succeeded':
         return 'La acción se entregó, pero no se confirmó el efecto final. Revísala antes de repetir.'

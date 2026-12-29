@@ -4,6 +4,9 @@ import io
 import json
 import os
 import runpy
+import subprocess
+import sys
+import threading
 from pathlib import Path
 import tempfile
 import time
@@ -78,6 +81,42 @@ class PiperSpeechTests(unittest.TestCase):
             self.assertEqual(audio.getsampwidth(), 2)
         self.assertEqual(result['engine'], 'piper-onnx')
         self.assertFalse(result['playback_verified'])
+
+    def test_interrupting_a_phrase_drops_its_sound_and_keeps_the_voice_loaded(self):
+        script = ("import base64,io,json,sys,time,wave\n"
+                  "b=io.BytesIO();w=wave.open(b,'wb');w.setparams((1,2,22050,0,'NONE',''));w.writeframes(bytes(4410));w.close()\n"
+                  "print(json.dumps({'ready':True}),flush=True)\n"
+                  "for line in sys.stdin:\n"
+                  " r=json.loads(line);time.sleep(.5)\n"
+                  " print(json.dumps({'id':r['id'],'audio_base64':base64.b64encode(b.getvalue()).decode()}),flush=True)\n")
+        started = []
+
+        def spawn(_command, **kwargs):
+            started.append(subprocess.Popen([sys.executable, '-u', '-c', script], stdin=kwargs['stdin'], stdout=kwargs['stdout']))
+            return started[-1], None
+        uri, errors = 'piper:axx-prueba-es', []
+        with tempfile.TemporaryDirectory() as directory, patch('backend.speech.piper_tts.spawn_managed_process', side_effect=spawn), \
+                patch.object(PiperSpeechService, '_models', lambda self: {uri: ('axx-prueba-es', 'Prueba', 'es-DO')}):
+            service = PiperSpeechService(Path(directory))
+            try:
+                service.synthesize({'voice': uri, 'text': 'Hola.'})
+
+                def speak():
+                    try:
+                        service.synthesize({'voice': uri, 'text': 'Esto lo vas a cortar.'})
+                    except SpeechError as error:
+                        errors.append(error.code)
+                thread = threading.Thread(target=speak)
+                thread.start()
+                time.sleep(.2)
+                self.assertEqual(service.cancel_active(), 1)
+                self.assertTrue(service.synthesize({'voice': uri, 'text': 'Y esto lo oyes.'})['audio_base64'])
+                thread.join(3)
+                self.assertEqual(errors, ['CANCELLED'])
+                self.assertEqual(len(started), 1)
+            finally:
+                service.close()
+            self.assertIsNotNone(started[0].wait(3))
 
     def test_contextual_prosody_analyzer_segments_human_registers(self):
         clauses = ProsodyAnalyzer.segment(

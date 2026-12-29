@@ -365,6 +365,7 @@ class LiveSession:
         self.task_allowed_until = 0.0
         self.yes_done: tuple[str, float] | None = None
         self.barge_in_count = 0
+        self.voice_cut_at = float('-inf')
         self.duplex_degraded = False
         self.client_info: dict[str, Any] = {}
         self.last_error: str | None = None
@@ -3106,10 +3107,18 @@ class LiveService:
             session.generation += 1
             session.intent_revision += 1
             session.barge_in_count += 1
-            self._discard_utterance(session)
-            self._invalidate_prepared(session, reason='manual_barge_in')
             # Talking over AXX's voice is not the stop button: a task goes on unless his words say otherwise.
             by_voice = message.get('reason') == 'local_double_talk_reader'
+            if by_voice:
+                session.voice_cut_at = self.clock()
+            if by_voice and (session.vad.speaking or session.utterance is None):
+                # The words that cut AXX off are the ones to hear: keep what already came in.
+                self._cancel_asr(session)
+                if session.utterance is not None:
+                    session.utterance['generation_at_start'] = session.generation
+            else:
+                self._discard_utterance(session)
+            self._invalidate_prepared(session, reason='manual_barge_in')
             cancelled = self._cancel_active_work(session, reason='voice_interrupt' if by_voice else 'manual_barge_in')
             self._emit(session, 'barge_in_detected', {'detection': 'manual', 'tts_generation': old_tts})
             self._emit(session, 'tts_stop', {'tts_generation': old_tts, 'reason': 'manual_barge_in',
@@ -3494,7 +3503,9 @@ class LiveService:
         session.last_stable_text = ''
         session.last_asr_bytes = 0
         session.last_partial_request_at = 0.0
-        pre_roll = session.ring.pre_roll(proto.PRE_ROLL_FRAMES)
+        # Over AXX's own voice the echo filter muffles his first syllables, so speech is noticed late: reach further back.
+        over_voice = event.get('during_tts') or now - session.voice_cut_at < 1
+        pre_roll = session.ring.pre_roll(proto.PRE_ROLL_FRAMES * (2 if over_voice else 1))
         pcm = bytearray()
         for frame in pre_roll:
             pcm.extend(frame['pcm'])
@@ -3531,7 +3542,7 @@ class LiveService:
                                  tts_playing=session.tts_active)
         self._emit(session, 'speech_started', {
             'utterance_id': utterance_id, 'during_tts': barge_in,
-            'pre_roll_ms': proto.PRE_ROLL_MS, 'pre_roll_frames': len(pre_roll),
+            'pre_roll_ms': len(pre_roll) * proto.FRAME_MS, 'pre_roll_frames': len(pre_roll),
             'vad_latency_ms': event.get('vad_latency_ms'), 'rms': event.get('rms'),
             'threshold': event.get('threshold'), 'tts_generation': utterance['during_tts_generation'],
         })
@@ -5469,6 +5480,9 @@ class LiveService:
             utterance['generation_at_start'] = session.generation
             corrected = str(classification.get('corrected_text') or text).strip()
             corrected_update = session.tracker.update(corrected, final=True, now=self.clock())
+            # The panel drops anything numbered before the interruption: without this the answer never reaches it.
+            self._sync_intent_revision(session, corrected_update)
+            self._contextualize_update(session, corrected_update)
             self._emit(session, 'correction_applied', {
                 'original_text': text, 'corrected_text': corrected,
                 'intent_revision': corrected_update['intent_revision'],

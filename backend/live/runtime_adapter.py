@@ -322,7 +322,7 @@ class LiveActionRuntime:
         """Close only a window whose own program carries the name the owner said."""
         from backend.workspaces import auto_window
         windows = auto_window.app_windows(name)
-        label = APPS[name][0] if name in APPS else name
+        label = simplicity._FRIENDLY_APPS.get(name) or (APPS[name][0] if name in APPS else name)
         if len(windows) == 1:
             return {'command_id': 'axx.desktop.window.close',
                     'inputs': simplicity._window_command_inputs(windows[0], expected_title=True),

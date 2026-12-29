@@ -137,8 +137,8 @@ class PiperSpeechService:
     def cancel_active(self):
         if not self._busy.locked():
             return 0
+        # A phrase takes under a second and loading the voice takes several: the worker stays and its audio is dropped.
         self._cancelled.set()
-        self._stop()
         return 1
 
     def _request(self, uri, text=None, rate=0, volume=100, timeout=90,
@@ -177,7 +177,6 @@ class PiperSpeechService:
                 self._stop()
                 raise SpeechError('PROCESS_FAILURE', 'No se pudo iniciar Piper') from None
         if self._cancelled.is_set() or not self._worker:
-            self._stop()
             raise SpeechError('CANCELLED', 'Piper speech was cancelled')
         process, _, responses = self._worker
         request_id = uuid.uuid4().hex
@@ -196,7 +195,15 @@ class PiperSpeechService:
         try:
             process.stdin.write((json.dumps(request, ensure_ascii=True) + '\n').encode('ascii'))
             process.stdin.flush()
-            response = responses.get(timeout=timeout)
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    response = responses.get(timeout=.25)
+                    break
+                except queue.Empty:
+                    if self._cancelled.is_set():
+                        deadline = min(deadline, time.monotonic() + 15)  # a stuck worker does not hold the voice for long
+                    if time.monotonic() > deadline: raise
             if not isinstance(response, dict) or response.get('id') != request_id or response.get('error'):
                 raise ValueError('Invalid or failed Piper response')
             with self._lock: self._prepared.add(uri)
@@ -435,6 +442,8 @@ class PiperSpeechService:
                             self._audio_cache.pop(next(iter(self._audio_cache)), None)
                         self._audio_cache[cache_key] = raw
                     self._write_disk_cache(disk_path, raw)
+            if self._cancelled.is_set():
+                raise SpeechError('CANCELLED', 'Piper fue interrumpido')
             if not 44 < len(raw) <= MAX_AUDIO:
                 raise ValueError('Invalid Piper WAV size')
             with wave.open(io.BytesIO(raw), 'rb') as audio:

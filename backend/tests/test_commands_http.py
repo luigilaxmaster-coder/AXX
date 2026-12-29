@@ -305,6 +305,38 @@ class CommandsHttpTests(unittest.TestCase):
         self.assertEqual([r['tool_call_id'] for r in tool_results], [c['id'] for c in calls])
         self.assertNotIn('tools', continuation.get('generation', {}))
 
+    def test_out_of_tool_rounds_the_model_is_told_to_answer_and_silence_is_admitted(self):
+        from unittest.mock import Mock, patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = Mock()
+        adapter.cost_gate = None
+        adapter.config = {'providers': [{'name': 'ollama-local', 'model': 'test', 'enabled': True, 'capabilities': ['text', 'tools']}]}
+        chat = chats.get(chats.mutate('create', {'command_mode': 'auto_safe'})['id'])
+        call = {'type': 'function', 'id': 'call_0', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}}
+        done = {'tool_call_id': 'call_0', 'state': 'succeeded', 'consultative': True, 'output': {}}
+        for final, shown in (('Son las tres.', 'Son las tres.'), ('', 'Lo consulté, pero me quedé sin respuesta. Repítemelo, por favor.')):
+            with self.subTest(final=final):
+                adapter.route.reset_mock()
+                adapter.route.side_effect = [
+                    {'ok': True, 'request_id': 'r', 'message': {'content': '', 'tool_calls': [call]}},
+                    {'ok': True, 'request_id': 'r', 'message': {'content': final}}]
+                body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'rounds-' + str(len(final)),
+                        'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+                with patch('backend.connect.chat_tools.dispatch_single', return_value=done), \
+                        patch('backend.connect.chat_tools.MAX_TOOL_ROUNDS', 1):
+                    status, result = self.request('chat', body)
+                self.assertEqual(status, 200, result)
+                self.assertEqual(result['choices'][0]['message']['content'], shown)
+                last = adapter.route.call_args_list[1].args[0]
+                self.assertNotIn('tools', last.get('generation', {}))
+                self.assertEqual(last['messages'][-1]['role'], 'user')
+                self.assertIn('Contesta ya', last['messages'][-1]['content'])
+
     def test_changed_mode_receives_one_blocked_result_per_tool(self):
         from unittest.mock import Mock, patch
         from backend.chat_store import ChatStore
