@@ -52,7 +52,7 @@
                 break;
             }
             // Until AXX has said something, a finished clause is enough to start talking.
-            const opening = first && !final && text.length > 60 && text.match(/^([\s\S]{44,}?[,;:])\s/);
+            const opening = first && !final && text.length > 32 && text.match(/^([\s\S]{24,}?[,;:])\s/);
             if (opening && opening[1].length <= limit) return opening[1].length;
             if (text.length > limit) {
                 const clause = text.slice(0, limit).match(/^([\s\S]{45,}[,;:])\s/);

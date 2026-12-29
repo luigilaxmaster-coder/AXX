@@ -6,6 +6,8 @@
 **Versión unificada (backend + frontend + manifiestos):** `0.40.0` (`python scripts/release.py check` → `PASS`)
 **Estado de entrega:** **CANDIDATO CONSTRUIDO Y VERIFICADO EN AUTOMÁTICO — PUBLICACIÓN ESTABLE E INSTALACIÓN EN ESPERA DE ACEPTACIÓN FÍSICA HUMANA Y AUTORIZACIÓN DEL PROPIETARIO**
 
+> **Superado.** La candidata `628c3f14` de este informe nunca se instaló. Las candidatas instaladas, sus hashes y las mediciones vigentes están en [PROJECT_INFINITY](PROJECT_INFINITY.md). Dos correcciones: la voz sale de la memoria a los **20 minutos** sin uso (no a los 180 s) y el E2E de interfaz usa **datos simulados**, así que es `BROWSER_FIXTURE`.
+
 ---
 
 ## 1. Gate 0 — Reconciliación del repositorio (discrepancia resuelta)

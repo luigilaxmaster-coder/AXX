@@ -311,3 +311,18 @@ Los 5 perfiles modifican realmente `live.profile` (`setup`, `tts`, `engine`) y `
   - `backend/tests/test_ultra_convergence_ecosystem.py`, `scripts/bench_piper_cold_start.py`, `scripts/bench_gemma4_multiturn.py`, `scripts/bench_dominican_asr.py`, `scripts/validate_dive_convergence_0400.py`, `scripts/run_final_0400_acceptance.py`, `docs/hyperdrive/FINAL-0400-ACCEPTANCE-PROTOCOL.md`
 - **Archivos a reconciliar con cuidado al mergear (editados por ambos desde `ee875601`):** `backend/live/dive_setup.py`, `backend/live/http_api.py`, `1.AXX/scripts/live/dive-setup-ui.{js,css}`, `scripts/verify_dive_support_e2e.py`.
 - **Pendientes del propietario:** reautenticar `axxx3` (HTTP 401), aceptar `AXX LIVE — PERSONAL` (P6/I2), Google OAuth PKCE opcional, descarga opcional de `canary-180m-flash` (208 MB), y ejecutar `docs/hyperdrive/FINAL-0400-ACCEPTANCE-PROTOCOL.md`.
+
+## Revisión de integración en `claude/axx-vertex` (2026-12-29)
+
+Las dos fases están incorporadas; no queda ningún commit de `antigravity/axx-dive-support` (`44ab2033`) fuera. Qué cambió al integrarlas:
+
+| Aporte | Resultado |
+| --- | --- |
+| Configuración de DIVE en un botón y selección por medición | Integrado. Se corrigió para que se aplique al motor LIVE activo y conserve la voz elegida. |
+| Léxico dominicano del ASR | Integrado y ampliado con errores reales del propietario. «chin de semana» ya no se altera. |
+| Descanso de Piper a los 180 s | Sustituido por 20 min: con 180 s la voz volvía a arrancar en frío en mitad de una conversación. |
+| `takeover_guard.py`, su prueba y `verify_dive_0400_acceptance.py` | Retirados. El gancho de `backend/mobile/windows_input.py` ya distingue ratón y teclado físicos de los inyectados y se comprueba antes de cada entrada; dos guardias podrían contradecirse. |
+| `ecosystem_bundle` | Integrado. Se corrigió el import circular que impedía arrancar el ejecutable (`628c3f14`). |
+| Defecto 4 (`ground()` sobre la ventana equivocada) | Corregido en `8003b636`. |
+| Defecto 6 (reintentar una credencial 401) | La conexión rechazada se salta y se avisa; el resto sigue. |
+| E2E de interfaz | Válido como `BROWSER_FIXTURE`: los datos son simulados. No es aceptación instalada. |

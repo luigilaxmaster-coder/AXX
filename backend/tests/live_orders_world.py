@@ -35,6 +35,9 @@ BUTTONS += [{'control_id': letter * 64, 'name': name, 'control_type': 'ControlTy
             for number, (letter, name, kind, state) in enumerate((('a', 'Recordarme', 'CheckBox', {'Toggle': 'Off'}), ('b', 'Sonido', 'CheckBox', {'Toggle': 'On'}),
                                                                   ('c', 'Pagar automáticamente', 'CheckBox', {'Toggle': 'Off'}), ('d', 'Modo oscuro', 'RadioButton', {'SelectionItem': False})))]
 
+BUTTONS += [{'control_id': letter * 64, 'name': name, 'control_type': 'ControlType.Button', 'enabled': True, 'offscreen': False,
+             'bounds': {'x': x, 'y': 700, 'width': 40, 'height': 20}} for letter, name, x in (('8', 'Siete', 1000), ('9', 'Más', 1100), ('0', 'Es igual a', 1200))]
+
 
 def box(letter, name, **more):
     return {'control_id': letter * 64, 'name': name, 'control_type': 'ControlType.Edit', 'enabled': True, 'offscreen': False, 'read_only': False,

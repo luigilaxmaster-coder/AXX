@@ -206,7 +206,8 @@ class LiveActionRuntime:
         name = listed[0] if listed else semantic['target']
         window = window or self._window(conversation_id)
         drawn = bool(listed) and listed[1] == 'texto'
-        found = self._drawn_words(window)[0] if drawn else self._find(window, _query_variants(name), limit=80 if listed else 20)
+        also = None if listed else semantic.get('also')
+        found = self._drawn_words(window)[0] if drawn else self._find(window, _query_variants(name) + ([also] if also else []), limit=80 if listed else 20)
         if not found:
             return {**stop, 'error': 'No pude mirar los botones de esa ventana.'}
         if listed:
@@ -220,6 +221,8 @@ class LiveActionRuntime:
             row, error = self._named({**found, 'controls': [row for row in found['controls'] if row['control_type'] == 'ControlType.TabItem']}, name, 'una pestaña', exact=False)
         else:
             row, error = self._named(found, name, 'un botón')
+            if also and not row:
+                row = self._named(found, also, 'un botón')[0]
         point = row and _center_from_bounds(row.get('bounds'))
         if not point:
             # Nothing carries that name: whoever can look at the window may still know which one he means.

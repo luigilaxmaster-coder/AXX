@@ -1664,6 +1664,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                             connect_id=tool_chat.get('connect_id'), default=tool_mode)
                                 except Exception:
                                     pass
+                            self.adapter.prewarm(envelope)  # the model speaks again right after the tools
                             round_receipts = chat_tools.dispatch_batch(
                                     self.connect, message['tool_calls'], tool_catalog, body['request_id'],
                                     {'conversation_id': tool_chat['id'], 'command_mode': tool_mode,
@@ -2979,6 +2980,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
             speech_keepalive=lambda: speech.moss.keep_warm() if speech is not None else None,
             speech_getter=lambda: speech,
+            model_warmer=adapter.prewarm if adapter is not None else None,
             config_path=config_path, start_background=True,
             reasoner=make_adapter_reasoner(adapter) if adapter is not None else None,
             screen_reader=live_runtime.look, always_confirm=always_confirm, act_starter=live_runtime.start_act)

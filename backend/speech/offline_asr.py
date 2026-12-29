@@ -61,6 +61,7 @@ SPANISH_CORRECTIONS = (
     # Misheard verbs, only where nothing but the order makes sense.
     (re.compile(r'^(\W*)(?:posa|poza|olsa|puesa|pulza|bulsa)(?=\s+(?:el|la|más|menos|igual|por|entre|\d)\b)', re.IGNORECASE), r'\1Pulsa'),
     (re.compile(r'^(\W*)(?:c[eé]dra|sieda|sierra|si\s+era)(?=\s+(?:la|el)\s+(?:calculadora|ventana|pestaña|configuración|aplicación|bloc)\b)', re.IGNORECASE), r'\1Cierra'),
+    (re.compile(r'^(\W*pulsa\s+el\s+)siente\b', re.IGNORECASE), r'\1siete'),
     (re.compile(r'\bporra(?=\s+(?:todo|eso|esto)\b)', re.IGNORECASE), 'borra'),
     (re.compile(r'\b(?:blog|vlog|block|bloco)\s+de\s+notas\b', re.IGNORECASE), 'bloc de notas'),
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),

@@ -225,6 +225,14 @@ dale clic a enviar|click:170
 dale click a enviar|click:170
 dale a enviar|click:170
 pulsa el botón enviar|click:170
+pulsa enviar|click:170
+pulsa el siete|click:1020
+pulsa 7|click:1020
+pulsa más|click:1120
+pulsa igual|click:1220
+pulsa el 5|explain
+pulsa pagar|model
+pulsa la tecla ene|model
 presiona el botón de aceptar|click:220
 toca donde dice iniciar sesión|click:270
 haz clic ahí|ask

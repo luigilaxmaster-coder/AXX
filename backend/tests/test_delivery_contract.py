@@ -155,6 +155,31 @@ class DeliveryContractTests(unittest.TestCase):
         self.assertFalse(result['ok'])
         self.assertEqual(result['error']['code'],'NO_PROVIDER_AVAILABLE')
 
+    def test_a_worker_started_while_he_speaks_answers_the_next_question_and_never_lingers(self):
+        import backend.inference.adapter as module
+        spawned,real_spawn=[],module.spawn_managed_process
+        def spawn(*args,**kwargs):
+            spawned.append(real_spawn(*args,**kwargs)[0:2]);return spawned[-1]
+        request={'request_id':'spare-worker','messages':[{'role':'user','content':'offline'}]}
+        with patch.object(module,'spawn_managed_process',spawn):
+            self.assertTrue(self.adapter.prewarm(request))
+            self.assertFalse(self.adapter.prewarm(request))
+            self.assertEqual(self.adapter.route(request)['error']['code'],'NO_PROVIDER_AVAILABLE')
+            self.assertEqual(len(spawned),1)
+            self.assertIsNone(self.adapter.spare)
+            # A changed credential never reaches a worker started with the old one.
+            self.adapter.prewarm(request)
+            with patch.dict(module.os.environ,{'AXX_SPARE_FIXTURE':'changed'}):
+                self.adapter.route({**request,'request_id':'spare-other'})
+            self.assertEqual(len(spawned),3)
+            with patch.object(module,'SPARE_WORKER_SECONDS',.05):
+                self.adapter._drop_spare();self.adapter.prewarm(request)
+                spawned[-1][0].wait(timeout=5)
+            self.adapter.prewarm(request);self.adapter.close()
+            spawned[-1][0].wait(timeout=5)
+            self.assertFalse(self.adapter.prewarm(request))
+        self.assertTrue(all(process.poll() is not None for process,_ in spawned))
+
     def test_worker_wall_deadline_and_cancel_terminate_process(self):
         # A deliberately stalled real OS child proves the host deadline and cancellation;
         # no provider, transcript, or inference success is simulated here.

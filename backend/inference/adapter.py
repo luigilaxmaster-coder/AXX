@@ -27,6 +27,7 @@ MAX_PARTIAL_TEXT = 100_000
 MAX_WORKER_ERROR = 64 * 1024
 SOURCE_CHANNEL = b'AXX-SOURCE-1\n'
 MAX_SOURCE_FRAME = 512
+SPARE_WORKER_SECONDS = 120
 
 
 def legacy_local_provider(connection, model, config):
@@ -338,11 +339,53 @@ class InferenceAdapter:
         self.cancelled_early = collections.deque(maxlen=64)  # cancelled while AXX was still preparing them
         self.lock = threading.RLock()
         self.cost_gate = self._cost_gate(config)
+        self.spare = None  # (environment, process, job) waiting for the next question
 
     def _cost_gate(self, config):
         if config.get('inference_budgets') is None: return None
         from .budget import InferenceCostGate
         return InferenceCostGate(self.state_path, config['inference_budgets'])
+
+    def _spawn_worker(self, env):
+        command = ([sys.executable, '--router-worker'] if getattr(sys, 'frozen', False)
+                   else [sys.executable, '-m', 'backend.server', '--router-worker'])
+        return spawn_managed_process(command + ['--state', str(self.state_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, env=env, cwd=str(Path(__file__).resolve().parents[2]))
+
+    def prewarm(self, request: dict) -> bool:
+        """Start the next question's worker while he is still speaking (0.8 s here). It has received nothing and contacts nobody."""
+        env = worker_environment(self.config, request)
+        with self.lock:
+            if self.router is None or self.spare and self.spare[0] == env and self.spare[1].poll() is None:
+                return False
+        proc, job = self._spawn_worker(env)
+        self._drop_spare()
+        with self.lock:
+            if self.router is not None:
+                self.spare = (env, proc, job)
+        if self.spare is None or self.spare[1] is not proc:
+            terminate_process_tree(proc, job)
+            return False
+        timer = threading.Timer(SPARE_WORKER_SECONDS, self._drop_spare, [proc])
+        timer.daemon = True
+        timer.start()
+        return True
+
+    def _take_spare(self, env):
+        with self.lock:
+            if self.spare is None or self.spare[0] != env or self.spare[1].poll() is not None:
+                return None
+            (_, proc, job), self.spare = self.spare, None
+            return proc, job
+
+    def _drop_spare(self, only=None):
+        with self.lock:
+            if self.spare is None or only is not None and self.spare[1] is not only:
+                return
+            (_, proc, job), self.spare = self.spare, None
+        terminate_process_tree(proc, job)
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            pipe.close()
 
     def close(self):
         with self.lock:
@@ -354,6 +397,7 @@ class InferenceAdapter:
                 self.router.close()
                 self.router = None
             if self.cost_gate: self.cost_gate.close()
+        self._drop_spare()
 
     def update_config(self, new_config: dict):
         new_gate = self._cost_gate(new_config)
@@ -375,6 +419,7 @@ class InferenceAdapter:
             self.router = new_router
             if self.cost_gate: self.cost_gate.close()
             self.cost_gate = new_gate
+        self._drop_spare()
 
     def __enter__(self):
         return self
@@ -471,9 +516,6 @@ class InferenceAdapter:
         if active.is_cancelled():
             return {'ok': False, 'error': {'code': 'CANCELLED', 'message': 'Request cancelled before dispatch',
                                           'retryable': False, 'upstream_attempted': False}}
-        command = ([sys.executable, '--router-worker'] if getattr(sys, 'frozen', False)
-                   else [sys.executable, '-m', 'backend.server', '--router-worker'])
-        command += ['--state', str(self.state_path)]
         worker_config = copy.deepcopy(self.config if config_override is None else config_override)
         # Preserve long visual requests and remove sub-microsecond clock subtraction noise.
         envelope = {'config': worker_config, 'request': request,
@@ -495,9 +537,7 @@ class InferenceAdapter:
         if active.is_cancelled():
             return {'ok': False, 'error': {'code': 'CANCELLED', 'message': 'Request cancelled before dispatch',
                                           'retryable': False, 'upstream_attempted': False}}
-        proc, job = spawn_managed_process(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                         stderr=subprocess.PIPE, env=child_env,
-                                         cwd=str(Path(__file__).resolve().parents[2]))
+        proc, job = self._take_spare(child_env) or self._spawn_worker(child_env)
         with active.lock:
             active.process, active.job = proc, job
         output, errors, overflow = bytearray(), bytearray(), threading.Event()

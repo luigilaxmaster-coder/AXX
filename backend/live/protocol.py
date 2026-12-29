@@ -607,7 +607,7 @@ _HEARD = [(re.compile(
     re.I), rf'\1{verb} ') for verb, heard in _HEARD_AS.items()]
 
 
-_LEAD = r'^((?:(?:ok|okay|okey|ah|axx|oye|mira|pues|bueno|ahora|por\s+favor|porfa)[\s,.]+|[\s¿¡]+)*)'
+_LEAD = r'^((?:(?:ok|okay|okey|ah|hey|a\s+ver|axx|oye|mira|pues|bueno|ahora|por\s+favor|porfa)[\s,.]+|[\s¿¡]+)*)'
 _ASKS_FOR = r'(?=(?:que\s+)?(?:abr|[aá]bre|cierr|ci[eé]rra|cerrar|pon|busc|b[uú]sca|entr|minimi|maximi|sub|baj|reprodu|escrib)\w*\b)'
 # Longer ways of asking for the same thing, heard from the owner's own voice.
 _LONG_ASKS = [(re.compile(pattern, re.I), short) for pattern, short in (
@@ -865,8 +865,11 @@ _NTH_TAB = re.compile(rf'(?:(?:ve|vete|cambia|pasa|abre)\s+(?:a\s+)?)?(?:la\s+)?
 _CONTROL_KEY = re.compile(rf'(?:{_PRESS})?(?:control|ctrl)\s+(?:mas\s+)?(ce|c|ve|uve|v|equis|x|zeta|z|y|a|ese|s|te|t|efe|f)')
 _LETTERS = {'ce': 'C', 've': 'V', 'uve': 'V', 'equis': 'X', 'zeta': 'Z', 'ese': 'S', 'te': 'T', 'efe': 'F'}
 # Names a button, link, tab or option the owner can see. Paying stays with the chat and its approvals.
-_CLICK_RE = re.compile(r'(?:(?:haz|hazle|hacer|da|dale|dame)\s+(?:un\s+)?(?:clic|click|clik|tap)\s+(?:en|a|al|sobre)|(?:pulsa|presiona|toca|aprieta|oprime|dale\s+a|dale\s+al)(?=\s+(?:el\s+|al\s+|en\s+el\s+)?(?:boton|enlace|link|opcion)\b)|toca|dale\s+al?|dale\s+a\s+la)\s+'
-                       r'(?:donde\s+dice\s+|(?:el\s+|la\s+|al\s+|en\s+el\s+)?(?:(?:boton|enlace|link|opcion|pestana)\s+(?:de\s+|que\s+dice\s+)?)?)(.{2,60})')
+_CLICK_RE = re.compile(r'(?:(?:haz|hazle|hacer|da|dale|dame)\s+(?:un\s+)?(?:clic|click|clik|tap)\s+(?:en|a|al|sobre)|pulsa|presiona|aprieta|oprime|toca|dale\s+al?|dale\s+a\s+la)\s+'
+                       r'(?:donde\s+dice\s+|(?:el\s+|la\s+|al\s+|en\s+el\s+)?(?:(?:boton|enlace|link|opcion|pestana)\s+(?:de\s+|que\s+dice\s+)?)?)(.{2,60}|\d)')
+# What he says for a calculator key, and what Windows calls it.
+_DIGITS = dict(zip('0123456789', 'cero uno dos tres cuatro cinco seis siete ocho nueve'.split()))
+_CALCULATOR_KEYS = {'igual': 'es igual a', 'por': 'multiplicar por', 'entre': 'dividir por'}
 _GO_TO_TAB = re.compile(r'(?:ve|vete|cambia|cambiate|pasa|pasame|vuelve|muestrame|abre|llevame)\s+(?:a\s+)?(?:la\s+)?(?:pestana|tab)\s+(?:de\s+|del\s+|que\s+dice\s+)(.{2,60})')
 _MONEY = re.compile(r'\b(?:pag(?:ar|a|o|os|ue)|compr(?:ar|a|e)|pedido|transferir|donar|suscri\w*|elimin\w*|borrar?|vaciar|papelera|desinstalar|publicar|'
                     r'transferencia|dinero|vender|depositar|retirar|apostar|suprimir|postear|tuitear|'
@@ -957,8 +960,8 @@ def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:
         letter = _LETTERS.get(match[1], match[1].upper())
         return _keys(['Control', letter], letter in 'CATF', f'Control {letter}.')
     if (match := _GO_TO_TAB.fullmatch(low) or _CLICK_RE.fullmatch(low)) and match[1] not in _NOT_A_BUTTON and not _NEXT_SONG.fullmatch(low) and not _MONEY.search(match[1]) \
-            and not re.match(r'(?:prim|segund|tercer|ultim)|(?:volumen|brillo|musica)\b|para\b|(?:clic|click)\b|(?:abajo|arriba|atras|adelante)$', match[1]):
-        return {'kind': 'reflex', 'action': 'click_name', 'semantic': 'click_name', 'target': match[1], 'tab': match.re is _GO_TO_TAB,
+            and not re.match(r'(?:prim|segund|tercer|ultim)|(?:volumen|brillo|musica)\b|para\b|(?:la\s+)?tecla\b|(?:clic|click)\b|(?:abajo|arriba|atras|adelante)$', match[1]):
+        return {'kind': 'reflex', 'action': 'click_name', 'semantic': 'click_name', 'target': _DIGITS.get(match[1], match[1]), 'also': _CALCULATOR_KEYS.get(match[1]), 'tab': match.re is _GO_TO_TAB,
                 # Gemini may move through a page; sending or accepting something is the owner's word only.
                 'model_safe': match.re is _GO_TO_TAB, 'command_id': 'axx.desktop.input', 'inputs': {}, 'effect_class': 'input',
                 'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': f'Le di a {match[1]}.'}

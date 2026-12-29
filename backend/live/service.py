@@ -491,6 +491,7 @@ class LiveService:
                  action_resolver: Callable[..., dict[str, Any]] | None = None,
                  config_path: str | Path | None = None,
                  speech_keepalive: Callable[[], Any] | None = None,
+                 model_warmer: Callable[[dict[str, Any]], Any] | None = None,
                  clock=time.monotonic, wall_clock=time.time,
                  start_background: bool = False,
                  early_transcript_reuse: bool = True,
@@ -518,6 +519,7 @@ class LiveService:
         self.early_transcript_reuse = bool(early_transcript_reuse)
         self._asr_decode_ms = 0.0
         self.speech_keepalive = speech_keepalive
+        self.model_warmer = model_warmer
         self.action_executor = action_executor
         self.cancel_operation = cancel_operation
         self.host_input_revoker = host_input_revoker
@@ -3561,6 +3563,8 @@ class LiveService:
         self.metric('speech_start_vad_ms', float(event.get('vad_latency_ms') or 0.0))
         self._presence.attention(session.presence_session_id, mode='listening', human_speaking=True,
                                  tts_playing=session.tts_active)
+        if self.model_warmer is not None and not self._native_active(session):
+            threading.Thread(target=self._warm_model, args=(session,), name='axx-live-model-warm', daemon=True).start()
         self._emit(session, 'speech_started', {
             'utterance_id': utterance_id, 'during_tts': barge_in,
             'pre_roll_ms': len(pre_roll) * proto.FRAME_MS, 'pre_roll_frames': len(pre_roll),
@@ -4523,8 +4527,16 @@ class LiveService:
                 'provider_name': name if reason is None else None, 'selection_mode': 'manual',
                 'reason': 'elección del propietario' if reason is None else reason + '; no se cambia de proveedor'}
 
-    def _request_followup(self, session: LiveSession, text: str, *, source: str,
-                          intent_revision: int, primary: Any = None) -> None:
+    def _warm_model(self, session: LiveSession) -> None:
+        """He started to speak: get the connection that will probably answer ready meanwhile."""
+        try:
+            routing = self._followup_routing(session, 'Hola')
+            if routing['available']:
+                self.model_warmer({key: routing[key] for key in ('provider_name', 'model', 'selection_mode')})
+        except Exception:
+            pass  # the question itself reports what is wrong with the connection
+
+    def _followup_routing(self, session: LiveSession, text: str) -> dict[str, Any]:
         plan = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_reasoning(text)
         routing = self.manual_connection_route(session.profile, plan['route'])
         if routing is None:
@@ -4548,6 +4560,11 @@ class LiveService:
                        'model': route.get('model') if provider_name else None, 'provider_name': provider_name,
                        'selection_mode': 'manual', 'reason': route.get('reason') if provider_name or not names else
                        'No hay una conexión autorizada de Ollama para este modelo.'}
+        return routing
+
+    def _request_followup(self, session: LiveSession, text: str, *, source: str,
+                          intent_revision: int, primary: Any = None) -> None:
+        routing = self._followup_routing(session, text)
         followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
                     'primary': primary, 'conversation_id': session.conversation_id,
                     'live_session_id': session.live_session_id, 'at': self.wall_clock(), 'routing': routing}

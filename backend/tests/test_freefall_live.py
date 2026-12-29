@@ -838,6 +838,21 @@ class LiveServiceTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_the_model_gets_ready_while_he_is_still_speaking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, clock = make_service(tmp, asr=FakeASR(final='Por qué el cielo es azul'))
+            warmed = []
+            svc.model_warmer = lambda request: warmed.append((request, any(e['type'] == 'transcript_final' for e in events)))
+            svc._followup_routing = lambda session, text: {'available': True, 'provider_name': 'nube', 'model': 'm', 'selection_mode': 'manual', 'reason': ''}
+            try:
+                sid = create_attached(svc, events)
+                seq, tms = feed_sequence(svc, sid, clock, silence=16)
+                feed_sequence(svc, sid, clock, start_seq=seq, start_ms=tms, speech=20)
+                wait_for(lambda: warmed, message='model not warmed')
+                self.assertEqual(warmed[0], ({'provider_name': 'nube', 'model': 'm', 'selection_mode': 'manual'}, False))
+            finally:
+                svc.close()
+
     def test_composite_executes_safe_primary_and_defers_second_clause(self):
         with tempfile.TemporaryDirectory() as tmp:
             text = 'Abre Chrome y después haz un resumen de la referencia'
