@@ -194,7 +194,7 @@ def test_11_all_12_acts_and_space_workstations():
         assert secondary in live_catalog, f'Act {act_id} secondary {secondary} missing from live catalog'
 
     templates = list_templates()
-    assert len(templates) == 4
+    assert len(templates) == 12
     bound = bind_workstation_resources(
         'programming',
         models={'FORGE': 'mimo-v2.6-pro', 'SENTINEL': 'glm-5.3-flash'},

@@ -1639,7 +1639,7 @@
       bodyEl.append(box);
     }
 
-    let spacesHost = null, spacesItems = '';
+    let spacesHost = null, spacesItems = '', spacesSize = '';
     let chatPanelObserver = null;
     function syncHomeMediaShortcutVisibility() {
       const panel = document.getElementById('panel');
@@ -1662,7 +1662,7 @@
       // selected text, picker or scroll position while the user is writing.
       if(state.content==='chat'&&state.size==='expanded'&&chatSurface?.root.parentNode===bodyEl)return;
       const itemsKey = JSON.stringify((ctx.portalItems || []).map(i => i.path || i.id || i.name));
-      if(state.content==='spaces'&&state.size==='expanded'&&spacesHost?.parentNode===bodyEl&&itemsKey===spacesItems)return;
+      if(state.content==='spaces'&&(state.size==='expanded'||state.size==='peek')&&spacesHost?.parentNode===bodyEl&&itemsKey===spacesItems&&spacesSize===state.size)return;
       bodyEl.innerHTML = '';
       if (state.size === 'compact' || state.size === 'ambient' || state.size === 'stage') return;
 
@@ -1704,9 +1704,16 @@
       } else if (state.content === 'portal') {
         renderPortalView(state, ctx);
       } else if (state.content === 'spaces') {
-        spacesHost = createEl('div', 'axx-space-host'); spacesItems = itemsKey;
+        spacesHost = createEl('div', 'axx-space-host'); spacesItems = itemsKey; spacesSize = state.size;
         bodyEl.append(spacesHost);
-        window.Axx?.spacesPortal?.render(spacesHost, ctx.portalItems, true);
+        if (state.size === 'peek' && window.Axx?.spacesPortal?.renderQuick) {
+          window.Axx.spacesPortal.renderQuick(spacesHost, ctx.portalItems, {
+            onExpandStage: () => handlers.onExpandContent?.('spaces') || handlers.onSelectContent?.('spaces'),
+            onOpenStudio: () => window.Axx?.spacesStudio?.open?.('overview')
+          });
+        } else {
+          window.Axx?.spacesPortal?.render(spacesHost, ctx.portalItems, true);
+        }
         if (ctx.portalItems?.length) {
           const actionRow = createEl('div', 'notch-portal-toolbar');
           const toChat = createEl('button', 'notch-pill-btn', { type: 'button', text: 'Preparar en chat' });

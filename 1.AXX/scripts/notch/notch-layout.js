@@ -126,17 +126,22 @@
         : shape === 'ribbon' ? 12
         : Math.round(targetH * 0.48);
     } else if (level === 'L3') {
-      const maxW = Math.max(280, Math.min(500, Math.round(workW * 0.38)));
+      const maxW = Math.max(280, Math.min(540, Math.round(workW * 0.42)));
       if (state.content === 'portal') {
-        targetW = clamp(410, 280, maxW);
+        targetW = clamp(410, 280, Math.min(500, maxW));
         targetH = clamp(Math.round(92 * densityMul), 72, 114);
         layoutMode = 'portal-shelf';
+      } else if (state.content === 'spaces') {
+        // Level B — Quick Spaces: compact horizontal Space switcher + drop tray
+        targetW = clamp(476, 300, maxW);
+        targetH = clamp(Math.round(142 * densityMul), 104, Math.min(188, workH - 24));
+        layoutMode = 'spaces-quick';
       } else if (primary?.kind === 'media' || state.content === 'media') {
-        targetW = clamp(416, 300, maxW);
+        targetW = clamp(416, 300, Math.min(500, maxW));
         targetH = clamp(Math.round(312 * densityMul), 250, 340);
         layoutMode = 'media-lens';
       } else {
-        targetW = clamp(360, 260, maxW);
+        targetW = clamp(360, 260, Math.min(500, maxW));
         targetH = clamp(Math.round(82 * densityMul), 64, 108);
         layoutMode = 'quick-peek';
       }
@@ -149,13 +154,20 @@
         targetW = clamp(GEOMETRY.expanded.intent[0], 340, maxW);
         targetH = clamp(Math.round((316 + resultRows * 46) * densityMul), 440, maxH);
         layoutMode = 'intent-palette';
+      } else if (state.content === 'spaces') {
+        // Level C — Spaces Stage: monitor-adaptive Mission Control fitted to real work area
+        const stageMaxW = Math.max(340, Math.min(920, Math.round(workW * 0.68), workW - 28));
+        const stageMaxH = Math.max(240, Math.min(720, Math.round(workH * 0.78), workH - 24));
+        targetW = clamp(Math.round(workW * 0.56), 340, stageMaxW);
+        targetH = clamp(Math.round(workH * 0.68 * densityMul), 240, stageMaxH);
+        layoutMode = 'spaces-stage';
       } else {
         const recipe = GEOMETRY.expanded[state.content] || GEOMETRY.expanded.orbit;
         targetW = clamp(recipe[0], 320, maxW);
         targetH = clamp(Math.round(recipe[1] * densityMul), 200, maxH);
         if (['orbit', 'home'].includes(state.content) && count > 0) targetH = Math.min(targetH, Math.round(440 * densityMul));
         layoutMode = ({ media: 'media-panoramic', agents: 'agent-observatory', portal: 'portal-magnetic',
-          parallel: 'parallel-lanes', voice: 'voice-studio', resources: 'resource-lens', recall: 'recall-threads', chat: 'direct-chat' })[state.content] || 'orbit-focus';
+          parallel: 'parallel-lanes', voice: 'voice-studio', resources: 'resource-lens', recall: 'recall-threads', chat: 'direct-chat', spaces: 'spaces-stage' })[state.content] || 'orbit-focus';
       }
       radius = shape === 'bevel' ? 12 : (shape === 'island' || shape === 'capsule' || shape === 'zen-dot') ? 28 : 24;
       if (context.hasApproval) targetH = Math.min(maxH, targetH + 112);
