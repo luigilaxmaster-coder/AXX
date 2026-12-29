@@ -258,3 +258,13 @@ def test_auto_configure_and_act_voices_persist_across_restart(tmp_path: Path):
     finally:
         rt2.convergence.close()
         rt2.intelligence_profile.close()
+
+
+def test_cold_import_backend_server_has_no_circular_import():
+    import subprocess
+    import sys
+    proc = subprocess.run(
+        [sys.executable, '-c', 'import backend.server, backend.live.http_api, backend.convergence'],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
