@@ -367,6 +367,28 @@
     } catch {}
   }
 
+  // One click of the owner: download, verify, choose and load the recognizer the catalog already pins.
+  async function betterEar(button) {
+    const model = 'canary-180m-flash', base = '/axx-api/agents/v1/nexus/activation/models';
+    const installed = async () => ((await request('GET', base))?.models || []).some(m => m.id === model && m.available);
+    const say = text => { if (button.isConnected) button.textContent = text; };
+    button.disabled = true;
+    try {
+      if (!await installed()) {
+        say('Descargando 208 MB…');
+        await request('POST', base + '/install', { model_id: model, approved: true, allow_network: true });
+      }
+      say('Preparando…');
+      await request('POST', base + '/select', { task: 'dictation', model_id: model });
+      await request('POST', '/axx-api/speech/models/prepare', { model });
+      say('Listo: AXX ya te oye mejor');
+      await refreshReadiness();
+    } catch (error) {
+      button.disabled = false;
+      say('No se pudo: ' + String(error?.message || error).slice(0, 120) + ' · Reintentar');
+    }
+  }
+
   async function refreshReadiness() {
     try {
       const readiness = await request('GET', '/axx-api/live/readiness' + (conversationId() ? '?conversation_id=' + encodeURIComponent(conversationId()) : ''));
@@ -723,6 +745,7 @@
       else if (name === 'settle-budget') void settleBudget(action);
       else if (name === 'open-auth') { try { Axx.freefallLive?.openAuthorizationCenter?.(); } catch {} }
       else if (name === 'test-voice') testVoiceSettings();
+      else if (name === 'better-ear') void betterEar(action);
       else if (name === 'open-setup') { dialog.hidden = true; state.settingsOpen = false; void openSetup(); }
     });
   }
@@ -882,7 +905,8 @@
           <label>Salida<select id="ffl-settings-output-device">${deviceOptions('audiooutput', setup.output_device)}</select></label>
           <div class="ffl-inline"><button type="button" data-settings-action="test-voice">Probar voz</button></div>
         </div>
-        ${readRow('ASR', readiness.asr?.state || (readiness.asr?.available ? 'Disponible' : 'Comprobar'))}
+        ${readRow('Reconocedor de voz', readiness.asr?.model || (readiness.asr?.available ? 'Disponible' : 'Comprobar'))}
+        ${/canary/.test(readiness.asr?.model || '') ? '' : `<div class="ffl-inline"><button type="button" data-settings-action="better-ear">Mejorar lo que oye AXX · 208 MB</button><span class="ffl-hint">Descarga una vez el reconocedor Canary desde Hugging Face, lo verifica y lo usa en este PC. Tu voz no sale del equipo.</span></div>`}
         ${readRow('MOSS', readiness.speech?.moss?.state || 'DESCONOCIDO')}
         ${readRow('Piper', readiness.speech?.piper?.state || 'DESCONOCIDO')}
         <p class="ffl-hint">MOSS y Piper usan tus motores instalados; cambiar de voz no descarga modelos.</p>`;

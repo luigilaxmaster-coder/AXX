@@ -981,7 +981,19 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
                     raise PermissionError('El ejecutor no admite la admisión atómica de autorización.')
                 admission = {}
         if (approved or receipt.get('state') == 'prepared') and receipt.get('operation_id'):
-            receipt = commands.execute(receipt['operation_id'], approved=approved, **admission)
+            until = time.monotonic() + 2
+            while True:
+                try:
+                    receipt = commands.execute(receipt['operation_id'], approved=approved, **admission)
+                    break
+                except ValueError as exc:
+                    # Nothing was sent: another command holds the only place. Left prepared, it would block this chat for minutes.
+                    if not str(exc).startswith('BUSY'):
+                        raise
+                    if time.monotonic() > until:
+                        commands.cancel(receipt['operation_id'])
+                        raise
+                    time.sleep(.1)
         elif receipt.get('state') == 'running' and receipt.get('operation_id'):
             receipt = commands.get(receipt['operation_id']) or receipt
     except Exception as exc:

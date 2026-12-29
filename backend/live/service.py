@@ -16,7 +16,7 @@ receipt-verified.  Raw audio is kept in memory only; events store metadata.
 """
 from __future__ import annotations
 
-from backend.actions.desktop import SITES
+from backend.actions.desktop import SITES, plain
 from backend.actions.windows_system import owner_question
 from backend.simplicity import _trusted_authorization_target, verified_command_receipt
 
@@ -43,6 +43,7 @@ from .presence import PresenceCoordinator, INITIATIVE_POLICIES
 from . import native_live as native_proto
 from . import unified as unified_policy
 from . import one_touch
+from . import task as tasks
 from .credentials import make_lazy_resolver, resolve_vault_secret, vault_entry_status
 from backend.inference import systemone as systemone_adapter
 
@@ -54,6 +55,8 @@ MAX_CONTEXT_BYTES = 64000
 PERCEPTION_FPS = {'rest': 1.5, 'interaction': 5.0, 'action': 9.0}
 REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro',
                    'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
+# Cheap and quick models that may choose the next step of a spoken task, best first.
+TASK_MODELS = ('deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash', 'gemma4:31b')
 
 
 def _official_ollama_cloud(entry: dict[str, Any]) -> bool:
@@ -353,6 +356,9 @@ class LiveSession:
         # At most one replacement can wait behind a running correction.
         self.pending_redirect: Callable[[], None] | None = None
         self.awaiting_yes: dict[str, Any] | None = None
+        self.task: Any = None
+        # Until when the owner's «sí» to a task covers the ordinary steps of tasks in this session.
+        self.task_allowed_until = 0.0
         self.yes_done: tuple[str, float] | None = None
         self.barge_in_count = 0
         self.duplex_degraded = False
@@ -446,6 +452,7 @@ class LiveSession:
                            'last_meta': copy.deepcopy(self.perception_last_meta)},
             'budget': copy.deepcopy(self.budget), 'last_error': self.last_error,
             'permissions': {'level': self.level, 'last_decision': copy.deepcopy(self.last_authorization)},
+            'task': self.task.snapshot() if self.task else None,
             'observations': copy.deepcopy(self.perception_last_meta),
             'target': copy.deepcopy(self.context.get('current_window')),
             'asr': {'model': self.asr_model, 'native_streaming': False,
@@ -482,6 +489,8 @@ class LiveService:
                  native_transport_factory: Callable[..., Any] | None = None,
                  credential_resolver: Callable[[], str | None] | None = None,
                  reasoner: Callable[..., dict[str, Any]] | None = None,
+                 screen_reader: Callable[[str], dict[str, Any]] | None = None,
+                 always_confirm: Callable[[str, dict[str, Any]], bool] | None = None,
                  speech_getter: Callable[[], Any] | None = None,
                  host_input_revoker: Callable[[], dict[str, Any]] | None = None,
                  permission_context_getter: Callable[[str], dict[str, Any]] | None = None):
@@ -528,6 +537,8 @@ class LiveService:
         self.native_transport_factory = native_transport_factory
         self._credential_resolver_injected = credential_resolver
         self.reasoner = reasoner
+        self.screen_reader = screen_reader
+        self.always_confirm = always_confirm or (lambda _command, _inputs: False)
         self.speech_getter = speech_getter
         self._catalog_probe_lock = threading.Lock()
         self._catalog_probe_running = False
@@ -572,6 +583,8 @@ class LiveService:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, at REAL NOT NULL,
                 route TEXT, model TEXT, tokens_in INTEGER, tokens_out INTEGER,
                 estimated_cost_usd REAL, inference_called INTEGER NOT NULL DEFAULT 1)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_tasks (
+                said TEXT PRIMARY KEY, steps_json TEXT NOT NULL, wins INTEGER NOT NULL, fails INTEGER NOT NULL, at REAL NOT NULL)''')
             self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_metrics (
                 name TEXT PRIMARY KEY, raw_json TEXT NOT NULL, updated_at REAL NOT NULL)''')
             self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_systemone (
@@ -1575,6 +1588,8 @@ class LiveService:
                         'cancelled': False, 'classification': classification,
                     }
                     self._apply_interruption(session, utterance, classification, final=True)
+            if session.task:
+                session.task.overhear(clean)
             self._emit(session, 'native.user_transcript', {
                 'text': clean, 'classification': classification.get('type') if classification else None,
                 'executed': False})
@@ -2897,6 +2912,17 @@ class LiveService:
             return self._control_perception_mode(session, message)
         if kind == 'perception.frame':
             return self._control_perception_frame(session, message)
+        if kind == 'ask.answer':
+            with self._lock:
+                # A button answers the question it was drawn under, never one that came later.
+                if not session.awaiting_yes or session.awaiting_yes['plan_id'] != message.get('plan_id'):
+                    self._emit(session, 'permission_answered', {'approved': False, 'expired': True, 'plan_id': str(message.get('plan_id'))[:80]})
+                    return {'ok': False, 'error': 'QUESTION_GONE'}
+                return self.handle_text(live_session_id, 'sí' if message.get('approved') is True else 'no', source='button',
+                                        _expected_generation=_expected_generation, _cancelled=_cancelled)
+        if kind == 'task.stop':
+            with self._lock:
+                return {'ok': True, 'cancelled': self._cancel_active_work(session, reason='cancel_task')}
         if kind == 'turn.text':
             text = message.get('text')
             if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
@@ -4091,12 +4117,18 @@ class LiveService:
         session.awaiting_yes = None
         if now > ask['until']:
             return False
+        ask['answer'] = answer
+        if answer and ask.get('task') and not ask['once']:
+            if session.task:
+                session.task.allowed = True
+            if not ask['task']['by_model']:
+                session.task_allowed_until = now + tasks.ALLOWANCE_SECONDS
         session.barge_in_pending = None
         session.tts_active = False
         self._emit(session, 'permission_answered', {'approved': answer, 'action': ask['semantic'].get('action'), 'clause': ask['clause']})
         if answer:
             utterance['generation_at_start'] = session.generation
-            self._run_orders(session, utterance, [ask['clause'], *ask['rest'], *(proto.split_clauses(more) if more else [])], session.intent_revision, approval=ask)
+            self._run_orders(session, utterance, [ask['clause'], *ask['rest'], *(proto.split_clauses(more) if more else [])], session.intent_revision, quiet=bool(ask.get('task')), approval=ask)
         else:
             self._speak(session, 'Está bien, no lo hago.', kind='clarification')
             self._resume_listening(session, 'permission_declined')
@@ -4132,6 +4164,13 @@ class LiveService:
             elif priority:
                 if proto.stop_lead(text):
                     return self._dispatch_final_text(session, utterance, text, update)
+                if session.task and priority == 'PAUSE':
+                    # «espera un momento» holds the task; it does not throw it away.
+                    session.task.pause()
+                    self._cancel_active_work(session, reason='task_paused')
+                    session.utterance = None
+                    self._resume_listening(session, 'task_paused')
+                    return update
                 self._apply_session_control_action(session, {'action': 'pause', 'hold': priority == 'PAUSE'},
                                                    utterance, update['intent_revision'])
                 return update
@@ -4180,6 +4219,11 @@ class LiveService:
         stop = proto.stop_lead(text)
         if stop:
             # «para y abre Chrome»: the stop never waits its turn behind the orders it is stopping.
+            if session.task and stop['hold']:
+                self._halt(session, text)
+                session.utterance = None
+                self._resume_listening(session, 'task_paused')
+                return update
             self._apply_session_control_action(session, {'action': 'pause', 'hold': stop['hold']}, utterance, update['intent_revision'])
             if not stop['rest']:
                 return update
@@ -4191,6 +4235,10 @@ class LiveService:
         analysis = update['analysis']
         semantic = update.get('semantic')
         preview = update.get('preview') or {}
+        if session.task and session.task.takes(text, analysis, preview):
+            session.utterance = None
+            self._resume_listening(session, 'task_note')
+            return update
         systemone_decision = None
         if not self._native_active(session) and self._ensure_systemone() is not None:
             try:
@@ -4249,7 +4297,8 @@ class LiveService:
                 session.utterance = None
             return update
         if isinstance(semantic, dict) and semantic.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
-            self._emit_clarification(session, semantic, utterance, update['intent_revision'])
+            if not self._start_task(session, text):
+                self._emit_clarification(session, semantic, utterance, update['intent_revision'])
             session.utterance = None
             return update
         # Unsupported local intent / free question: let the existing chat/model
@@ -4257,8 +4306,9 @@ class LiveService:
         clauses = proto.split_clauses(text)
         if len(clauses) > 1 and self._already_started(session, utterance, clauses[0]):
             text = ' y '.join(clauses[1:])
-        self._request_followup(session, text, source='model_followup',
-                               intent_revision=update['intent_revision'], primary=None)
+        if not self._start_task(session, text):
+            self._request_followup(session, text, source='model_followup',
+                                   intent_revision=update['intent_revision'], primary=None)
         session.utterance = None
         return update
 
@@ -4313,6 +4363,8 @@ class LiveService:
                         # Nothing was sent and nobody stopped it: a noise only made the preparation stale.
                         result = self._execute_reflex(session, origin, semantic, clause, intent_revision, approval=yes)
                     primary = semantic.get('action')
+                    if yes:
+                        yes['result'] = result
                     if yes and result.get('executed'):
                         session.yes_done = (proto.plain(clause), self.clock())
                     if result.get('reason') == 'needs_yes':
@@ -4323,10 +4375,13 @@ class LiveService:
                         utterance['early_error'] = str(result.get('error') or 'No pude abrir lo primero que pediste.')
                     if quiet or result.get('reason') != 'unmatched':
                         return
-                elif semantic.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
+                rest = ' y '.join(clauses[index:])
+                if not quiet and self._start_task(session, rest, done=tuple(clauses[:index])):
+                    return
+                if semantic.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
                     self._emit_clarification(session, semantic, origin, intent_revision)
                     return
-                self._request_followup(session, ' y '.join(clauses[index:]),
+                self._request_followup(session, rest,
                                        source='composite_followup' if index or len(clauses) > 1 else 'model_followup',
                                        intent_revision=intent_revision, primary=primary)
                 return
@@ -4440,6 +4495,89 @@ class LiveService:
         self._presence.attention(session.presence_session_id, mode='understanding')
         self._emit(session, 'followup_requested', followup)
 
+    # ------------------------------------------------------------------
+    # Tasks nobody programmed (backend/live/task.py): same permissions, same executor
+    # ------------------------------------------------------------------
+    def _task_route(self, session: LiveSession) -> dict[str, Any] | None:
+        """The owner's fast model, only if this session lets AXX use the PC and lets that model read the screen."""
+        if self.screen_reader is None or self.reasoner is None:
+            return None
+        status = self._broker_status(session.conversation_id) or {}
+        scope = status.get('scope') or {}
+        if not status.get('active') or status.get('paused') or not all(scope.get(key) for key in ('input', 'computer_use', 'send_to_model')):
+            return None
+        allowed = [(row.get('provider_name'), row.get('model')) for row in scope.get('authorized_destinations') or []]
+        manual = self.manual_connection_route(session.profile, 'R1')
+        if manual is not None:
+            choices = [(manual['provider_name'], manual['model'])]
+        else:
+            preferred = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).models['R1']
+            choices = [(name, model) for model in dict.fromkeys((preferred, *TASK_MODELS)) for name, known in allowed if known == model]
+        return next(({'provider_name': name, 'model': model} for name, model in choices if (name, model) in allowed), None)
+
+    def _start_task(self, session: LiveSession, text: str, *, done: tuple[str, ...] = (), by_model: bool = False) -> bool:
+        if session.closed or session.paused or session.manual_mode or session.emergency_stopped:
+            return False
+        if session.task:
+            session.task.note(text)
+            return True
+        if not tasks.wants_action(text) or self._task_route(session) is None:
+            return False
+        session.task = tasks.Task(self, session, text, done=done, by_model=by_model)
+        session.task.start()
+        if not by_model:
+            self._speak(session, 'Voy con eso.', kind='progress')
+        self._resume_listening(session, 'task_started')
+        return True
+
+    def task_look(self, session: LiveSession) -> dict[str, Any]:
+        if self._task_route(session) is None:
+            raise PermissionError('observation_not_authorized')
+        return self.screen_reader(session.conversation_id)
+
+    def task_think(self, session: LiveSession, messages: list[dict[str, str]], cancel: threading.Event) -> str | None:
+        """One short answer of the model; the permission is read again because it can be withdrawn at any moment."""
+        until = time.monotonic() + 20
+        while not cancel.is_set():
+            route = self._task_route(session)
+            if route is None:
+                return None
+            answer = self.reasoner('', {**route, 'route': 'R1'}, {
+                'conversation_id': 'live-task-' + session.live_session_id[:60], 'messages': messages, 'cancel': cancel})
+            if answer.get('ok'):
+                self.record_inference(session.live_session_id, route='R1', model=answer['model'],
+                                      tokens_in=answer['tokens_in'], tokens_out=answer['tokens_out'])
+                return answer['text']
+            if answer.get('error') != 'BUSY' or time.monotonic() > until:
+                self._emit(session, 'task_model_error', {'error': str(answer.get('error'))[:120], 'model': route['model']})
+                return None
+            time.sleep(.3)
+        return None
+
+    def task_say(self, session: LiveSession, text: str, kind: str) -> None:
+        """Gemini owns the voice while it is on: it gets the sentence to say; otherwise AXX says it."""
+        with self._lock:
+            if session.closed:
+                return
+            self._speak(session, text, kind=kind)
+            self._resume_listening(session, 'task_' + kind)
+            bridge = session.native_bridge if self._native_active(session) else None
+        if bridge is not None:
+            bridge.send_text(f'[AXX] Dile esto al usuario con tus palabras y nada más: {text}')
+
+    def task_recall(self, said: str) -> str | None:
+        """Steps that already worked for these same words: a hint for the model, never an order by itself."""
+        with self._lock:
+            row = self._db.execute('SELECT steps_json FROM axx_live_tasks WHERE said=? AND wins>fails', (plain(said)[:300],)).fetchone()
+        return '; '.join(json.loads(row[0])) if row else None
+
+    def task_learn(self, said: str, steps: list[str], ok: bool) -> None:
+        with self._lock, self._db:
+            self._db.execute('''INSERT INTO axx_live_tasks(said, steps_json, wins, fails, at) VALUES(?,?,?,?,?)
+                ON CONFLICT(said) DO UPDATE SET steps_json=CASE WHEN excluded.wins THEN excluded.steps_json ELSE steps_json END,
+                wins=wins+excluded.wins, fails=fails+excluded.fails, at=excluded.at''',
+                (plain(said)[:300], json.dumps(steps[:20], ensure_ascii=False), int(ok), int(not ok), self.wall_clock()))
+
     def _apply_session_control_action(self, session: LiveSession, semantic: dict[str, Any],
                                       utterance: dict[str, Any] | None, intent_revision: int) -> None:
         action = semantic.get('action')
@@ -4474,6 +4612,8 @@ class LiveService:
                 return
             session.paused = False
             session.emergency_stopped = False
+            if session.task:
+                session.task.resume()
             session.state = 'listening' if session.audio_active else 'idle'
             self._emit(session, 'intent_ready', {'action': 'continue', 'intent_revision': intent_revision})
             self._emit(session, 'resumed', {'reason': 'voice_continue', 'intent_revision': intent_revision})
@@ -4800,6 +4940,7 @@ class LiveService:
         if decision.get('decision') != 'ALLOW':
             message = self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
             return {'executed': False, 'reason': decision.get('reason_code'), 'decision': decision.get('decision'), 'error': message}
+        in_task = (utterance or {}).get('task')
         # What «sí» was said to: the same act on the same window, looked at again now.
         signature = json.dumps([command_id, label, {k: v for k, v in inputs.items() if k not in ('observation_id', 'x', 'y', 'control_id')}], sort_keys=True, default=str)
         if approval and approval['signature'] != signature:
@@ -4817,10 +4958,12 @@ class LiveService:
                 return {'executed': False, 'reason': 'permission_required',
                         'error': f'Primero falta que el usuario conteste «{waiting["question"]}». Espera su respuesta y vuelve a pedir esto.'}
             session.awaiting_yes = {'semantic': semantic, 'clause': clause_text, 'signature': signature, 'rest': [], 'question': question,
-                                    'label': label or '', 'from_model': from_model, 'at': self.clock(), 'until': self.clock() + 30}
+                                    'label': label or '', 'plan_id': plan['plan_id'], 'from_model': from_model, 'at': self.clock(), 'until': self.clock() + 30,
+                                    'task': in_task, 'once': bool(in_task and (in_task['ask'] or self.always_confirm(command_id, inputs)))}
             self._emit(session, 'action_awaiting_permission', {
                 'plan_id': plan['plan_id'], 'intent_revision': intent_revision, 'action': action, 'command_id': command_id,
-                'clause': clause_text[:400], 'pending': True, 'say_yes': True, 'question': question, 'executed': False})
+                'clause': clause_text[:400], 'pending': True, 'say_yes': True, 'question': question, 'executed': False,
+                'task': bool(in_task), 'whole_task': bool(in_task) and not session.awaiting_yes['once']})
             say(session, question, kind='permission')
             if not session.tts_active:
                 self._resume_listening(session, 'waiting_for_yes')
@@ -4833,7 +4976,10 @@ class LiveService:
             if host.path.strip('/') or host.query or host.fragment:
                 plan['status'] = 'invalidated'
                 return {'executed': False, 'reason': 'address_refused', 'error': 'Esa dirección la tiene que abrir el usuario.'}
-            return ask_owner(f'¿Abro {host.netloc}?')
+            if not in_task or host.netloc.removeprefix('www.') not in plain(in_task['said']):
+                return ask_owner(f'¿Abro {host.netloc}?')
+        if in_task and in_task['ask']:
+            return ask_owner(in_task['ask'])
         if from_model and (question := owner_question(command_id, inputs)):
             return ask_owner(question)
         if self.action_executor is None:
@@ -4873,7 +5019,9 @@ class LiveService:
             plan['status'] = 'invalidated'
             return {'executed': False, 'reason': 'cancelled_before_dispatch'}
         executor_plan = {**plan, 'operation_id': operation_id,
-                         'owner_order': not from_model, 'owner_said_yes': approval is not None,
+                         'owner_order': not from_model or bool(in_task) and not in_task['by_model'],
+                         'owner_said_yes': approval is not None or bool(in_task) and not self.always_confirm(command_id, inputs) and (
+                             in_task['allowed'] or not in_task['by_model'] and self.clock() < session.task_allowed_until),
                          'expected_intent_revision': expected_intent,
                          'expected_generation': expected_generation,
                          'presence_session_id': session.presence_session_id,
@@ -4924,7 +5072,7 @@ class LiveService:
                     or receipt.get('command_id', command_id) != command_id):
                 error_text = 'El recibo no corresponde a esta operación.'
             needs_permission = bool(receipt.get('needs_permission'))
-            if from_model and not needs_permission and session.awaiting_yes is asked:
+            if from_model and not in_task and not needs_permission and session.awaiting_yes is asked:
                 # The conversation moved on to something else: a later «sí» is not about the old question.
                 session.awaiting_yes = None
             if needs_permission and receipt.get('approvable') and not error_text and session.order_epoch == epoch and not (
@@ -4932,6 +5080,8 @@ class LiveService:
                 if from_model and not utterance.get('in_words'):
                     # Bare coordinates or keys cannot be put to the owner as a question he understands.
                     return {'executed': False, 'reason': 'permission_required', 'error': 'Pídelo con tool «order» y las palabras del usuario.'}
+                if in_task and not self.always_confirm(command_id, inputs):
+                    return ask_owner(f'¿Hago yo todo esto: {in_task["said"][:90]}?')
                 spoken = str(semantic.get('speech') or '').rstrip('.')
                 return ask_owner(
                     receipt.get('question') or told.get('question') or
@@ -5296,6 +5446,9 @@ class LiveService:
                 'intent_revision': corrected_update['intent_revision'],
                 'generation': session.generation})
             return self._dispatch_final_text(session, utterance, corrected, corrected_update)
+        if session.task and classification['type'] != 'PAUSE' and session.task.takes(text, update['analysis'], update.get('preview') or {}):
+            session.utterance = None
+            return update
         if classification['type'] in ('QUESTION', 'CORRECTION', 'CHANGE_TARGET'):
             # Questions and non-executable corrections go to the existing chat/model path.
             if text.strip():
@@ -5336,7 +5489,7 @@ class LiveService:
                     session.paused = True
                     self._emit(session, 'cancel_session_requested', {'reason': 'cancel_session'})
             elif kind == 'CANCEL_TASK':
-                cancelled = self._cancel_active_work(session, reason='cancel_task')
+                cancelled = self._halt(session, classification.get('text'))
                 session.paused = False
                 self._emit(session, 'interruption_classified', {
                     'classification': classification, 'final': False,
@@ -5407,7 +5560,7 @@ class LiveService:
             self.stop_session(session.live_session_id, 'cancel_session')
             return
         if kind == 'CANCEL_TASK':
-            cancelled = self._cancel_active_work(session, reason='cancel_task')
+            cancelled = self._halt(session, classification.get('text'))
             session.state = 'listening' if session.audio_active and not session.paused else 'interrupted'
             self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
             self._emit(session, 'work_cancelled', {
@@ -5451,10 +5604,21 @@ class LiveService:
         self._presence.attention(session.presence_session_id, mode='understanding', tts_playing=False)
         session.barge_in_pending = None
 
+    def _halt(self, session: LiveSession, text: Any) -> list[str]:
+        """«para» holds the task under way: AXX goes on hearing, «sigue» resumes it and «olvídalo» drops it."""
+        if session.task and (proto.stop_lead(text) or {}).get('hold'):
+            session.task.pause()
+            return self._cancel_active_work(session, reason='task_paused')
+        return self._cancel_active_work(session, reason='cancel_task')
+
     def _cancel_active_work(self, session: LiveSession, *, reason: str,
                             previous: dict[str, Any] | None = None) -> list[str]:
         session.order_epoch += 1
         session.awaiting_yes = None
+        if session.task and reason not in ('task_paused', 'session_paused', 'barge_in_correction', 'barge_in_change_target',
+                                           'text_correction', 'voice_interrupt'):
+            session.task.cancel.set()
+            session.task = None
         cancelled = list((previous or {}).get('cancelled') or [])
         active = session.active_operation
         # A final transcript must not retry the same provisional cancellation.
@@ -5618,7 +5782,7 @@ class LiveService:
         self._emit(session, 'tool_action_result', outcome)
         return {'ok': True, **outcome, 'result': result}
 
-    def _execute_order_tool(self, session: LiveSession, call_id: str, text: str) -> dict[str, Any]:
+    def _execute_order_tool(self, session: LiveSession, call_id: str, text: str, *, origin: dict[str, Any] | None = None) -> dict[str, Any]:
         """Gemini repeats the owner's words; the same local rules as his voice decide what they do, one step at a time."""
         if session.manual_mode:
             return {'ok': False, 'reason': 'manual_control_active'}
@@ -5644,13 +5808,21 @@ class LiveService:
             elif semantic.get('kind') != 'reflex' or semantic.get('action') in ('pause', 'continue'):
                 result = {'error': str(semantic.get('speech') or 'No sé hacer ese paso todavía.')}
             elif semantic.get('model_safe') is False:
-                result = {'error': 'Eso lo tiene que hacer el usuario: escribir, pegar, borrar o dar Enter.'}
+                result = {'error': 'Para escribir o pulsar teclas usa type o keys.' if origin else
+                          'Eso lo tiene que hacer el usuario: escribir, pegar, borrar o dar Enter.'}
             else:
                 synthetic = {'id': f'tool-{call_id}-{number}', 'first_voice_at': self.clock(),
-                             'generation_at_start': session.generation, 'queued': True, 'from_model': True, 'in_words': True}
+                             'generation_at_start': session.generation, 'queued': True, 'from_model': True, 'in_words': True, **(origin or {})}
                 result = self._execute_reflex(session, synthetic, semantic, clause, session.tracker.intent_revision)
                 if result.get('reason') == 'unmatched':
                     result = {'error': 'No sé hacer ese paso todavía.'}
+            if not origin and result.get('error') and not result.get('reason') and semantic.get('model_safe') is not False and not re.search(
+                    r'https?://|\w\.\w+[/?#]', clause) and session.order_epoch == epoch and self._start_task(
+                    session, ' y '.join(clauses[number:]), done=tuple(clauses[:number]), by_model=True):
+                result = {'executed': True, 'delivered': True, 'reason': 'task_started'}
+                steps.append({'step': clause[:120], 'done': True, 'verified': False,
+                              'note': 'AXX ya está en eso mirando la pantalla y avisará al terminar. No lo pidas otra vez; di solo «voy con eso».'})
+                break
             steps.append({'step': clause[:120], 'done': bool(result.get('executed')), 'verified': bool(result.get('verified')),
                           **({} if result.get('executed') else {'error': str(result.get('error') or result.get('reason') or '')[:200]})})
             if not result.get('executed'):

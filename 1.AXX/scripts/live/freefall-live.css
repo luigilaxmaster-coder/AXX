@@ -276,6 +276,19 @@ body[data-ui-theme=light] :is(#freefall-live-panel,#freefall-live-chip,#reader-m
 #freefall-live-panel .ffl-detail{margin:8px 0 14px;font-size:13px;line-height:1.45;color:var(--ffl-soft)}
 #freefall-live-panel .ffl-detail:empty{display:none}
 
+/* The task under way: what he asked, the step it is on, and one button that answers its question */
+#freefall-live-panel .ffl-task{margin:14px 0 12px;padding:14px 16px;border-radius:16px;background:var(--ffl-tone)}
+#freefall-live-panel .ffl-task[hidden],#freefall-live-panel .ffl-task-actions button[hidden]{display:none}
+#freefall-live-panel .ffl-task p{margin:0;overflow-wrap:anywhere}
+#freefall-live-panel .ffl-task-text{font-size:13px;line-height:1.4;color:var(--ffl-soft)}
+#freefall-live-panel .ffl-task-text:empty{display:none}
+#freefall-live-panel .ffl-task-step{font-size:15px;line-height:1.4;font-weight:600;color:var(--ffl-ink)}
+#freefall-live-panel .ffl-task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#freefall-live-panel .ffl-task-actions button{min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--ffl-tone-hover);
+  color:var(--ffl-ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+#freefall-live-panel .ffl-task-actions button.primary{background:var(--ffl-fill);color:#fff}
+#freefall-live-panel .ffl-task-actions button:focus-visible{outline:2px solid var(--accent,#c6c9ee);outline-offset:2px}
+
 /* Composer: one field, send key inside it */
 #freefall-live-panel .ffl-text-form{position:relative;display:block;margin:0 0 16px}
 #freefall-live-panel .ffl-text-form input{width:100%;box-sizing:border-box;min-height:46px;padding:0 54px 0 18px;border:0;border-radius:23px;

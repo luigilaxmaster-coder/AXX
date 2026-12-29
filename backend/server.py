@@ -64,7 +64,7 @@ from backend.inference.keyless import KeylessSetup
 from backend.actions.executor import ActionExecutor, ActionExecutionError
 from backend.actions.tools import list_tools
 from backend.chat_store import ChatStore
-from backend.commands import CommandService, ApprovalRequired, parse_command_json, ADAPTERS
+from backend.commands import CommandService, ApprovalRequired, parse_command_json, ADAPTERS, always_confirm
 from backend.action_learning import ActionLearning
 from backend.capability_workshop import CapabilityWorkshop
 from backend.demonstration import DemonstrationService, planning_reference
@@ -2969,7 +2969,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             speech_keepalive=lambda: speech.moss.keep_warm() if speech is not None else None,
             speech_getter=lambda: speech,
             config_path=config_path, start_background=True,
-            reasoner=make_adapter_reasoner(adapter) if adapter is not None else None)
+            reasoner=make_adapter_reasoner(adapter) if adapter is not None else None,
+            screen_reader=live_runtime.look, always_confirm=always_confirm)
         live._anticipation = anticipation
         services.append(live)
         memory_adapter = AiMemoryAdapter(start_owned=True, data_dir=state_dir / 'ai-memory')

@@ -33,7 +33,7 @@
     },
     local: { noise: 0.008, calibrated: 0, voiceRun: 0, voiceOnsetAt: 0, duckLatency: null,
              stopLatency: null, lastRms: 0, meter: 0 },
-    ui: {}, resumeRequested: false, resetTimer: null, authNoticeShown: false,
+    ui: {}, task: null, ask: null, resumeRequested: false, resetTimer: null, authNoticeShown: false,
     reconnect: { attempts: 0, timer: null, max: 3 },
     eventCursor: { sessionId: null, seq: -1, generation: -1 },
     lifecycle: 0, textRevision: 0, textQueue: Promise.resolve(),
@@ -78,6 +78,14 @@
       </div>
       <div class="ffl-meter" aria-hidden="true"><i id="ffl-meter-fill"></i></div>
       <p class="ffl-transcript" id="ffl-transcript" aria-live="polite"><span class="stable"></span><span class="provisional"></span></p>
+      <div class="ffl-task" id="ffl-task" role="group" aria-label="Tarea en curso" hidden>
+        <p class="ffl-task-text"></p><p class="ffl-task-step" role="status" aria-live="polite"></p>
+        <div class="ffl-task-actions">
+          <button type="button" class="primary" id="ffl-ask-yes"></button>
+          <button type="button" id="ffl-ask-no">No</button>
+          <button type="button" id="ffl-task-stop">Detener la tarea</button>
+        </div>
+      </div>
       <p class="ffl-detail" id="ffl-detail" role="status" aria-live="polite">Pulsa AXX LIVE para hablar sin turnos. El micrófono solo se abre al iniciar la sesión.</p>
       <div class="ffl-controls">
         <button type="button" class="primary" id="ffl-interrupt" hidden>Interrumpir</button>
@@ -154,6 +162,10 @@
       stable: panel.querySelector('#ffl-transcript .stable'),
       provisional: panel.querySelector('#ffl-transcript .provisional'),
       detail: panel.querySelector('#ffl-detail'),
+      task: panel.querySelector('#ffl-task'),
+      askYes: panel.querySelector('#ffl-ask-yes'),
+      askNo: panel.querySelector('#ffl-ask-no'),
+      taskStop: panel.querySelector('#ffl-task-stop'),
       meter: panel.querySelector('#ffl-meter-fill'),
       interrupt: panel.querySelector('#ffl-interrupt'),
       pause: panel.querySelector('#ffl-pause'),
@@ -181,6 +193,13 @@
     chip.addEventListener('click', () => show());
     S.ui.close.addEventListener('click', () => hidePanel());
     S.ui.interrupt.addEventListener('click', () => interrupt());
+    const answer = approved => {
+      const ask = S.ask;
+      if (ask && sendControl('ask.answer', { plan_id: ask.plan_id, approved })) { S.ask = null; render(); }
+    };
+    S.ui.askYes.addEventListener('click', () => answer(true));
+    S.ui.askNo.addEventListener('click', () => answer(false));
+    S.ui.taskStop.addEventListener('click', () => sendControl('task.stop'));
     S.ui.stop.addEventListener('click', () => { void stop('user_stop'); });
     S.ui.pause.addEventListener('click', () => {
       if (!S.active) return;
@@ -510,8 +529,20 @@
     return base;
   }
 
+  function renderTask() {
+    const { task, ask, ui } = S;
+    ui.task.hidden = !(S.active && (task || ask));
+    ui.task.querySelector('.ffl-task-text').textContent = ask ? '' : task?.text || '';
+    ui.task.querySelector('.ffl-task-step').textContent = ask ? ask.question
+      : task?.paused ? 'En pausa. Di «sigue» y continúo.' : task?.step ? `Paso ${task.number}: ${task.step}` : 'Mirando la ventana…';
+    ui.askYes.textContent = ask?.whole_task ? 'Autorizar toda la tarea' : 'Sí, hazlo';
+    ui.askYes.hidden = ui.askNo.hidden = !ask;
+    ui.taskStop.hidden = !task || Boolean(ask);  // «No» already ends it
+  }
+
   function render() {
     if (!S.ui.panel) return;
+    renderTask();
     const active = S.active || S.starting;
     const state = active ? S.uiState : 'idle';
     const label = STATE_LABELS[state] || STATE_LABELS.idle;
@@ -528,7 +559,7 @@
     S.ui.detail.textContent = S.detail || (active ? '' : idleHint);
     S.ui.chip.hidden = !active || !S.ui.panel.hidden;  // the chip reopens a hidden panel; with the panel open it only repeated its status
     S.ui.chip.dataset.state = state;
-    S.ui.chipText.textContent = `AXX LIVE · ${label}`;
+    S.ui.chipText.textContent = S.task?.step ? `Paso ${S.task.number} · ${S.task.step}` : `AXX LIVE · ${label}`;
     S.ui.interrupt.hidden = !active;
     S.ui.pause.hidden = !active;
     S.ui.stop.hidden = !active;
@@ -1543,8 +1574,34 @@
         break;
       case 'permission_required':
       case 'action_awaiting_permission':
-        setState('preparing', event.say_yes ? event.question + ' Di «sí» y lo hago. Para que no pregunte, pon los comandos de este chat en «Sin restricciones».'
-          : 'Necesito tu autorización. No hice nada todavía.');
+        if (event.say_yes) {
+          S.ask = event;
+          S.ui.panel.hidden = false;  // the button that answers has to be in view
+          setState('preparing', event.whole_task ? 'Un solo sí vale para toda la tarea. Enviar, borrar o apagar te lo pregunto aparte.' : 'Di «sí» o pulsa el botón.');
+        } else setState('preparing', 'Necesito tu autorización. No hice nada todavía.');
+        break;
+      case 'permission_answered':
+        S.ask = null;
+        setDetail(event.expired ? 'Esa pregunta ya no está abierta. Dímelo otra vez.' : '');
+        break;
+      case 'task_started':
+        S.task = { text: String(event.text || '').slice(0, 200), number: 0, step: '', paused: false };
+        S.detail = '';
+        setState('understanding');
+        break;
+      case 'task_step':
+        if (S.task) Object.assign(S.task, { number: event.number, step: String(event.text || '').slice(0, 160) });
+        S.detail = '';
+        setState('acting');
+        break;
+      case 'task_paused':
+      case 'task_resumed':
+        if (S.task) S.task.paused = event.type === 'task_paused';
+        render();
+        break;
+      case 'task_finished':
+        S.task = S.ask = null;
+        setState('listening', event.text || (event.ok ? 'Tarea terminada.' : 'La tarea no terminó.'));
         break;
       case 'needs_observation':
         setState('preparing', 'Necesito observar de nuevo el objetivo antes de actuar.');
@@ -2042,6 +2099,7 @@
     S.sessionId = null;
     S.session = null;
     S.localControlHold = false;
+    S.task = S.ask = null;
     S.transcript.stable = ''; S.transcript.provisional = '';
     S.uiState = 'idle';
     S.detail = '';

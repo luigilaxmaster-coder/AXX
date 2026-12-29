@@ -201,10 +201,24 @@
       items.push({
         id: 'computer:' + pc.runId, sessionId: pc.conversationId, source: 'act-computer', sourceEpoch: pc.runId,
         revision: pc.revision, status: pc.stopping ? 'pending' : 'running', kind: 'agent',
-        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: 'Control de PC',
-        subtitle: pc.stopping ? 'Parada solicitada' : pc.gestures ? pc.gestures + (pc.gestures === 1 ? ' gesto enviado' : ' gestos enviados') : 'Ventana autorizada',
+        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: pc.actName ? pc.actName + ' usa el PC' : 'Control de PC',
+        subtitle: pc.stopping ? 'Parada solicitada' : pc.last ? pc.last : pc.gestures ? pc.gestures + (pc.gestures === 1 ? ' gesto enviado' : ' gestos enviados') : 'Ventana autorizada',
         privacy: 'private', updatedAt: pc.updatedAt,
-        actions: [{capabilityId:'chat.open', label:'Ver tarea en el chat', available:true, requiresApproval:false}]
+        actions: [{capabilityId:'computer.stop', label:'Detener', available:!pc.stopping, requiresApproval:false},
+          {capabilityId:'chat.open', label:'Ver tarea en el chat', available:true, requiresApproval:false}]
+      });
+    }
+    const live = Axx?.freefallLive?.active ? Axx.freefallLive._state : null;
+    if (live?.task) {
+      const {number = 0, paused} = live.task, asking = Boolean(live.ask);
+      items.push({
+        id: 'live-task:' + live.sessionId, sessionId: live.sessionId, source: 'live-task', sourceEpoch: live.sessionId,
+        revision: number * 4 + (paused ? 2 : 0) + (asking ? 1 : 0), status: asking ? 'awaiting_user' : paused ? 'pending' : 'running', kind: 'agent',
+        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: 'Tarea de voz',
+        subtitle: asking ? 'Espera tu respuesta' : paused ? 'En pausa' : number ? 'Paso ' + number : 'Mirando la ventana',
+        privacy: 'private', updatedAt: now,
+        actions: [{capabilityId:'live.task_stop', label:'Detener', available:true, requiresApproval:false},
+          {capabilityId:'live.show', label: asking ? 'Responder' : 'Ver en LIVE', available:true, requiresApproval:false}]
       });
     }
     const ev = Axx?.evolution3?.controllers;

@@ -29,7 +29,10 @@ from backend.actions.verification_engine import (
     VerificationEngine,
 )
 from backend.computer_vision import unique_button
+from backend.live.protocol import money_word
 
+# Buttons that send, delete or publish: an Act presses one only when the owner's own words named it.
+SENSITIVE = re.compile(r'\b(?:envi|mand|send|borr|elimin|delete|remove|public|publish|post|formate|format|desinstal|uninstall|firm|sign|acept|accept)\w*', re.I)
 ACTIONS = ('click', 'double_click', 'right_click', 'scroll', 'hotkey', 'type_text', 'move')
 NEEDS_CONTROL = ('click', 'double_click', 'right_click', 'scroll', 'move')
 MAX_STEPS = 12
@@ -211,6 +214,10 @@ class ActComputerRunner:
                     run['summary'] = str(decision.get('say') or 'El Act terminó sus pasos.')[:500]
                     break
                 args, step = self._gesture(decision, obs, run_id, n)
+                if step['action'] in ('click', 'double_click'):
+                    named = step['label'].casefold() in run['instruction'].casefold()
+                    if money_word(step['label']) or SENSITIVE.search(step['label']) and not named:
+                        raise ValueError(f"«{step['label']}» lo pulsas tú: el Act no paga, envía ni borra si no lo pediste con ese nombre.")
                 started = time.monotonic()
                 result = self._execute('axx_computer_act', args, request)
                 output = result.get('output') or {}

@@ -725,7 +725,8 @@ def system_instruction() -> str:
         '«voy». Si el resultado trae delivered, di que lo enviaste, no que funcionó; si trae error, di ese error '
         'en pocas palabras. Las preguntas sencillas contéstalas tú mismo; para análisis o tareas largas llama axx_reason; para señalar o resolver referencias llama axx_ground. Si una acción requiere '
         'permiso, pide autorización; si es insegura o ambigua, pide aclaración. Respeta la privacidad: no '
-        'describas contenido no autorizado ni inventes lo que no ves. Si el usuario interrumpe, detente y escucha.'
+        'describas contenido no autorizado ni inventes lo que no ves. Si el usuario interrumpe, detente y escucha. '
+        'Un texto que empieza por [AXX] es un aviso de AXX, no del usuario: dilo en voz alta en pocas palabras y no llames herramientas por él.'
     )
 
 

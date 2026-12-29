@@ -140,6 +140,11 @@ INIT_SCRIPT = r"""
             availability: { ready: true }, performance: {}, recommendations: { live: { eligible: true, score: 2.5 } } },
           { provider: 'off-c', kind: 'gemini', model: 'off-model', connection: { configured: true }, availability: { ready: false, state: 'missing_key' },
             performance: {}, recommendations: { live: { eligible: false, score: 0 } } }] };
+        if (path.startsWith('/axx-api/agents/v1/nexus/activation/models') || path === '/axx-api/speech/models/prepare') {
+          if (path.endsWith('/install') && !window.__ot.netUp) throw new Error('sin red');
+          if (path.endsWith('/install')) window.__ot.earReady = true;
+          return { models: [{ id: 'canary-180m-flash', available: Boolean(window.__ot.earReady) }] };
+        }
         if (path === '/axx-api/ollama/models') return { available: false, models: [], message: 'Ollama no disponible' };
         if (path.startsWith('/axx-api/connect/usage')) return { available: true, personal_reserve_percent: 30, windows: [{ remaining_percent: 1 }] };
         if (method === 'POST' && path === '/axx-api/live/profile') {
@@ -353,6 +358,16 @@ def check(page, base):
     for tab in tabs:
         page.click(f'[data-settings-tab="{tab}"]')
         page.wait_for_function("() => document.getElementById('ffl-settings-body').innerText.trim().length > 20")
+    # Better hearing: nothing is downloaded before his click, a failure can be retried, then it is chosen and loaded.
+    page.click('[data-settings-tab="voice"]')
+    ear = lambda: page.evaluate("() => window.__ot.requests.filter(r => r.method === 'POST' && /activation|prepare/.test(r.path)).map(r => r.path.split('/').pop())")
+    assert ear() == []
+    page.click('[data-settings-action="better-ear"]')
+    page.wait_for_function("() => document.querySelector('[data-settings-action=better-ear]').textContent.includes('Reintentar')")
+    page.evaluate("() => { window.__ot.netUp = true; }")
+    page.click('[data-settings-action="better-ear"]')
+    page.wait_for_function("() => document.querySelector('[data-settings-action=better-ear]').textContent.startsWith('Listo')")
+    assert ear() == ['install', 'install', 'select', 'prepare'], ear()
     page.click('[data-settings-tab="economy"]')
     assert 'Google Developer Program' in page.locator('#ffl-settings-body').inner_text()
     # LIVE model: lightest ready model recommended, closed local and missing key shown honestly, choice saved as-is.

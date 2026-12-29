@@ -249,6 +249,11 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
         # tenga capacidades de herramientas/visión antes que la primera fila
         # genérica de proveedor.
         candidate = next((p for p in ollama if declared(p)), None)
+        if context and context.get('messages'):
+            # A task carries what is on the screen: only the exact connection the owner authorized may read it.
+            candidate = next((p for p in providers if p.get('name') == decision.get('provider_name') and p.get('enabled') is True), None)
+            if candidate is None:
+                return {'ok': False, 'error': 'PROVIDER_NOT_AUTHORIZED', 'route': decision.get('route'), 'model': wanted_model}
         if candidate is None:
             candidate = next((p for p in ollama if {'tools', 'vision'} <= set(p.get('capabilities') or [])),
                              ollama[0] if ollama else None)
@@ -287,9 +292,14 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
             'selection_mode': 'manual', 'conversation_id': str(context.get('conversation_id') or 'live-native')[:120],
             'generation': {'max_tokens': 512 if route == 'R2' else 384},
         }
+        options: dict[str, Any] = {}
+        if context.get('messages'):
+            envelope.update(messages=context['messages'], sensitivity='approved_sensitive', deadline_ms=30000,
+                            generation={'max_tokens': 700, 'temperature': 0})
+            options['cancel_event'] = context['cancel']
         budget_context = {'subsystem': 'live_native', 'project_id': 'axx-live', 'priority': 'human'}
         try:
-            result = adapter.route(envelope, budget_context=dict(budget_context))
+            result = adapter.route(envelope, budget_context=dict(budget_context), **options)
             # A reasoning model (MiMo on R2) can spend the whole small LIVE budget on thinking and
             # return no text. Like Magic Pen, retry once with a larger bounded budget; the retry is a
             # separate routed call, so the router admits and counts it against the same budgets.
@@ -299,7 +309,7 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
                 first = envelope['generation']['max_tokens']
                 envelope = {**envelope, 'generation': {**envelope['generation'],
                                                        'max_tokens': LIVE_LENGTH_RETRY_TOKENS[route]}}
-                result = adapter.route(envelope, budget_context=dict(budget_context))
+                result = adapter.route(envelope, budget_context=dict(budget_context), **options)
                 if isinstance(result, dict):
                     result = {**result, 'length_retry': {'from_max_tokens': first,
                                                          'to_max_tokens': envelope['generation']['max_tokens']}}

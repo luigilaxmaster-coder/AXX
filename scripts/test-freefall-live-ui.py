@@ -261,7 +261,7 @@ def check_main(page, base):
       const ws = window.__fflTest.socket;
       ws.emit({type:'interruption_classified', classification:{type:'CANCEL_TASK', reason:'cancel_active_task'}, final:true});
     }""")
-    assert 'cancel' in page.locator('#ffl-detail').inner_text().lower() or 'Tarea' in page.locator('#ffl-detail').inner_text()
+    assert 'Detuve mi respuesta' in page.locator('#ffl-detail').inner_text()
     # Backchannel resumes only the un-heard text without cancelling work.
     page.evaluate("""() => {
       const ws = window.__fflTest.socket;

@@ -308,6 +308,8 @@ fn backend_timeout_seconds(path: &str) -> u64 {
         150
     } else if matches!(path, "/axx-api/learning/execute" | "/axx-api/learning/resume") {
         1000
+    } else if path == "/axx-api/agents/v1/nexus/activation/models/install" {
+        1800
     } else {
         73
     }
@@ -1771,6 +1773,8 @@ mod tests {
         assert!(backend_timeout_seconds("/axx-api/learning/execute") > 8 * 120);
         assert_eq!(backend_timeout_seconds("/axx-api/commands/cancel"), 3);
         assert_eq!(backend_timeout_seconds("/axx-api/status"), 3);
+        // A 208 MB voice model over a slow connection.
+        assert!(backend_timeout_seconds("/axx-api/agents/v1/nexus/activation/models/install") >= 1800);
     }
     #[test]
     fn hit_regions_validate_and_use_logical_coordinates() {

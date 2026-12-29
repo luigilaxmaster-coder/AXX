@@ -742,6 +742,8 @@ class InferenceAdapter:
             except (RequestError, ValueError, TypeError) as exc:
                 return self._error(str((envelope if isinstance(envelope, dict) else {}).get('request_id') or uuid.uuid4().hex),
                                    'INVALID_REQUEST', str(exc), upstream_attempted=False)
+        # Background work may fill two places; the third is for the person who is waiting.
+        kwargs['_human'] = bool(budget_context) and budget_context.get('priority') == 'human'
         gate = self.cost_gate
         eff_trace = trace_id or (envelope.get('trace_id') if isinstance(envelope, dict) else None)
         if gate is None or not isinstance(envelope, dict) or envelope.get('selection_mode') == 'automatic_free':
@@ -789,7 +791,7 @@ class InferenceAdapter:
             return err
 
     def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, _legacy_provider=None, cancel_event=None,
-              dispatch_observer=None, source_policy=None) -> dict:
+              dispatch_observer=None, source_policy=None, _human=False) -> dict:
         request_id = str(uuid.uuid4())
         if not isinstance(envelope, dict):
             return self._error(request_id, 'INVALID_REQUEST', 'Envelope must be an object', upstream_attempted=False)
@@ -839,7 +841,7 @@ class InferenceAdapter:
                 candidate_config['providers'][0]['scope_limit'] = min(
                     self.router._scope_limit(providers[0]),
                     candidate_config['providers'][0].get('scope_limit', providers[0]['daily_attempt_limit']))
-            if request_id in self.active_requests or conversation_id in self.conversation_locks or len(self.active_requests) >= 2:
+            if request_id in self.active_requests or conversation_id in self.conversation_locks or len(self.active_requests) >= 2 + _human:
                 return self._error(request_id, 'BUSY', 'Inference capacity is busy', True, upstream_attempted=False)
             self.active_requests[request_id], self.conversation_locks[conversation_id] = active, request_id
         dispatched = False

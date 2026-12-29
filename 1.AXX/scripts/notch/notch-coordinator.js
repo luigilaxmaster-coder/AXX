@@ -825,6 +825,12 @@
       } else if (act.capabilityId === 'media.previous') {
         if (Axx.media16?.source === 'system') Axx.nativeMusic?.command?.('previous');
         else Axx.actions?.music?.previous?.();
+      } else if (act.capabilityId === 'computer.stop') {
+        Axx.acts?.stopComputer?.();
+      } else if (act.capabilityId === 'live.task_stop') {
+        Axx.freefallLive?.sendControl?.('task.stop');
+      } else if (act.capabilityId === 'live.show') {
+        Axx.freefallLive?.show?.();
       } else if (act.capabilityId === 'voice.stop') {
         Axx.nativeVoice?.stop?.();
         Axx.symbiosis?.reader?.stop?.();

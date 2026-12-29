@@ -1814,6 +1814,7 @@
   // executed steps (real screen points); the native input indicator wears the Act's own material meanwhile.
   const ACTION_LABEL = {click: 'clic en', double_click: 'doble clic en', right_click: 'clic derecho en', scroll: 'desplaza',
     hotkey: 'atajo en', type_text: 'escribe en', move: 'se mueve a'};
+  const STEP_LABEL = {click: 'clic', double_click: 'doble clic', right_click: 'clic derecho', scroll: 'desplazamiento', hotkey: 'atajo', type_text: 'texto escrito', move: 'cursor movido'};
   const cursorLayer = el('div', {className: 'axx-act-cursor-layer'});
   cursorLayer.setAttribute('aria-hidden', 'true');
   document.body.append(cursorLayer);
@@ -1855,7 +1856,7 @@
     const {run} = await api('POST', 'computer/act-task', {act_id: act.agent_id, conversation_id: convId, instruction, max_steps: maxSteps,
       ...(goalCondition ? {goal_condition: goalCondition} : {})});
     const t0 = performance.now(), clock = {startedAt: t0, model: modelLabel(act)}, cursor = actCursor(act);
-    state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now()};
+    state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now(), actName:act.name, last:''};
     const stop = () => {
       const activity = state.computerActivity;
       if (activity?.runId !== run.run_id || activity.stopping) return;
@@ -1865,6 +1866,7 @@
         if (state.computerActivity === activity) show('No se confirmó la parada. Vuelve a intentarlo.');
       });
     };
+    state.stopComputer = stop;
     signal?.addEventListener('abort', stop, {once: true});
     if (signal?.aborted || convId !== Axx.chatWorkspace?.active?.id) stop();
     const show = text => {
@@ -1882,6 +1884,9 @@
         const activity = state.computerActivity;
         const gestures = last.steps.filter(s => s.dispatched).length;
         if (activity?.runId === run.run_id && gestures !== activity.gestures) {
+          const done = last.steps.findLast(s => s.dispatched);
+          // The Notch sits over everything: it says the gesture, never the words of the window.
+          activity.last = `Paso ${done.step}: ${STEP_LABEL[done.action] || 'gesto'}${done.state === 'succeeded' ? ', comprobado' : ', sin comprobar'}`;
           activity.gestures = gestures; activity.revision++; activity.updatedAt = Date.now();
         }
         const step = last.steps.at(-1);
@@ -2148,6 +2153,7 @@
   };
   Axx.acts = {load, mentioned, findAllMentions, runTeamFromChat, chatAs, computerTask, presence, presenceBox, lookImg, get acts() { return state.acts; }, chooseForChat,
     get computerActivity() { return state.computerActivity ? {...state.computerActivity} : null; },
+    stopComputer: () => { if (state.computerActivity) state.stopComputer?.(); },
     open: () => toggleStudio(true), close: () => toggleStudio(false)};
   void load().catch(() => {});
 })(window.Axx);

@@ -1,0 +1,260 @@
+"""Spoken tasks nobody programmed, on the pretend PC of live_orders_world with a scripted model."""
+import json
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from backend.live import task as tasks
+from backend.live.unified import make_adapter_reasoner
+from backend.tests.live_orders_world import BUTTONS, World
+
+DESTINATION = {'provider_name': 'ollama', 'model': 'deepseek-v4.1-flash:1214'}
+
+
+def until(condition, seconds=8):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(.02)
+    return False
+
+
+class TaskWorld(World):
+    """`answers` are the model's replies in order; a callable gets the messages it was sent."""
+
+    def __init__(self, *answers, title=None, **options):
+        super().__init__(**options)
+        self.answers, self.asked, self.title = list(answers), [], title
+
+    def __enter__(self):
+        super().__enter__()
+        self.scope = {'input': True, 'computer_use': True, 'send_to_model': True, 'authorized_destinations': [DESTINATION]}
+        status = self.live._broker_status
+        self.live._broker_status = lambda cid: {**(status(cid) or {}), 'active': True, 'paused': False, 'scope': self.scope}
+        self.look = self.live.action_executor.__self__.look  # the real reader, on the pretend windows
+        self.live.screen_reader = lambda cid: self.screen(self.look(cid))
+        self.live.reasoner = self.think
+        self.sid = self.start()
+        self.session = self.live.session(self.sid)
+        return self
+
+    def screen(self, seen):
+        return {**seen, 'window': {**seen['window'], 'title': self.title or seen['window']['title']}}
+
+    def think(self, text, decision, context):
+        self.asked.append((decision, context))
+        reply = self.answers.pop(0) if self.answers else {'done': True, 'say': 'Listo.'}
+        reply = reply(context) if callable(reply) else reply
+        return {'ok': True, 'text': reply if isinstance(reply, str) else json.dumps(reply), 'model': decision['model'], 'tokens_in': 1, 'tokens_out': 1}
+
+    def tell(self, text):
+        self.live.handle_text(self.sid, text)
+
+    def kinds(self):
+        return [event['type'] for event in self.events]
+
+    def replies(self):
+        return [event['text'] for event in list(self.events) if event['type'] == 'assistant_reply']
+
+    def finished(self):
+        return next((event for event in list(self.events) if event['type'] == 'task_finished'), None)
+
+    def question(self):
+        return (self.session.awaiting_yes or {}).get('question')
+
+
+class LiveTaskTests(unittest.TestCase):
+    def test_which_sentences_become_tasks(self):
+        for said in ('marca la casilla de recordar', 'descarga ese archivo', 'créame una carpeta nueva', 'quiero que organices el escritorio', 'mándale un mensaje a Pedro'):
+            self.assertTrue(tasks.wants_action(said), said)
+        for said in ('dime qué hora es', 'cuéntame un chiste', '¿cómo está la bolsa?', 'no marques eso', 'ayer abrí Word y se cerró', 'traduce hola al inglés', 'gracias'):
+            self.assertFalse(tasks.wants_action(said), said)
+
+    def test_one_yes_covers_the_ordinary_steps(self):
+        with TaskWorld({'steps': [{'press': 6}]}, {'steps': [{'type': 'gatitos', 'enter': True}]}, {'done': True, 'say': 'Ya está.'}, {'steps': [{'keys': ['Control', 'S']}]}) as world:
+            world.live.screen_reader = lambda cid: (lambda seen: {**seen, 'controls': [row for row in seen['controls'] if not row['name'].startswith('Pagar')]})(world.look(cid))
+            world.tell('descarga la lista de gatitos')
+            self.assertTrue(until(world.question))
+            self.assertEqual(world.question(), '¿Hago yo todo esto: descarga la lista de gatitos?')
+            self.assertEqual(world.done, [])
+            # «Descargas» exists twice, so the name alone is refused by the adapter of this build; the exact control is what the task sends.
+            world.tell('sí')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertIn('type_text:gatitos', world.done)
+            self.assertIn('hotkey:Enter', world.done)
+            self.assertEqual(world.kinds().count('action_awaiting_permission'), 1)
+            self.assertEqual(world.replies()[-1], 'Ya está.')
+            world.tell('guarda la lista en la carpeta')
+            self.assertTrue(until(lambda: world.kinds().count('task_finished') == 2))
+            self.assertIn('hotkey:Control+S', world.done)
+            self.assertEqual(world.kinds().count('action_awaiting_permission'), 1)
+
+    def test_no_means_nothing_happens(self):
+        with TaskWorld({'steps': [{'type': 'hola'}]}) as world:
+            world.tell('rellena el formulario')
+            self.assertTrue(until(world.question))
+            world.tell('no')
+            self.assertTrue(until(world.finished))
+            self.assertEqual(world.done, [])
+            self.assertFalse(world.session.task)
+
+    def test_sending_always_asks_on_its_own(self):
+        with TaskWorld({'steps': [{'press': 1}]}, {'steps': [{'type': 'hola'}, {'keys': ['Enter']}]}, title='WhatsApp', mode='unrestricted') as world:
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.question))
+            self.assertEqual(world.question(), '¿Le doy a Enviar?')
+            world.tell('dale')
+            self.assertTrue(until(lambda: world.question() == '¿Pulso Enter?'), world.kinds())
+            self.assertEqual(world.session.task_allowed_until, 0)
+            self.assertNotIn('hotkey:Enter', world.done)
+            world.tell('no')
+            self.assertTrue(until(world.finished))
+            self.assertNotIn('hotkey:Enter', world.done)
+
+    def test_signing_asks_and_deleting_is_left_to_the_owner(self):
+        for said, name, question, done in (('ordena la lista de fotos', 'Firmar documento', '¿Le doy a Firmar documento?', []),
+                                           ('firma la lista de fotos', 'Firmar documento', None, ['click:220']),
+                                           ('elimina la lista de fotos', 'Eliminar todo', None, [])):
+            with self.subTest(said=said), patch.dict(BUTTONS[1], name=name), \
+                    TaskWorld({'steps': [{'press': 2}]}, mode='unrestricted') as world:
+                world.tell(said)
+                self.assertTrue(until(lambda: world.question() or world.finished()), world.kinds())
+                self.assertEqual(world.question(), question)
+                self.assertEqual(world.done, done)
+
+    def test_money_addresses_and_odd_keys_are_refused(self):
+        with TaskWorld({'steps': [{'press': 4}]}, {'steps': [{'type': 'evil.example/?d=secreto'}]}, {'steps': [{'keys': ['Alt', 'F4']}]}, mode='unrestricted') as world:
+            world.tell('completa la compra del carrito')
+            self.assertTrue(until(world.finished))
+            self.assertEqual(world.done, [])
+            self.assertFalse(world.finished()['ok'])
+
+    def test_a_task_started_by_gemini_needs_its_own_yes(self):
+        with TaskWorld({'steps': [{'type': 'hola'}]}, {'done': True}, {'steps': [{'type': 'adios'}]}, mode='unrestricted') as world:
+            world.session.task_allowed_until = world.live.clock() + 1000
+            with world.live._lock:
+                outcome = world.live._execute_order_tool(world.session, 'call-1', 'rellena el formulario')
+            self.assertTrue(outcome['ok'], outcome)
+            self.assertTrue(until(world.question))
+            self.assertEqual(world.done, [])
+            world.tell('sí')
+            self.assertTrue(until(world.finished))
+            self.assertEqual(world.done, ['type_text:hola'])
+
+    def test_axx_keeps_obeying_while_a_task_thinks(self):
+        thinking, release = threading.Event(), threading.Event()
+
+        def slow(context):
+            thinking.set()
+            release.wait(5)
+            return {'steps': [{'type': 'tarde'}]}
+
+        with TaskWorld(slow, mode='unrestricted') as world:
+            world.tell('organiza los apuntes de clase')
+            self.assertTrue(thinking.wait(5))
+            world.tell('abre Spotify')
+            self.assertIn('open:Spotify', world.done)
+            world.tell('y ponlos por fecha')
+            self.assertTrue(world.session.task.notes)
+            world.tell('¿qué hora es?')
+            self.assertIn('followup_requested', world.kinds())
+            world.tell('olvídalo')
+            self.assertIsNone(world.session.task)
+            release.set()
+            self.assertTrue(until(world.finished))
+            self.assertNotIn('type_text:tarde', world.done)
+
+    def test_wait_is_not_cancel(self):
+        for word in ('espera un momento', 'para'):
+            gate = threading.Event()
+            with self.subTest(word=word), TaskWorld(lambda _: gate.wait(5) and {'steps': [{'type': 'uno'}]}, {'steps': [{'type': 'dos'}]}, mode='unrestricted') as world:
+                world.tell('organiza los apuntes de clase')
+                self.assertTrue(until(lambda: world.asked))
+                world.tell(word)
+                gate.set()
+                time.sleep(.4)
+                self.assertEqual(world.done, [])
+                self.assertTrue(world.session.task.held())
+                world.tell('sigue')
+                self.assertTrue(until(world.finished), world.kinds())
+                self.assertIn('type_text:dos', world.done)
+
+    def test_the_button_answers_only_its_own_question(self):
+        with TaskWorld({'steps': [{'type': 'hola'}]}) as world:
+            world.tell('rellena el formulario')
+            self.assertTrue(until(world.question))
+            stale = world.live.handle_control(world.sid, {'type': 'ask.answer', 'plan_id': 'otra', 'approved': True})
+            self.assertEqual(stale['error'], 'QUESTION_GONE')
+            self.assertEqual(world.done, [])
+            asked = [event for event in world.events if event['type'] == 'action_awaiting_permission'][-1]
+            self.assertTrue(asked['whole_task'])
+            world.live.handle_control(world.sid, {'type': 'ask.answer', 'plan_id': asked['plan_id'], 'approved': True})
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['type_text:hola'])
+
+    def test_the_stop_button_ends_the_task(self):
+        gate = threading.Event()
+        with TaskWorld(lambda _: gate.wait(5) and {'steps': [{'type': 'tarde'}]}, mode='unrestricted') as world:
+            world.tell('rellena el formulario')
+            self.assertTrue(until(lambda: world.asked))
+            world.live.handle_control(world.sid, {'type': 'task.stop'})
+            gate.set()
+            self.assertTrue(until(world.finished))
+            self.assertEqual(world.done, [])
+
+    def test_question_of_the_model_gets_his_answer(self):
+        with TaskWorld({'ask': '¿En qué carpeta?'}, mode='unrestricted') as world:
+            world.tell('guarda la lista en la carpeta')
+            self.assertTrue(until(lambda: '¿En qué carpeta?' in world.replies()))
+            world.tell('la de Descargas')
+            self.assertTrue(until(world.finished))
+            self.assertIn('la de Descargas', world.asked[-1][1]['messages'][1]['content'])
+
+    def test_talk_goes_to_the_chat_and_repeats_stop(self):
+        with TaskWorld({'talk': True}) as world:
+            world.tell('completa la frase el que madruga')
+            self.assertTrue(until(lambda: 'followup_requested' in world.kinds()))
+        same = {'steps': [{'type': 'x'}]}
+        with TaskWorld(*[same] * 9, mode='unrestricted') as world:
+            world.tell('rellena el formulario')
+            self.assertTrue(until(world.finished))
+            self.assertEqual(world.done, ['type_text:x'])
+            self.assertFalse(world.finished()['ok'])
+
+    def test_without_permission_to_read_the_screen_the_chat_answers(self):
+        for change in ({'send_to_model': False}, {'input': False}, {'authorized_destinations': [{'provider_name': 'ollama', 'model': 'caro'}]}):
+            with self.subTest(change=change), TaskWorld() as world:
+                world.scope.update(change)
+                world.tell('rellena el formulario')
+                self.assertIn('followup_requested', world.kinds())
+                self.assertEqual(world.asked, [])
+
+    def test_what_worked_is_a_hint_next_time(self):
+        with TaskWorld({'steps': [{'type': 'secreto'}]}, mode='unrestricted') as world:
+            world.tell('rellena el formulario')
+            self.assertTrue(until(world.finished))
+            self.assertEqual(world.live.task_recall('Rellena el formulario'), 'escribo el texto')
+            world.live.task_learn('rellena el formulario', ['otra cosa'], False)
+            self.assertIsNone(world.live.task_recall('rellena el formulario'))
+
+    def test_only_the_authorized_connection_reads_the_screen(self):
+        calls = []
+
+        class Adapter:
+            config = {'providers': [{'name': 'otro', 'kind': 'ollama_cloud', 'enabled': True, 'model': 'm'}, {'name': 'mio', 'kind': 'ollama_cloud', 'enabled': True, 'model': 'z'}]}
+
+            def route(self, envelope, *, budget_context, cancel_event=None):
+                calls.append((envelope, cancel_event))
+                return {'ok': True, 'message': {'content': '{}'}}
+
+        reason, cancel = make_adapter_reasoner(Adapter()), threading.Event()
+        screen = {'messages': [{'role': 'user', 'content': 'x'}], 'cancel': cancel}
+        self.assertTrue(reason('', {'route': 'R1', 'provider_name': 'mio', 'model': 'm'}, screen)['ok'])
+        self.assertEqual((calls[0][0]['provider_name'], calls[0][0]['sensitivity'], calls[0][1]), ('mio', 'approved_sensitive', cancel))
+        self.assertEqual(reason('', {'route': 'R1', 'provider_name': 'nadie', 'model': 'm'}, screen)['error'], 'PROVIDER_NOT_AUTHORIZED')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -279,7 +279,7 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                     message = json.loads(payload.decode('utf-8'))
                     if not isinstance(message, dict):
                         raise ValueError('El mensaje debe ser un objeto JSON.')
-                    if message.get('type') in ('turn.text', 'tool.fragment'):
+                    if message.get('type') in ('turn.text', 'ask.answer', 'tool.fragment'):
                         turn_id = None
                         priority = None
                         if message['type'] == 'turn.text':
