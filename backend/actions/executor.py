@@ -180,6 +180,20 @@ class ActionExecutor:
                 'evidence': json.loads(row[5]) if row[5] else {}, 'duration_ms': row[6], 'delivery_mode': row[7],
                 'effect_status': 'unknown', 'dispatch_status': 'unknown'}
 
+    @staticmethod
+    def _observed_control_point(inputs: dict) -> tuple[float, float] | None:
+        """Where typing, keys and checkboxes land: the control seen in the observation the action is bound to, or nowhere."""
+        try:
+            from . import windows_automation as uia
+            from .smart_pointing import _center_from_bounds
+            seen = uia.get_observation(inputs['observation_id'], inputs['window_id'], inputs['pid'])
+            control_id = inputs.get('control_id') or seen.get('focused_control_id')
+            row = next((c for c in seen.get('controls') or [] if control_id and c.get('control_id') == control_id), None)
+            point = None if row is None or row.get('offscreen') else _center_from_bounds(row.get('bounds'))
+            return (float(point['x']), float(point['y'])) if point else None
+        except Exception:  # Telemetry never breaks an action.
+            return None
+
     def _record_cursor_telemetry(self, tool_name: str, inputs: dict, result: dict, op_id: str, *, pending: bool = False) -> None:
         """Connect cursor-bearing actions to the event-correlated virtual cursor service.
 
@@ -196,6 +210,8 @@ class ActionExecutor:
                     and not isinstance(source.get('x'), bool) and not isinstance(source.get('y'), bool):
                 coords = (float(source['x']), float(source['y']))
                 break
+        if coords is None and tool_name in ('computer_input', 'computer_state'):
+            coords = self._observed_control_point(inputs)
         if coords is None:
             return
         surface = ('browser' if 'browser' in tool_name else
