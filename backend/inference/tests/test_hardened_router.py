@@ -193,6 +193,12 @@ class HardenedRouterTests(unittest.TestCase):
         r.chat(ask)
         del self.responses['prov-a']
         self.assertEqual(r.chat(ask)['axx_router']['provider'], 'prov-a')
+        # One model of the connection he chose fails: his next question to it goes out at once.
+        self.responses['prov-a'] = UpstreamError(502)
+        with self.assertRaises(Exception):
+            r.chat({**ask, 'provider_name': 'prov-a'})
+        del self.responses['prov-a']
+        self.assertEqual(r.chat({**ask, 'provider_name': 'prov-a'})['axx_router']['provider'], 'prov-a')
         self.responses['prov-a'] = UpstreamError(502)
         r.chat(ask)
         del self.responses['prov-a']

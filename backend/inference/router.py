@@ -1785,7 +1785,8 @@ class Router:
                     self._cool(p, cooldown_time)
                 elif err.status in (500, 502, 503, 504):
                     # An empty reply is one model's answer, not an outage: the connection's other models stay available.
-                    if not getattr(err, 'answered', False):
+                    # Nor does one failing model close a connection he chose by hand: resting only helps to pick another.
+                    if not request.get('provider_name') and not getattr(err, 'answered', False):
                         self._cool(p, 30.0)
 
                 # Check max attempts limit
