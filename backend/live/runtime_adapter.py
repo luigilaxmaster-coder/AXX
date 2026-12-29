@@ -201,7 +201,8 @@ class LiveActionRuntime:
             row, error = self._named(found, name, 'un botón')
         point = row and _center_from_bounds(row.get('bounds'))
         if not point:
-            return {**stop, 'error': error or 'Ese control no se ve en la ventana.'}
+            # Nothing carries that name: whoever can look at the window may still know which one he means.
+            return {**stop, 'error': error or 'Ese control no se ve en la ventana.', 'unseen': not listed and error.startswith('No veo ')}
         return {'command_id': 'axx.desktop.input', 'target_window': simplicity._window_identity_payload(window), 'label': row['name'][:60],
                 'inputs': {**self._bound(found, row), 'action': 'click', 'x': int(point['x']), 'y': int(point['y'])}}
 

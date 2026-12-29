@@ -57,6 +57,7 @@ REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro
                    'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
 # Cheap and quick models that may choose the next step of a spoken task, best first.
 SLOW_DECODE_MS, LONG_SPEECH_BYTES = 800.0, proto.SAMPLE_RATE * 2 * 4  # 4 s of speech
+TASK_OPENERS = ('Voy con eso.', 'Dale, déjame ver cómo se hace.', 'Ahora mismo, dame un momentito.', 'Okey, estoy en eso.', 'Ya lo estoy mirando.', 'Claro, voy a hacerlo.')
 RESULT_OPENERS = ('Listo', 'Ya está', 'Hecho', 'Ahí lo tienes', 'Perfecto', 'Ya', 'Eso es', 'Todo bien')
 TASK_MODELS = ('deepseek-v4.1-flash', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'glm-5.3-flash', 'gemma4:31b')
 
@@ -4535,7 +4536,8 @@ class LiveService:
         session.task = tasks.Task(self, session, text, done=done, by_model=by_model)
         session.task.start()
         if not by_model:
-            self._speak(session, 'Voy con eso.', kind='progress')
+            session.results_spoken += 1
+            self._speak(session, TASK_OPENERS[session.results_spoken % len(TASK_OPENERS)], kind='progress')
         self._resume_listening(session, 'task_started')
         return True
 
@@ -4672,7 +4674,7 @@ class LiveService:
                 candidate = self._resolve_unlocked(session, semantic, clause)
                 if isinstance(candidate, dict):
                     resolved.update({k: candidate.get(k) for k in ('command_id', 'inputs', 'target_window', 'resolved', 'error',
-                                                                 'needs_observation', 'unmatched',
+                                                                 'needs_observation', 'unseen', 'unmatched',
                                                                  'pointing', 'observation', 'overlay_annotation')})
             except Exception as exc:
                 resolved['resolve_error'] = str(exc)[:200]
@@ -4696,7 +4698,7 @@ class LiveService:
             'authorization': decision, 'operation_id': None, 'prepared_at': self.clock(),
             'resolve_error': resolved.get('resolve_error') or (
                 None if resolved.get('needs_observation') else resolved.get('error')),
-            'needs_observation': resolved.get('needs_observation'), 'error': resolved.get('error'),
+            'needs_observation': resolved.get('needs_observation'), 'unseen': resolved.get('unseen'), 'error': resolved.get('error'),
             'unmatched': resolved.get('unmatched'), 'target_window': resolved.get('target_window'),
             'resolved': resolved.get('resolved'),
             'pointing': copy.deepcopy(resolved.get('pointing')),
@@ -4868,7 +4870,7 @@ class LiveService:
                     'pointing': plan.get('pointing'), 'observation': plan.get('observation'),
                     'overlay_annotation': plan.get('overlay_annotation'),
                     'target_window': plan.get('target_window'), 'resolved': plan.get('resolved'),
-                    'needs_observation': plan.get('needs_observation'), 'error': plan.get('error'),
+                    'needs_observation': plan.get('needs_observation'), 'unseen': plan.get('unseen'), 'error': plan.get('error'),
                     'unmatched': plan.get('unmatched'), 'resolve_error': plan.get('resolve_error')}
         if plan.get('unmatched'):
             # It sounded like an order but nothing here does it: the model answers instead.
@@ -4895,7 +4897,7 @@ class LiveService:
                     raise ValueError('Resolución de acción inválida.')
                 # Never inherit a stale partial's target or arguments.
                 resolved = {k: copy.deepcopy(fresh.get(k)) for k in
-                            ('command_id', 'inputs', 'target_window', 'resolved', 'needs_observation', 'error',
+                            ('command_id', 'inputs', 'target_window', 'resolved', 'needs_observation', 'unseen', 'error',
                              'pointing', 'observation', 'overlay_annotation')}
                 if fresh.get('error') and not fresh.get('needs_observation'):
                     resolved['resolve_error'] = str(fresh['error'])[:240]
@@ -4936,6 +4938,10 @@ class LiveService:
             say(session, message[:240], kind='error')
             session.state = 'listening' if session.audio_active else 'idle'
             return {'executed': False, 'reason': 'unresolved', 'error': message[:240]}
+        if resolved.get('unseen') and not from_model and decision.get('decision') != 'DENY' and not (utterance or {}).get('quiet') \
+                and tasks.wants_action(clause_text) and self._task_route(session) is not None:
+            plan['status'] = 'invalidated'
+            return {'executed': False, 'reason': 'unmatched'}
         if resolved.get('needs_observation') is True:
             plan['status'] = 'invalidated'
             message = str(resolved.get('error') or 'Necesito observar la ventana autorizada antes de hacerlo.')[:240]

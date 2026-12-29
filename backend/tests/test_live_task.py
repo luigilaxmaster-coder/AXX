@@ -166,6 +166,17 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(until(world.finished))
             self.assertNotIn('type_text:tarde', world.done)
 
+    def test_a_button_with_another_name_is_looked_for(self):
+        with TaskWorld({'done': True, 'say': 'Era el engranaje.'}, mode='unrestricted') as world:
+            world.tell('pulsa el botón preferencias avanzadas')
+            self.assertTrue(until(world.finished))
+            self.assertIn('Era el engranaje.', world.replies())
+            self.assertFalse([text for text in world.replies() if text.startswith('No veo')])
+        with TaskWorld(mode='unrestricted') as world:  # Without a model that may read the screen, it says so.
+            world.scope['send_to_model'] = False
+            world.tell('pulsa el botón preferencias avanzadas')
+            self.assertTrue([text for text in world.replies() if text.startswith('No veo')], world.replies())
+
     def test_wait_is_not_cancel(self):
         for word in ('espera un momento', 'para'):
             gate = threading.Event()
