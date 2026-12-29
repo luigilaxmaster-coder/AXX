@@ -18,7 +18,6 @@ import time
 from typing import Any
 
 from backend.agents import syndicate_catalog
-from backend.live.dive_setup import KNOWN_CLOUD_CATALOG
 
 from .antigravity_adapter import AntigravityAdapter
 from .local_discovery import _discover_obsidian_vaults, build_connections_matrix
@@ -174,6 +173,7 @@ def build_ecosystem_snapshot(
     }
 
     # 6. Acts (12 canonical Acts joined with capabilities, voice identities & live catalog compatibility)
+    from backend.live.dive_setup import KNOWN_CLOUD_CATALOG
     act_caps = hub.get_act_capabilities()
     live_catalog = set(KNOWN_CLOUD_CATALOG)
     acts_rows: list[dict[str, Any]] = []
