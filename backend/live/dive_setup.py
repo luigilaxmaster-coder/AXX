@@ -234,10 +234,17 @@ def _sanitized_providers(config_path: Path) -> list[dict[str, Any]]:
     return out
 
 
+def personal_status(live_service: Any) -> str:
+    """What the authorization center says about the PERSONAL profile; the setup only remembers what was proposed."""
+    reader = getattr(live_service, '_policy_profiles_status', None)
+    return str(((reader() if callable(reader) else {}).get('personal') or {}).get('status') or 'PENDING_OWNER_ACCEPTANCE')
+
+
 def discover_dive_environment(
     live_service: Any = None,
     *,
     convergence_hub: Any = None,
+    mcp_host: Any = None,
     config_path: str | Path | None = None,
     probe_network: bool = True,
 ) -> dict[str, Any]:
@@ -253,9 +260,7 @@ def discover_dive_environment(
     ollama_conns = probe_ollama_cloud_connections(cfg_file) if probe_network else []
     providers = _sanitized_providers(cfg_file)
 
-    mcp_host = None
-    if convergence_hub is not None and getattr(convergence_hub, 'rt', None) is not None:
-        mcp_host = getattr(convergence_hub.rt, 'mcp_host', None)
+    mcp_host = mcp_host or getattr(getattr(convergence_hub, 'rt', None), 'mcp_host', None)
     local_scan = discover_local_environment(convergence_hub, mcp_host=mcp_host, auto_register=False)
 
     mcp_conns: list[dict[str, Any]] = []
@@ -284,7 +289,7 @@ def discover_dive_environment(
             'detail': f'Conexión(es) expirada(s): {", ".join(c["name"] for c in expired)}. Renueva la clave en Ajustes → Proveedores.',
             'target': 'settings:providers',
         })
-    auth_status = str(setup.get('authorization_status') or 'PENDING_OWNER_ACCEPTANCE')
+    auth_status = personal_status(live_service)
     if auth_status != 'ACTIVE':
         pending_authorizations.append({
             'id': 'accept_personal_profile',
@@ -411,6 +416,7 @@ def apply_dive_profile(
         'engine': {
             'experience_mode': spec['engine_mode'],
         },
+        'routing': {'R3': {'model': vision_model}},
     }
     if live_service is not None:
         if hasattr(live_service, 'save_profile'):
@@ -437,7 +443,6 @@ def apply_dive_profile(
         'fast_model': fast_model,
         'reasoning_model': reasoning_model,
         'vision_model': vision_model,
-        'fallback_model': spec['fallback_model'],
         'voice': voice,
         'voice_fallback': voice_fallback,
         'input_device': input_device,

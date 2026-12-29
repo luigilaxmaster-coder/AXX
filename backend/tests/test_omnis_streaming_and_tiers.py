@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from backend.inference.router import Router, RouterError, UpstreamError, http_stream_transport
 from backend.inference.tier_router import IntelligenceTierRouter
@@ -86,6 +87,10 @@ class StreamingAndTierTests(unittest.TestCase):
         self.assertEqual(json.loads(msg['tool_calls'][0]['function']['arguments']), {'scope': 'ok'})
         self.assertGreaterEqual(len([d for d in deltas if d['type'] == 'text_delta']), 2)
         self.assertTrue(res['stream_metrics']['streamed'])
+        # A model of this PC is still loaded before its clock starts.
+        with patch('backend.inference.router._warm_load_ollama_model', return_value={'warmed': True, 'model_load_ms': 1.0, 'model_swap_detected': False}) as warm:
+            router.chat_stream({'provider_name': 'ollama-fixture', 'messages': [{'role': 'user', 'content': 'hi'}]})
+        self.assertTrue(warm.called)
 
     def test_incomplete_tool_json_in_stream_is_rejected(self):
         class Handler(BaseHTTPRequestHandler):

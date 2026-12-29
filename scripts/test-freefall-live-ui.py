@@ -316,7 +316,15 @@ def check_main(page, base):
     # An order that takes a moment gets a short word; one that is already done, or a talking owner, does not.
     page.evaluate("""() => { window.__spoken = []; Axx.symbiosis.reader.state = "ended"; const ws = window.__fflTest.socket;
       ws.emit({type:'speech_ended'}); ws.emit({type:'action_started', action:'Abre Word'}); }""")
-    page.wait_for_function("() => window.__spoken.length === 1", timeout=3000)
+    page.wait_for_function("() => window.__spoken.length === 1", timeout=10000)
+    # Talking over that word silences it and cancels nothing; talking over an answer does interrupt.
+    talked = page.evaluate("""() => { const s = Axx.freefallLive._state, t = window.__fflTest, out = [];
+      const barge = () => t.controls.filter(c => c.type === 'barge_in.manual').length;
+      const duplex = s.duplexFull, lead = s.leadUntil > performance.now(); s.duplexFull = true;
+      for (const until of [s.leadUntil, 0]) { s.leadUntil = until; s.tts.active = false; Axx.symbiosis.reader.state = 'speaking';
+        const before = barge(); for (let i = 0; i < 2; i++) t.emitFrame(0.4); out.push(barge() - before); }
+      s.duplexFull = duplex; t.controls.length = 0; return {lead, out}; }""")
+    assert talked == {'lead': True, 'out': [0, 1]}, talked
     page.evaluate("""() => { window.__spoken = []; Axx.symbiosis.reader.state = "ended"; const ws = window.__fflTest.socket;
       ws.emit({type:'action_started', action:'Abre Word'}); ws.emit({type:'speech_started'}); }""")
     page.wait_for_timeout(1000)
@@ -408,6 +416,26 @@ def check_main(page, base):
     }""")
     assert len(said['said']) == 1 and said['said'][0][0] < 700 and said['said'][0][1] in said['quick'], said
     assert ' '.join(said['chunks'][1:]) == 'La luna mueve el mar. Eso son las mareas.', said
+    # The answer fails after that word: he hears it. With LIVE's own mute, nothing sounds at all.
+    heard = page.evaluate("""async () => {
+      const c=Axx.companion, brain=c.brain.chat, read=c.read, muted=c.data.prefs.mutedAll, live=Axx.freefallLive, out={};
+      const reader=Axx.symbiosis.reader, keep={chunks:reader.chunks,state:reader.state,play:reader.play,jump:reader.jump};
+      try {
+        c.data.prefs.mutedAll=false; reader.play=()=>{}; reader.jump=()=>{};
+        for (const quiet of [false,true]) {
+          const said=[]; reader.state='ended';
+          Object.defineProperty(Axx,'freefallLive',{configurable:true,writable:true,value:Object.create(live,{active:{value:true},outputMuted:{value:quiet}})});
+          c.read=text=>{said.push(text);reader.chunks=[text];reader.state='speaking';};
+          c.brain.chat=async()=>{await new Promise(r=>setTimeout(r,500));throw new Error('sin red');};
+          c._forceVoiceReplyOnce=true;
+          await Object.getPrototypeOf(c).send.call(c,'Explícame qué son las mareas del mar',{source:'voice',liveRoute:{available:true,route:'R1',model:'m',provider_name:'p'}});
+          out[quiet?'muted':'loud']=said;
+        }
+        return out;
+      } finally {Object.defineProperty(Axx,'freefallLive',{configurable:true,writable:true,value:live});c._forceVoiceReplyOnce=false;c.brain.chat=brain;c.read=read;c.data.prefs.mutedAll=muted;Object.assign(reader,keep);}
+    }""")
+    assert len(heard['loud']) == 2 and heard['loud'][1].startswith('No pude responderte'), heard
+    assert heard['muted'] == [], heard
     return page.evaluate('() => window.__fflTest.requests.length')
 
 

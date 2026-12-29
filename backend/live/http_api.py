@@ -109,6 +109,7 @@ def get(handler: Any, path: str) -> bool:
         handler._send_json(200, dive_setup.discover_dive_environment(
             live,
             convergence_hub=hub,
+            mcp_host=getattr(handler, 'mcp_host', None),
             config_path=cfg_path,
             probe_network=query.get('probe', '1') not in ('0', 'false'),
         ))
@@ -398,6 +399,7 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         handler._send_json(200, dive_diagnostics.diagnose_and_repair_axx(
             live,
             convergence_hub=getattr(runtime, 'convergence', None) if runtime is not None else None,
+            mcp_host=getattr(handler, 'mcp_host', None),
             config_path=getattr(handler, 'config_path', None),
             probe_network=bool(body.get('probe_network', True)),
             apply_repairs=bool(body.get('apply_repairs', True)),

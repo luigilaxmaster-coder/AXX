@@ -229,5 +229,5 @@ def test_native_windows_smoke_foreground_provenance():
     own = native_capture.verify_window_surface_ownership(
         int(fg), prov['pid'], prov['window_bounds'], user=user
     )
-    assert own['total_points'] == 9
+    assert own['total_points'] >= 9
     assert 0.0 <= own['visible_ratio'] <= 1.0

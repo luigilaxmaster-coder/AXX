@@ -540,12 +540,12 @@ def test_google_oauth_pkce_loopback_vault_and_mcp_bridge(tmp_path):
                 'transport': 'streamable_http',
                 'url': 'https://workspace-mcp.example.com/mcp',
                 'use_google_auth': True,
-                'auto_enable_readonly': True,
             },
         )
         status, mc = responses[-1]
         assert status == 200 and mc['used_google_auth'] is True and mc['tools_discovered'] == 2
-        assert mc['activated_readonly_tools'] == ['t_ro']
+        # New tools start off, even the ones that call themselves read-only.
+        assert not any(tool['enabled'] for tool in rt.mcp_host._tools.values())
         assert mcp_calls[0]['token'] == 'FAKE_GOOGLE_ACCESS_TOKEN'
         assert 'FAKE_GOOGLE_ACCESS_TOKEN' not in json.dumps(mc)
 
@@ -641,3 +641,36 @@ def test_vault_credential_authenticated_probe_and_local_discovery(tmp_path):
         srv.shutdown()
         hub.close()
         connectors.close()
+
+
+def test_connection_probe_never_carries_the_key_to_another_address(monkeypatch):
+    """FIXTURE: the server the owner typed answers with a redirect elsewhere."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from backend.convergence import http_routes
+    seen = []
+
+    class Upstream(BaseHTTPRequestHandler):
+        def log_message(self, *args): pass
+
+        def do_GET(self):
+            seen.append((self.server.server_port, self.headers.get('Authorization')))
+            self.send_response(302 if self.server is first else 200)
+            if self.server is first:
+                self.send_header('Location', f'http://127.0.0.1:{second.server_port}/')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
+    first, second = HTTPServer(('127.0.0.1', 0), Upstream), HTTPServer(('127.0.0.1', 0), Upstream)
+    for server in (first, second):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(http_routes, '_read_vault_secret', lambda hub, cap: 'fixture')
+    registry = type('Registry', (), {'update_capability_meta': lambda *a, **k: None, 'check_authorization': lambda *a: None})()
+    try:
+        out = http_routes._probe_capability(type('Hub', (), {'registry': registry})(), {
+            'capability_id': 'x', 'endpoint_url': f'http://127.0.0.1:{first.server_port}/', 'health_status': 'offline'})
+    finally:
+        for server in (first, second):
+            server.shutdown(); server.server_close()
+    assert seen == [(first.server_port, 'Bearer fixture')]
+    assert out['health_status'] == 'connected'

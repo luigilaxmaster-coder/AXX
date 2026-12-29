@@ -183,6 +183,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
+def visible_text(text: str) -> str:
+    """Some models write their private reasoning inside the answer; it is never shown, kept or spoken."""
+    return re.sub(r'(?is)\A\s*<think>.*?(?:</think>\s*|\Z)', '', text)
+
+
 def parse_strict_json(raw_bytes: bytes) -> Any:
     """Parses JSON strictly forbidding NaN, Infinity, -Infinity (H02)."""
     def reject_constant(c):
@@ -647,6 +652,7 @@ def http_stream_transport(
     usage: dict[str, int] = {}
     responder_model = None
     finish_reason = 'stop'
+    ended = False
     current_event = None
 
     def _emit(payload: dict):
@@ -688,6 +694,7 @@ def http_stream_transport(
                     continue
                 data_str = line[5:].strip()
                 if data_str == '[DONE]':
+                    ended = True
                     break
                 try:
                     evt = parse_strict_json(data_str.encode('utf-8'))
@@ -734,6 +741,7 @@ def http_stream_transport(
                             tool_buffers[idx]['complete'] = True
                     elif etype == 'message_delta':
                         delta = evt.get('delta') or {}
+                        ended = ended or bool(delta.get('stop_reason'))
                         if delta.get('stop_reason') == 'max_tokens':
                             finish_reason = 'length'
                         elif delta.get('stop_reason') == 'tool_use':
@@ -742,10 +750,15 @@ def http_stream_transport(
                             for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
                                 if type(evt['usage'].get(k)) is int:
                                     usage[k] = evt['usage'][k]
+                    elif etype == 'message_stop':
+                        ended = True
                     elif etype == 'error':
                         err_msg = (evt.get('error') or {}).get('message', 'Anthropic stream error')
                         raise UpstreamError(502, message=str(err_msg)[:200])
                 else:
+                    if evt.get('error'):
+                        error = evt['error']
+                        raise UpstreamError(502, message=str(error.get('message') if isinstance(error, dict) else error)[:200])
                     if evt.get('model'):
                         responder_model = evt['model']
                     if isinstance(evt.get('usage'), dict):
@@ -759,6 +772,9 @@ def http_stream_transport(
                         ch = choices[0]
                         if ch.get('finish_reason'):
                             finish_reason = ch['finish_reason']
+                            if finish_reason == 'error':
+                                raise UpstreamError(502, message='The model stopped with an error')
+                            ended = True
                         delta = ch.get('delta') or {}
                         if isinstance(delta.get('content'), str) and delta['content']:
                             if ttft_ms is None:
@@ -795,6 +811,9 @@ def http_stream_transport(
         raise UpstreamError(exc.code, retry_seconds(hdrs.get('Retry-After')), is_policy=is_policy, message=f'HTTP {exc.code}: {body_text[:120]}') from None
     except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as exc:
         raise UpstreamError(503, message=f'Streaming transport connection error: {exc}') from None
+
+    if not ended:
+        raise UpstreamError(502, message='The answer was cut before its end')
 
     # Validate buffered tool calls: NEVER emit incomplete/unparseable tool JSON.
     calls = []
@@ -1271,6 +1290,8 @@ class Router:
 
         # H05: Must have non-empty content OR valid structured tool_calls
         content = message.get('content')
+        if isinstance(content, str):
+            content = message['content'] = visible_text(content)
         tool_calls = message.get('tool_calls')
         if tool_calls is not None and not isinstance(tool_calls, list):
             raise UpstreamError(502, message='tool_calls must be an array')
@@ -1610,7 +1631,7 @@ class Router:
             attempt_budget_used += attempt_cost
             accounting.update(upstream_attempts=attempts, attempt_budget_used=attempt_budget_used)
             warm_info: dict[str, Any] = {'warmed': False, 'model_load_ms': 0.0, 'model_swap_detected': False}
-            if _is_ollama_local_provider(p) and self.transport is http_transport:
+            if _is_ollama_local_provider(p) and self._real_transport():
                 time_left = deadline_time - time.monotonic()
                 if time_left <= 0:
                     dead_err = UpstreamError(504, message='Global inference deadline exceeded before warm-load')
@@ -1661,7 +1682,7 @@ class Router:
                     payload['effort'] = request['effort']
 
                 transport_options = {}
-                if http_receipts is not None and self.transport is http_transport:
+                if http_receipts is not None and self._real_transport():
                     # The local transport owns this evidence. Response-supplied
                     # model/provider fields and attempt counts cannot create it.
                     configured = next(item for item in self.providers if item['name'] == p['name'])
@@ -1878,6 +1899,8 @@ class Router:
         self.validate_request(req_copy)
         previous_transport = self.transport
         def _bound_stream(provider, payload, timeout, **kwargs):
+            if on_chunk is not None:
+                on_chunk({'type': 'start'})  # Each attempt writes its own text.
             return stream_transport(
                 provider,
                 payload,
@@ -1886,11 +1909,15 @@ class Router:
                 cancel_event=cancel_event,
                 response_observer=kwargs.get('response_observer'),
             )
+        _bound_stream.real = stream_transport is http_stream_transport
         self.transport = _bound_stream
         try:
             return self.chat(req_copy, deadline_time=deadline_time, http_receipts=http_receipts)
         finally:
             self.transport = previous_transport
+
+    def _real_transport(self) -> bool:
+        return self.transport is http_transport or getattr(self.transport, 'real', False)
 
     def status(self) -> dict:
         """Returns local health projection with explicit local quota semantics (H09)."""

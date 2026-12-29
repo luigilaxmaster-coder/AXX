@@ -7893,13 +7893,13 @@ var Axx;
             this.streamElement = row?.querySelector('.message-body') || null;
             node('chat-log').setAttribute('aria-live', 'off');
             const liveSpeech = {
-                enabled: Axx.isNative() && !this.data.prefs.mutedAll
+                enabled: Axx.isNative() && !this.repliesMuted()
                     && (this.data.prefs.voiceRead || this._forceVoiceReplyOnce || Axx.symbiosis?.liveActive),
                 offset: 0, previous: '', started: false
             };
             const speakPart = part => {
                 const clean = speechReplyText(part);
-                if (!clean) return;
+                if (!clean || this.repliesMuted()) return;
                 if (!liveSpeech.started) {
                     this.read(clean);
                     const reader = this.app.symbiosis?.reader || Axx.symbiosis?.reader;
@@ -8003,7 +8003,7 @@ var Axx;
                 if (reader) reader.awaitingText = false;
                 if (!liveSpeech.started && (this.data.prefs.voiceRead || this._forceVoiceReplyOnce)) {
                     this._forceVoiceReplyOnce = false;
-                    this.read(result.text);
+                    if (!this.repliesMuted()) this.read(result.text);
                 }
             }
             catch (e) {
@@ -8015,6 +8015,7 @@ var Axx;
                 this.sayStatus(ctrl.signal.aborted ? 'Solicitud detenida. El texto parcial se conserva.' : this.error(e), !ctrl.signal.aborted);
                 if (!ctrl.signal.aborted) {
                     this.action('error');
+                    if (liveSpeech.enabled) this._forceVoiceReplyOnce = true; // the lead word already used it
                     this.speakReply('No pude responderte. ' + this.error(e)); // speaks only when voice was expected
                 }
                 else
@@ -8339,6 +8340,8 @@ var Axx;
             this.app.toast(this.error(e), 8000);
             return false;
         } }
+        // LIVE has its own mute button; it silences the chat's answers too.
+        repliesMuted() { return this.data.prefs.mutedAll || Boolean(Axx.freefallLive?.active && Axx.freefallLive.outputMuted); }
         speakReply(text) {
             if (!text || window.__contractCalls) {
                 this._forceVoiceReplyOnce = false;
@@ -8346,7 +8349,7 @@ var Axx;
             }
             const shouldSpeak = this.data.prefs.voiceRead || this._forceVoiceReplyOnce || Axx.symbiosis?.liveActive;
             this._forceVoiceReplyOnce = false;
-            if (!shouldSpeak || this.data.prefs.mutedAll) return false;
+            if (!shouldSpeak || this.repliesMuted()) return false;
             const clean = String(text).replace(/https?:\/\/\S+/g, '').replace(/[#*`_~]/g, '').trim();
             return clean ? this.read(clean) !== false : false;
         }

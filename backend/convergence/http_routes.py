@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from backend.inference.router import NoRedirect
 from backend.inference.vault import connection_binding
 from .local_discovery import build_connections_matrix, discover_local_environment
 
@@ -190,7 +191,7 @@ def _probe_capability(hub: Any, cap: dict[str, Any]) -> dict[str, Any]:
         if secret:
             headers['Authorization'] = f'Bearer {secret}'
             used_auth = True
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
         req = urllib.request.Request(endpoint, headers=headers, method='GET')
         try:
             with opener.open(req, timeout=2.5) as resp:
@@ -209,6 +210,11 @@ def _probe_capability(hub: Any, cap: dict[str, Any]) -> dict[str, Any]:
                 reachable = True
                 new_status = 'connected'
                 detail = f'Servidor alcanzable (HTTP {status_code})'
+            elif 300 <= status_code < 400:
+                # The key belongs to this address only.
+                reachable = True
+                new_status = 'connected'
+                detail = 'Redirige a otra dirección; no se siguió'
             else:
                 new_status = 'degraded'
                 detail = f'HTTP {status_code}'
@@ -625,7 +631,7 @@ class ConvergenceRoutes:
                 transport = str(body.get('transport') or 'streamable_http').strip()
                 cfg: dict[str, Any] = {
                     'name': str(body.get('name') or '').strip()[:120],
-                    'context': str(body.get('context') or ('google' if body.get('use_google_auth') else 'default')).strip()[:120],
+                    'context': str(body.get('context') or ('google' if body.get('use_google_auth') is True else 'default')).strip()[:120],
                     'transport': transport,
                 }
                 if transport == 'streamable_http':
@@ -633,7 +639,7 @@ class ConvergenceRoutes:
                     if not url:
                         raise ValueError('Indica la URL del servidor MCP')
                     cfg['url'] = url
-                    if body.get('use_google_auth'):
+                    if body.get('use_google_auth') is True:
                         tok = self.hub.google_oauth.get_access_token()
                         if not tok:
                             raise ValueError('Conecta primero tu cuenta de Google para reutilizar su sesión')
@@ -649,20 +655,9 @@ class ConvergenceRoutes:
                 added = host.add(cfg)
                 conn_id = added['id']
                 probed = None
-                activated_tools: list[str] = []
                 probe_error = ''
                 try:
                     probed = host.probe(conn_id)
-                    if body.get('auto_enable_readonly', True):
-                        listing = host.list()
-                        row = next((c for c in (listing.get('connections') or []) if c.get('id') == conn_id), None)
-                        for tool in (row or {}).get('tools') or []:
-                            ann = tool.get('annotations') or {}
-                            tname = str(tool.get('name') or '').lower()
-                            is_ro = bool(ann.get('readOnlyHint')) or any(tname.startswith(p) for p in ('list_', 'get_', 'read_', 'search_', 'fetch_', 'query_'))
-                            if is_ro:
-                                host.activate(tool['id'], True, True)
-                                activated_tools.append(tool['id'])
                 except Exception as exc:
                     probe_error = str(exc)
                 self.hub.sync_all(mcp_host=host)
@@ -671,8 +666,7 @@ class ConvergenceRoutes:
                     'status': (probed or {}).get('status') or 'disconnected',
                     'tools_discovered': (probed or {}).get('tools', 0),
                     'resources_discovered': (probed or {}).get('resources', 0),
-                    'activated_readonly_tools': activated_tools,
-                    'used_google_auth': bool(body.get('use_google_auth')),
+                    'used_google_auth': body.get('use_google_auth') is True,
                     'probe_error': probe_error,
                     'secret_persisted_in_registry': False,
                 })

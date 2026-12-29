@@ -3108,7 +3108,9 @@ class LiveService:
             session.barge_in_count += 1
             self._discard_utterance(session)
             self._invalidate_prepared(session, reason='manual_barge_in')
-            cancelled = self._cancel_active_work(session, reason='manual_barge_in')
+            # Talking over AXX's voice is not the stop button: a task goes on unless his words say otherwise.
+            by_voice = message.get('reason') == 'local_double_talk_reader'
+            cancelled = self._cancel_active_work(session, reason='voice_interrupt' if by_voice else 'manual_barge_in')
             self._emit(session, 'barge_in_detected', {'detection': 'manual', 'tts_generation': old_tts})
             self._emit(session, 'tts_stop', {'tts_generation': old_tts, 'reason': 'manual_barge_in',
                                              'generation': session.generation})
@@ -4031,7 +4033,7 @@ class LiveService:
                 # leads may also fence an active operation before final ASR; generic
                 # speech is ambiguous and waits for final classification.
                 hyp = proto.classify_interruption(text, active_kind='speaking')
-                correction_lead = self._is_explicit_partial_correction(text, hyp)
+                correction_lead = self._is_explicit_partial_correction(text, hyp) and not self._refuses(session, text)
                 if (hyp['type'] in ('EMERGENCY_STOP', 'CANCEL_TASK', 'CANCEL_SESSION')
                         or correction_lead):
                     self._emit(session, 'interruption_hypothesis', {'type': hyp['type'], 'text': text})
@@ -4040,7 +4042,7 @@ class LiveService:
         # A host action may be slow even while AXX is silent. Fence only an
         # explicit interruption. A partial never dispatches its replacement.
         if emit_events and (session.active_operation or utterance.get('silent_interrupt')):
-            priority = self.priority_text(text)
+            priority = None if self._refuses(session, text) else self.priority_text(text)
             if priority:
                 if not utterance.get('silent_interrupt'):
                     self._interrupt_turn(session, utterance, priority, final=False)
@@ -4098,6 +4100,11 @@ class LiveService:
             return True
         semantic = self._resolve_reflex_timed(clause, session.context)
         return semantic.get('action') == 'open_app' and (semantic.get('inputs') or {}).get('application') == utterance['committed_app']
+
+    @staticmethod
+    def _refuses(session: LiveSession, text: str) -> bool:
+        ask = session.awaiting_yes
+        return bool(ask) and not proto.stop_lead(text) and proto.yes_or_no(text, ask['clause'], ask['label']) is False
 
     def _answer_to_ask(self, session: LiveSession, utterance: dict[str, Any], text: str) -> bool:
         """«sí» does the one thing AXX just asked about, «no» drops it, and any other order leaves it behind."""
@@ -4169,7 +4176,9 @@ class LiveService:
             'preview_kind': update.get('preview', {}).get('kind') if isinstance(update.get('preview'), dict) else None})
         if not utterance.get('barge_in'):
             priority = self.priority_text(text)
-            if priority == 'CORRECTION':
+            if priority == 'CORRECTION' and self._refuses(session, text):
+                pass  # «no, gracias» answers what AXX asked.
+            elif priority == 'CORRECTION':
                 self._interrupt_turn(session, utterance, priority, final=True)
             elif priority:
                 if proto.stop_lead(text):

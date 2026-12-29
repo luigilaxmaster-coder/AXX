@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from backend.inference.router import NoRedirect
 from .capability_registry import UniversalCapabilityRegistry, compute_schema_sha256
 
 FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
@@ -391,7 +392,7 @@ class OpenAPIImporter:
         if body is not None:
             encoded_body = json.dumps(body).encode('utf-8')
             req_headers['Content-Type'] = 'application/json'
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
         req = urllib.request.Request(url, data=encoded_body, headers=req_headers, method=method)
         with opener.open(req, timeout=timeout) as resp:
             raw = resp.read(1024 * 1024)

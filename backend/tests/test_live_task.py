@@ -113,6 +113,50 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(until(world.finished))
             self.assertNotIn('hotkey:Enter', world.done)
 
+    def test_his_no_is_never_a_permission_to_send(self):
+        self.assertTrue(tasks._asked_for('manda el correo', tasks._ASKS_TO_SEND))
+        for said in ('no lo mandes', 'llena el correo y no lo envies', 'escribelo sin enviarlo', 'nunca lo publiques'):
+            self.assertFalse(tasks._asked_for(said, tasks._ASKS_TO_SEND), said)
+        with TaskWorld({'steps': [{'press': 1}]}, {'steps': [{'press': 1}]}, title='WhatsApp', mode='unrestricted') as world:
+            world.tell('llena el correo y no lo mandes')
+            self.assertTrue(until(world.question), world.kinds())
+            world.tell('no, no lo envíes')
+            self.assertTrue(until(lambda: world.finished() or len(world.asked) == 2 and world.question()), world.kinds())
+            self.assertEqual(world.done, [])
+
+    def test_polite_refusals_end_it(self):
+        for said in ('no, gracias', 'no, no', 'mejor no'):
+            with self.subTest(said=said), TaskWorld({'steps': [{'press': 1}]}, {'steps': [{'type': 'sigue'}]}, mode='unrestricted') as world:
+                world.tell('rellena el mensaje de saludo')
+                self.assertTrue(until(world.question))
+                world.tell(said)
+                self.assertTrue(until(world.finished), world.kinds())
+                self.assertEqual(world.done, [])
+
+    def test_what_he_says_while_it_thinks_replaces_the_old_steps(self):
+        def late(words, answer):
+            def reply(context):
+                world.tell(words)
+                until(lambda: world.session.task and world.session.task.notes)
+                return answer
+            return reply
+        with TaskWorld(late('no, mejor escribe adiós', {'steps': [{'type': 'viejo'}, {'press': 1}]}), {'steps': [{'type': 'adiós'}]}, mode='unrestricted') as world:
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['type_text:adiós'])
+        with TaskWorld(late('ponle también la fecha', {'done': True}), {'steps': [{'type': 'martes'}]}, mode='unrestricted') as world:
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['type_text:martes'])
+
+    def test_talking_over_the_voice_keeps_the_task(self):
+        for reason, kept in (('local_double_talk_reader', True), ('button', False)):
+            with self.subTest(reason=reason), TaskWorld({'steps': [{'press': 1}]}, mode='unrestricted') as world:
+                world.tell('rellena el mensaje de saludo')
+                self.assertTrue(until(world.question))
+                world.live.handle_control(world.sid, {'type': 'barge_in.manual', 'reason': reason})
+                self.assertEqual(bool(world.session.task), kept)
+
     def test_signing_asks_and_deleting_is_left_to_the_owner(self):
         for said, name, question, done in (('ordena la lista de fotos', 'Firmar documento', '¿Le doy a Firmar documento?', []),
                                            ('firma la lista de fotos', 'Firmar documento', None, ['click:220']),

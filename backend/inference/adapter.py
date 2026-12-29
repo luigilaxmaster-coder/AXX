@@ -18,7 +18,7 @@ import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
-from .router import Router, RouterError, RequestError, UpstreamError, NoRedirect, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason
+from .router import Router, RouterError, RequestError, UpstreamError, NoRedirect, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason, visible_text
 from .process_manager import spawn_managed_process, terminate_process_tree
 
 MAX_WORKER_INPUT = 3 * 1024 * 1024
@@ -271,12 +271,13 @@ def worker_main(state_path: str) -> int:
         elif data.get('partials') is True and not source_channel:
             parts = []
             def progress(event):
-                if event.get('type') == 'done':
-                    parts.clear()  # A retry starts its own text.
+                if event.get('type') == 'start':
+                    parts.clear()
                 elif event.get('type') == 'text_delta':
                     parts.append(event['delta'])
-                    # Private reasoning is never shown or spoken.
-                    text = re.sub(r'(?is)<think>.*?(?:</think>|$)', '', ''.join(parts)).lstrip()
+                    text = visible_text(''.join(parts)).lstrip()
+                    if text and '<think>'.startswith(text.lower()):
+                        return
                     sys.stdout.buffer.write(json.dumps({'partial': text}).encode('utf-8') + b'\n'); sys.stdout.buffer.flush()
             result = router.chat_stream(request, on_chunk=progress, deadline_time=deadline, http_receipts=http_receipts)
         else:

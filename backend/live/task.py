@@ -44,7 +44,12 @@ _DO = frozenset('abre cierra marca desmarca selecciona elige escoge activa desac
                 'reproduce pausa graba para salta avanza retrocede gira recorta amplia reduce agranda achica aumenta sal regresa '
                 'combina separa oculta desoculta fija desfija extrae comprime descomprime vacia limpia apaga prende enciende'.split())
 _SEND = re.compile(r'\b(?:envi\w+|mand\w+|public\w+|post(?:ear?|ea)?|compart\w+|respond\w+|contest\w+|send|submit|share|reply|tweet\w*)\b')
-_ASKS_TO_SEND = re.compile(r'\b(?:envi\w+|mand\w+|public\w+|poste\w+|compart\w+|respond\w+|contest\w+)\b')
+_ASKS_TO_SEND = r'\b(?:envi\w+|mand\w+|public\w+|poste\w+|compart\w+|respond\w+|contest\w+)\b'
+def _asked_for(said: str, verb: str) -> bool:
+    """Whether his own words ask for it: «no lo mandes» names the verb and is no permission."""
+    return bool(re.search(verb, said)) and not re.search(r'\b(?:no|sin|nunca|ni|tampoco)\b[^.;]{0,25}?(?:' + verb + ')', said)
+
+
 _MESSAGING = re.compile(r'whatsapp|telegram|discord|slack|teams|messenger|instagram|outlook|correo|mail|claude|codex|antigravity|cursor|chatgpt|gemini')
 _ADDRESS = re.compile(r'https?://|\w\.\w{2,}[/?#]')
 _KEYS = {(): {'Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F2', 'F5', 'F11'},
@@ -108,6 +113,7 @@ class Task:
         self.allowed = self.hold = False
         self.cancel, self.notes, self.history = threading.Event(), [], [f'Ya hecho antes: {step}' for step in done]
         self.number, self.steps, self.deadline, self.last, self.waiting = 0, [], 0.0, None, False
+        self.heard = 0  # how many of his notes the model had read when it chose the present steps
 
     # ---------- what the owner says meanwhile ----------
     def takes(self, text: str, analysis: dict[str, Any], preview: dict[str, Any]) -> bool:
@@ -194,9 +200,12 @@ class Task:
             if self.over():
                 return self._finish(None, ok=False)
             screen = self.live.task_look(self.session)
+            self.heard = len(self.notes)
             choice = self._choose(screen)
             if self.over():
                 return self._finish(None, ok=False)
+            if len(self.notes) != self.heard:
+                continue  # He said something meanwhile: that answer is old.
             if choice is None:
                 return self._finish('No pude pensar esa tarea: el modelo no respondió. Inténtalo otra vez.', ok=False)
             if choice.get('talk') and not self.steps:
@@ -222,6 +231,9 @@ class Task:
                 self.last = (key, seen)
                 done, note = self._step(step, screen)
                 self.history.append(f'{key} → {note}')
+                if len(self.notes) != self.heard:
+                    self.last = None
+                    break
                 if note == 'el propietario dijo que no':
                     return self._finish(None, ok=False)
                 refused = 0 if done else refused + (not self.held())
@@ -266,7 +278,7 @@ class Task:
         if 'order' in step:
             order = str(step['order'])[:300]
             return self._do(order, order=order)
-        said = plain(self.instruction + ' ' + ' '.join(self.notes))
+        said = plain('. '.join([self.instruction, *self.notes]))
         if 'press' in step or 'into' in step:
             row = next((row for row in screen.get('controls') or [] if row['n'] == step.get('press', step.get('into'))), None)
             if row is None or row.get('enabled') is False:
@@ -275,7 +287,8 @@ class Task:
             label = plain(row['name'])
             risky = SENSITIVE.search(label)
             # What sends, deletes, installs or signs has its own question, unless those were his words.
-            meant = _ASKS_TO_SEND.search(said) if _SEND.search(label) else not risky or label == 'aceptar' or risky[0].lower()[:4] in said
+            meant = (_asked_for(said, _ASKS_TO_SEND) if _SEND.search(label)
+                     else not risky or label == 'aceptar' or _asked_for(said, re.escape(risky[0].lower()[:4])))
             ask = 'press' in step and not meant
             done, note = self._do(f'pulso «{name}»', {
                 'kind': 'reflex', 'action': 'click_name', 'target': row['name'], 'control_id': row['control_id'], 'name': row['name'],
@@ -308,7 +321,7 @@ class Task:
         window = screen.get('window') or {}
         place = plain(f"{window.get('title')} {window.get('program')}")
         pays = any('button' in str(row['type']).lower() and proto.money_word(row['name']) for row in screen.get('controls') or [])
-        ask = (keys[-1] == 'Enter' and (pays or _MESSAGING.search(place) and not _ASKS_TO_SEND.search(said))
+        ask = (keys[-1] == 'Enter' and (pays or _MESSAGING.search(place) and not _asked_for(said, _ASKS_TO_SEND))
                or keys == ['Delete'] or keys == ['Control', 'V'] and not re.search(r'\b(?:peg|copi)', said))
         name = '+'.join(keys)
         return self._do(f'pulso {name}', {
@@ -324,6 +337,8 @@ class Task:
             with live._lock:
                 if self.over() or self.held():
                     return False, 'se detuvo'
+                if len(self.notes) != self.heard:
+                    return False, 'el propietario añadió algo'
                 if not announced:
                     live._emit(session, 'task_step', {'number': self.number, 'text': words})
                     announced = True

@@ -158,6 +158,12 @@ def test_08_multiple_profiles_modify_effective_config(tmp_path: Path):
         )
         assert r_cust['effective_config']['fast_model'] == 'beam'
         assert r_cust['effective_config']['voice'] == 'piper'
+        dive_setup.apply_dive_profile('custom', {'vision_model': 'kimi-k3'}, live_service=svc, intelligence_profile=ip)
+        assert svc.get_profile()['routing']['R3']['model'] == 'kimi-k3'
+        # What the authorization center says, not what the setup once proposed.
+        assert dive_setup.personal_status(svc) == 'PENDING_OWNER_ACCEPTANCE'
+        svc._policy_profiles_status = lambda: {'personal': {'status': 'ACTIVE'}}
+        assert dive_setup.personal_status(svc) == 'ACTIVE'
     finally:
         ip.close()
 

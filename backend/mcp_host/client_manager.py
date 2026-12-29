@@ -241,13 +241,15 @@ class McpHost:
                 self.transports[key] = transport
             records = self._discover(key, transport)
             resources, prompts = [], []
+            offers = transport.ready.get('capabilities') or {}
+            # A failed request closes the connection, so ask only for what the server says it has.
             try:
-                res_page = transport.request('resources/list')
+                res_page = transport.request('resources/list') if 'resources' in offers else {}
                 resources = [r for r in (res_page.get('resources') or []) if isinstance(r, dict)][:200]
             except Exception:
                 resources = []
             try:
-                pr_page = transport.request('prompts/list')
+                pr_page = transport.request('prompts/list') if 'prompts' in offers else {}
                 prompts = [p for p in (pr_page.get('prompts') or []) if isinstance(p, dict)][:200]
             except Exception:
                 prompts = []

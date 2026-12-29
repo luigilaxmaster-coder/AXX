@@ -56,6 +56,6 @@
     }catch(e){materialKey='';$('rc-status').textContent='Control unavailable: '+e.message;}
     finally{busy=false;}
   }
-  // With no phone near and no Act lending its look, once every four seconds is enough.
-  let ticks=0;setInterval(()=>{const lent=Axx.inputMaterialOverride?.();if(Axx.phoneNear!==false||lent&&lent.key!==materialKey||++ticks%4===0)void poll();},1000);void poll();
+  // With no phone near and no Act lending its look, once every two seconds is enough; a failed poll is repeated at once.
+  let ticks=0;setInterval(()=>{const lent=Axx.inputMaterialOverride?.();if(Axx.phoneNear!==false||!materialKey||lent&&lent.key!==materialKey||++ticks%2===0)void poll();},1000);void poll();
 })(window.Axx);

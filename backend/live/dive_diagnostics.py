@@ -28,6 +28,7 @@ import time
 from typing import Any
 
 from backend.convergence.local_discovery import probe_ollama_cloud_connections
+from backend.live import dive_setup
 
 
 def _audio_devices() -> tuple[list[dict[str, Any]], list[dict[str, Any]], int | None, int | None]:
@@ -72,6 +73,7 @@ def diagnose_and_repair_axx(
     live_service: Any = None,
     *,
     convergence_hub: Any = None,
+    mcp_host: Any = None,
     config_path: str | Path | None = None,
     probe_network: bool = True,
     apply_repairs: bool = True,
@@ -229,8 +231,7 @@ def diagnose_and_repair_axx(
     )
 
     # 10. MCP status
-    mcp_host = getattr(convergence_hub, 'rt', None)
-    mcp_host = getattr(mcp_host, 'mcp_host', None) if mcp_host is not None else None
+    mcp_host = mcp_host or getattr(getattr(convergence_hub, 'rt', None), 'mcp_host', None)
     if mcp_host is not None and hasattr(mcp_host, 'list'):
         try:
             conns = list((mcp_host.list() or {}).get('connections') or [])
@@ -245,7 +246,7 @@ def diagnose_and_repair_axx(
         _add('mcp_disconnected', 'Servidores MCP', 'WARN', 'Host MCP no configurado o sin servidores activos.')
 
     # 11. Permissions (Guardian P0-P6 / PERSONAL — never auto-granted!)
-    auth_status = str(setup.get('authorization_status') or 'PENDING_OWNER_ACCEPTANCE')
+    auth_status = dive_setup.personal_status(live_service)
     if auth_status == 'ACTIVE':
         _add('permissions_insufficient', 'Permisos Guardian', 'OK', 'AXX LIVE — PERSONAL activo.')
     else:

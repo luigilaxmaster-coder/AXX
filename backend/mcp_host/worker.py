@@ -43,6 +43,7 @@ async def serve(config):
         session = await stack.enter_async_context(ClientSession(streams[0], streams[1], read_timeout_seconds=datetime.timedelta(seconds=call_timeout)))
         initialized = await session.initialize()
         emit({'ready': True, 'protocol': initialized.protocolVersion,
+              'capabilities': initialized.capabilities.model_dump(mode='json', exclude_none=True),
               'server': initialized.serverInfo.model_dump(mode='json')})
         while True:
             raw = await asyncio.to_thread(sys.stdin.buffer.readline, MAX_MESSAGE + 2)

@@ -287,7 +287,7 @@
     googleStatus: { connected: false, email: '', client_id_configured: false, unlocked_capabilities: [] },
     googleDraft: { preset: 'mcp_fast', client_id: '', client_secret: '' },
     mcpOverview: { host_available: false, connections: [], templates: [] },
-    mcpDraft: { name: '', transport: 'streamable_http', url: '', command: '', token: '', use_google_auth: true, auto_enable_readonly: true },
+    mcpDraft: { name: '', transport: 'streamable_http', url: '', command: '', token: '', use_google_auth: false },
     credDraft: '',
     lastProbe: null,
     editDraft: null,
@@ -1344,21 +1344,23 @@
       form.append(nf, tf);
       modal.append(form);
 
+      // His Google session goes only to the address it was ticked for.
+      let gCb = null;
       const epf = el('div', 'uc-field');
       const epi = el('input');
       epi.placeholder = d.transport === 'stdio' ? 'C:\\ruta\\servidor-mcp.exe' : 'https://mcp.ejemplo.com/mcp o http://127.0.0.1:27123/mcp';
       epi.value = d.transport === 'stdio' ? d.command : d.url;
-      epi.oninput = () => { if (d.transport === 'stdio') d.command = epi.value; else d.url = epi.value; };
+      epi.oninput = () => { if (d.transport === 'stdio') d.command = epi.value; else { d.url = epi.value; if (d.use_google_auth) { d.use_google_auth = false; if (gCb) gCb.checked = false; } } };
       epf.append(el('label', null, d.transport === 'stdio' ? 'Ruta ejecutable .exe' : 'URL del servidor MCP'), epi);
       modal.append(epf);
 
       if (d.transport === 'streamable_http') {
         const gRow = el('label', 'uc-check-row');
-        const gCb = el('input');
+        gCb = el('input');
         gCb.type = 'checkbox';
         gCb.checked = d.use_google_auth;
         gCb.onchange = () => { d.use_google_auth = gCb.checked; render(); };
-        gRow.append(gCb, el('span', null, 'Reutilizar mi sesión de Google Auth automáticamente'));
+        gRow.append(gCb, el('span', null, 'Entregar mi sesión de Google a este servidor'));
         modal.append(gRow);
 
         if (!d.use_google_auth) {
@@ -1374,14 +1376,6 @@
         }
       }
 
-      const roRow = el('label', 'uc-check-row');
-      const roCb = el('input');
-      roCb.type = 'checkbox';
-      roCb.checked = d.auto_enable_readonly;
-      roCb.onchange = () => { d.auto_enable_readonly = roCb.checked; };
-      roRow.append(roCb, el('span', null, 'Activar automáticamente herramientas seguras de solo lectura'));
-      modal.append(roRow);
-
       const connectBtn = el('button', 'uc-btn uc-btn-primary', 'Conectar y descubrir herramientas');
       connectBtn.type = 'button';
       connectBtn.onclick = async () => {
@@ -1391,7 +1385,6 @@
           url: d.url.trim(),
           command: d.command.trim(),
           use_google_auth: Boolean(d.use_google_auth),
-          auto_enable_readonly: Boolean(d.auto_enable_readonly),
         };
         if (d.token) payload.token = d.token;
         d.token = '';

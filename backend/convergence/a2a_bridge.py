@@ -21,6 +21,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from backend.inference.router import NoRedirect
 from .capability_registry import UniversalCapabilityRegistry
 
 FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
@@ -119,7 +120,7 @@ class A2ABridge:
             if transport is not None:
                 card = transport(card_url)
             else:
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
                 req = urllib.request.Request(card_url, headers={'Accept': 'application/json', 'User-Agent': 'AXX-A2A-Bridge/1.0'})
                 with opener.open(req, timeout=10.0) as resp:
                     card = json.loads(resp.read(524288).decode('utf-8', errors='replace'))
@@ -246,7 +247,7 @@ class A2ABridge:
         if transport is not None:
             resp = transport(url, payload)
         else:
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
             req = urllib.request.Request(
                 url,
                 data=json.dumps(payload).encode('utf-8'),
@@ -292,7 +293,7 @@ class A2ABridge:
                 if transport is not None:
                     transport(url, payload)
                 else:
-                    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
                     req = urllib.request.Request(
                         url,
                         data=json.dumps(payload).encode('utf-8'),

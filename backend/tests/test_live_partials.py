@@ -14,7 +14,7 @@ from backend.inference.adapter import InferenceAdapter
 
 class PartialAnswerTests(unittest.TestCase):
     def setUp(self):
-        self.go, self.bodies, self.whole = threading.Event(), [], False
+        self.go, self.bodies, self.whole, self.broken = threading.Event(), [], False, None
         test = self
 
         class Upstream(BaseHTTPRequestHandler):
@@ -32,6 +32,8 @@ class PartialAnswerTests(unittest.TestCase):
                     self.wfile.flush()
                 try:
                     say('<think>secreto</think>'); say('Son las tres. ')
+                    if test.broken == 'cut': return
+                    if test.broken == 'error': self.wfile.write(b'data: {"error": {"message": "overloaded"}}\n\n'); return
                     test.go.wait(20)
                     say('Queda una hora.', 'stop'); self.wfile.write(b'data: [DONE]\n\n')
                 except OSError:
@@ -63,6 +65,13 @@ class PartialAnswerTests(unittest.TestCase):
         worker.join(60)
         self.assertEqual(out[0]['message']['content'], 'Entera.')
 
+    def test_a_cut_answer_is_a_failure_not_an_answer(self):
+        for self.broken in ('cut', 'error'):
+            with self.subTest(self.broken):
+                worker, out = self.ask(self.broken, partials=True)
+                worker.join(60)
+                self.assertFalse(out[0]['ok'], out)
+
     def first_words(self, request_id):
         until = time.monotonic() + 30
         while time.monotonic() < until:
@@ -77,7 +86,7 @@ class PartialAnswerTests(unittest.TestCase):
         self.assertEqual(out, [])
         self.go.set(); worker.join(20)
         self.assertTrue(out[0]['ok'], out)
-        self.assertTrue(out[0]['message']['content'].endswith('Son las tres. Queda una hora.'))
+        self.assertEqual(out[0]['message']['content'], 'Son las tres. Queda una hora.')
         self.assertTrue(self.bodies[0]['stream'])
         self.assertEqual(self.adapter.router.db.execute('SELECT attempts FROM usage').fetchone()[0], 1)
         self.assertEqual(self.adapter.partial('voice-1', wait=0), {'active': False, 'text': ''})

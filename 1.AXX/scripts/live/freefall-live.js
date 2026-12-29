@@ -693,7 +693,7 @@
       const lead = Axx.voiceConversation?.select?.('action_lead');
       if (!lead) return;
       Axx.companion._forceVoiceReplyOnce = true;
-      Axx.companion.speakReply?.(lead);
+      if (Axx.companion.speakReply?.(lead)) S.leadUntil = now() + 3000;
     }, 700);
   }
 
@@ -1305,8 +1305,11 @@
     S.tts.attenuated = true;
     try { Axx.symbiosis?.reader?.stop?.(); } catch {}
     try { Axx.companion?.stopSpeech?.(); } catch {}
-    sendControl('barge_in.manual', { reason: 'local_double_talk_reader' });
-    setState('interrupted', 'Interrumpido: te escucho.');
+    // Talking over a short lead word only silences it: the action it announced goes on.
+    if (now() > (S.leadUntil || 0)) {
+      sendControl('barge_in.manual', { reason: 'local_double_talk_reader' });
+      setState('interrupted', 'Interrumpido: te escucho.');
+    }
     S.local.voiceRun = 0;
     setTimeout(() => { S.tts.attenuated = false; restoreLocalChains(); }, 250);
   }
@@ -2272,6 +2275,7 @@
     getPolicyProfiles: () => (S.policyProfiles || []).slice(),
     get active() { return S.active || S.starting; },
     get capturing() { return S.capturing; },
+    get outputMuted() { return outputMuted(); },
     get nativeActive() { return S.native.active; },
     get engineMode() { return S.native.mode; },
     get effectiveMode() { return S.native.effectiveMode; },

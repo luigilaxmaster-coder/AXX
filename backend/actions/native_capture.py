@@ -232,15 +232,16 @@ def verify_window_surface_ownership(
         if vb['width'] > 0 and vb['height'] > 0:
             target_bounds = vb
 
-    grid = max(2, int(sample_grid))
     x0 = int(target_bounds['x'])
     y0 = int(target_bounds['y'])
     w = int(target_bounds['width'])
     h = int(target_bounds['height'])
-    pad_x = max(1, int(w * 0.12))
-    pad_y = max(1, int(h * 0.12))
-    xs = [x0 + pad_x + int((w - 2 * pad_x) * i / max(1, grid - 1)) for i in range(grid)]
-    ys = [y0 + pad_y + int((h - 2 * pad_y) * j / max(1, grid - 1)) for j in range(grid)]
+    # A point every 64 px, up to the borders: a notice between two far points would end up in the picture.
+    pad = min(8, w // 4, h // 4)
+    def spread(start: int, size: int) -> list[int]:
+        count = max(2, int(sample_grid), (size - 2 * pad) // 64 + 2)
+        return [start + pad + (size - 1 - 2 * pad) * i // (count - 1) for i in range(count)]
+    xs, ys = spread(x0, w), spread(y0, h)
 
     owned = 0
     total = 0
