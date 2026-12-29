@@ -80,12 +80,12 @@ window.Axx = {{
       tts_engine: 'piper', tts_voice: 'piper:es_MX-ald-medium', asr_engine: 'faster_whisper',
       fast_direct_model: 'gemma4:31b', fast_tools_model: 'deepseek-v4.1-flash',
       vision_model: 'gemma4:31b', reasoning_model: 'mimo-v2.6-pro',
-      mcp_compatible_templates: ['google_workspace_mcp', 'github_mcp', 'obsidian_mcp', 'custom_http_mcp', 'custom_stdio_mcp']
-    }}, evaluation: {{ voice_external: new Array(12).fill({{}}) }}, smoke_test: {{ ok: true, duration_ms: 48.2, evidence_tier: 'REAL_HOST_LOCAL', checks: [
-      {{ id: 'reflex', title: 'REFLEX local', status: 'OK', latency_ms: 0.19, detail: 'Control+Tab' }},
-      {{ id: 'capture_z_order', title: 'Captura Z-order', status: 'OK', latency_ms: 28.0, detail: 'visible_ratio=0.8' }},
-      {{ id: 'speech', title: 'Voz local (ASR/TTS)', status: 'OK', latency_ms: null, detail: 'piper+faster-whisper' }},
-      {{ id: 'antigravity', title: 'Antigravity CLI', status: 'OK', latency_ms: 39.0, detail: 'agy 1.5.20' }}
+      mcp_compatible_templates: ['google_workspace_mcp', 'github_mcp', 'obsidian_mcp', 'figma_mcp', 'notion_mcp', 'blender_mcp', 'custom_http_mcp', 'custom_stdio_mcp']
+    }}, evaluation: {{ voice_external: new Array(13).fill({{}}) }}, smoke_test: {{ ok: true, attention: 0, duration_ms: 48.2, evidence_tier: 'MOCK', checks: [
+      {{ id: 'reflex', title: 'Órdenes directas', status: 'OK', latency_ms: 0.19, detail: 'simulado' }},
+      {{ id: 'capture_z_order', title: 'Ver la ventana', status: 'OK', latency_ms: 28.0, detail: 'simulado' }},
+      {{ id: 'speech', title: 'Voz', status: 'OK', latency_ms: 0.4, detail: 'Voces instaladas: piper' }},
+      {{ id: 'ollama_auth', title: 'Conexiones', status: 'OK', latency_ms: 120.0, detail: 'simulado' }}
     ] }} }};
     if (path.endsWith('/smoke-test')) return {{ ok: true, attention: 1, duration_ms: 412.5, evidence_tier: 'MOCK', checks: [
       {{ id: 'reflex', title: 'Órdenes directas', status: 'OK', latency_ms: 0.1, detail: 'simulado' }},
