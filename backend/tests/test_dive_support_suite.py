@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -338,3 +340,9 @@ def test_smoke_test_says_what_did_not_answer():
     assert state['ollama_auth']['status'] == 'WARN' and 'vieja' in state['ollama_auth']['detail']
     assert state['ollama_answer']['status'] == 'FAIL' and full['ok'] is False
     assert asked[0]['model'] == 'gemma4:31b' and asked[0]['ollama_access'] == {'vieja': 'REJECTED'}
+
+
+def test_axx_loads_whichever_part_comes_first():
+    for first in ('backend.live.dive_setup', 'backend.convergence', 'backend.server'):
+        done = subprocess.run([sys.executable, '-c', f'import {first}'], capture_output=True, text=True)
+        assert done.returncode == 0, f'{first}: {done.stderr[-300:]}'
