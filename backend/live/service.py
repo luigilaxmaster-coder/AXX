@@ -56,7 +56,9 @@ PERCEPTION_FPS = {'rest': 1.5, 'interaction': 5.0, 'action': 9.0}
 REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro',
                    'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
 # Cheap and quick models that may choose the next step of a spoken task, best first.
-TASK_MODELS = ('deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash', 'gemma4:31b')
+SLOW_DECODE_MS, LONG_SPEECH_BYTES = 800.0, proto.SAMPLE_RATE * 2 * 4  # 4 s of speech
+RESULT_OPENERS = ('Listo', 'Ya está', 'Hecho', 'Ahí lo tienes', 'Perfecto', 'Ya', 'Eso es', 'Todo bien')
+TASK_MODELS = ('deepseek-v4.1-flash', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'glm-5.3-flash', 'gemma4:31b')
 
 
 def _official_ollama_cloud(entry: dict[str, Any]) -> bool:
@@ -347,6 +349,7 @@ class LiveSession:
         self.tts_generation = 0
         self.tts_text = ''
         self.tts_phrases: list[str] = []
+        self.results_spoken = 0
         self.tts_heard = ''
         self.tts_generation_started_at: float | None = None
         self.tts_queued_text = ''
@@ -506,6 +509,7 @@ class LiveService:
         self.wall_clock = wall_clock
         self.transcription = transcription
         self.early_transcript_reuse = bool(early_transcript_reuse)
+        self._asr_decode_ms = 0.0
         self.speech_keepalive = speech_keepalive
         self.action_executor = action_executor
         self.cancel_operation = cancel_operation
@@ -3765,6 +3769,9 @@ class LiveService:
         audio_bytes = len(utterance['pcm'])
         if audio_bytes < proto.FRAME_BYTES * 10:  # at least ~200 ms of speech
             return
+        # A decode cannot be interrupted: on a slow PC a glance at a short order would delay the full one by that long.
+        if self._asr_decode_ms > SLOW_DECODE_MS and audio_bytes < LONG_SPEECH_BYTES:
+            return
         if audio_bytes - session.last_asr_bytes < proto.FRAME_BYTES * 6 and now - session.last_partial_request_at < 0.35:
             return
         if now - session.last_partial_request_at < 0.28:
@@ -3842,6 +3849,8 @@ class LiveService:
                 error = (str(code), str(exc)[:240])
         asr_ms = (self.clock() - started) * 1000.0
         self._last_asr_activity = self.clock()
+        if text:
+            self._asr_decode_ms = asr_ms if not self._asr_decode_ms else 0.7 * self._asr_decode_ms + 0.3 * asr_ms
         try:
             self._on_asr_done(live_session_id, utterance_id, generation, kind, request_id, text,
                               error, asr_ms, requested_at, first_voice_at)
@@ -3964,8 +3973,8 @@ class LiveService:
                 elif (session.vad.speaking and session.utterance is utterance
                       and not (utterance.get('early_valid') and utterance.get('early_text'))):
                     now = self.clock()
-                    if len(utterance['pcm']) - session.last_asr_bytes >= proto.FRAME_BYTES * 6 and now - session.last_partial_request_at >= 0.28:
-                        self._schedule_partial(session, now, force=True)
+                    if len(utterance['pcm']) - session.last_asr_bytes >= proto.FRAME_BYTES * 6:
+                        self._maybe_schedule_partial(session, now)
             else:  # final
                 session.asr_inflight = False
                 session.asr_kind = None
@@ -5337,6 +5346,10 @@ class LiveService:
 
     def _speak(self, session: LiveSession, text: str, *, kind: str = 'assistant') -> dict[str, Any]:
         value = str(text or '').strip()
+        if kind == 'action_result' and value.startswith(('Listo,', 'Listo.')):
+            # The same fact, not the same word every time.
+            session.results_spoken += 1
+            value = RESULT_OPENERS[(session.results_spoken - 1) % len(RESULT_OPENERS)] + value[5:]
         if not value:
             return {'spoken': False, 'reason': 'empty'}
         silent = bool(session.profile.get('tts', {}).get('silent_mode'))

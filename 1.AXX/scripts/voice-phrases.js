@@ -31,6 +31,22 @@ const AXX_VOICE_PHRASE_GROUPS = {
         'A ver, creo que ya lo voy viendo.', 'Déjame revisar eso con cuidado.', 'Buena duda, dame un segundito.', 'A ver, déjame buscar el ángulo exacto.', 'Un toque, ya te contesto.',
         'Déjame confirmar ese detalle.', 'Dame un instante, lo estoy ordenando.', 'Mmm, déjame comparar rápido.', 'A ver, vamos por partes.', 'Claro, un segundo y te lo digo.'
     ],
+    // Said the moment LIVE understood a question: short, so the answer can follow it like in a conversation.
+    quick_lead: [
+        'A ver.', 'Déjame ver.', 'Mmm, a ver.', 'Ya te digo.', 'Claro, mira.', 'Pues mira.', 'Déjame pensar.', 'Buena pregunta.',
+        'Okey, a ver.', 'Dale, te cuento.', 'Mira.', 'Ah, claro.', 'Ya voy.', 'Te cuento.', 'Bueno, mira.', 'Mmm, déjame pensar.',
+        'Okey, te explico.', 'Sí, mira.', 'Vamos a ver.', 'Ah, okey.', 'Entiendo, a ver.', 'Claro que sí.', 'Oye, buena esa.', 'Déjame ver eso.',
+        'Mmm, interesante.', 'Ya lo tengo casi.', 'Okey, okey.', 'Ajá, a ver.', 'Eso es fácil.', 'Pues a ver.'
+    ],
+    still_lead: [
+        'Sigo aquí, casi lo tengo.', 'Se está tardando un chin, dame un momentito.', 'Sigo pensando, no me he ido.', 'Ya casi, estoy cerrando la idea.',
+        'Un poquito más y te respondo.', 'Esto lleva más cabeza de lo que pensé.', 'Aguántame un segundo más.', 'Estoy en eso todavía, ya casi.',
+        'Quiero darte la respuesta bien, dame un momento.', 'Tranquilo, sigo trabajando en eso.', 'Ya mismo te contesto.', 'Falta poquito.'
+    ],
+    action_lead: [
+        'Voy.', 'Dale.', 'Ahora mismo.', 'Enseguida.', 'Ya voy con eso.', 'Okey, lo hago.', 'Claro, voy.', 'En eso estoy.',
+        'Va.', 'Lo hago ya.', 'Perfecto, voy.', 'Dame un segundito.', 'De una vez.', 'Hecho en un momento.'
+    ],
     search_lead: [
         'Revisaré qué información tengo disponible.', 'Voy a comprobar esa información.', 'Déjame buscar una respuesta útil.', 'Revisaré las fuentes disponibles.', 'Un momento, voy a consultar eso.',
         'Voy a verificar el dato.', 'Déjame contrastar esa información.', 'Voy a revisar lo que se sabe.', 'Un segundo, busco el dato.', 'Revisaré antes de darte una respuesta.'

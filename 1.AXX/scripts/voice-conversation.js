@@ -112,7 +112,7 @@
             if (/^(adios|hasta luego|nos vemos)$/.test(words)) return this.select('farewell');
             return '';
         },
-        leadFor(text, language = 'es') {
+        leadFor(text, language = 'es', live = false) {
             const query = String(text || '').toLowerCase();
             let context = 'general_lead';
             if (language === 'en' || language === 'auto' && /\b(?:please|can you|could you|how do|what is|tell me)\b/.test(query)) context = 'english_lead';
@@ -125,6 +125,7 @@
             else if (/\b(?:terminal|powershell|cmd|comando)\b/.test(query)) context = 'terminal_lead';
             else if (/\b(?:archivo|carpeta|documento)\b/.test(query)) context = 'file_lead';
             else if (/\b(?:ventana|escritorio|aplicaci[oó]n)\b/.test(query)) context = 'desktop_lead';
+            if (live && context !== 'english_lead') return this.select('quick_lead');
             return this.select(context === 'general_lead' ? ['general_lead', 'thinking_lead'] : context);
         },
         finish(reader) {

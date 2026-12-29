@@ -229,7 +229,7 @@
         return browserPause.call(this);
     };
     state.resolveLiveVoice = (voiceURI, forceLive = false) => {
-        if (!Axx.liveConversation?.fastVoice || (!forceLive && !Axx.symbiosis?.liveActive)) return voiceURI;
+        if (!Axx.liveConversation?.fastVoice || (!forceLive && !Axx.symbiosis?.liveActive && !Axx.freefallLive?.active)) return voiceURI;
         if (!voiceURI || !voiceURI.startsWith('moss:')) return voiceURI;
         if (voiceURI.startsWith('moss:axx-morcito') && state.voices.some(v => v.name === 'piper:axx-morcito-es'))
             return 'piper:axx-morcito-es';

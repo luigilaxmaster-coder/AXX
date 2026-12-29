@@ -1133,7 +1133,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if set(body) - {'model', 'stream', 'axx_task', 'messages', 'temperature', 'max_tokens', 'tools',
                                 'request_id', 'conversation_id', 'deadline_ms', 'sensitivity',
                                 'provider', 'allow_fallback', 'mode', 'provider_name', 'selection_mode', 'memory_scope', 'memory_context_id', 'axx_tools',
-                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override', 'legacy_local'}:
+                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override', 'legacy_local', 'partials'}:
                     raise ValueError('Unsupported chat fields')
                 if 'legacy_local' in body:
                     if (self.request_channel != 'desktop' or not isinstance(body['legacy_local'], dict)

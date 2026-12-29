@@ -228,6 +228,16 @@ class ActComputerLoopTests(_ComputerFixture):
         self.assertEqual(run['state'], 'failed'); self.assertIn('inexistente', run['error'])
         self.assertEqual(self.dispatched, []); self.assertEqual(run['steps'], [])
 
+    def test_a_button_that_sends_waits_for_the_owners_own_words(self):
+        for name, instruction, pressed in (('Enviar', 'Guarda el documento', 0), ('Pagar ahora', 'Pulsa Pagar ahora', 0), ('Enviar', 'Pulsa Enviar', 1)):
+            with self.subTest(name=name, instruction=instruction):
+                self.dispatched.clear(); self.grant(); self.authorize()
+                self.observed['controls'] = [{**BUTTON, 'name': name}]
+                self.decisions = [{'action': {'action': 'click', 'control_id': 'btn-save'}, 'expected': {'name': 'Guardado'}}, {'done': True}]
+                run = self.run_task(instruction=instruction)
+                self.assertEqual(len(self.dispatched), pressed, run)
+                if not pressed: self.assertIn('lo pulsas tú', run['error'])
+
     def test_unverified_effect_stops_the_act(self):
         self.grant(); self.authorize()
         self.decisions = [{'say': 'Pulso Guardar', 'action': {'action': 'click', 'control_id': 'btn-save'}, 'expected': {'name': 'Guardado'}},

@@ -4,7 +4,8 @@
  const s=Axx.symbiosis,c=Axx.companion,$=id=>document.getElementById(id);
  let revision=0,starting=false,lastError='',turnStarted=0,firstAudio=0,turnRecognition=null;
  let pauseMs=600;try{const raw=localStorage.getItem('axx.live.pause'),saved=raw===null?NaN:Number(raw);if([0,350,450,600,700,900,1500,2500].includes(saved))pauseMs=saved;}catch{}
- let fastVoice=false;try{fastVoice=localStorage.getItem('axx.live.fastVoice')==='1';}catch{}
+ // On this PC MOSS takes 1.1-1.4 s per second of voice (it stutters); the same voice in Piper takes 0.2 s.
+ let fastVoice=true;try{fastVoice=localStorage.getItem('axx.live.fastVoice')!=='0';}catch{}
  let bargeInEnabled=true;try{const raw=localStorage.getItem('axx.live.bargeIn');if(raw!==null)bargeInEnabled=raw!=='0';}catch{}
  const toggle=document.createElement('button');toggle.id='chat-live-toggle';toggle.type='button';toggle.className='chat-live-launch';toggle.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/></svg><span>Voz en vivo</span>';toggle.title='Hablar con Axx: escucha, responde y vuelve a escuchar';toggle.setAttribute('aria-label','Voz en vivo: conversar con Axx');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','chat-live');document.querySelector('#chat-form .composer-bottom > div')?.append(toggle);
  const card=document.createElement('section');card.id='chat-live';card.hidden=true;card.setAttribute('aria-label','Conversación por voz');

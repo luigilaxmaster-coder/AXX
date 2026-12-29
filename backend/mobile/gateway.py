@@ -1007,8 +1007,8 @@ class MobileGateway:
                               'network_ready': network['ready'], 'network_message': network['message'],
                               'remote_ready': settings['network_mode'] == 'tailscale' and network['ready']}
             if not self.httpd:
-                return {"enabled": False, "always_on": always_on, "devices": self.store.devices(), **network_fields}
-            return {"enabled": True, "endpoint": f"https://{self.httpd.server_address[0]}:{self.httpd.server_port}",
+                return {"enabled": False, "phone_near": False, "always_on": always_on, "devices": self.store.devices(), **network_fields}
+            return {"enabled": True, "phone_near": time.monotonic() - self._last_contact < 60, "endpoint": f"https://{self.httpd.server_address[0]}:{self.httpd.server_port}",
                     "fingerprint": self._identity[2], "always_on": always_on, "devices": self.store.devices(), **network_fields}
 
     def set_network_mode(self, mode):

@@ -14,7 +14,7 @@ from backend.inference.adapter import InferenceAdapter
 
 class PartialAnswerTests(unittest.TestCase):
     def setUp(self):
-        self.go, self.bodies = threading.Event(), []
+        self.go, self.bodies, self.whole = threading.Event(), [], False
         test = self
 
         class Upstream(BaseHTTPRequestHandler):
@@ -22,6 +22,10 @@ class PartialAnswerTests(unittest.TestCase):
 
             def do_POST(self):
                 test.bodies.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+                if test.whole:  # A server that ignores `stream`.
+                    reply = json.dumps({'model': 'm', 'choices': [{'message': {'role': 'assistant', 'content': 'Entera.'}, 'finish_reason': 'stop'}]}).encode()
+                    self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(reply)))
+                    self.end_headers(); self.wfile.write(reply); return
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
                 def say(text, reason=None):
                     self.wfile.write(b'data: ' + json.dumps({'choices': [{'delta': {'content': text}, 'finish_reason': reason}]}).encode() + b'\n\n')
@@ -52,6 +56,12 @@ class PartialAnswerTests(unittest.TestCase):
             'messages': [{'role': 'user', 'content': 'hora'}], **extra})))
         worker.start()
         return worker, out
+
+    def test_a_server_that_answers_whole_is_still_heard(self):
+        self.whole = True
+        worker, out = self.ask('whole-1', partials=True)
+        worker.join(60)
+        self.assertEqual(out[0]['message']['content'], 'Entera.')
 
     def first_words(self, request_id):
         until = time.monotonic() + 30

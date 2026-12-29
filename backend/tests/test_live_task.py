@@ -256,5 +256,16 @@ class LiveTaskTests(unittest.TestCase):
         self.assertEqual(reason('', {'route': 'R1', 'provider_name': 'nadie', 'model': 'm'}, screen)['error'], 'PROVIDER_NOT_AUTHORIZED')
 
 
+class ReadChoiceTests(unittest.TestCase):
+    def test_answers_real_models_gave_are_understood(self):
+        read = tasks.read_choice
+        self.assertEqual(read('{"steps":[{"press":3},{"done":true,"say":"Marcada"}]}'), {'steps': [{'press': 3}]})
+        self.assertTrue(read('{"steps":[{"done":true,"say":"Ya estaba"}]}')['done'])
+        self.assertEqual(read('{"type":"fotos","into":3,"enter":true},{"wait":2}')['steps'][1], {'wait': 2})
+        for bad in ('', 'claro', '{"steps":[]}', '{"steps":[{"borra":1}]}', '{"steps":["done"]}'):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                read(bad)
+
+
 if __name__ == '__main__':
     unittest.main()

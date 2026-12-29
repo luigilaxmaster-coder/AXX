@@ -782,6 +782,33 @@ class LiveServiceTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_a_slow_recognizer_hears_a_short_order_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            asr = FakeASR(final='Abre Chrome')
+            svc, broker, events, actions, clock = make_service(tmp, asr=asr)
+            try:
+                svc._asr_decode_ms = 1600.0
+                sid = create_attached(svc, events)
+                seq, tms = feed_sequence(svc, sid, clock, silence=16)
+                feed_sequence(svc, sid, clock, start_seq=seq, start_ms=tms, speech=60, tail_silence=26)
+                wait_for(lambda: any(e['type'] == 'action_verified' for e in events), message='action_verified missing')
+                self.assertEqual(len(asr.calls), 1, asr.calls)
+                self.assertEqual(len(actions), 1)
+            finally:
+                svc.close()
+
+    def test_results_do_not_always_start_with_the_same_word(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, clock = make_service(tmp)
+            try:
+                session = svc.session(create_attached(svc, events))
+                said = [svc._speak(session, 'Listo, abrí la página.', kind='action_result')['text'] for _ in range(6)]
+                self.assertEqual(len(set(said)), 6)
+                self.assertTrue(all(text.endswith(', abrí la página.') for text in said), said)
+                self.assertEqual(svc._speak(session, 'Listo, me detengo.')['text'], 'Listo, me detengo.')
+            finally:
+                svc.close()
+
     def test_negation_invalidates_partial_preparation_and_never_executes(self):
         with tempfile.TemporaryDirectory() as tmp:
             texts = ['Abre Chrome', 'Abre Chrome pero no abras Chrome todavía']

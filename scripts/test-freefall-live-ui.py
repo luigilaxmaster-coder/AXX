@@ -313,6 +313,15 @@ def check_main(page, base):
     }""")
     page.wait_for_function("() => window.__routingCalls.some(c => c.text === 'Pregunta mientras cierra')")
     page.wait_for_function("() => window.__spoken.some(t => t.includes('sin red'))")
+    # An order that takes a moment gets a short word; one that is already done, or a talking owner, does not.
+    page.evaluate("""() => { window.__spoken = []; Axx.symbiosis.reader.state = "ended"; const ws = window.__fflTest.socket;
+      ws.emit({type:'speech_ended'}); ws.emit({type:'action_started', action:'Abre Word'}); }""")
+    page.wait_for_function("() => window.__spoken.length === 1", timeout=3000)
+    page.evaluate("""() => { window.__spoken = []; Axx.symbiosis.reader.state = "ended"; const ws = window.__fflTest.socket;
+      ws.emit({type:'action_started', action:'Abre Word'}); ws.emit({type:'speech_started'}); }""")
+    page.wait_for_timeout(1000)
+    assert page.evaluate('() => window.__spoken') == []
+    page.evaluate("() => window.__fflTest.socket.emit({type:'speech_ended'})")
     page.evaluate("() => { Axx.companion.speakReply = window.__speakReal; Axx.companion.cancelRequest = window.__cancelReal; }")
     page.evaluate("""() => {
       Axx.companion.send = window.__routingSend;
@@ -383,6 +392,22 @@ def check_main(page, base):
     assert routed['calls'][0] == {'provider': 'bridge', 'model': 'saved-pro', 'apiConnection': 'saved-cloud',
                                   'selection_mode': 'manual', 'allow_fallback': False}, routed
     assert routed['before'] == routed['after'], routed
+    # The model takes a second: LIVE says a short word at once, then the answer, once and complete.
+    said = page.evaluate("""async () => {
+      const c=Axx.companion, brain=c.brain.chat, read=c.read, muted=c.data.prefs.mutedAll, start=performance.now(), said=[];
+      const reader=Axx.symbiosis.reader, chunks=reader.chunks, state=reader.state, play=reader.play, jump=reader.jump;
+      try {
+        c.data.prefs.mutedAll=false; reader.play=()=>{}; reader.jump=()=>{};
+        c.read=text=>{said.push([Math.round(performance.now()-start),text]);reader.chunks=[text];reader.state='speaking';};
+        c.brain.chat=async (p,m,s,onDelta)=>{await new Promise(r=>setTimeout(r,1000));onDelta('La luna mueve el mar. ');
+          return {text:'La luna mueve el mar. Eso son las mareas.',route:{model:p.model}};};
+        await Object.getPrototypeOf(c).send.call(c,'Explícame qué son las mareas del mar',
+          {source:'voice',liveRoute:{available:true,route:'R1',model:'m',provider_name:'p'}});
+        return {said,chunks:reader.chunks.slice(),quick:Axx.voicePhrases.filter(x=>x.context==='quick_lead').map(x=>x.text)};
+      } finally {c.brain.chat=brain;c.read=read;c.data.prefs.mutedAll=muted;Object.assign(reader,{chunks,state,play,jump});}
+    }""")
+    assert len(said['said']) == 1 and said['said'][0][0] < 700 and said['said'][0][1] in said['quick'], said
+    assert ' '.join(said['chunks'][1:]) == 'La luna mueve el mar. Eso son las mareas.', said
     return page.evaluate('() => window.__fflTest.requests.length')
 
 

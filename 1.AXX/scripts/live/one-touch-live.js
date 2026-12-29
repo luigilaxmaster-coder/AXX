@@ -745,6 +745,7 @@
       else if (name === 'settle-budget') void settleBudget(action);
       else if (name === 'open-auth') { try { Axx.freefallLive?.openAuthorizationCenter?.(); } catch {} }
       else if (name === 'test-voice') testVoiceSettings();
+      else if (name === 'fast-voice') { $('chat-live-fast-voice')?.click(); }
       else if (name === 'better-ear') void betterEar(action);
       else if (name === 'open-setup') { dialog.hidden = true; state.settingsOpen = false; void openSetup(); }
     });
@@ -904,6 +905,7 @@
           <label>Micrófono<select id="ffl-settings-input-device">${deviceOptions('audioinput', setup.input_device)}</select></label>
           <label>Salida<select id="ffl-settings-output-device">${deviceOptions('audiooutput', setup.output_device)}</select></label>
           <div class="ffl-inline"><button type="button" data-settings-action="test-voice">Probar voz</button></div>
+        <label class="ffl-check"><input type="checkbox" data-settings-action="fast-voice" ${Axx.liveConversation?.fastVoice === false ? '' : 'checked'}> Voz rápida, sin trabas</label>
         </div>
         ${readRow('Reconocedor de voz', readiness.asr?.model || (readiness.asr?.available ? 'Disponible' : 'Comprobar'))}
         ${/canary/.test(readiness.asr?.model || '') ? '' : `<div class="ffl-inline"><button type="button" data-settings-action="better-ear">Mejorar lo que oye AXX · 208 MB</button><span class="ffl-hint">Descarga una vez el reconocedor Canary desde Hugging Face, lo verifica y lo usa en este PC. Tu voz no sale del equipo.</span></div>`}

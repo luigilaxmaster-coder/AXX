@@ -665,6 +665,38 @@
     }
   }
 
+  function liveVoice() {
+    const chosen = Axx.symbiosis?.reader?.voiceURI || '';
+    return Axx.nativeVoice?.resolveLiveVoice?.(chosen, true) || chosen;
+  }
+
+  // The short words LIVE says first are made once, while nobody talks; afterwards they sound at once.
+  async function prepareLeads(epoch) {
+    const voice = liveVoice(), key = 'axx.live.leads';
+    const texts = (Axx.voicePhrases || []).filter(item => ['quick_lead', 'action_lead'].includes(item.context)).map(item => item.text);
+    const mark = `${voice}:${texts.length}`;
+    if (!voice.startsWith('piper:') || localStorage.getItem(key) === mark) return;
+    for (const text of texts) {
+      while (epoch === S.lifecycle && S.active && (S.uiState !== 'listening' || localTtsAudible())) await new Promise(resolve => setTimeout(resolve, 1000));
+      if (epoch !== S.lifecycle || !S.active) return;
+      await request('POST', '/axx-api/speech/synthesize', { text, voice, rate: 0, volume: 100 });
+    }
+    localStorage.setItem(key, mark);
+  }
+
+  // An order that takes a moment gets a short word, so the owner knows AXX heard it.
+  function scheduleActionLead() {
+    clearTimeout(S.actionLead);
+    if (Axx.companion?.data?.prefs?.voicePhrases === false || Axx.companion?.data?.prefs?.voiceLanguage === 'en') return;
+    S.actionLead = setTimeout(() => {
+      if (!S.active || S.uiState !== 'acting' || S.ownerSpeaking || S.native.active || outputMuted() || localTtsAudible() || Axx.companion?.pending) return;
+      const lead = Axx.voiceConversation?.select?.('action_lead');
+      if (!lead) return;
+      Axx.companion._forceVoiceReplyOnce = true;
+      Axx.companion.speakReply?.(lead);
+    }, 700);
+  }
+
   function outputMuted() {
     return S.localControlHold || S.session?.manual_mode === true || S.replyMuted || S.profile?.tts?.silent_mode === true || Axx.companion?.data?.prefs?.mutedAll === true;
   }
@@ -1500,6 +1532,8 @@
         break;
       case 'speech_started':
         S.local.voiceOnsetAt = S.local.voiceOnsetAt || now();
+        S.ownerSpeaking = true;
+        clearTimeout(S.actionLead);
         setTranscript('', '');
         setState('listening', event.during_tts ? 'Te escucho durante la respuesta…' : 'Te escucho…');
         break;
@@ -1510,6 +1544,7 @@
         setState('listening', 'Te escucho…');
         break;
       case 'speech_ended':
+        S.ownerSpeaking = false;
         setState('understanding', 'Comprendiendo tu frase…');
         break;
       case 'transcript_partial':
@@ -1544,6 +1579,7 @@
       case 'action_preparing':
       case 'action_started':
         setState('acting', `Actuando: ${event.action || event.command_id || 'acción'}…`);
+        scheduleActionLead();
         break;
       case 'action_verified':
         S.receipts.push({ ...event, receivedAt: now() });
@@ -1870,6 +1906,12 @@
     try {
       S.transport = transport();
       let cid = conversationId();
+      // Telegram's chat belongs to the phone: what is said here goes to a chat of its own.
+      const chats = Axx.chatWorkspace?.chats || [];
+      if (cid && chats.find(chat => chat.id === cid)?.title === 'Telegram') {
+        cid = chats.find(chat => chat.title === 'AXX LIVE')?.id || null;
+        if (cid) { try { await Axx.chatWorkspace.select(cid); } catch {} }
+      }
       if (!cid) {
         // ONE TOUCH: pulsar LIVE no debe fallar por no tener un chat abierto.
         try {
@@ -1984,7 +2026,7 @@
       if (typeof Axx.prepareSpeechAudio === 'function') {
         try { const warm = Axx.prepareSpeechAudio(); warm?.catch?.(() => {}); } catch {}
       }
-      try { const warmVoice = Axx.nativeVoice?.prepareVoice?.(Axx.symbiosis?.reader?.voiceURI); warmVoice?.catch?.(() => {}); } catch {}
+      try { const warmVoice = Axx.nativeVoice?.prepareVoice?.(liveVoice()); warmVoice?.catch?.(() => {}); } catch {}
       const started = await request('POST', '/axx-api/live/session/start', startBody);
       if (epoch !== S.lifecycle) {
         if (started?.session?.live_session_id) void request('POST', '/axx-api/live/session/stop', { live_session_id: started.session.live_session_id, reason: 'cancelled_start' }).catch(() => {});
@@ -2021,6 +2063,7 @@
         S.capturing = false;
         setState('preparing', 'Micrófono abierto; esperando las primeras muestras de audio…');
         window.dispatchEvent(new CustomEvent('axx-live-preparing', { detail: { live_session_id: S.sessionId, phase: 'capture', worklet: S.workletMode } }));
+        void prepareLeads(epoch).catch(() => {});
       } else {
         setState('listening', 'Sesión LIVE en modo silencioso (sin micrófono).');
       }

@@ -70,12 +70,20 @@ def wants_action(text: Any) -> bool:
 
 def read_choice(text: Any) -> dict[str, Any]:
     match = re.search(r'\{.*\}', str(text or ''), re.S)
-    choice = json.loads(match[0]) if match else None
+    try:
+        choice = json.loads(match[0]) if match else None
+    except ValueError:  # «{...},{...}»: the steps without their wrapping
+        choice = {'steps': json.loads(f'[{match[0]}]')}
     if not isinstance(choice, dict):
         raise ValueError('sin JSON')
-    if any(choice.get(key) for key in ('done', 'ask', 'fail', 'talk')):
+    ends = lambda row: isinstance(row, dict) and any(row.get(key) for key in ('done', 'ask', 'fail', 'talk'))
+    if ends(choice):
         return choice
     steps = choice.get('steps') if isinstance(choice.get('steps'), list) else [choice]
+    if steps and ends(steps[0]):
+        return steps[0]
+    # «done» after other steps is a forecast: those run first, and the next look at the window decides.
+    steps = steps[:next((i for i, step in enumerate(steps) if ends(step)), None)]
     if not steps or not all(isinstance(step, dict) and any(key in step for key in ('press', 'type', 'keys', 'scroll', 'order', 'wait')) for step in steps):
         raise ValueError('pasos no válidos')
     return {'steps': steps[:3]}

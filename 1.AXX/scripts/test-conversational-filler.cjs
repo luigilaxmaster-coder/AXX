@@ -21,4 +21,10 @@ assert(!source.includes('startLoadingAudio'));
 assert(!source.includes('scripts/conversational-filler.js'));
 assert(!source.includes('id="chat-loading-sound"'));
 assert(!source.includes('max_tokens: 80'));
+// LIVE answers with a short word right away: never the same twice in a row, and all of them before repeating.
+Axx.voicePhrases=require('./voice-phrases.js');
+const said=Array.from({length:60},()=>voice.leadFor('qué es la fotosíntesis','es',true));
+assert(said.every((text,i)=>text&&text.length<=24&&text!==said[i-1]));
+assert.equal(new Set(said.slice(0,30)).size,30);
+assert(voice.leadFor('what is gravity please','en',true));
 console.log('PASS: natural phrasing, decimals and titles, bounded chunks, final flush, once-only stream completion and silent waiting');

@@ -567,6 +567,57 @@ def _prepare_http_request(provider: dict, body: dict):
     return anthropic, url, headers, body_bytes
 
 
+def _whole_answer(response, provider: dict, anthropic: bool) -> dict:
+    """Read an answer that comes in one piece."""
+    # Enforce 7 MiB maximum payload reading (H01/H05)
+    raw = response.read(7 * 1024 * 1024 + 1)
+    if len(raw) > 7 * 1024 * 1024:
+        raise UpstreamError(502, message="Response payload exceeds 7 MiB limit")
+    try:
+        data = parse_strict_json(raw)
+        if provider.get('kind') == 'freellmapi' and isinstance(data, dict):
+            routed = urllib.parse.unquote(response.headers.get('X-Routed-Via', ''))
+            platform, separator, model = routed.partition('/')
+            if (separator and 0 < len(platform) <= 80 and 0 < len(model) <= 200
+                    and platform not in ('cache', 'idempotency', 'auto', 'fusion')):
+                data['provider'], data['model'] = platform, model
+        if anthropic:
+            if isinstance(data.get('error'), dict):
+                error = data['error']
+                kind = str(error.get('type', 'upstream_error'))[:80]
+                status = {'rate_limit_error': 429, 'authentication_error': 401,
+                          'permission_error': 403, 'overloaded_error': 529,
+                          'invalid_request_error': 400}.get(kind, 502)
+                raise UpstreamError(status, message=f'Anthropic {kind}: {str(error.get("message", ""))[:500]}')
+            blocks = data.get('content', [])
+            if not isinstance(blocks, list) or any(not isinstance(part, dict) for part in blocks):
+                raise UpstreamError(502, message='Invalid Anthropic response blocks')
+            if not blocks:
+                # Diagnose protocol failures without logging bodies, images,
+                # credentials or private reasoning. A valid HTTP status alone
+                # does not establish a successful model response.
+                reason = str(data.get('stop_reason', 'absent'))[:80]
+                fmt = 'chat_completions' if isinstance(data.get('choices'), list) else str(data.get('type', 'unknown'))[:80]
+                raise UpstreamError(502, message=f'Anthropic returned no content (format={fmt}, stop_reason={reason})')
+            message = {'role': 'assistant', 'content': ''.join(part.get('text', '') for part in blocks
+                                                                if part.get('type') == 'text' and isinstance(part.get('text'), str))}
+            calls = [{'type': 'function', 'id': part.get('id'),
+                      'function': {'name': part.get('name'), 'arguments': json.dumps(part.get('input'), allow_nan=False)}}
+                     for part in blocks if part.get('type') == 'tool_use']
+            if calls:
+                message['tool_calls'] = calls
+            usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+            return {'model': data.get('model'), 'choices': [{'message': message,
+                                 'finish_reason': 'tool_calls' if calls else 'length' if data.get('stop_reason') == 'max_tokens' else 'stop'}],
+                    'axx_response_diagnostics': {'stop_reason': str(data.get('stop_reason', 'absent'))[:80],
+                                                 'block_types': sorted({str(p.get('type', 'unknown'))[:40] for p in blocks})[:8]},
+                    'usage': {k: usage[k] for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
+                              if type(usage.get(k)) is int}}
+        return data
+    except (ValueError, UnicodeError) as exc:
+        raise UpstreamError(502, message=f"Invalid response JSON: {exc}") from None
+
+
 def http_stream_transport(
     provider: dict,
     body: dict,
@@ -603,9 +654,21 @@ def http_stream_transport(
             on_chunk(payload)
 
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+        handlers: list[Any] = [NoRedirect()]
+        if provider.get('legacy_loopback') or _is_loopback_http(provider.get('base_url', '')):
+            handlers.append(urllib.request.ProxyHandler({}))
+        with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as response:
             if response_observer is not None:
                 response_observer(response.status)
+            if 'application/json' in (response.headers.get('Content-Type') or ''):
+                # Some servers ignore `stream` and answer whole.
+                whole = _whole_answer(response, provider, anthropic)
+                choices = whole.get('choices') if isinstance(whole, dict) else None
+                message = choices[0].get('message') if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                if isinstance(message, dict) and isinstance(message.get('content'), str) and message['content']:
+                    _emit({'type': 'text_delta', 'delta': message['content'], 'index': 0})
+                _emit({'type': 'done'})
+                return whole
             while True:
                 if cancel_event is not None and cancel_event.is_set():
                     raise RouterError('Streaming request cancelled', code='CANCELLED', upstream_attempted=True)
@@ -777,53 +840,7 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
         with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as response:
             if response_observer is not None:
                 response_observer(response.status)
-            # Enforce 7 MiB maximum payload reading (H01/H05)
-            raw = response.read(7 * 1024 * 1024 + 1)
-            if len(raw) > 7 * 1024 * 1024:
-                raise UpstreamError(502, message="Response payload exceeds 7 MiB limit")
-            try:
-                data = parse_strict_json(raw)
-                if provider.get('kind') == 'freellmapi' and isinstance(data, dict):
-                    routed = urllib.parse.unquote(response.headers.get('X-Routed-Via', ''))
-                    platform, separator, model = routed.partition('/')
-                    if (separator and 0 < len(platform) <= 80 and 0 < len(model) <= 200
-                            and platform not in ('cache', 'idempotency', 'auto', 'fusion')):
-                        data['provider'], data['model'] = platform, model
-                if anthropic:
-                    if isinstance(data.get('error'), dict):
-                        error = data['error']
-                        kind = str(error.get('type', 'upstream_error'))[:80]
-                        status = {'rate_limit_error': 429, 'authentication_error': 401,
-                                  'permission_error': 403, 'overloaded_error': 529,
-                                  'invalid_request_error': 400}.get(kind, 502)
-                        raise UpstreamError(status, message=f'Anthropic {kind}: {str(error.get("message", ""))[:500]}')
-                    blocks = data.get('content', [])
-                    if not isinstance(blocks, list) or any(not isinstance(part, dict) for part in blocks):
-                        raise UpstreamError(502, message='Invalid Anthropic response blocks')
-                    if not blocks:
-                        # Diagnose protocol failures without logging bodies, images,
-                        # credentials or private reasoning. A valid HTTP status alone
-                        # does not establish a successful model response.
-                        reason = str(data.get('stop_reason', 'absent'))[:80]
-                        fmt = 'chat_completions' if isinstance(data.get('choices'), list) else str(data.get('type', 'unknown'))[:80]
-                        raise UpstreamError(502, message=f'Anthropic returned no content (format={fmt}, stop_reason={reason})')
-                    message = {'role': 'assistant', 'content': ''.join(part.get('text', '') for part in blocks
-                                                                        if part.get('type') == 'text' and isinstance(part.get('text'), str))}
-                    calls = [{'type': 'function', 'id': part.get('id'),
-                              'function': {'name': part.get('name'), 'arguments': json.dumps(part.get('input'), allow_nan=False)}}
-                             for part in blocks if part.get('type') == 'tool_use']
-                    if calls:
-                        message['tool_calls'] = calls
-                    usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
-                    return {'model': data.get('model'), 'choices': [{'message': message,
-                                         'finish_reason': 'tool_calls' if calls else 'length' if data.get('stop_reason') == 'max_tokens' else 'stop'}],
-                            'axx_response_diagnostics': {'stop_reason': str(data.get('stop_reason', 'absent'))[:80],
-                                                         'block_types': sorted({str(p.get('type', 'unknown'))[:40] for p in blocks})[:8]},
-                            'usage': {k: usage[k] for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
-                                      if type(usage.get(k)) is int}}
-                return data
-            except (ValueError, UnicodeError) as exc:
-                raise UpstreamError(502, message=f"Invalid response JSON: {exc}") from None
+            return _whole_answer(response, provider, anthropic)
     except urllib.error.HTTPError as exc:
         if response_observer is not None:
             response_observer(exc.code)

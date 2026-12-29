@@ -28,7 +28,7 @@
     }catch{ /* Gateway can be off; retry after the next poll. */ }
     finally{busy=false;if(lockOwned&&performance.now()>lockUntil)releaseLock();}
   }
-  // Fast (65 ms) only while a phone is steering; idle polling at 300 ms cuts ~11 loopback requests/s. The gateway keeps events for 2 s.
-  (function schedule(){setTimeout(()=>{void poll();schedule();},performance.now()<activeUntil?65:300);})();
+  // Fast (65 ms) only while a phone is steering, 300 ms while one is talking to this PC, 1.5 s with none. The gateway keeps events for 2 s.
+  (function schedule(){setTimeout(()=>{void poll();schedule();},performance.now()<activeUntil?65:Axx.phoneNear===false?1500:300);})();
   window.addEventListener('blur',releaseLock);
 })(window.Axx);

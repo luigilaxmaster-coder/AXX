@@ -7955,13 +7955,19 @@ var Axx;
                     while (value[liveSpeech.offset] === ' ') liveSpeech.offset++;
                 }
             };
-            const leadTimer = isVoiceTurn && liveSpeech.enabled && this.data.prefs.voicePhrases
+            // In LIVE a person expects a word right away, and another one when the answer takes long.
+            const inLive = Boolean(liveRoute || Axx.freefallLive?.active);
+            const sayLead = pick => {
+                if (this.pending !== ctrl || liveSpeech.previous || ctrl.signal.aborted) return false;
+                const lead = pick();
+                if (lead) speakPart(lead);
+                return true;
+            };
+            let leadTimer = isVoiceTurn && liveSpeech.enabled && this.data.prefs.voicePhrases
                 ? setTimeout(() => {
-                    if (this.pending === ctrl && !liveSpeech.previous && !ctrl.signal.aborted) {
-                        const lead = Axx.voiceConversation.leadFor(raw, this.data.prefs.voiceLanguage);
-                        if (lead) speakPart(lead);
-                    }
-                }, 1250) : null;
+                    if (sayLead(() => Axx.voiceConversation.leadFor(raw, this.data.prefs.voiceLanguage, inLive)) && inLive && this.data.prefs.voiceLanguage !== 'en')
+                        leadTimer = setTimeout(() => sayLead(() => Axx.voiceConversation.select('still_lead')), 5000);
+                }, inLive ? 150 : 1250) : null;
             try {
                 const chatPrefs = { ...this.data.prefs, prompt_mode: isVoiceTurn ? 'voice' : 'conversation', model: effectiveModel, ...(memoryToken ? { memoryToken, memory_scope:{...memoryToken.memory_scope}, memory_context_id:memoryToken.memory_context_id } : {}), ...(effectiveApiConn ? { apiConnection: effectiveApiConn } : {}), ...(isVoiceTurn ? { max_tokens: 384, voice_turn: true } : {}) };
                 if (liveRoute) Object.assign(chatPrefs, { provider: 'bridge', selection_mode: 'manual', allow_fallback: false,
