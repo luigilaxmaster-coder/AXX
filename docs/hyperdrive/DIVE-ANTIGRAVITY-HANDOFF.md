@@ -192,3 +192,37 @@ Los 5 perfiles modifican realmente `live.profile` (`setup`, `tts`, `engine`) y `
 3. **Activar consentimiento de pantalla/micrófono** cuando esté listo para uso real en voz.
 4. **Autorizar explícitamente** Google Workspace OAuth PKCE / Gemini Native / ElevenLabs si desea activarlos (compras automáticas permanecen desactivadas; reserva AX Connect 30% intacta).
 5. **Ejecutar aceptación física de voz/AEC/double-talk/teléfono** una vez Claude integre su motor 0.40.0 y esta rama.
+
+---
+
+## Actualización Fase 2 — Sincronización 0.40.0 (`bae5e17c`), Voz Piper real, Smoke Test 1-clic y Takeover Guard
+
+**Fecha:** 2026-12-29
+**Base sincronizada:** `bae5e17c` (`claude/axx-vertex`, fast-forward limpio sobre `46e2028c`, 0 conflictos). Claude ya integró nuestra Fase 1 en `d0492c25`, preservando `personal_status()`, `mcp_host`, `routing.R3.model` y la voz elegida por el propietario en `dive-setup-ui.js`.
+
+### Cambios nuevos de Fase 2 (sin tocar `service.py`, `piper_tts.py`, `simplicity.py` ni `Axx.html`)
+
+- **Piper-first en `run_voice_self_test` (`backend/live/dive_setup.py`):** ahora prioriza `PiperSpeechService` local con voces españolas ya instaladas (`piper:es_MX-ald-medium` → `es-MX`, 10 voces detectadas, `0` descargas, `external_calls: 0`), usando Windows SAPI solo como respaldo. Se corrigió el uso de la propiedad booleana `svc.available` (antes invocada como método).
+- **Prueba rápida 1-clic (`run_dive_smoke_test` + `POST /axx-api/live/dive-setup/smoke-test` + botón «Probar DIVE ahora»):** mide REFLEX local, propiedad Win32 Z-order, voz local (ASR/TTS), `agy` CLI y (con `run_cloud=True`) un stream mínimo a `axx1.1 / gemma4:31b` sin filtrar secretos y mostrando explícitamente cualquier conexión `401` (`axxx3`).
+- **Hallazgo real de reasoning en Ollama Cloud:** en el endpoint `/v1/chat/completions`, `glm-5.3-flash` consumió incluso `max_tokens=256` (y `think=false`/`reasoning_effort='none'`) dentro de `reasoning` con `content` vacío (`971.8 ms`). En cambio **`gemma4:31b`** respondió `'listo.'` en **`334.7 ms` TTFT** (`448.0 ms` total, `first_reasoning_ms: null`). Recomendación para Claude: priorizar `gemma4:31b` para respuestas directas cortas/visión interactiva sin overhead de reasoning.
+- **Guardia física de takeover estilo DeskDive (`backend/live/takeover_guard.py` + `backend/tests/test_takeover_guard.py`):** `PhysicalTakeoverGuard` con deadband de puntero (`18 px`), ventana de gracia para entrada sintética (`250 ms`), detección de salto `GetLastInputInfo`, disparo **exactamente una vez** por ráfaga y liberación cercada por `epoch`. `Win32TakeoverWatcher` usa solo lectura Win32 (`GetCursorPos` + `GetLastInputInfo`, cero hooks globales, cero inyección DLL).
+
+### Recibo real de aceptación 0.40.0 (`build/dive-support/acceptance-0400-receipt.json`, `REAL_HOST_PLUS_PROVIDER`)
+
+| Chequeo | Estado | Métrica real |
+| --- | :---: | --- |
+| `REFLEX local` (20 iters) | `OK` | **p50 0.1929 ms / p95 0.3055 ms** (`['Control','Tab']`) |
+| `Captura Z-order` | `OK` | **29.0 ms** (`visible_ratio=0.7545`, `dpi=120`) |
+| `Voz Piper es-MX` (`piper:es_MX-ald-medium`) | `OK` | `172,062 bytes` · `3.901 s` · frío `10,399.5 ms` / caché **`22.9 ms`** (`external_calls: 0`) |
+| `Antigravity CLI` (`agy 1.5.20`) | `OK` | **39.3 ms** (`INSTALLED_LOCAL`) |
+| `Ollama Cloud TTFT` (`axx1.1 / gemma4:31b`) | `OK` | **TTFT 334.7 ms** · total `448.0 ms` · `reply_preview: "listo."` · `401 en axxx3` |
+| `Takeover Guard Win32 probe` | `OK` | `GetCursorPos` + `GetLastInputInfo` lectura OK (`x=1450, y=21`) |
+
+### Regresiones y estado de defectos en `service.py`
+
+- **Suite focalizada (7 archivos):** **`139 passed, 57 subtests passed in 76.95s`** (0 fallos): `test_takeover_guard.py`, `test_cua_capture_ownership.py`, `test_dive_support_suite.py`, `test_one_touch_live.py`, `test_freefall_live.py`, `test_live_task.py`, `test_ultra_convergence_workflows.py`.
+- **UI E2E (`verify_dive_support_e2e.py`):** **PASS** (0 errores consola/página, tira de resultados «Probar DIVE ahora» verificada visualmente en `build/dive-support/screenshots/dive-setup-dark.png`).
+- **Higiene:** `git diff --check` = 0, `node --check dive-setup-ui.js` = 0, `mobile/design-baseline.json` intacto, Defender activo (`RealTimeProtectionEnabled=true`).
+- **Defectos pendientes en `backend/live/service.py` (no tocado por Antigravity; verificación estática en `bae5e17c`):**
+  - **Defect 4 (`ground()` pre-filtro `window_id`):** **ABIERTO** (`true`).
+  - **Defect 6 (`_ollama_cloud_key()` shadowing de `axxx3`):** **ABIERTO** (`true`).

@@ -29,6 +29,7 @@
       input_device: 'auto',
     },
     statusMessage: '',
+    smokeResult: null,
     busy: false,
     micStream: null,
     micTimer: null,
@@ -307,12 +308,14 @@
               ${renderCustomControls()}
             </section>
             <section>
-              <h3 class="ds-section-title">Prueba rápida de voz</h3>
+              <h3 class="ds-section-title">Prueba rápida de voz y DIVE</h3>
               <div class="ds-voice-bar">
                 <button type="button" class="ds-btn" data-ds-action="test-mic">Probar micrófono</button>
                 <div class="ds-meter" aria-label="Nivel de micrófono"><div class="ds-meter-fill" style="width:${Math.round(state.micLevel * 100)}%"></div></div>
                 <button type="button" class="ds-btn" data-ds-action="test-tts">Escuchar muestra de voz</button>
+                <button type="button" class="ds-btn" data-ds-action="smoke-test" ${state.busy ? 'disabled' : ''}>Probar DIVE ahora</button>
               </div>
+              ${renderSmokeResult()}
             </section>
             <section>
               <h3 class="ds-section-title">Detección automática del entorno</h3>
@@ -361,6 +364,7 @@
     act('run-diag', runDiagnostics);
     act('test-mic', testMic);
     act('test-tts', testTts);
+    act('smoke-test', runSmokeTest);
     act('open-providers', () => {
       close();
       if (window.Axx && window.Axx.companion && window.Axx.companion.openFeature) window.Axx.companion.openFeature('settings');
@@ -480,6 +484,39 @@
       } catch (_) {}
     }
     render();
+  }
+
+  function renderSmokeResult() {
+    const s = state.smokeResult;
+    if (!s || !Array.isArray(s.checks) || !s.checks.length) return '';
+    return `<div class="ds-smoke-strip" data-testid="dive-smoke-strip">
+      ${s.checks.map((c) => `
+        <span class="ds-badge ${badgeClass(c.status)}" title="${esc(c.detail)}">
+          ${esc(c.title)}${c.latency_ms != null ? ' · ' + esc(c.latency_ms) + ' ms' : ''}
+        </span>`).join('')}
+    </div>`;
+  }
+
+  async function runSmokeTest() {
+    state.busy = true;
+    state.statusMessage = 'Ejecutando prueba rápida de DIVE…';
+    render();
+    try {
+      const res = await apiFetch(API_BASE + '/smoke-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_cloud: true }),
+      });
+      state.smokeResult = res;
+      state.statusMessage = res.ok
+        ? `Prueba DIVE completada en ${res.duration_ms} ms (${res.evidence_tier}).`
+        : 'La prueba DIVE detectó un fallo; revisa las etiquetas.';
+    } catch (err) {
+      state.statusMessage = 'Error en prueba DIVE: ' + (err.message || err);
+    } finally {
+      state.busy = false;
+      render();
+    }
   }
 
   // The voice the owner chose in AXX, not a Windows one that speaks English.
