@@ -1781,31 +1781,34 @@
   }
 
   async function runTeamFromChat(promptText, teamId = null, signal = null, onRunId = null) {
-    c.sayStatus?.('Coordinando equipo de Acts…');
-    if (signal?.aborted) throw new DOMException('Equipo cancelado', 'AbortError');
-    const runId = 'teamrun-' + crypto.randomUUID();
-    onRunId?.(runId);  // live canvases follow this run's events
-    const cancel = () => { void api('POST', 'teams/cancel', {run_id:runId}).catch(() => {}); };
-    signal?.addEventListener('abort', cancel, {once:true});
-    const file = Axx.codeStudio?.activeFile;  // with a file open in Code Studio the lead Act patches it in its worktree
-    let res;
-    try { res = await api('POST', 'teams/run', {
-      run_id: runId,
-      conversation_id: activeConvId(),
-      prompt: promptText,
-      ...(teamId ? {team_id: teamId} : {}),
-      ...(file ? Axx.codeStudio.teamWork(file) : {}),
-    }); } catch (err) {
-      res = await awaitTeamReceipt(runId, signal, err);
-    } finally { signal?.removeEventListener('abort', cancel); }
-    if (signal?.aborted) throw new DOMException('Equipo cancelado; revisa los efectos en Actividad', 'AbortError');
-    if (file && res.work) await Axx.codeStudio.showTeamResult(res, file, true).catch(() => {});
-    await refreshActivity();
-    if (c.message && teamId) {
-      c.message('assistant', res.consolidated_text, 'local');
-      c.renderChat?.(); c.save?.();
-    }
-    return res;
+    c.pendingKind = 'act';  // LIVE reads it: his next question must not cancel this work
+    try {
+      c.sayStatus?.('Coordinando equipo de Acts…');
+      if (signal?.aborted) throw new DOMException('Equipo cancelado', 'AbortError');
+      const runId = 'teamrun-' + crypto.randomUUID();
+      onRunId?.(runId);  // live canvases follow this run's events
+      const cancel = () => { void api('POST', 'teams/cancel', {run_id:runId}).catch(() => {}); };
+      signal?.addEventListener('abort', cancel, {once:true});
+      const file = Axx.codeStudio?.activeFile;  // with a file open in Code Studio the lead Act patches it in its worktree
+      let res;
+      try { res = await api('POST', 'teams/run', {
+        run_id: runId,
+        conversation_id: activeConvId(),
+        prompt: promptText,
+        ...(teamId ? {team_id: teamId} : {}),
+        ...(file ? Axx.codeStudio.teamWork(file) : {}),
+      }); } catch (err) {
+        res = await awaitTeamReceipt(runId, signal, err);
+      } finally { signal?.removeEventListener('abort', cancel); }
+      if (signal?.aborted) throw new DOMException('Equipo cancelado; revisa los efectos en Actividad', 'AbortError');
+      if (file && res.work) await Axx.codeStudio.showTeamResult(res, file, true).catch(() => {});
+      await refreshActivity();
+      if (c.message && teamId) {
+        c.message('assistant', res.consolidated_text, 'local');
+        c.renderChat?.(); c.save?.();
+      }
+      return res;
+    } finally { c.pendingKind = null; }
   }
 
   // ---- Acts using the computer (backend: agents/v1/computer/act-task) ----
@@ -1853,8 +1856,9 @@
       throw new Error('Primero autoriza «Controlar PC» con entrada en este chat; después ' + act.name + ' podrá usar esa ventana.');
     signal?.throwIfAborted();
     if (convId !== Axx.chatWorkspace?.active?.id) throw new Error('Cambió el chat antes de iniciar la tarea.');
+    c.pendingKind = 'act';  // LIVE reads it: his next question must not cancel this work
     const {run} = await api('POST', 'computer/act-task', {act_id: act.agent_id, conversation_id: convId, instruction, max_steps: maxSteps,
-      ...(goalCondition ? {goal_condition: goalCondition} : {})});
+      ...(goalCondition ? {goal_condition: goalCondition} : {})}).catch(error => { c.pendingKind = null; throw error; });
     const t0 = performance.now(), clock = {startedAt: t0, model: modelLabel(act)}, cursor = actCursor(act);
     state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now(), actName:act.name, last:''};
     const stop = () => {
@@ -1901,6 +1905,7 @@
       presence(act, 'failed', 'Se perdió el seguimiento. Revisa la actividad antes de reintentar.', box);
       throw error;
     } finally {
+      c.pendingKind = null;
       if (state.computerActivity?.runId === run.run_id) {
         state.computerActivity = null;
         Axx.inputMaterialOverride = null;
