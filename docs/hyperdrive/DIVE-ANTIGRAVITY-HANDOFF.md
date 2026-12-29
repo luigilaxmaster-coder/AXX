@@ -1,0 +1,194 @@
+# PROJECT DIVE — Antigravity Support & One-Touch Setup Handoff
+
+**Fecha:** 2026-12-29
+**Rama:** `antigravity/axx-dive-support`
+**Worktree independiente:** `C:\Users\luigi\Desktop\axx2-dive-support`
+**Autor Git:** `luigilaxmaster-coder <luigilaxmaster-coder@users.noreply.github.com>` (sin trailers de coautoría IA)
+
+---
+
+## 1. Rama y commits
+
+- **Base DIVE:** `e4d029e5` (`codex/axx-dive-integration`, no tocado)
+- **Merge Ultra Convergence:** `72925280` (`codex/axx-ultra-convergence`, no tocado) → merge limpio `e2a3991d` (`EXIT=0`, cero conflictos)
+- **Commit de código, pruebas y scripts:** `3ce07ef4` (`3ce07ef454493af0b6618d0eac4847b94eb6f35c`) — *20 files changed, 6284 insertions(+), 24 deletions(-)*
+- **Commit de este handoff:** commit inmediatamente posterior a `3ce07ef4` en `antigravity/axx-dive-support`
+- **Aislamiento verificado:** NO se modificó el checkout raíz (`codex/magic-pen-vie`), NO se modificaron los worktrees activos de Claude (`.claude/worktrees/*`, `codex/axx-dive-integration`), NO se mató ningún proceso `Axx.exe` / `axx-backend.exe`, NO se tocó `main`, NO se cambió la versión `0.39.1`, NO se publicó ningún release y `mobile/design-baseline.json` permanece intacto.
+
+---
+
+## 2. Cambios implementados (mapa exclusivo de archivos)
+
+| Subsistema | Archivos creados / editados | Resumen |
+| --- | --- | --- |
+| **CUA / Captura segura** | `backend/actions/native_capture.py`, `backend/computer_vision.py`, `backend/tests/test_cua_capture_ownership.py` | Guardia Win32 Z-order (`WindowFromPoint` + `GetAncestor(GA_ROOT)` + `DwmGetWindowAttribute` + `MonitorFromWindow` + `GetDpiForWindow`). Bloquea `BitBlt` desde `dib.screen` con `CAPTURE_OCCLUDED_BY_OTHER_WINDOW` cuando otra ventana (ej. Chrome) cubre el objetivo. Añade `capture_generation`, `surface_isolated`, `z_order_verified`, `execution_context` y `assert_capture_matches_target()`. |
+| **LIVE Protocol fixes (4 de 6)** | `backend/live/protocol.py` | (1) `ToolCallBuffer` envenena/expulsa `call_id` tras `stream_diverged` (evita ejecución posterior); (2) `AdaptiveVad` corrige timestamps falsy `t=0.0` (`is None`); (3) `AX_ROLE_WORDS` limpia literales `?` corruptos y separa `button` de `tab`/`link`; (5) `Para un segundo` → `PAUSE` y `abre la otra pestaña` → `['Control', 'Tab']`. |
+| **One-Touch «Configurar AXX DIVE»** | `backend/live/dive_setup.py`, `backend/live/dive_diagnostics.py`, `backend/live/http_api.py` | Autodetección de 16 subsistemas, 5 perfiles reales (`recommended`, `fast`, `quality`, `economy`, `custom`), `apply_dive_profile` sobre `live.profile` + `UnifiedIntelligenceProfile.save()` (sin store paralelo), `run_voice_self_test`, diagnóstico/reparación reversible de 12 categorías y 5 rutas `/axx-api/live/dive-setup/*`. |
+| **UI «Configurar AXX DIVE»** | `1.AXX/scripts/live/dive-setup-ui.css`, `1.AXX/scripts/live/dive-setup-ui.js`, `1.AXX/Axx.html` (+2 tags) | Interfaz unificada Apple-inspired dark/light, cero `localStorage`, cero secretos, alerta explícita HTTP 401 (`axxx3`) con botón a Ajustes, 5 perfiles con controles inline en `Personalizado`, medidor RMS de micrófono, reproducción de muestra TTS y pestaña «Comprobar y reparar». |
+| **Antigravity + Conexiones Universales** | `backend/convergence/antigravity_adapter.py`, `backend/convergence/local_discovery.py`, `backend/convergence/__init__.py`, `backend/convergence/http_routes.py` | Adaptador oficial `agy 1.5.20` (sin extracción de credenciales ni evasión de cuotas, entorno limpio sin `AXX_API_*`, guardia obligatoria de conflictos de archivos/worktree, lectura segura de artefactos sin traversal). Matriz honesta de 17 plataformas (`build_connections_matrix`), auditoría por conexión Ollama Cloud (`probe_ollama_cloud_connections`), rutas `/antigravity/*` y `/connections/matrix`. |
+| **Spaces Workstations** | `backend/convergence/space_workstations.py` | Helper `bind_workstation_resources()` para vincular modelos, conexiones, apps, recursos, archivos y herramientas MCP por Space sin crear 12 VMs y preservando el broker existente. |
+| **Suite y scripts de evidencia** | `backend/tests/test_dive_support_suite.py`, `scripts/bench_ollama_dive_models.py`, `scripts/bench_voice_pipeline.py`, `scripts/audit_universal_connections.py`, `scripts/verify_dive_support_e2e.py` | 14 escenarios + 4 regresiones de `protocol.py`, benchmarks reales de Ollama Cloud y voz, auditoría real de 17 plataformas y verificación E2E + 4 capturas Chromium. |
+
+**Archivos activos de Claude NO modificados (cero conflictos garantizados):** `backend/live/service.py`, `backend/live/unified.py`, `backend/live/ws.py`, `backend/ollama_cloud.py`, `1.AXX/scripts/live/freefall-live.js`, `1.AXX/scripts/live/one-touch-live.js`, `1.AXX/scripts/test-native-music.cjs`, `backend/tests/test_model_arena_catalog.py`, `scripts/run_dive_ab.py`, `scripts/run_model_arena*.py`.
+
+---
+
+## 3. Configuración recomendada («Configurar AXX DIVE»)
+
+Los 5 perfiles modifican realmente `live.profile` (`setup`, `tts`, `engine`) y `UnifiedIntelligenceProfile` (`preference`, `primary_model`, `budget_mode`) reutilizando el almacén SQLite existente, preservando `auto_grant=False`, `auto_purchase_credits=False`, reserva AX Connect del **30%**, Vault DPAPI, Guardian, SENTINEL y Defender:
+
+| Perfil | `intelligence_preference` | `fast_model` | `reasoning_model` | `vision_model` | `fallback_model` | TTS / Respaldo |
+| --- | --- | --- | --- | --- | --- | --- |
+| **`recommended`** (Automático recomendado) | `auto` | `glm-5.3-flash` | `mimo-v2.6-pro` | `gemma4:31b` | `deepseek-v4.1-flash:1214` | `piper` / `moss` |
+| **`fast`** (Máxima velocidad) | `fast` | `glm-5.3-flash` | `glm-5.3-flash` | `gemma4:31b` | `deepseek-v4.1-flash:1214` | `piper` / `none` |
+| **`quality`** (Máxima calidad) | `max` | `mimo-v2.6-pro` | `deepseek-v4-pro:0813` | `mistral-large-4` | `gemma4:31b` | `moss` / `piper` |
+| **`economy`** (Económico) | `economy` | `mimo-v2.6-flash` | `glm-5.3-flash` | `gemma4:31b` | `beam` | `piper` / `none` |
+| **`custom`** (Personalizado) | `manual` | editable | editable | editable | `deepseek-v4.1-flash:1214` | editable |
+
+**Enrutado por capacidad:** `R0` = REFLEX local determinista (<5 ms, $0) · `R1` = `glm-5.3-flash` (chat/herramientas) · `R1 visual` = `gemma4:31b` (interactivo) / `mistral-large-4` (OCR estricto de etiquetas) · `R2` = `mimo-v2.6-pro` · ASR/TTS independientes · Gemini Native opcional (no autorizado) · AX Connect reserva 30%.
+
+---
+
+## 4. Modelos seleccionados y evidencia real (`REAL_PROVIDER`)
+
+### 4.1 Auditoría Ollama Cloud (DPAPI Vault, 0 secretos expuestos)
+
+| Conexión | `/api/tags` (público) | `/v1/models` (público) | `/api/balance` (privado) | `/v1/chat/completions` | Estado real |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **`axxx3`** (índice 3) | 200 (30) | 200 (30) | **401** | **401** | `AUTH_EXPIRED` — **causa raíz del 401** |
+| **`axx1.1`** (índice 20) | 200 (30) | 200 (30) | **200** | **200** (363.0 ms) | `CONNECTED_VERIFIED` |
+| **`AXX Ultra Geometry`** (índice 21) | 200 (30) | 200 (30) | **200** | **200** (435.2 ms) | `CONNECTED_VERIFIED` |
+
+- Balance compartido: `included $0 / $60` (periodo hasta `2027-01-16T18:27:20Z`), `purchased $18.60316 → $18.58926`.
+- **Gasto total real del benchmark de 16 modelos:** **`$0.0139`** (tope $0.50; `spend_aborted: false`).
+
+### 4.2 Benchmark de 16 modelos Ollama Cloud vía `axx1.1` (`build/dive-support/ollama-cloud-benchmark.json`)
+
+| Modelo | Categoría | Tool TTFT (ms) | Intent total (ms) | Visión TTFT (ms) | Grounding IoU / notas | Finalista p50/p95/p99 (ms) | Cancelación (ms) |
+| --- | --- | ---: | ---: | ---: | --- | --- | ---: |
+| **`glm-5.3-flash`** ⭐ | fast_flash | **396.7** | 552.5 (OK) | — | — | **295.9 / 312.3 / 313.4** | **0.39** |
+| `deepseek-v4.1-flash:1214` | fast_flash | 635.7 | 819.7 (OK) | — | — | — | — |
+| `mimo-v2.6-flash` | fast_flash | 728.3 | 999.3 (OK) | — | — | — | — |
+| `beam` | fast_flash | 887.9 | 1303.2 (OK) | — | Economía mínima | — | — |
+| `minimax-m3.1-flash` | fast_flash | 400.5 | 665.5* | — | *Agotó `max_tokens=96` en reasoning | — | — |
+| `gpt-oss:20b` | fast_flash | 537.7 | 895.5* | — | *Agotó `max_tokens=96` en reasoning | — | — |
+| `inkling-2-small` | fast_flash | 1021.2 | 1409.0* | — | *Agotó `max_tokens=96` en reasoning | — | — |
+| `ergo` | fast_flash | 2268.7 | 2278.3* | — | *Agotó `max_tokens=96` en reasoning | — | — |
+| **`gemma4:31b`** ⭐ | vision_multimodal | **389.0** | **434.3** (OK) | **367.4** | **IoU 0.975** (6× más rápido) | **336.4 / 350.8 / 352.8** | **0.22** |
+| `mistral-large-4` | vision_multimodal | 1467.3 | 1529.5 (OK) | 2205.5 | IoU 0.85, etiqueta `"Continuar"` OK | 1081.3 / 2152.9 | — |
+| `glm-5.4` | vision_multimodal | 451.5 | 658.7 | 338.6* | *200 OK, agotó `max_tokens=128` en reasoning | 350.0 / 357.1 | — |
+| `kimi-k3.1-pro` | vision_multimodal | 837.5 | 996.5* | 564.8* | *Filtró tokens `<\|open\|>tools<\|sep\|>` en content | — | — |
+| **`mimo-v2.6-pro`** ⭐ | reasoning_code | **572.1** | **637.4** (OK) | — | — | **479.6 / 503.2 / 506.4** | — |
+| `deepseek-v4-pro:0813` | reasoning_code | 1086.4 | 1035.1 (OK) | — | Runner-up R2 | — | — |
+| `nemotron-3.5-super` | reasoning_code | 323.7 | 702.7* | — | *Agotó `max_tokens=96` en reasoning | — | — |
+| `kimi-k2.7-code` | reasoning_code | 731.2 | 1160.8* | — | *Agotó `max_tokens=96` en reasoning | — | — |
+
+### 4.3 Pipeline de voz (`build/dive-support/voice-pipeline-benchmark.json`, 0 descargas, $0)
+
+- **Dispositivos reales (`LOCAL_REAL_EFFECT`):** 13 entradas (predet. idx 1 `Gruppo microfoni Intel`, 4 ch) · 18 salidas (predet. idx 3 `Samsung Soundbar J-Series`, 8 ch).
+- **TTS `windows_sapi`:** **SIN voz española instalada** (solo `en-US` Zira e `it-IT` Elsa). Media 720.8 ms (691.6–767.9 ms, cold start PowerShell/llamada).
+- **TTS `piper:es_MX-ald-medium` (venv aislado en caché):** frío 7343.3 ms (RTF 2.45); **caliente 137.7–583.0 ms (RTF 0.124–0.152)**.
+- **ASR `faster-whisper-base` (`int8`, CPU, `local_files_only=True`):** carga **948.7 ms**.
+  - Sobre audio **Piper `es-MX`**: media **1298.1 ms** (RTF 0.651), **WER 0.1875**, **CER 0.0682** (**0.0000 WER en 3/4 frases**).
+  - Sobre audio **SAPI `en-US`**: media 1172.1 ms (RTF 0.394), **WER 0.4643**, **CER 0.1739**.
+- **`AdaptiveVad` (`UNIT_SYNTHETIC`):** 4/4 PASS (pausa 140 ms, endpoint 300 ms, extensión 600 ms, `noise_escape` 940 ms, barge-in 60 ms). Coste 77.78 µs/frame vs `webrtcvad` 3.85 µs/frame.
+- **No instalados (evaluados):** `parakeet`, `silero_vad`, `gemini_live` (`google.genai`), `livekit`, `pipecat`, `elevenlabs`. `moss` detectado en disco (no ejecutado para no cargar CPU).
+
+---
+
+## 5. Pruebas y niveles de evidencia
+
+- **Suite focalizada de 10 archivos:** **`152 passed, 114 subtests passed in 72.86s`** (0 fallos):
+  - `test_cua_capture_ownership.py` (5 passed — incluye smoke test Win32 real `NATIVE_HOST`)
+  - `test_dive_support_suite.py` (18 passed — los 14 escenarios + 4 regresiones de `protocol.py`)
+  - `test_live_parity_{audio,grounding,stream,language}.py`, `test_freefall_live.py`, `test_one_touch_live.py`, `test_ultra_convergence_workflows.py`, `test_application_tools.py`
+- **Validación Companion (`build/dive-support/companion-validation.json`):** **PASS** (302 inputs: contract 16/16, renderer_build OK, backend 156/156 [1 skip], browser 90/90, file selector 8/8).
+- **Verificación E2E + UI (`scripts/verify_dive_support_e2e.py`):** **PASS** (`REAL_HOST_READONLY + BROWSER_FIXTURE`), 0 console errors, 0 page errors. Capturas en `build/dive-support/screenshots/`: `dive-setup-dark.png`, `dive-setup-light.png`, `dive-custom-profile.png`, `dive-diagnostics.png`.
+- **Higiene:** `git diff --check` = 0, `node --check 1.AXX/scripts/live/dive-setup-ui.js` = 0, `SECRET_HITS: []`, `mobile/design-baseline.json` sin cambios, Windows Defender activo (`AMServiceEnabled=true`, `AntivirusEnabled=true`, `RealTimeProtectionEnabled=true`).
+
+### Matriz de los 14 escenarios (`backend/tests/test_dive_support_suite.py`)
+
+| # | Escenario | Nivel de evidencia | Resultado |
+| ---: | --- | --- | --- |
+| 1 | Conversación por voz (VAD + ASR/TTS inventory) | `UNIT` + `LOCAL_REAL_EFFECT` (bench) | PASS (física humana pendiente) |
+| 2 | Abrir Spotify | `UNIT` | PASS |
+| 3 | Abrir Antigravity + guardia de autorización/traversal | `UNIT` + `NATIVE_HOST` (`agy 1.5.20`) | PASS |
+| 4 | Abrir Chrome y navegar + conflict check | `UNIT` | PASS |
+| 5 | Cambiar pestañas (`CHANGE_TARGET` + `['Control','Tab']`) | `UNIT` | PASS |
+| 6 | Escribir en aplicación (bloqueo mismatch captura) | `UNIT` | PASS |
+| 7 | Señalar un control (AX grounding + `point`) | `UNIT` | PASS |
+| 8 | Ejecutar múltiples instrucciones / perfiles efectivos | `UNIT` + `INTEGRATION` | PASS |
+| 9 | Interrumpir y corregir (dominicano `Ajá, sigue` / `Para un segundo`) | `UNIT` | PASS |
+| 10 | Tomar control manual (bloqueo superficie no verificada) | `UNIT` | PASS |
+| 11 | Conversar mientras un Act trabaja (12 Acts + Spaces sin VMs) | `UNIT` | PASS |
+| 12 | Recuperarse ante fallo proveedor (`axxx3` 401 + auto-reparación segura) | `UNIT` + `REAL_PROVIDER` (bench) | PASS |
+| 13 | Usar herramienta MCP y matriz de 17 plataformas | `INTEGRATION` + `REAL_HOST_READONLY` | PASS |
+| 14 | Recuperar configuración tras reiniciar (SQLite real) | `INTEGRATION` | PASS |
+
+---
+
+## 6. Métricas clave medidas
+
+- Descubrimiento DIVE completo en host real: **2058.1 ms** (13 mics, 18 salidas, 3 conexiones Ollama Cloud, 10 apps locales, `agy 1.5.20`).
+- Diagnóstico 12 categorías (`apply_repairs=False`): `ok: 8, warn: 2, fail: 0, needs_owner: 2`.
+- Conexiones reales auditadas (17 plataformas, `build/dive-support/connections-audit.json`): **3 `CONNECTED_VERIFIED`** (`ollama_cloud` parcial, `github` `gh 2.102.0`, `antigravity` `agy 1.5.20`), **8 `INSTALLED_LOCAL`** (`obsidian` 2 vaults, `blender` 4.5.5 LTS, `ffmpeg` 9.0.2, `codex` 0.178.0, `claude_code` 2.1.332, `voice_services`, `creative_providers`, `mcp_tools`), **1 `NEEDS_AUTH`** (`google_workspace`), **5 `NOT_INSTALLED`** (`figma`, `notion`, `freecad`, `comfyui`, `n8n`).
+
+---
+
+## 7. Defectos encontrados (causa raíz)
+
+1. **Ollama Cloud HTTP 401 (`axxx3` shadowing):** `axxx3` (índice 3) devuelve 200 en endpoints públicos pero **401** en `/api/balance` y `/v1/chat/completions`, y precede a `axx1.1` (índice 20) y `AXX Ultra Geometry` (índice 21) que sí devuelven **200**.
+2. **Captura CUA devolviendo Chrome en vez de AXX:** `backend/actions/native_capture.py` caía a `BitBlt` sobre `dib.screen` tras `PrintWindow` negro/fallido sin verificar qué proceso poseía realmente los píxeles visibles (`WindowFromPoint` / Z-order). (`uia_worker.ps1` verificado read-only: NO hace fallback a `CopyFromScreen`.)
+3. **6 defectos LIVE reproducibles** (`build/dive-support/live-upstream-review.md`):
+   - **D1 (HIGH — corregido en `protocol.py`):** `ToolCallBuffer` no envenenaba `call_id` tras `stream_diverged`.
+   - **D2 (MEDIUM — corregido en `protocol.py`):** `AdaptiveVad` falsy `t=0.0` impedía `speech_ended`.
+   - **D3 (MEDIUM — corregido en `protocol.py`):** `AX_ROLE_WORDS` contenía literales `?` corruptos y bleed `button`↔`tab`/`link`.
+   - **D4 (HIGH — PENDIENTE en `service.py:5874-5882` para Claude):** `LiveService.ground` puntúa `ax_elements` antes de filtrar por `current_window.window_id`, permitiendo que una ventana obsoleta bloquee un match válido actual.
+   - **D5 (LOW/MED — corregido en `protocol.py`):** `Para un segundo` → `CORRECTION` en vez de `PAUSE`; `abre la otra pestaña` → `open_app('otra pestana')` en vez de `['Control','Tab']`.
+   - **D6 (HIGH — PENDIENTE en `service.py:860-878` para Claude):** `LiveService._ollama_cloud_key` devuelve la primera clave legible del Vault (`axxx3` 401 sombrea `axx1.1` 200).
+4. **Windows SAPI sin voz española:** provoca 0.4643 WER frente a 0.1875 WER con `piper:es_MX-ald-medium`.
+5. **Quirk de proveedor:** `kimi-k3.1-pro` filtró tokens `<|open|>tools<|sep|>` en content.
+6. **Oportunidades upstream prioritarias (9 repos):** evaluar **Pipecat Smart Turn v3** (~8 MB int8 ONNX, español nativo) en `_complete_early_final`; añadir **deadband físico de takeover** estilo **DeskDive** en `capture.rs`/Tauri; reflexión System 2 asíncrona post-acción estilo **MiniSkydive**.
+
+---
+
+## 8. Correcciones aplicadas
+
+- Guardia de propiedad Z-order + `assert_capture_matches_target()` + proveniencia completa en `native_capture.py` / `computer_vision.py`.
+- 4 correcciones quirúrgicas + tests en `backend/live/protocol.py` (D1, D2, D3, D5).
+- «Configurar AXX DIVE» backend + UI + «Comprobar y reparar AXX» (12 checks, nunca oculta 401 ni borra preferencias ni auto-concede).
+- Adaptador oficial `AntigravityAdapter` (`agy 1.5.20`) + matriz honesta de 17 plataformas.
+- `bind_workstation_resources()` para Spaces sin VMs.
+
+---
+
+## 9. Bloqueos honestos
+
+- **Instalación / build Windows:** pospuesta intencionalmente para no interferir con `Axx.exe` activo ni el ciclo de reconstrucción de Claude 0.40.0.
+- **`axxx3` HTTP 401:** requiere rotación/reautenticación por el propietario en Ajustes → Proveedores.
+- **Aceptación física de voz/AEC/double-talk/teléfono:** no sustituida por fixtures; requiere micrófono humano y dispositivo físico tras integrar Claude.
+- **Integraciones que requieren auth/instalación opcional:** Google Workspace OAuth PKCE, ElevenLabs, Gemini Native Live, Figma, Notion, FreeCAD, ComfyUI, n8n.
+
+---
+
+## 10. Archivos que Claude debe integrar
+
+1. **Integrables directamente desde `antigravity/axx-dive-support` (`3ce07ef4`):**
+   - `backend/actions/native_capture.py`, `backend/computer_vision.py`, `backend/tests/test_cua_capture_ownership.py`
+   - `backend/live/protocol.py`, `backend/live/dive_setup.py`, `backend/live/dive_diagnostics.py`, `backend/live/http_api.py`
+   - `backend/convergence/__init__.py`, `backend/convergence/antigravity_adapter.py`, `backend/convergence/http_routes.py`, `backend/convergence/local_discovery.py`, `backend/convergence/space_workstations.py`
+   - `1.AXX/scripts/live/dive-setup-ui.css`, `1.AXX/scripts/live/dive-setup-ui.js`, `1.AXX/Axx.html` (+2 líneas)
+   - `backend/tests/test_dive_support_suite.py`, `scripts/audit_universal_connections.py`, `scripts/bench_ollama_dive_models.py`, `scripts/bench_voice_pipeline.py`, `scripts/verify_dive_support_e2e.py`
+2. **2 parches pendientes en `backend/live/service.py` (no tocado por Antigravity):**
+   - **Defect 4 (`service.py:5874-5882`):** en `ground()`, filtrar `context['ax_elements']` por `current_window.window_id` *antes* de llamar a `proto.match_ax_element(...)`; emitir `ax_rejected='window_mismatch'` solo si no hubo match en la ventana actual.
+   - **Defect 6 (`service.py:860-878`):** en `_ollama_cloud_key()`, priorizar la conexión activa elegida por el perfil (ej. `axx1.1`) o excluir conexiones marcadas `AUTH_EXPIRED` solo en descubrimiento de catálogo, devolviendo `auth_failed_entries` explícitamente (sin ocultar jamás un 401 del proveedor seleccionado).
+
+---
+
+## 11. Requisitos que necesitan intervención del propietario
+
+1. **Reautenticar `axxx3` (HTTP 401)** en *Ajustes → Proveedores (Vault)* (o deshabilitarla si ya no se usa).
+2. **Aceptar explícitamente `AXX LIVE — PERSONAL` (P6/I2)** en *Autorizaciones* después de revisar las exclusiones (AXX no auto-concede permisos).
+3. **Activar consentimiento de pantalla/micrófono** cuando esté listo para uso real en voz.
+4. **Autorizar explícitamente** Google Workspace OAuth PKCE / Gemini Native / ElevenLabs si desea activarlos (compras automáticas permanecen desactivadas; reserva AX Connect 30% intacta).
+5. **Ejecutar aceptación física de voz/AEC/double-talk/teléfono** una vez Claude integre su motor 0.40.0 y esta rama.

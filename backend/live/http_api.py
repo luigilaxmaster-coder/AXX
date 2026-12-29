@@ -8,6 +8,8 @@ from typing import Any
 from backend import authorization as authz
 from . import ws
 from . import one_touch
+from . import dive_setup
+from . import dive_diagnostics
 
 
 def _live(handler: Any) -> Any:
@@ -98,6 +100,22 @@ def get(handler: Any, path: str) -> bool:
     if path == '/axx-api/live/setup':
         _query(handler, set())
         handler._send_json(200, live.setup_status())
+        return True
+    if path == '/axx-api/live/dive-setup/discover':
+        query = _query(handler, {'probe'})
+        runtime = _runtime(handler)
+        hub = getattr(runtime, 'convergence', None) if runtime is not None else None
+        cfg_path = getattr(handler, 'config_path', None)
+        handler._send_json(200, dive_setup.discover_dive_environment(
+            live,
+            convergence_hub=hub,
+            config_path=cfg_path,
+            probe_network=query.get('probe', '1') not in ('0', 'false'),
+        ))
+        return True
+    if path == '/axx-api/live/dive-setup/profiles':
+        _query(handler, set())
+        handler._send_json(200, dive_setup.list_dive_profiles())
         return True
     if path == '/axx-api/live/status':
         query = _query(handler, {'live_session_id', 'conversation_id'})
@@ -349,6 +367,41 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         if live_session_id is not None and not isinstance(live_session_id, str):
             raise ValueError('live_session_id inválido.')
         handler._send_json(200, live.repair_live(conversation_id, live_session_id=live_session_id))
+        return True
+    if path == '/axx-api/live/dive-setup/apply':
+        if set(body) - {'profile_id', 'overrides'} or not isinstance(body.get('profile_id'), str):
+            raise ValueError('Indica profile_id (recommended, fast, quality, economy, custom).')
+        runtime = _runtime(handler)
+        result = dive_setup.apply_dive_profile(
+            body['profile_id'],
+            body.get('overrides') if isinstance(body.get('overrides'), dict) else {},
+            live_service=live,
+            intelligence_profile=getattr(runtime, 'intelligence_profile', None) if runtime is not None else None,
+            convergence_hub=getattr(runtime, 'convergence', None) if runtime is not None else None,
+        )
+        handler._send_json(200, result)
+        return True
+    if path == '/axx-api/live/dive-setup/voice-test':
+        if set(body) - {'mode', 'input_device', 'tts_engine', 'phrase'}:
+            raise ValueError('Parámetros de prueba de voz no admitidos.')
+        handler._send_json(200, dive_setup.run_voice_self_test(
+            mode=str(body.get('mode') or 'both'),
+            input_device=body.get('input_device'),
+            tts_engine=body.get('tts_engine'),
+            phrase=str(body.get('phrase') or 'Hola, AXX DIVE está listo para escucharte.')[:240],
+        ))
+        return True
+    if path == '/axx-api/live/dive-setup/diagnose-repair':
+        if set(body) - {'probe_network', 'apply_repairs'}:
+            raise ValueError('Parámetros de diagnóstico no admitidos.')
+        runtime = _runtime(handler)
+        handler._send_json(200, dive_diagnostics.diagnose_and_repair_axx(
+            live,
+            convergence_hub=getattr(runtime, 'convergence', None) if runtime is not None else None,
+            config_path=getattr(handler, 'config_path', None),
+            probe_network=bool(body.get('probe_network', True)),
+            apply_repairs=bool(body.get('apply_repairs', True)),
+        ))
         return True
     if path == '/axx-api/live/budget/settle':
         if body:

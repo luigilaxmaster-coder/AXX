@@ -358,6 +358,17 @@ def check(page, base):
     for tab in tabs:
         page.click(f'[data-settings-tab="{tab}"]')
         page.wait_for_function("() => document.getElementById('ffl-settings-body').innerText.trim().length > 20")
+    # One button opens the one-touch profiles and the repair check, through the real request signature.
+    page.evaluate("""() => { window.__asked = []; window.__backend = Axx.backendRequest;
+      Axx.backendRequest = async (method, path) => { window.__asked.push(`${method} ${path}`); throw new Error('sin red'); }; }""")
+    for button, wanted in (('one-touch-profile', 'GET /axx-api/live/dive-setup/discover'), ('check-repair', 'POST /axx-api/live/dive-setup/diagnose-repair')):
+        page.click('[data-settings-tab="general"]')
+        page.click(f'[data-settings-action="{button}"]')
+        page.wait_for_function("wanted => window.__asked.includes(wanted)", arg=wanted)
+        page.click('[data-ds-action="close"]')
+        page.evaluate("() => Axx.oneTouchLive.openSettings('general')")
+        page.wait_for_function("() => !document.getElementById('ffl-settings-center').hidden")
+    page.evaluate('() => { Axx.backendRequest = window.__backend; }')
     # Better hearing: nothing is downloaded before his click, a failure can be retried, then it is chosen and loaded.
     page.click('[data-settings-tab="voice"]')
     ear = lambda: page.evaluate("() => window.__ot.requests.filter(r => r.method === 'POST' && /activation|prepare/.test(r.path)).map(r => r.path.split('/').pop())")

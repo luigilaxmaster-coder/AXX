@@ -747,6 +747,7 @@
       else if (name === 'test-voice') testVoiceSettings();
       else if (name === 'fast-voice') { $('chat-live-fast-voice')?.click(); }
       else if (name === 'better-ear') void betterEar(action);
+      else if (name === 'one-touch-profile' || name === 'check-repair') { dialog.hidden = true; state.settingsOpen = false; Axx.diveSetup?.open({ tab: name === 'check-repair' ? 'diagnostics' : 'setup' }); }
       else if (name === 'open-setup') { dialog.hidden = true; state.settingsOpen = false; void openSetup(); }
     });
   }
@@ -867,6 +868,7 @@
           ${textField('language', 'Idioma de conversación', 'es-DO')}
           ${checkbox('auto_start_voice_on_session', 'Iniciar con micrófono al pulsar LIVE')}
           <div class="ffl-inline"><button type="button" data-settings-action="open-setup">Abrir configuración inicial</button><span class="ffl-hint">No se repite en cada arranque.</span></div>
+          <div class="ffl-inline"><button type="button" data-settings-action="one-touch-profile">Configurar en un toque</button><button type="button" data-settings-action="check-repair">Comprobar y reparar</button></div>
         </div>`;
     }
     if (tab === 'intelligence') {
@@ -1092,22 +1094,8 @@
   }
 
   function testVoiceSettings() {
-    try {
-      const phrase = 'Hola, soy Axx. Así suena mi voz para LIVE.';
-      const synth = window.speechSynthesis;
-      if (synth && typeof SpeechSynthesisUtterance === 'function') {
-        const utterance = new SpeechSynthesisUtterance(phrase);
-        utterance.lang = String(profileValue('language', 'es-DO')).replace('-', '_');
-        utterance.rate = Number(profileValue('tts.speed', 1)) || 1;
-        utterance.volume = Math.max(0, Math.min(1, Number(profileValue('tts.volume', 0.8)) || 0.8));
-        synth.cancel(); synth.speak(utterance);
-        statusText('Prueba de voz enviada. Ajusta velocidad/volumen y guarda si te gusta.');
-      } else if (Axx.companion?.say) {
-        void Promise.resolve(Axx.companion.say(phrase)).then(() => statusText('Prueba de voz enviada.'));
-      } else {
-        statusText('No hay motor de voz de prueba disponible en este entorno.');
-      }
-    } catch (error) { statusText('No se pudo probar la voz: ' + String(error?.message || error).slice(0, 160)); }
+    Axx.companion._forceVoiceReplyOnce = true;
+    statusText(Axx.companion.speakReply('Hola, soy Axx. Así suena mi voz.') === false ? 'AXX tiene las respuestas en silencio.' : 'Así suena mi voz.');
   }
 
   async function settleBudget(button) {

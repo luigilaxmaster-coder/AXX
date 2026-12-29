@@ -23,6 +23,7 @@ from backend.speech.universal_voice import UniversalVoiceEngine
 
 from .a2a_bridge import A2ABridge
 from .act_capabilities import resolve_act_capabilities
+from .antigravity_adapter import AntigravityAdapter
 from .artifact_contract import UniversalArtifactRegistry
 from .capability_registry import CapabilityGraph, UniversalCapabilityRegistry
 from .cost_ledger import CostLedger
@@ -96,6 +97,7 @@ class UniversalConvergenceHub:
         self.obsidian = ObsidianKnowledgeVault(db_path)
         self.vault = CredentialVault(base_dir / 'convergence-vault.json')
         self.google_oauth = GoogleOAuthManager(base_dir, self.registry)
+        self.antigravity = AntigravityAdapter()
         self.live_dispatcher = LiveConvergenceDispatcher(self.graph)
 
     def sync_all(self, *, providers_config: dict[str, Any] | None = None, mcp_host: Any = None) -> dict[str, int]:

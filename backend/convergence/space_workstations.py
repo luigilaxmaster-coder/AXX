@@ -92,3 +92,54 @@ def instantiate_template(
         'simulated_vms_created': 0,
         'space': created_space,
     }
+
+
+def bind_workstation_resources(
+    template_id: str,
+    *,
+    models: dict[str, str] | None = None,
+    connections: list[str] | None = None,
+    applications: list[str] | None = None,
+    resources: list[str] | None = None,
+    files: list[str] | None = None,
+    mcp_tools: list[str] | None = None,
+) -> dict[str, Any]:
+    """Attach explicit project-scoped models, connections, apps, files, and MCP tools to a Space template.
+
+    Never creates virtual machines or grants permissions outside the existing broker.
+    """
+    tmpl = SPACE_TEMPLATES.get(template_id)
+    if not tmpl:
+        raise KeyError(f'Unknown Space workstation template: {template_id!r}')
+
+    def _clean_list(items: list[str] | None, limit: int = 40) -> list[str]:
+        out: list[str] = []
+        for raw in (items or []):
+            val = str(raw or '').strip()
+            if val and val not in out:
+                out.append(val[:260])
+            if len(out) >= limit:
+                break
+        return out
+
+    clean_models = {
+        str(k).strip()[:64]: str(v).strip()[:160]
+        for k, v in (models or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    return {
+        'template_id': template_id,
+        'owner_act': tmpl['owner_act'],
+        'acts': list(tmpl['acts']),
+        'isolation_profile': tmpl['isolation_profile'],
+        'simulated_vms_created': 0,
+        'bindings': {
+            'models': clean_models,
+            'connections': _clean_list(connections),
+            'applications': _clean_list(applications),
+            'resources': _clean_list(resources),
+            'files': _clean_list(files),
+            'mcp_tools': _clean_list(mcp_tools),
+        },
+        'requires_existing_broker_grants': True,
+    }

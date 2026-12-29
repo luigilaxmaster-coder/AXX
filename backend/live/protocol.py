@@ -294,7 +294,7 @@ class AdaptiveVad:
         incomplete = phrase_looks_incomplete(self._last_partial)
         event = {**base, 'event': 'speech_ended', 'reason': 'noise_escape',
                  'gap_ms': round(min(self.gap_ms, 99999.0), 3),
-                 'duration_ms': round((t - (self.started_at or t)) * 1000.0, 3),
+                 'duration_ms': round((t - (t if self.started_at is None else self.started_at)) * 1000.0, 3),
                  'trailing_incomplete': incomplete, 'during_tts': self._tts_during_utterance,
                  'noise_escape': True, 'steady_db': round(self._steady_hi, 3)}
         self.reset(keep_noise=True)
@@ -396,7 +396,7 @@ class AdaptiveVad:
                 self.reset(keep_noise=True)
             return events
 
-        self.gap_ms = max(0.0, (t - (self.last_voice_at or t)) * 1000.0)
+        self.gap_ms = max(0.0, (t - (t if self.last_voice_at is None else self.last_voice_at)) * 1000.0)
         if self.gap_ms < self.speculative_ms:
             return events
         if not self._speculative_sent:
@@ -418,7 +418,7 @@ class AdaptiveVad:
             reason = 'extended_endpoint' if incomplete else 'endpoint'
             events.append({**base, 'event': 'speech_ended', 'reason': reason,
                            'gap_ms': round(min(self.gap_ms, 99999.0), 3),
-                           'duration_ms': round((t - (self.started_at or t)) * 1000.0, 3),
+                           'duration_ms': round((t - (t if self.started_at is None else self.started_at)) * 1000.0, 3),
                            'trailing_incomplete': incomplete, 'during_tts': self._tts_during_utterance})
             self.reset(keep_noise=True)
         return events
@@ -795,7 +795,7 @@ _KEY_ORDERS = tuple((re.compile(pattern), keys, safe, speech) for pattern, keys,
     (rf'(?:abre(?:me)?|abrir|crea|haz|pon(?:me)?|dame)\s+(?:una?\s+|otra\s+)?(?:nueva\s+)?{_TAB}(?:\s+nueva)?(?:\s+mas)?|(?:nueva\s+{_TAB}|{_TAB}\s+nueva)', ['Control', 'T'], True, 'Abro una pestaña.'),
     (rf'(?:abre|reabre|recupera|restaura|vuelve\s+a\s+abrir|abre\s+de\s+nuevo)\s+{_THE}(?:ultima\s+)?{_TAB}(?:\s+(?:cerrada|que\s+cerre|que\s+se\s+cerro))?', ['Control', 'Shift', 'T'], True, 'Recupero la pestaña.'),
     (rf'(?:cierra(?:me)?|cerrar|quita(?:me)?)\s+{_THE}{_TAB}(?:\s+(?:actual|activa|de\s+ahora|abierta))?', ['Control', 'W'], True, 'Cierro la pestaña.'),
-    (rf'(?:(?:cambia|pasa|ve|vete|salta)\s+(?:a\s+|de\s+)?)?{_THE}(?:(?:siguiente|proxima|otra)\s+{_TAB}|{_TAB}\s+(?:siguiente|de\s+al\s+lado|de\s+la\s+derecha))|cambia\s+de\s+{_TAB}', ['Control', 'Tab'], True, 'Cambio de pestaña.'),
+    (rf'(?:(?:cambia|pasa|ve|vete|salta|abre)\s+(?:a\s+|de\s+)?)?{_THE}(?:(?:siguiente|proxima|otra)\s+{_TAB}|{_TAB}\s+(?:siguiente|de\s+al\s+lado|de\s+la\s+derecha))|cambia\s+de\s+{_TAB}', ['Control', 'Tab'], True, 'Cambio de pestaña.'),
     (rf'(?:(?:cambia|pasa|ve|vete|vuelve|regresa)\s+(?:a\s+)?)?{_THE}(?:anterior\s+{_TAB}|{_TAB}\s+(?:anterior|de\s+antes|de\s+la\s+izquierda))', ['Control', 'Shift', 'Tab'], True, 'Vuelvo a la pestaña anterior.'),
     (r'(?:recarga|refresca|actualiza|recargame|refrescame)(?:\s+(?:(?:la|esta|esa)\s+)?(?:pagina|pestana|web|pantalla)|\s+(?:esto|eso))?', ['F5'], True, 'Recargo.'),
     (r'(?:(?:ve|ir|vete|avanza|dale)\s+(?:hacia\s+|para\s+|pa\s+)?|(?:hacia|para|pa)\s+)(?:adelante|alante)|(?:(?:ve|vete|pasa|cambia|abre|dale)\s+(?:a\s+)?(?:la\s+)?)?(?:pagina\s+siguiente|(?:siguiente|proxima)\s+pagina)', ['Alt', 'ArrowRight'], True, 'Voy adelante.'),
@@ -1295,11 +1295,11 @@ AX_STOP = {
 }
 AX_ROLE_WORDS = {
     'field': {'campo', 'caja', 'entrada', 'cuadro', 'texto', 'input', 'textbox', 'searchbox', 'buscador', 'barra', 'field', 'box'},
-    'button': {'boton', 'bot?n', 'button', 'enlace', 'link', 'pestana', 'pesta?a', 'tab', 'opcion', 'opci?n', 'item'},
-    'menu': {'menu', 'men?', 'menuitem', 'opcion', 'opci?n'},
+    'button': {'boton', 'button'},
+    'menu': {'menu', 'menuitem', 'opcion'},
     'checkbox': {'casilla', 'checkbox', 'check', 'marca'},
-    'radio': {'radio', 'opcion', 'opci?n'},
-    'tab': {'pestana', 'pesta?a', 'tab'},
+    'radio': {'radio', 'opcion'},
+    'tab': {'pestana', 'tab'},
     'link': {'enlace', 'link'},
 }
 AX_ROLE_MATCH = {
@@ -1447,9 +1447,9 @@ def classify_interruption(text: Any, *, active_kind: str = 'speaking') -> dict[s
     if re.fullmatch(rf'(?:(?:axx|oye|por\s+favor)[,\s]+)*{cancel_core}[\s,.!]*', low):
         return {'type': 'CANCEL_TASK', 'should_stop_tts': True, 'cancels_work': True,
                 'cancel_session': False, 'resume_after': False, 'text': raw, 'reason': 'cancel_active_task'}
-    pause_core = (r'(?:pausa(?:r)?(?:\s+la\s+tarea)?|espera(?:te)?(?:\s+un\s+(?:chin|momento|segundito)|\s+un\s+momento)?|'
-                  r'aguanta(?:\s+un\s+chin)?|un\s+(?:momento|chin|segundito)|hold(?:\s+on)?|'
-                  r'para\s+un\s+(?:momento|chin))')
+    pause_core = (r'(?:pausa(?:r)?(?:\s+la\s+tarea)?|espera(?:te)?(?:\s+un\s+(?:chin|momento|segundo|segundito)|\s+un\s+momento)?|'
+                  r'aguanta(?:\s+un\s+chin)?|un\s+(?:momento|chin|segundo|segundito)|hold(?:\s+on)?|'
+                  r'para\s+un\s+(?:momento|chin|segundo|segundito))')
     if re.fullmatch(rf'(?:(?:axx|oye|por\s+favor)[,\s]+)*{pause_core}[\s,.!]*', low):
         return {'type': 'PAUSE', 'should_stop_tts': True, 'cancels_work': False,
                 'pause_work': True, 'resume_after': True, 'text': raw, 'reason': 'pause'}
@@ -1460,7 +1460,7 @@ def classify_interruption(text: Any, *, active_kind: str = 'speaking') -> dict[s
         return {'type': 'CHANGE_TARGET', 'should_stop_tts': True, 'cancels_work': True,
                 'resume_after': False, 'text': raw, 'corrected_text': 'Ve atrás',
                 'reason': 'change_target'}
-    redirect = re.sub(r'^(?:no|mejor|perd[oó]n|corrige)\s*[,: ]+\s*', '', raw, flags=re.I).strip() or raw
+    redirect = re.sub(r'^(?:(?:no|mejor|perd[oó]n|corrige)\s*[,: ]+\s*)+', '', raw, flags=re.I).strip() or raw
     if (re.fullmatch(r'(?:no[,: ]+)?(?:mejor\s+)?(?:abre|abrir|cierra|cerrar|ve\s+a|ve|entra\s+en|cambia\s+a|'
                      r'selecciona|muestra)\s+(?:(?:la|el|esa|ese)\s+)?(?:otra|otro)(?:\s+.{1,80})?', low)
             or re.fullmatch(r'(?:no[,: ]+)?(?:mejor\s+)?(?:en\s+)?la\s+otra(?:\s+.{1,80})?', low)
@@ -1568,6 +1568,7 @@ class ToolCallBuffer:
 
     def __init__(self):
         self._pending: dict[str, dict[str, Any]] = {}
+        self._poisoned: set[str] = set()
         self.completed: list[dict[str, Any]] = []
         self.rejected: list[dict[str, Any]] = []
         self.received_fragments = 0
@@ -1576,6 +1577,11 @@ class ToolCallBuffer:
         self.stream_restarts = 0
 
     def _reject(self, call_id: str, reason: str, **extra: Any) -> dict[str, Any]:
+        if reason == 'stream_diverged':
+            if len(self._poisoned) >= 512:
+                self._poisoned.clear()
+            self._poisoned.add(call_id)
+            self._pending.pop(call_id, None)
         result = {'accepted': False, 'state': 'rejected', 'reason': reason, 'call_id': call_id, **extra}
         self.rejected.append(result)
         return result
@@ -1680,6 +1686,8 @@ class ToolCallBuffer:
         name = str(event.get('tool') or event.get('name') or '').strip()
         if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}', call_id):
             raise ValueError('call_id de herramienta inválido.')
+        if call_id in self._poisoned:
+            return self._reject(call_id, 'stream_diverged')
         row = self._pending.setdefault(call_id, {'tool': name, 'buffer': '', 'complete': False, 'arguments': None,
                                                   'got': '', 'stream_pending': {}, 'stream_attempt': -1})
         if name and row['tool'] != name:

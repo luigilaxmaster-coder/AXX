@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.inference.vault import connection_binding
-from .local_discovery import discover_local_environment
+from .local_discovery import build_connections_matrix, discover_local_environment
 
 _FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
 _PROTECTED_PREFIXES = ('security:', 'guardian:', 'vault:', 'sentinel:')
@@ -344,6 +344,37 @@ class ConvergenceRoutes:
             return True
         if sub == 'ledger':
             self.handler._send_json(200, self.hub.cost_ledger.summary())
+            return True
+        if sub == 'connections/matrix':
+            host = getattr(self.handler, 'mcp_host', None) or getattr(self.rt, 'mcp_host', None)
+            cfg_path = getattr(self.handler, 'config_path', None)
+            self.handler._send_json(200, build_connections_matrix(
+                self.hub,
+                mcp_host=host,
+                config_path=Path(cfg_path) if cfg_path else None,
+                probe_network=_q('probe', '1') not in ('0', 'false'),
+            ))
+            return True
+        if sub == 'antigravity/status':
+            self.handler._send_json(200, self.hub.antigravity.detect(probe_version=_q('version', '0') in ('1', 'true')))
+            return True
+        if sub == 'antigravity/conversations':
+            self.handler._send_json(200, self.hub.antigravity.list_conversations())
+            return True
+        if sub == 'antigravity/models':
+            self.handler._send_json(200, self.hub.antigravity.list_models())
+            return True
+        if sub == 'antigravity/agents':
+            self.handler._send_json(200, self.hub.antigravity.list_agents())
+            return True
+        if sub == 'antigravity/mcp':
+            self.handler._send_json(200, self.hub.antigravity.list_mcp_servers())
+            return True
+        if sub == 'antigravity/artifacts':
+            self.handler._send_json(200, self.hub.antigravity.retrieve_artifacts(_q('conversation_id')))
+            return True
+        if sub == 'antigravity/uia-spec':
+            self.handler._send_json(200, self.hub.antigravity.uia_fallback_spec())
             return True
         if sub == 'telemetry/recommendations':
             self.handler._send_json(200, {
@@ -842,6 +873,34 @@ class ConvergenceRoutes:
                     str(body['utterance']),
                     profile=str(body.get('profile') or 'auto'),
                     allow_paid=bool(body.get('allow_paid', False)),
+                )
+                self.handler._send_json(200, res)
+                return True
+            if sub == 'antigravity/conflict-check':
+                res = self.hub.antigravity.check_workspace_conflict(
+                    str(body.get('project_dir') or '.'),
+                    body.get('target_files') if isinstance(body.get('target_files'), list) else None,
+                )
+                self.handler._send_json(200, res)
+                return True
+            if sub == 'antigravity/prepare':
+                res = self.hub.antigravity.prepare_instruction(
+                    str(body.get('prompt') or ''),
+                    str(body.get('project_dir') or '.'),
+                    mode=str(body.get('mode') or 'plan'),
+                    files=body.get('target_files') if isinstance(body.get('target_files'), list) else None,
+                )
+                self.handler._send_json(200, res)
+                return True
+            if sub == 'antigravity/delegate':
+                res = self.hub.antigravity.delegate_task(
+                    str(body.get('prompt') or ''),
+                    str(body.get('project_dir') or '.'),
+                    mode=str(body.get('mode') or 'plan'),
+                    files=body.get('target_files') if isinstance(body.get('target_files'), list) else None,
+                    timeout=float(body.get('timeout', 60.0)),
+                    authorized=bool(body.get('authorized', False)),
+                    conflict_check=bool(body.get('conflict_check', True)),
                 )
                 self.handler._send_json(200, res)
                 return True
