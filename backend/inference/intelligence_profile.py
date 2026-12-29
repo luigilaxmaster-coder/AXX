@@ -22,13 +22,14 @@ from backend.agents.syndicate_catalog import (
     PACKS,
 )
 
-PREFERENCES = ('auto', 'fast', 'balanced', 'max', 'economy', 'manual')
+PREFERENCES = ('auto', 'fast', 'balanced', 'max', 'economy', 'private_local', 'manual')
 PREFERENCE_LABELS = {
     'auto': 'Automático',
     'economy': 'Económico',
     'fast': 'Rápido',
     'balanced': 'Equilibrado',
     'max': 'Máxima inteligencia',
+    'private_local': 'Privado/local',
     'manual': 'Manual (avanzado)',
 }
 BUDGET_MODES = ('free_only', 'authorized')
@@ -215,6 +216,13 @@ class UnifiedIntelligenceProfile:
             # back to every enabled provider already authorized in providers.json.
             ready = [p for p in providers if provider_is_ready(p, budget_mode=mode)]
         preference = effective_preference(profile.get('preference'))
+        if preference == 'private_local':
+            local_kinds = ('ollama', 'lmstudio', 'vllm', 'llamacpp', 'compat')
+            ready = [
+                p for p in ready
+                if p.get('kind') in local_kinds
+                or str(p.get('base_url') or '').startswith(('http://127.0.0.1', 'http://localhost', 'https://127.0.0.1', 'https://localhost'))
+            ]
         primary = resolve_provider_name(config, profile.get('primary_provider')) if profile.get('primary_provider') else ''
 
         order = MODEL_ORDERS.get(preference, BALANCED_MODEL_ORDER)

@@ -325,6 +325,9 @@ class EvolutionHttpRuntime:
             clipboard_listener=self.clipboard_listener,
             models_dir=self.base_dir / 'models',
         )
+        from backend.convergence import UniversalConvergenceHub
+        self.omnis_db_path = omnis_db
+        self.convergence = UniversalConvergenceHub(self)
         for wid, svc in (
             ('live_guide', self.live_guide),
             ('intelligence', self.intelligence),
@@ -729,6 +732,7 @@ class EvolutionHttpRuntime:
             pass
         self.lifecycle.drain_and_shutdown()
         for svc in (
+            self.convergence,
             self.activation,
             self.nexus,
             self.knowledge_fabric,
@@ -829,6 +833,9 @@ class EvolutionHTTP:
         self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path.startswith('/axx-api/agents/v1/convergence/'):
+            from backend.convergence.http_routes import ConvergenceRoutes
+            return ConvergenceRoutes(self.handler, self.rt).get(path)
         if path == '/axx-api/workspaces/v1/cursors/frames':
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=False)
             if set(query) - {'since', 'limit'} or any(len(values) != 1 for values in query.values()):
@@ -2281,6 +2288,9 @@ class EvolutionHTTP:
         return current | {'verifier_verdict': verdict} if current['state'] == 'verifying' else current
 
     def post(self, path: str, body: dict[str, Any]) -> bool:
+        if path.startswith('/axx-api/agents/v1/convergence/'):
+            from backend.convergence.http_routes import ConvergenceRoutes
+            return ConvergenceRoutes(self.handler, self.rt).post(path, body)
         if path == '/axx-api/workspaces/v1/spaces':
             self.handler._send_json(200, {'space': self.rt.spaces.create(body)})
             return True

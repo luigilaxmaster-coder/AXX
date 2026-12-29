@@ -56,6 +56,21 @@ async def serve(config):
                 elif request['method'] == 'tools/call':
                     result = await session.call_tool(request['name'], request['arguments'],
                         read_timeout_seconds=datetime.timedelta(seconds=call_timeout), meta=request.get('meta'))
+                elif request['method'] == 'resources/list':
+                    result = await session.list_resources(cursor=request.get('cursor'))
+                elif request['method'] == 'resources/read':
+                    result = await session.read_resource(request['uri'])
+                elif request['method'] == 'prompts/list':
+                    result = await session.list_prompts(cursor=request.get('cursor'))
+                elif request['method'] == 'prompts/get':
+                    result = await session.get_prompt(request['name'], request.get('arguments'))
+                elif request['method'] == 'notifications/cancelled':
+                    await session.send_notification('notifications/cancelled', {
+                        'requestId': request.get('request_id'),
+                        'reason': str(request.get('reason') or 'cancelled_by_host')[:200],
+                    })
+                    emit({'id': request['id'], 'result': {'cancelled': True}})
+                    continue
                 else:
                     raise ValueError('Unsupported host operation')
                 emit({'id': request['id'], 'result': result.model_dump(mode='json', by_alias=True, exclude_none=True)})

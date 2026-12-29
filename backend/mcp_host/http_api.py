@@ -23,6 +23,10 @@ class McpHTTP:
             result = getattr(self.host, operation)(body['id'])
         elif operation == 'activate' and set(body) == {'tool_id', 'enabled', 'read_only'}:
             result = self.host.activate(body['tool_id'], body['enabled'], body['read_only'])
+        elif path == '/axx-api/mcp/resources/read' and set(body) == {'id', 'uri'}:
+            result = self.host.read_resource(body['id'], body['uri'])
+        elif path == '/axx-api/mcp/prompts/get' and {'id', 'name'} <= set(body):
+            result = self.host.get_prompt(body['id'], body['name'], body.get('arguments'))
         else: raise ValueError('Operación de configuración MCP inválida')
         self.h._send_json(200, result)
         return True
