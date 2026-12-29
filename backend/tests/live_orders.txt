@@ -230,7 +230,12 @@ pulsa el siete|click:1020
 pulsa 7|click:1020
 pulsa más|click:1120
 pulsa igual|click:1220
-pulsa el 5|explain
+pulsa el 5|model
+pulsa F5|model
+presiona a tu jefe para que te suba el sueldo|model
+aprieta los dientes|model
+aprieta el botón enviar|click:170
+pulsa acep|model
 pulsa pagar|model
 pulsa la tecla ene|model
 presiona el botón de aceptar|click:220

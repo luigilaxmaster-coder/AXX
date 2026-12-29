@@ -223,6 +223,8 @@ class LiveActionRuntime:
             row, error = self._named(found, name, 'un botón')
             if also and not row:
                 row = self._named(found, also, 'un botón')[0]
+            if row and semantic.get('guess') and plain(row['name']).strip() not in (name, also):
+                row, error = None, f'No veo un botón que diga «{name}».'
         point = row and _center_from_bounds(row.get('bounds'))
         if not point:
             # Nothing carries that name: whoever can look at the window may still know which one he means.

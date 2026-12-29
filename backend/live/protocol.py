@@ -865,7 +865,7 @@ _NTH_TAB = re.compile(rf'(?:(?:ve|vete|cambia|pasa|abre)\s+(?:a\s+)?)?(?:la\s+)?
 _CONTROL_KEY = re.compile(rf'(?:{_PRESS})?(?:control|ctrl)\s+(?:mas\s+)?(ce|c|ve|uve|v|equis|x|zeta|z|y|a|ese|s|te|t|efe|f)')
 _LETTERS = {'ce': 'C', 've': 'V', 'uve': 'V', 'equis': 'X', 'zeta': 'Z', 'ese': 'S', 'te': 'T', 'efe': 'F'}
 # Names a button, link, tab or option the owner can see. Paying stays with the chat and its approvals.
-_CLICK_RE = re.compile(r'(?:(?:haz|hazle|hacer|da|dale|dame)\s+(?:un\s+)?(?:clic|click|clik|tap)\s+(?:en|a|al|sobre)|pulsa|presiona|aprieta|oprime|toca|dale\s+al?|dale\s+a\s+la)\s+'
+_CLICK_RE = re.compile(r'(?:(?:haz|hazle|hacer|da|dale|dame)\s+(?:un\s+)?(?:clic|click|clik|tap)\s+(?:en|a|al|sobre)|(?:aprieta|oprime)(?=\s+(?:el\s+|al\s+|en\s+el\s+)?(?:boton|enlace|link|opcion)\b)|pulsa|presiona|toca|dale\s+al?|dale\s+a\s+la)\s+'
                        r'(?:donde\s+dice\s+|(?:el\s+|la\s+|al\s+|en\s+el\s+)?(?:(?:boton|enlace|link|opcion|pestana)\s+(?:de\s+|que\s+dice\s+)?)?)(.{2,60}|\d)')
 # What he says for a calculator key, and what Windows calls it.
 _DIGITS = dict(zip('0123456789', 'cero uno dos tres cuatro cinco seis siete ocho nueve'.split()))
@@ -961,7 +961,9 @@ def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:
         return _keys(['Control', letter], letter in 'CATF', f'Control {letter}.')
     if (match := _GO_TO_TAB.fullmatch(low) or _CLICK_RE.fullmatch(low)) and match[1] not in _NOT_A_BUTTON and not _NEXT_SONG.fullmatch(low) and not _MONEY.search(match[1]) \
             and not re.match(r'(?:prim|segund|tercer|ultim)|(?:volumen|brillo|musica)\b|para\b|(?:la\s+)?tecla\b|(?:clic|click)\b|(?:abajo|arriba|atras|adelante)$', match[1]):
-        return {'kind': 'reflex', 'action': 'click_name', 'semantic': 'click_name', 'target': _DIGITS.get(match[1], match[1]), 'also': _CALCULATOR_KEYS.get(match[1]), 'tab': match.re is _GO_TO_TAB,
+        return {'kind': 'reflex', 'action': 'click_name', 'semantic': 'click_name', 'target': _DIGITS.get(match[1], match[1]), 'also': _CALCULATOR_KEYS.get(match[1]),
+                # «presiona a tu jefe»: without the word «botón» only a control with exactly that name is what he meant.
+                'guess': bool(re.match(r'(?:pulsa|presiona)\s+(?!(?:(?:el|al|la)\s+|en\s+el\s+)?(?:boton|enlace|link|opcion|pestana)\b|donde\s+dice\b)', low)), 'tab': match.re is _GO_TO_TAB,
                 # Gemini may move through a page; sending or accepting something is the owner's word only.
                 'model_safe': match.re is _GO_TO_TAB, 'command_id': 'axx.desktop.input', 'inputs': {}, 'effect_class': 'input',
                 'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': f'Le di a {match[1]}.'}

@@ -122,7 +122,7 @@
     if (S.busy || previewing || A.designLabPreview) return;
     const epoch = S.lifecycle;
     S.busy = true; S.message = ''; render();
-    try { await fn(); if (done && isCurrent(epoch)) S.message = done; } catch (e) { if (isCurrent(epoch)) S.message = said(e); }
+    try { await fn(); if (done && isCurrent(epoch)) S.message = typeof done === 'function' ? done() : done; } catch (e) { if (isCurrent(epoch)) S.message = said(e); }
     finally { S.busy = false; render(); }
   }
   async function loadTemplates() {
@@ -136,7 +136,7 @@
       const r = await api('GET', base + '/windows').catch(() => ({windows: []}));
       S.windows = Array.isArray(r?.windows) ? r.windows : [];
       S.windowsLoaded = true;
-    }, S.windows.length ? plural(S.windows.length, 'ventana elegible detectada.', 'ventanas elegibles detectadas.') : 'No se detectaron ventanas elegibles en este entorno.');
+    }, () => S.windows.length ? plural(S.windows.length, 'ventana elegible detectada.', 'ventanas elegibles detectadas.') : 'No se detectaron ventanas elegibles en este entorno.');
   }
   async function load() {
     if (!S.open || previewing || A.designLabPreview) return;
@@ -408,7 +408,8 @@
       el('li', {text: plural(occ.active_runs || 0, 'misión activa', 'misiones activas')}),
       el('li', {text: ['LIGHT', 'TEAM'].includes(s.space_type) ? 'Aislamiento: lógico' : 'Tipo de Space: ' + (TYPE[s.space_type] || 'Sin especificar')}));
 
-    const winPanel = el('section', {class: 'ss-win-panel', 'aria-label': 'Ventanas reales de Windows'},
+    // Only a Window Space can hold a real window.
+    const winPanel = s.space_type !== 'WINDOW' ? null : el('section', {class: 'ss-win-panel', 'aria-label': 'Ventanas reales de Windows'},
       el('div', {class: 'ss-row'},
         el('strong', {text: 'Ventanas nativas (Win32)'}),
         btn(S.windowsLoaded ? 'Actualizar ventanas' : 'Buscar ventanas', () => void loadWindows()),
@@ -698,12 +699,14 @@
     }
     return root;
   }
-  async function open(view) {
+  async function open(view, spaceId) {
     if (previewing || A.designLabPreview) return;
     ensureRoot();
     if (!S.open) lastFocus = document.activeElement;
     const epoch = ++S.lifecycle;
-    S.open = true; if (view) S.view = view; root.hidden = false; render();
+    S.open = true; if (view) S.view = view;
+    if (spaceId && spaceId !== S.selected) { S.selected = spaceId; S.detail = null; S.cursors = []; S.cursorSeq = 0; S.note = ''; }
+    root.hidden = false; render();
     try { await load(); } catch (e) { if (isCurrent(epoch)) S.error = 'No se pudieron cargar los Spaces: ' + (e.message || e); }
     if (!isCurrent(epoch)) return;
     render(); root.querySelector('.ss-tab[aria-selected="true"]')?.focus(); tick();

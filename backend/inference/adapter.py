@@ -354,17 +354,22 @@ class InferenceAdapter:
 
     def prewarm(self, request: dict) -> bool:
         """Start the next question's worker while he is still speaking (0.8 s here). It has received nothing and contacts nobody."""
-        env = worker_environment(self.config, request)
+        try:
+            env = worker_environment(self.config, request)
+            with self.lock:
+                if self.router is None or self.spare and self.spare[0] == env and self.spare[1].poll() is None:
+                    return False
+            proc, job = self._spawn_worker(env)
+        except Exception:
+            return False  # only a head start: the question itself reports what is wrong
         with self.lock:
-            if self.router is None or self.spare and self.spare[0] == env and self.spare[1].poll() is None:
-                return False
-        proc, job = self._spawn_worker(env)
-        self._drop_spare()
-        with self.lock:
-            if self.router is not None:
+            closed = self.router is None
+            extra = (env, proc, job) if closed else self.spare
+            if not closed:
                 self.spare = (env, proc, job)
-        if self.spare is None or self.spare[1] is not proc:
-            terminate_process_tree(proc, job)
+        if extra:
+            self._end_spare(extra)
+        if closed:
             return False
         timer = threading.Timer(SPARE_WORKER_SECONDS, self._drop_spare, [proc])
         timer.daemon = True
@@ -382,7 +387,12 @@ class InferenceAdapter:
         with self.lock:
             if self.spare is None or only is not None and self.spare[1] is not only:
                 return
-            (_, proc, job), self.spare = self.spare, None
+            spare, self.spare = self.spare, None
+        self._end_spare(spare)
+
+    @staticmethod
+    def _end_spare(spare):
+        _, proc, job = spare
         terminate_process_tree(proc, job)
         for pipe in (proc.stdin, proc.stdout, proc.stderr):
             pipe.close()

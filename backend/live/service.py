@@ -5049,7 +5049,7 @@ class LiveService:
             session.state = 'listening' if session.audio_active else 'idle'
             return {'executed': False, 'reason': 'unresolved', 'error': message[:240]}
         if resolved.get('unseen') and not from_model and decision.get('decision') != 'DENY' and not (utterance or {}).get('quiet') \
-                and tasks.wants_action(clause_text) and self._task_route(session) is not None:
+                and (semantic.get('guess') or tasks.wants_action(clause_text) and self._task_route(session) is not None):
             plan['status'] = 'invalidated'
             return {'executed': False, 'reason': 'unmatched'}
         if resolved.get('needs_observation') is True:

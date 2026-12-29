@@ -139,7 +139,7 @@ def test_occupancy_matches_hibernation_guards(tmp_path):
     service = SpacesService(db, tmp_path / 'spaces', leases)
     space = service.listing()['spaces'][0]
     sid = space['space_id']
-    assert space['occupancy'] == {'browser_bound': False, 'desktop_bound': False, 'active_runs': 0, 'last_run_status': None}
+    assert space['occupancy'] == {'browser_bound': False, 'desktop_bound': False, 'window_bound': False, 'active_runs': 0, 'last_run_status': None}
     with service.lock, service.db:
         service.db.execute('INSERT INTO space_browser_v1 VALUES (?, ?)', (sid, '{}'))
     space = next(s for s in service.listing()['spaces'] if s['space_id'] == sid)

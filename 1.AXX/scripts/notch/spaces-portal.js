@@ -50,7 +50,7 @@
     if (m < 1440) return 'Hace ' + Math.round(m / 60) + ' h';
     return new Date(ms).toLocaleDateString();
   }
-  let armedArchiveId = '', armedStepId = '', pendingBrowserOp = null, lastLinkedResource = null;
+  let armedArchiveId = '', quick = null, lastLinkedResource = null;  // quick: options of the small Notch panel while it is the one on screen
   function animateReveal(node) {
     try {
       if (!node || typeof node.animate !== 'function') return;
@@ -80,14 +80,8 @@
     return true;
   }
   async function browserCommand(inputs, commandId = 'axx.spaces.browser.control') {
-    const key = commandId + ':' + JSON.stringify(inputs);
-    if (pendingBrowserOp !== key) {
-      pendingBrowserOp = key;
-      message = 'Vas a autorizar en el Space: ' + JSON.stringify(inputs) + '. Pulsa otra vez para hacerlo.';
-      redraw();
-      return false;
-    }
-    pendingBrowserOp = null;
+    // One dialog that shows the whole operation: a redraw between two presses would lose what he wrote.
+    if (!window.confirm('Autorizar esta operación de Space\n' + JSON.stringify(inputs, null, 2))) return false;
     return await executeConfirmedCommand(inputs, commandId);
   }
   async function refreshPreview(sid) {
@@ -126,7 +120,7 @@
       }
     } finally { desktopRefreshing = false; desktopViewerCheck = Date.now(); }
   }
-  const redraw = () => { if (host?.isConnected) render(host, items); };
+  const redraw = () => { if (host?.isConnected) quick ? renderQuick(host, items, quick) : render(host, items, direct); };
   const transferTerminal = state => ['COMPLETED','CANCELLED','FAILED','INTERRUPTED'].includes(state);
   async function refreshTransfer(sid, tid) {
     const detail = await api('GET', base + '/' + sid + '/transfers/' + encodeURIComponent(tid));
@@ -251,7 +245,7 @@
     const selectionEnd = focusLabel ? active.selectionEnd : null;
     const old = container.querySelector(':scope > .axx-space-portal');
     if (container !== host) tried = false;
-    host = container; items = portalItems || []; direct = standalone;
+    quick = null; host = container; items = portalItems || []; direct = standalone;
     if (direct) {
       expanded = true;
       if (!tried && !busy) {
@@ -842,23 +836,14 @@
           line.dataset.status = mission.status || '';
           line.append(el('strong', String(mission.instruction || 'Misión').split('\n')[0].slice(0, 90)), el('em', MISSION_LABELS[mission.status] || mission.status || '—', 'axx-space-state'));
           line.title = mission.mission_id;
-          if (mission.desktop_pending) {
-            const stepArmed = armedStepId === mission.desktop_pending;
-            line.append(button(stepArmed ? 'Confirmar paso del Act' : 'Revisar paso del Act', () => void perform(async () => {
-              const oid = mission.desktop_pending;
-              const operation = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(oid))).operation;
-              if (!operation || operation.state !== 'awaiting_approval') throw Error('El paso ya no está pendiente.');
-              if (armedStepId !== oid) {
-                armedStepId = oid;
-                message = 'Paso pendiente: ' + JSON.stringify(operation.inputs || {}) + '. Pulsa «Confirmar paso del Act» para aprobar.';
-                redraw();
-                return;
-              }
-              armedStepId = '';
-              await api('POST', '/axx-api/commands/execute', {operation_id:oid, approved:true});
-              detail = await api('GET', base + '/' + selected);
-            })));
-          }
+          if (mission.desktop_pending) line.append(button('Revisar paso del Act', () => void perform(async () => {
+            const oid = mission.desktop_pending;
+            const operation = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(oid))).operation;
+            if (!operation || operation.state !== 'awaiting_approval') throw Error('El paso ya no está pendiente.');
+            if (!window.confirm('Autorizar este paso del Act?\n' + JSON.stringify(operation.inputs, null, 2))) return;
+            await api('POST', '/axx-api/commands/execute', {operation_id:oid, approved:true});
+            detail = await api('GET', base + '/' + selected);
+          })));
           const controls = actions();
           if (mission.status === 'RUNNING') for (const [action, label] of [mission.control_request === 'pause' ? ['resume','Reanudar'] : ['pause','Pausar'], ['cancel','Cancelar']]) {
             controls.append(button(label, () => void perform(async () => {
@@ -1004,17 +989,19 @@
   /* Level B — Quick Spaces (Notch L3 Peek): fast switcher, activity dots, drop reception + Undo */
   function renderQuick(container, portalItems = [], opts = {}) {
     if (!container) return;
-    host = container; items = portalItems || [];
+    const entering = container !== host || !quick;
+    if (entering) tried = false;
+    quick = opts; host = container; items = portalItems || [];
     if (!spaces && !tried) {
       tried = true;
-      void load().then(() => { if (host === container && container.isConnected) renderQuick(container, items, opts); }).catch(() => {});
+      void load().then(redraw).catch(e => { message = 'No se pudieron cargar los Spaces: ' + (e.message || e); redraw(); });
     }
     const wrap = el('section', '', 'axx-quick-spaces');
     wrap.setAttribute('aria-label', 'Quick Spaces');
     const readyList = (spaces || []).filter(s => s.lifecycle_state !== 'ARCHIVED');
     const head = el('div', '', 'axx-quick-head');
     head.append(
-      el('strong', 'Spaces · ' + readyList.length, 'axx-quick-title'),
+      el('strong', spaces ? 'Spaces · ' + readyList.length : 'Spaces', 'axx-quick-title'),
       (() => {
         const grp = el('div', '', 'axx-quick-actions');
         const btnNew = button('+ Nuevo', () => {
@@ -1037,25 +1024,24 @@
     );
     wrap.append(head);
 
-    if (items.length) {
+    const files = items.filter(i => i.path);
+    if (files.length) {
       const tray = el('div', '', 'axx-drop-tray');
       tray.setAttribute('role', 'region');
       tray.setAttribute('aria-label', 'Soltar elementos en un Space');
-      const labels = items.slice(0, 3).map(i => i.name || String(i.path || '').split(/[\\/]/).pop() || 'elemento').join(', ');
-      tray.append(el('span', `Soltar ${plural(items.length, 'elemento', 'elementos')}: ${labels}`, 'axx-drop-label'));
+      const labels = files.slice(0, 3).map(i => i.name || String(i.path).split(/[\\/]/).pop()).join(', ');
+      tray.append(el('span', `Soltar ${plural(files.length, 'archivo', 'archivos')}: ${labels}`, 'axx-drop-label'));
       const destRow = el('div', '', 'axx-quick-actions');
       for (const sp of readyList.slice(0, 3)) {
         destRow.append(button('→ ' + (sp.display_name || sp.owner_act_id), () => void perform(async () => {
           let lastRes = null;
-          for (const it of items) {
-            if (!it.path) continue;
+          for (const it of files) {
             const r = await api('POST', base + '/' + sp.space_id + '/resources', {path: it.path});
             if (r?.resource?.resource_id) lastRes = {space_id: sp.space_id, resource_id: r.resource.resource_id, name: it.name || it.path};
           }
           lastLinkedResource = lastRes;
           message = 'Vinculado en ' + (sp.display_name || sp.owner_act_id) + ' (archivos originales intactos).';
-          await load();
-          if (container.isConnected) renderQuick(container, [], opts);
+          items = []; await load();
         })));
       }
       tray.append(destRow);
@@ -1076,14 +1062,14 @@
       chip.addEventListener('click', () => {
         selected = sp.space_id;
         if (A.spacesStudio?.open) {
-          void A.spacesStudio.open('focus');
+          void A.spacesStudio.open('focus', sp.space_id);
         } else if (typeof opts.onExpandStage === 'function') {
           opts.onExpandStage();
         }
       });
       strip.append(chip);
     }
-    if (!readyList.length) strip.append(el('span', 'Sin Spaces activos todavía.', 'notch-muted'));
+    if (!readyList.length) strip.append(el('span', spaces ? 'Sin Spaces activos todavía.' : message ? '' : 'Cargando…', 'notch-muted'));
     wrap.append(strip);
 
     if (lastLinkedResource) {
@@ -1095,8 +1081,7 @@
           lastLinkedResource = null;
           await api('POST', base + '/' + target.space_id + '/resource-unlink', {resource_id: target.resource_id});
           message = 'Vínculo deshecho (archivo original intacto).';
-          await load();
-          if (container.isConnected) renderQuick(container, [], opts);
+          items = []; await load();
         }))
       );
       wrap.append(undoBar);
@@ -1107,7 +1092,7 @@
       wrap.append(status);
     }
     container.replaceChildren(wrap);
-    animateReveal(wrap);
+    if (entering) animateReveal(wrap);
   }
   A.spacesPortal = {render, renderQuick, openSpace};
 })();

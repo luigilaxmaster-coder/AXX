@@ -97,5 +97,19 @@ with sync_playwright() as p:
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Revisar paso del Act').click()
     page.wait_for_function("calls.some(c => c.path.endsWith('/commands/execute') && c.body.operation_id === 'step1')")
+    # The small Notch panel stays itself after an action, links only real files and opens the Space that was pressed.
+    page.evaluate("""() => {
+      calls.length = 0; Axx.spacesStudio = {open: (view, id) => { window.opened = [view, id]; }};
+      const quick = document.body.appendChild(document.createElement('main')); quick.id = 'quick';
+      Axx.spacesPortal.renderQuick(quick, [{name:'enlace', text:'https://example.com'}, {name:'file.txt', path:'C:/file.txt'}], {});
+    }""")
+    quick = page.locator('#quick')
+    quick.get_by_text('Soltar 1 archivo: file.txt').wait_for()
+    quick.get_by_role('button', name='→ SCOUT').click()
+    quick.get_by_text('Vinculado en SCOUT').wait_for()
+    assert [c['body']['path'] for c in page.evaluate('calls') if c['path'].endswith('/resources')] == ['C:/file.txt']
+    assert quick.locator('.axx-quick-spaces').count() == 1 and quick.locator('.axx-space-portal').count() == 0
+    quick.get_by_role('listitem').filter(has_text='SCOUT').click()
+    assert page.evaluate('opened') == ['focus', 's2']
     browser.close()
 print('PASS: portal browser contract with fixture backend')

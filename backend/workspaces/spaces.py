@@ -316,6 +316,7 @@ class SpacesService:
         """Read-only facts the lifecycle guards enforce: what must be released before pausing or hibernating."""
         return {'browser_bound': bool(self.db.execute('SELECT 1 FROM space_browser_v1 WHERE space_id=?', (sid,)).fetchone()),
                 'desktop_bound': bool(self.desktop_bindings and self.desktop_bindings._binding(sid)),
+                'window_bound': bool(self.window_bindings and self.window_bindings._binding(sid)),
                 'active_runs': self.db.execute("SELECT COUNT(*) FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','RUNNING','UNCERTAIN')", (sid,)).fetchone()[0],
                 # Additive: the latest mission's recorded status, so a card can say done/error without a detail call.
                 'last_run_status': (self.db.execute('SELECT status FROM space_runs_v1 WHERE space_id=? ORDER BY rowid DESC LIMIT 1', (sid,)).fetchone() or [None])[0]}
@@ -1274,6 +1275,9 @@ class SpacesService:
             resource = json.loads(row['data'])
             with self.db:
                 self.db.execute('DELETE FROM space_resources_v1 WHERE id=? AND space_id=?', (resource_id, sid))
+                # Otherwise the same file could never be passed to this Space again.
+                self.db.execute('DELETE FROM space_handoffs_v1 WHERE target_resource=? OR source_resource=?', (resource_id, resource_id))
+                self.db.execute("DELETE FROM space_transfers_v1 WHERE state='COMPLETED' AND json_extract(result, '$.resource_id')=?", (resource_id,))
                 space['resource_refs'] = [r for r in (space.get('resource_refs') or []) if r != resource_id]
                 space['revision'] += 1
                 space['last_activity'] = int(time.time() * 1000)

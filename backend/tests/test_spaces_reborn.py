@@ -152,3 +152,26 @@ def test_window_spaces_enumeration_excludes_password_managers_and_guards_actions
     finally:
         svc.close()
         leases.close()
+
+
+def test_same_template_twice_makes_two_spaces_and_an_unlinked_file_can_come_back(tmp_path: Path):
+    db = tmp_path / 'spaces.db'
+    leases = ResourceLeaseManager(db)
+    svc = SpacesService(db, tmp_path / 'spaces', leases)
+    svc.window_bindings = WindowSpaceBindings(svc, leases)
+    try:
+        first, second = (instantiate_template('programming', spaces_service=svc)['space'] for _ in range(2))
+        assert first['space_id'] != second['space_id']
+        assert svc.occupancy(first['space_id'])['window_bound'] is False
+        source = tmp_path / 'plan.txt'
+        source.write_text('plan', encoding='utf-8')
+        _, kept = svc.intake(first['space_id'], str(source))
+        for _ in range(2):
+            body = {'target_space_id': second['space_id'], 'resource_id': kept['resource_id'], 'revision': svc._get(first['space_id'])['revision']}
+            passed = svc.handoff(first['space_id'], body)
+            passed = passed.get('resource', passed)
+            svc.unlink_resource(second['space_id'], passed['resource_id'])
+        assert source.read_text(encoding='utf-8') == 'plan'
+    finally:
+        svc.close()
+        leases.close()

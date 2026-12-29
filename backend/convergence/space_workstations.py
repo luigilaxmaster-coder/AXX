@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import shutil
+import uuid
 from typing import Any
 
 SPACE_TEMPLATES: dict[str, dict[str, Any]] = {
@@ -273,7 +274,7 @@ def instantiate_template(
                 'display_name': space_name[:120],
                 'member_act_ids': eff_members,
                 'space_type': eff_type,
-                'idempotency_key': str(idempotency_key or f'tmpl-{template_id}-{space_name.lower()[:40]}'),
+                'idempotency_key': str(idempotency_key or f'tmpl-{uuid.uuid4().hex}'),
             }
             created_space = spaces_service.create(body)
             if hasattr(spaces_service, 'update_layout') and isinstance(created_space, dict):
