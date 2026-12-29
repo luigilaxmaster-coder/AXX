@@ -118,20 +118,25 @@
     let lastSig = '';
     const cursorLayer = document.getElementById('cursors');
     const cursorNodes = new Map();
+    const lastSeen = new Map(); // agent -> its last real target, in physical desktop pixels
+    let origin = null; // physical corner of this monitor, sent by the native side
     const VERBS = { click: 'clic', left_click: 'clic', double_click: 'doble clic', right_click: 'clic derecho',
-      type: 'escribiendo', type_text: 'escribiendo', key: 'pulsando teclas', hotkey: 'pulsando teclas',
+      type: 'escribiendo', type_text: 'escribiendo', type_into: 'escribiendo', paste_into: 'pegando', key: 'pulsando teclas', hotkey: 'pulsando teclas',
       scroll: 'desplazando', drag: 'arrastrando', move: 'moviendo', mouse_move: 'moviendo', invoke: 'pulsando',
       focus: 'enfocando', select: 'seleccionando' };
     // Frames carry physical desktop pixels; this window covers one monitor, so map into its CSS space.
-    function place(node, f) {
+    function toCss(px, axis) {
       const dpr = Math.max(1, Number(window.devicePixelRatio || 1));
-      const x = f.x / dpr - (window.screenX || 0), y = f.y / dpr - (window.screenY || 0);
+      return origin ? (px - origin[axis]) / dpr : px / dpr - ((axis === 'x' ? window.screenX : window.screenY) || 0);
+    }
+    function place(node, f) {
+      const x = toCss(f.x, 'x'), y = toCss(f.y, 'y');
       const inside = x >= -4 && y >= -4 && x <= innerWidth + 4 && y <= innerHeight + 4;
       node.style.setProperty('--x', Math.round(x) + 'px');
       node.style.setProperty('--y', Math.round(y) + 'px');
       return inside;
     }
-    function applyCursors(list) {
+    function applyCursors(list, moved) {
       const frames = Array.isArray(list) ? list.slice(0, 8) : [];
       const live = new Set();
       for (const f of frames) {
@@ -139,6 +144,7 @@
         const id = String(f.agent_id || 'AXX').slice(0, 40);
         live.add(id);
         let node = cursorNodes.get(id);
+        const placed = node && !moved;
         if (!node) {
           node = document.createElement('div');
           node.className = 'vc';
@@ -152,6 +158,14 @@
         const action = String(f.action || '').toLowerCase();
         node.querySelector('.verb').textContent = f.state === 'verified' ? 'hecho' : (VERBS[action] || 'trabajando');
         node.dataset.state = f.state === 'verified' ? 'verified' : 'working';
+        if (!placed) {
+          // Start where this agent really was last (or at the target the first time), then let the transition run.
+          node.style.transition = 'none';
+          place(node, lastSeen.get(id) || f);
+          void node.offsetWidth;
+          node.style.transition = '';
+        }
+        lastSeen.set(id, { x: f.x, y: f.y });
         node.dataset.shown = place(node, f) ? 'true' : 'false';
       }
       for (const [id, node] of cursorNodes) {
@@ -168,12 +182,14 @@
       const prefs = payload.preferences || {};
       // 'cursor' = only real Act cursors are on screen: draw them without the mission glow.
       const active = st !== 'idle' && st !== 'cursor' && mode !== 'minimal';
-      applyCursors(mode === 'minimal' ? [] : payload.cursors);
+      const m = payload.monitor, here = m && Number.isFinite(m.x) && Number.isFinite(m.y) ? m : origin;
+      const moved = here?.x !== origin?.x || here?.y !== origin?.y;
+      origin = here;
+      applyCursors(mode === 'minimal' ? [] : payload.cursors, moved);
       if (!active && root.dataset.active === 'false') return; // Zero DOM work at rest
       root.dataset.state = st;
       root.dataset.mode = mode;
       root.dataset.active = active ? 'true' : 'false';
-      const dpr = Math.max(1, Number(window.devicePixelRatio || 1));
       const thickness = Math.max(1, Math.min(6, Number(prefs.perimeter_thickness_px || 2)));
       const baseOpacity = Math.max(0.05, Math.min(0.85, Number(prefs.perimeter_opacity ?? 0.30)));
       const modeScale = mode === 'immersive' ? 1.45 : mode === 'focus' ? 0.55 : mode === 'diagnostic' ? 1.25 : 1.0;
@@ -184,7 +200,7 @@
       const anchor = payload.spatial_anchor;
       if (active && anchor && Number.isFinite(anchor.x)) {
         root.dataset.hasAnchor = 'true';
-        root.style.setProperty('--anchor-x', Math.round(anchor.x / dpr) + 'px');
+        root.style.setProperty('--anchor-x', Math.round(toCss(anchor.x, 'x')) + 'px');
       } else {
         root.dataset.hasAnchor = 'false';
       }
@@ -202,9 +218,8 @@
         }));
       }
     };
-    if (window.__TAURI__?.event?.listen) {
-      window.__TAURI__.event.listen('axx-ambient-state', e => window.__AXX_AMBIENT_APPLY(e.payload));
-    }
+    // This window has no Tauri capability: the native side leaves the first state here and evaluates the next ones.
+    if (window.__AXX_AMBIENT_FIRST) window.__AXX_AMBIENT_APPLY(window.__AXX_AMBIENT_FIRST);
   </script>
 </body>
 </html>

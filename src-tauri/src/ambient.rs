@@ -1,7 +1,7 @@
 //! Non-activating, click-through Ambient Perimeter overlay window managed by Tauri.
 //! Multi-monitor & mixed-DPI aware, per-app quiet suppression, and zero paint cost at idle.
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 const PERIMETER_LABEL: &str = "ambient-perimeter";
 
@@ -25,11 +25,12 @@ pub struct AmbientPayload {
     pub preferences: Option<AmbientPrefsPayload>,
 }
 
+// Shown and hidden natively: tao's show() activates the window and would take the keyboard from the app being used.
 #[cfg(windows)]
-fn configure_passthrough_window(w: &tauri::WebviewWindow) {
+fn show_passthrough_window(w: &tauri::WebviewWindow) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, GWL_EXSTYLE, HWND_TOPMOST, SetWindowLongPtrW, SetWindowPos,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         WS_EX_TRANSPARENT,
     };
     let _ = w.set_ignore_cursor_events(true);
@@ -45,15 +46,35 @@ fn configure_passthrough_window(w: &tauri::WebviewWindow) {
                 0,
                 0,
                 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
             );
         }
     }
 }
 
 #[cfg(not(windows))]
-fn configure_passthrough_window(w: &tauri::WebviewWindow) {
+fn show_passthrough_window(w: &tauri::WebviewWindow) {
     let _ = w.set_ignore_cursor_events(true);
+    let _ = w.show();
+}
+
+#[cfg(windows)]
+fn hide_passthrough_window(w: &tauri::WebviewWindow) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+    if let Ok(hwnd) = w.hwnd() {
+        unsafe { ShowWindow(hwnd.0 as _, SW_HIDE) };
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_passthrough_window(w: &tauri::WebviewWindow) {
+    let _ = w.hide();
+}
+
+/// The overlay has no Tauri capability on purpose, so it cannot listen to events: the state is handed over as a JSON literal.
+/// The same script serves before the page exists (it finds the state when it loads) and after.
+fn apply_script(payload: &serde_json::Value) -> String {
+    format!("window.__AXX_AMBIENT_FIRST={payload};window.__AXX_AMBIENT_APPLY?.(window.__AXX_AMBIENT_FIRST)")
 }
 
 #[cfg(windows)]
@@ -160,7 +181,7 @@ fn primary_work_bounds() -> (i32, i32, u32, u32) {
 #[tauri::command]
 pub fn ambient_perimeter_hide(app: AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window(PERIMETER_LABEL) {
-        let _ = w.hide();
+        hide_passthrough_window(&w);
     }
     Ok(())
 }
@@ -170,6 +191,7 @@ pub fn ambient_perimeter_hide(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Result<bool, String> {
     let parsed: AmbientPayload = serde_json::from_str(&state_json).map_err(|e| e.to_string())?;
+    let mut payload: serde_json::Value = serde_json::from_str(&state_json).map_err(|e| e.to_string())?;
     let state_name = parsed.state.as_deref().unwrap_or("idle");
     let mode_name = parsed.visual_mode.as_deref().unwrap_or("ambient");
     let prefs = parsed.preferences.unwrap_or_default();
@@ -180,12 +202,21 @@ pub async fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Resul
 
     if state_name == "idle" || mode_name == "minimal" || suppressed_fs || suppressed_quiet {
         if let Some(w) = app.get_webview_window(PERIMETER_LABEL) {
-            let _ = w.hide();
+            if w.is_visible().unwrap_or(true) {
+                // Otherwise the next show would start with the old glow and cursors.
+                let _ = w.eval(apply_script(&payload));
+                hide_passthrough_window(&w);
+            }
         }
         return Ok(false);
     }
 
     let (x, y, width, height) = target_monitor_bounds(&app, parsed.spatial_anchor.as_ref());
+    if let Some(map) = payload.as_object_mut() {
+        // Physical origin of this monitor: the page cannot derive it when the screens have different scales.
+        map.insert("monitor".into(), serde_json::json!({ "x": x, "y": y }));
+    }
+    let script = apply_script(&payload);
     let win = if let Some(existing) = app.get_webview_window(PERIMETER_LABEL) {
         let _ = existing.set_position(PhysicalPosition::new(x, y));
         let _ = existing.set_size(PhysicalSize::new(width, height));
@@ -205,18 +236,16 @@ pub async fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Resul
         .resizable(false)
         .visible(false)
         .focused(false)
+        .initialization_script(script.as_str())
         .build()
         .map_err(|e| e.to_string())?;
         let _ = created.set_position(PhysicalPosition::new(x, y));
         let _ = created.set_size(PhysicalSize::new(width, height));
-        configure_passthrough_window(&created);
         created
     };
 
-    configure_passthrough_window(&win);
-    let _ = win.show();
-    let payload: serde_json::Value = serde_json::from_str(&state_json).map_err(|e| e.to_string())?;
-    let _ = win.emit("axx-ambient-state", payload);
+    show_passthrough_window(&win);
+    win.eval(script).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -231,5 +260,14 @@ mod tests {
         assert_eq!(parsed.state.as_deref(), Some("executing"));
         assert_eq!(parsed.spatial_anchor.unwrap().x, Some(420.0));
         assert_eq!(parsed.preferences.unwrap().quiet_apps.unwrap().len(), 2);
+    }
+
+    #[test]
+    fn what_a_window_says_stays_inside_the_json_literal() {
+        let hostile = serde_json::json!({ "current_action": "\"};alert(1);//\n" });
+        assert_eq!(
+            apply_script(&hostile),
+            r#"window.__AXX_AMBIENT_FIRST={"current_action":"\"};alert(1);//\n"};window.__AXX_AMBIENT_APPLY?.(window.__AXX_AMBIENT_FIRST)"#
+        );
     }
 }

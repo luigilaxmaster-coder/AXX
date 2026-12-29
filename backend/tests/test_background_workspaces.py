@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from backend.workspaces.browser_sessions import BrowserSessionManager, PersonalBrowserProfileBlockedError
@@ -429,6 +430,37 @@ class DesktopCursorOverlayTests(unittest.TestCase):
             executor._record_cursor_telemetry('desktop_invoke_window_button', inputs, acknowledged, 'op-uia', pending=True)
             self.assertEqual([(c['state'], c['x'], c['y'], c['surface_type']) for c in telemetry.recent_host()],
                              [('working', 1210, 655, 'desktop')])
+
+    def test_typing_keys_and_checkboxes_show_at_the_observed_control(self) -> None:
+        from backend.actions import windows_automation as uia
+        from backend.actions.executor import ActionExecutor
+
+        def row(letter, x, **more):
+            return {'control_id': letter * 64, 'name': letter, 'bounds': {'x': x, 'y': 100, 'width': 40, 'height': 20}, **more}
+
+        ident = {'observation_id': 'obs-cursor', 'window_id': 77, 'pid': 42}
+        uia._remember_observation({'focused_control_id': 'b' * 64,
+                                   'controls': [row('a', 300), row('b', 600), row('c', 900, offscreen=True), row('d', 0, is_password=True)],
+                                   'observation': {**ident, 'session_id': uia.OBSERVATION_SESSION_ID, 'completed_monotonic': time.monotonic()}})
+        self.addCleanup(uia._observations.pop, 'obs-cursor', None)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            self.addCleanup(executor.close)
+            for tool, inputs, expected in (
+                    ('computer_input', {'action': 'hotkey', 'keys': ['Enter']}, (620, 110)),
+                    ('computer_input', {'action': 'type_into', 'control_id': 'a' * 64, 'text': 'hola', 'send': False}, (320, 110)),
+                    ('computer_state', {'control_id': 'a' * 64, 'pattern': 'Toggle', 'state': {'value': True}}, (320, 110)),
+                    # Nothing seen there, or nothing AXX presses: no cursor, never an invented place.
+                    ('computer_input', {'action': 'type_into', 'control_id': 'c' * 64, 'text': 'hola', 'send': False}, None),
+                    ('computer_input', {'action': 'type_into', 'control_id': 'd' * 64, 'text': 'hola', 'send': False}, None),
+                    ('computer_input', {'action': 'hotkey', 'keys': ['Enter'], 'observation_id': 'otra'}, None),
+                    ('computer_input', {'action': 'hotkey', 'keys': ['Enter'], 'pid': 43}, None),
+                    ('computer_grid', {'control_id': 'a' * 64}, None)):
+                with self.subTest(tool=tool, inputs=inputs):
+                    telemetry = VirtualCursorTelemetryService()
+                    executor.runtime_services.update(cursor_telemetry=telemetry)
+                    executor._record_cursor_telemetry(tool, {**ident, **inputs}, {}, 'op-obs', pending=True)
+                    self.assertEqual([(c['x'], c['y']) for c in telemetry.recent_host()], [expected] if expected else [])
 
     def test_recent_host_excludes_spaces_and_stale_frames(self) -> None:
         telemetry = VirtualCursorTelemetryService()
