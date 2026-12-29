@@ -119,6 +119,10 @@ class ApplicationCatalogTests(unittest.TestCase):
         calculator = next(row for row in invalid['profiles'] if row['id'] == 'calculator')
         calculator['hosted_window_titles'] = ['Calculadora', ' calculadora ']
         cases.append(invalid)
+        invalid = copy.deepcopy(original)
+        axx = next(row for row in invalid['profiles'] if row['id'] == 'axx')
+        axx['executable_path'] = r'%LOCALAPPDATA%\..\Axx\Axx.exe'
+        cases.append(invalid)
         cases.append(original | {'version': True})
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

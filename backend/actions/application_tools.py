@@ -1,5 +1,6 @@
 """Exact application routes over existing Windows primitives and input ownership."""
 from pathlib import PureWindowsPath
+import ctypes
 import os
 import re
 import subprocess
@@ -69,8 +70,8 @@ def _process_path(pid):
 
 
 def _is_system_application_frame_host(pid):
-    """Trust only the Windows host binary when matching a declared UWP title."""
-    system_root = os.environ.get('SystemRoot') or os.environ.get('WINDIR')
+    """Resolve the OS directory through Win32 before trusting the UWP host image."""
+    system_root = _windows_directory()
     actual = _process_path(pid)
     if not system_root or not actual:
         return False
@@ -78,13 +79,72 @@ def _is_system_application_frame_host(pid):
     return str(PureWindowsPath(actual)).casefold() == str(PureWindowsPath(expected)).casefold()
 
 
+def _windows_directory():
+    if os.name != 'nt':
+        return ''
+    try:
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        get_directory = kernel.GetWindowsDirectoryW
+        get_directory.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32]
+        get_directory.restype = ctypes.c_uint32
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = get_directory(buffer, len(buffer))
+        return buffer.value if 0 < length < len(buffer) else ''
+    except (OSError, AttributeError, TypeError):
+        return ''
+
+
+def _profile_executable_path(profile):
+    template = profile.get('executable_path')
+    if not template:
+        return ''
+    resolved = os.path.expandvars(template)
+    path = PureWindowsPath(resolved)
+    if '%' in resolved or not path.is_absolute() or path.suffix.casefold() != '.exe':
+        return ''
+    return str(path).casefold()
+
+
+def _hosted_package_process_present(profile):
+    family = profile.get('hosted_package_family', '')
+    names = {name.casefold() for name in profile.get('hosted_process_names', [])}
+    program_files = {os.environ.get(key) for key in ('ProgramFiles', 'ProgramW6432', 'ProgramFiles(x86)')}
+    package_roots = {str(PureWindowsPath(root)/'WindowsApps').casefold() for root in program_files if root}
+    if not family or not names or not package_roots:
+        return False
+    package_name, publisher = family.rsplit('_', 1)
+    prefix, suffix = (package_name+'_').casefold(), ('_'+publisher).casefold()
+    import psutil
+    try:
+        processes = psutil.process_iter(['name', 'exe'])
+        for process in processes:
+            try:
+                info = process.info
+                executable = info.get('exe') or ''
+                path = PureWindowsPath(executable)
+                if ((info.get('name') or '').casefold() in names
+                        and str(path.parent.parent).casefold() in package_roots
+                        and path.parent.name.casefold().startswith(prefix)
+                        and path.parent.name.casefold().endswith(suffix)
+                        and path.name.casefold() == (info.get('name') or '').casefold()):
+                    return True
+            except (psutil.Error, OSError, TypeError, ValueError):
+                continue
+    except (psutil.Error, OSError):
+        return False
+    return False
+
+
 def _window_rows(application):
     profile = _profile(application)
     executable = None
+    profile_executable = _profile_executable_path(profile or {})
     if profile:
         names = {name.casefold() for name in profile['process_names']}
-        if not names:
+        if not names and not profile.get('hosted_window_titles'):
             raise ValueError('El perfil no declara una identidad de proceso; usa una observación de ventana explícita.')
+        if profile.get('executable_path') and not profile_executable:
+            raise ValueError('La ruta instalada del perfil no se pudo resolver; no se elige por nombre de proceso.')
     else:
         resolved = catalog.resolve_application(application)
         app_id = resolved['app']['app_id']
@@ -97,18 +157,24 @@ def _window_rows(application):
         raise ValueError('La lista de ventanas está incompleta; no se selecciona una coincidencia parcial.')
     matches = []
     hosted_titles = {catalog._normalized(title) for title in (profile or {}).get('hosted_window_titles', [])}
+    hosted_package_present = _hosted_package_process_present(profile or {}) if hosted_titles else False
     for row in rows:
         process = uia.process_name(row['pid'])
         process_key = process.casefold()
         title = row.get('title')
+        host_candidate = process_key == 'applicationframehost.exe' and hosted_package_present
+        process_candidate = process_key in names
         hosted_window = (
-            process_key == 'applicationframehost.exe'
+            host_candidate
             and row.get('class_name') == 'ApplicationFrameWindow'
             and isinstance(title, str)
             and catalog._normalized(title) in hosted_titles
             and _is_system_application_frame_host(row['pid'])
         )
-        if (process_key not in names and not hosted_window) or executable and _process_path(row['pid']) != executable:
+        process_match = process_candidate
+        if process_match and profile_executable and _process_path(row['pid']).casefold() != profile_executable:
+            process_match = False
+        if (not process_match and not hosted_window) or executable and _process_path(row['pid']) != executable:
             continue
         birth = uia.process_started(row['pid'])
         if not birth or len(row['title']) >= 2048:

@@ -8,6 +8,7 @@
       "process_names": [
         "Axx.exe"
       ],
+      "executable_path": "%LOCALAPPDATA%\\Programs\\Axx\\Axx.exe",
       "commands": [],
       "instructions": [
         "Use this profile only to inspect the currently observed Axx window and process.",
@@ -2191,13 +2192,14 @@
         "calculator",
         "windows calculator"
       ],
-      "process_names": [
-        "CalculatorApp.exe",
-        "calc.exe"
-      ],
+      "process_names": [],
       "hosted_window_titles": [
         "Calculadora",
         "Calculator"
+      ],
+      "hosted_package_family": "Microsoft.WindowsCalculator_8wekyb3d8bbwe",
+      "hosted_process_names": [
+        "CalculatorApp.exe"
       ],
       "commands": [
         {
