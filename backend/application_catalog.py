@@ -47,7 +47,9 @@ def profiles():
         raise ValueError('Número de perfiles inválido')
     ids, owners = set(), {}
     for profile in rows:
-        if not isinstance(profile, dict) or set(profile) != {'id', 'title', 'aliases', 'process_names', 'commands', 'instructions'}:
+        required_profile = {'id', 'title', 'aliases', 'process_names', 'commands', 'instructions'}
+        if (not isinstance(profile, dict) or not required_profile <= set(profile)
+                or set(profile) - required_profile - {'hosted_window_titles'}):
             raise ValueError('Perfil de aplicación incompatible')
         key = _text(profile['id'], 64)
         if not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', key) or key in ids:
@@ -56,6 +58,11 @@ def profiles():
         _text(profile['title'], 160)
         _strings(profile['aliases'], 160)
         _strings(profile['process_names'], 120)
+        if 'hosted_window_titles' in profile:
+            titles = _strings(profile['hosted_window_titles'], 160)
+            normalized_titles = [_normalized(title) for title in titles]
+            if (not all(normalized_titles) or len(set(normalized_titles)) != len(normalized_titles)):
+                raise ValueError('Títulos de ventana hospedada inválidos o repetidos')
         _strings(profile['instructions'])
         if any(not re.fullmatch(r'[^\\/:*?"<>|]{1,110}\.(?:exe|bin)', name, re.I) for name in profile['process_names']):
             raise ValueError('Nombre de proceso inválido')

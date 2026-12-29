@@ -1,5 +1,6 @@
 """Exact application routes over existing Windows primitives and input ownership."""
 from pathlib import PureWindowsPath
+import os
 import re
 import subprocess
 import threading
@@ -67,6 +68,16 @@ def _process_path(pid):
         return ''
 
 
+def _is_system_application_frame_host(pid):
+    """Trust only the Windows host binary when matching a declared UWP title."""
+    system_root = os.environ.get('SystemRoot') or os.environ.get('WINDIR')
+    actual = _process_path(pid)
+    if not system_root or not actual:
+        return False
+    expected = str(PureWindowsPath(system_root)/'System32'/'ApplicationFrameHost.exe')
+    return str(PureWindowsPath(actual)).casefold() == str(PureWindowsPath(expected)).casefold()
+
+
 def _window_rows(application):
     profile = _profile(application)
     executable = None
@@ -85,9 +96,19 @@ def _window_rows(application):
     if len(rows) >= uia.MAX_WINDOWS:
         raise ValueError('La lista de ventanas está incompleta; no se selecciona una coincidencia parcial.')
     matches = []
+    hosted_titles = {catalog._normalized(title) for title in (profile or {}).get('hosted_window_titles', [])}
     for row in rows:
         process = uia.process_name(row['pid'])
-        if process.casefold() not in names or executable and _process_path(row['pid']) != executable:
+        process_key = process.casefold()
+        title = row.get('title')
+        hosted_window = (
+            process_key == 'applicationframehost.exe'
+            and row.get('class_name') == 'ApplicationFrameWindow'
+            and isinstance(title, str)
+            and catalog._normalized(title) in hosted_titles
+            and _is_system_application_frame_host(row['pid'])
+        )
+        if (process_key not in names and not hosted_window) or executable and _process_path(row['pid']) != executable:
             continue
         birth = uia.process_started(row['pid'])
         if not birth or len(row['title']) >= 2048:

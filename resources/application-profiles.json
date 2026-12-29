@@ -2,6 +2,19 @@
   "version": 1,
   "profiles": [
     {
+      "id": "axx",
+      "title": "Axx",
+      "aliases": [],
+      "process_names": [
+        "Axx.exe"
+      ],
+      "commands": [],
+      "instructions": [
+        "Use this profile only to inspect the currently observed Axx window and process.",
+        "Do not infer a successful exit from hiding or closing the window; verify process termination."
+      ]
+    },
+    {
       "id": "chrome",
       "title": "Google Chrome",
       "aliases": [
@@ -2181,6 +2194,10 @@
       "process_names": [
         "CalculatorApp.exe",
         "calc.exe"
+      ],
+      "hosted_window_titles": [
+        "Calculadora",
+        "Calculator"
       ],
       "commands": [
         {

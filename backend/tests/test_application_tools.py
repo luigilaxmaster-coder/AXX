@@ -26,6 +26,11 @@ TEAMVIEWER = {'id': 'teamviewer', 'title': 'TeamViewer', 'aliases': [],
                   {'id': 'connect', 'kind': 'guide', 'requires_connection': True}]}
 SPOTIFY = {'id': 'spotify', 'title': 'Spotify', 'aliases': [],
            'process_names': ['Spotify.exe'], 'instructions': [], 'commands': []}
+CALCULATOR = {'id': 'calculator', 'title': 'Calculadora', 'aliases': ['calculator'],
+              'process_names': ['CalculatorApp.exe', 'calc.exe'],
+              'hosted_window_titles': ['Calculadora', 'Calculator'], 'instructions': [], 'commands': []}
+AXX = {'id': 'axx', 'title': 'Axx', 'aliases': [], 'process_names': ['Axx.exe'],
+       'instructions': [], 'commands': []}
 WINDOW = {'window_id': 123, 'pid': 1001, 'title': 'Owned fixture', 'class_name': 'OwnedClass', 'foreground': True}
 ADDRESS = {'control_id': 'a' * 64, 'name': 'Address and search bar', 'control_type': 'ControlType.Edit',
            'enabled': True, 'offscreen': False, 'supports_value_pattern': True, 'read_only': False,
@@ -58,9 +63,14 @@ class InputOwner:
 
 
 @contextmanager
-def owned_windows(rows=None, *, processes=None, birth='birth-1'):
+def owned_windows(rows=None, *, processes=None, process_paths=None, birth='birth-1'):
     """Only process and UIA primitives are replaced; real routing remains active."""
-    profiles = [CHROME, TELEGRAM, TEAMVIEWER, SPOTIFY]
+    profiles = [AXX, CHROME, TELEGRAM, TEAMVIEWER, SPOTIFY, CALCULATOR]
+    processes = processes or {1001: 'chrome.exe'}
+    process_paths = process_paths or {
+        pid: r'C:\Windows\System32\ApplicationFrameHost.exe'
+        for pid, name in processes.items() if name.casefold() == 'applicationframehost.exe'
+    }
     def profile_for(query):
         query = apps.plain(query)
         return next((deepcopy(p) for p in profiles if query in
@@ -68,8 +78,9 @@ def owned_windows(rows=None, *, processes=None, birth='birth-1'):
     with ExitStack() as stack:
         stack.enter_context(patch.object(apps.catalog, 'profile_for', side_effect=profile_for))
         stack.enter_context(patch.object(apps.uia, 'list_windows', return_value=deepcopy([WINDOW] if rows is None else rows)))
-        stack.enter_context(patch.object(apps.uia, 'process_name', side_effect=lambda pid: (processes or {1001: 'chrome.exe'})[pid]))
+        stack.enter_context(patch.object(apps.uia, 'process_name', side_effect=lambda pid: processes[pid]))
         stack.enter_context(patch.object(apps.uia, 'process_started', return_value=birth))
+        stack.enter_context(patch.object(apps, '_process_path', side_effect=lambda pid: process_paths.get(pid, '')))
         yield stack
 
 
@@ -181,6 +192,45 @@ class ApplicationToolTests(unittest.TestCase):
             with patch('backend.actions.tools.DesktopTool.execute_with_control') as body:
                 self.assertFalse(self.run_tool('focus', {'application': 'chrome'}).success)
                 body.assert_not_called()
+
+    def test_calculator_uwp_window_requires_system_frame_host_and_exact_localized_title(self):
+        valid = dict(WINDOW, window_id=501, pid=2001, title='Calculadora', class_name='ApplicationFrameWindow')
+        wrong_title = dict(WINDOW, window_id=502, pid=2002, title='Settings', class_name='ApplicationFrameWindow')
+        wrong_path = dict(WINDOW, window_id=503, pid=2003, title='Calculadora', class_name='ApplicationFrameWindow')
+        missing_title = dict(WINDOW, window_id=504, pid=2004, title=None, class_name='ApplicationFrameWindow')
+        process_names = {2001: 'ApplicationFrameHost.exe', 2002: 'ApplicationFrameHost.exe',
+                         2003: 'ApplicationFrameHost.exe', 2004: 'ApplicationFrameHost.exe'}
+        process_paths = {2001: r'C:\Windows\System32\ApplicationFrameHost.exe',
+                         2002: r'C:\Windows\System32\ApplicationFrameHost.exe',
+                         2003: r'C:\Temp\ApplicationFrameHost.exe',
+                         2004: r'C:\Windows\System32\ApplicationFrameHost.exe'}
+        with patch.dict(apps.os.environ, {'SystemRoot': r'C:\Windows'}), \
+                owned_windows([valid, wrong_title, wrong_path, missing_title],
+                              processes=process_names, process_paths=process_paths):
+            result = self.run_tool('windows', {'application': 'calculator'})
+            self.assertTrue(result.success, result.error)
+            self.assertEqual([(row['window_id'], row['pid']) for row in result.output['windows']], [(501, 2001)])
+            self.assertFalse(result.output['ambiguous'])
+
+    def test_axx_window_inventory_uses_its_exact_process_profile(self):
+        axx_window = dict(WINDOW, window_id=601, pid=3001, title='Axx', class_name='WebView2')
+        misleading = dict(WINDOW, window_id=602, pid=3002, title='Axx', class_name='Chrome_WidgetWin_1')
+        with owned_windows([axx_window, misleading], processes={3001: 'Axx.exe', 3002: 'chrome.exe'}):
+            result = self.run_tool('windows', {'application': 'axx'})
+            self.assertTrue(result.success, result.error)
+            self.assertEqual([(row['window_id'], row['pid']) for row in result.output['windows']], [(601, 3001)])
+
+    def test_calculator_uwp_duplicate_exact_titles_remain_ambiguous(self):
+        first = dict(WINDOW, window_id=511, pid=2011, title='Calculadora', class_name='ApplicationFrameWindow')
+        second = dict(WINDOW, window_id=512, pid=2012, title='Calculadora', class_name='ApplicationFrameWindow')
+        processes = {2011: 'ApplicationFrameHost.exe', 2012: 'ApplicationFrameHost.exe'}
+        with patch.dict(apps.os.environ, {'SystemRoot': r'C:\Windows'}), owned_windows([first, second], processes=processes):
+            result = self.run_tool('windows', {'application': 'calculator'})
+            self.assertTrue(result.success, result.error)
+            self.assertTrue(result.output['ambiguous'])
+            self.assertEqual(len(result.output['windows']), 2)
+            with self.assertRaisesRegex(ValueError, 'ventana única'):
+                apps._select_window({'application': 'calculator'})
 
     def test_generic_app_requires_matching_executable_path(self):
         with owned_windows(processes={1001: 'owned.exe'}), \
