@@ -136,6 +136,12 @@ function resolveAsset(reqUrl) {
     await page.waitForFunction(() => Axx.app.store.data.timer?.status === 'running');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-compact-timer.png') });
 
+    // A question AXX answers by itself is answered in the conversation, not swallowed
+    for (const [said, answer] of [['¿Qué hora es ahora?', '^(Son las|Es la) '], ['Oye, ¿a qué estamos hoy?', ' de 20\\d\\d\\.$']]) {
+      await page.evaluate(q => Axx.notch.submitIntent(q), said);
+      await page.waitForFunction(re => { const m = Axx.companion.data.messages.at(-1); return m?.role === 'assistant' && m.source === 'local' && new RegExp(re).test(m.text); }, answer, { timeout: 5000 });
+    }
+
     // Media Panoramic Composition (real peak + sessions + timeline)
     await page.evaluate(() => {
       Axx.media16.source = 'system';

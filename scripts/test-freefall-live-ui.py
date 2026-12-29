@@ -192,7 +192,7 @@ def check_main(page, base):
     assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
     assert page.evaluate('() => Axx.freefallLive.capturing') is False
     # The clock answers by itself, even with a window under assistance; anything else about time goes to the model.
-    assert page.evaluate("() => ['¿Qué hora es?','Que hora es.','oye, ¿qué hora es ahora?','dime la hora','¿Qué día es hoy?','¿a qué estamos hoy?','¿A qué hora es la reunión?','pon un temporizador de una hora','¿qué hora es en Tokio?'].map(q => Axx.clockIntent(q)?.type || null)") == ['time'] * 4 + ['date'] * 2 + [None] * 3
+    assert page.evaluate("() => ['¿Qué hora es?','Que hora es.','oye, ¿qué hora es ahora?','dime la hora','¿Qué día es hoy?','¿a qué estamos hoy?','¿A qué hora es la reunión?','pon un temporizador de una hora','¿qué hora es en Tokio?','¿Y qué hora es ahí?','¿qué hora es ahí?','¿Y qué día es?'].map(q => Axx.clockIntent(q)?.type || null)") == ['time'] * 4 + ['date'] * 2 + [None] * 6
     assert page.evaluate("() => /^(Son las|Es la) \\d{1,2}:\\d\\d\\s[ap]\\.\\sm\\.$/.test(Axx.companion.runLocal({type: 'time'}))")
     assert not page.locator('#freefall-live-chip').is_visible()  # the open panel already shows the status
     page.click('#ffl-close')

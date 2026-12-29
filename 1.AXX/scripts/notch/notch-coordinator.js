@@ -890,9 +890,15 @@
         dispatch({ type: 'SET_CONTENT_MODE', content: 'home', size: 'compact' });
         return;
       }
-      const parsed = typeof Axx.parseIntent === 'function' ? Axx.parseIntent(raw) : null;
-      if (parsed && typeof Axx.companion?.runLocal === 'function' && parsed.type && parsed.type !== 'chat') {
-        Axx.companion.runLocal(parsed);
+      const c = Axx.companion, parsed = Axx.clockIntent?.(raw) || (typeof Axx.parseIntent === 'function' ? Axx.parseIntent(raw) : null);
+      if (parsed && typeof c?.runLocal === 'function') {
+        // Not c.send(): it waits for the chat history, and these work without the backend.
+        let reply, source = 'local';
+        try { reply = c.runLocal(parsed); } catch (e) { reply = c.error(e); source = 'error'; }
+        c.message('user', raw, 'local'); c.message('assistant', reply, source);
+        c.renderChat(); c.save(); c.speakReply(reply);
+        // The Notch already shows a running timer in its compact form; everything else is read in the conversation.
+        if (source === 'error' || !['timer', 'pause', 'resume', 'cancel'].includes(parsed.type)) dispatch({ type: 'SET_CONTENT_MODE', content: 'orbit', size: 'expanded' });
         stepProjections();
         return;
       }

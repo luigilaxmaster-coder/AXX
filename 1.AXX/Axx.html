@@ -579,7 +579,7 @@ var Axx;
             return { type: 'convert', value: Number(m[1].replace(',', '.')), from: m[2], to: m[3] };
         if ((m = s.match(/^(?:completa|completar|marca como hecha|termina)\s+(?:la\s+)?tarea\s+(\d+)$/)))
             return { type: 'completeTodo', index: Number(m[1]) - 1 };
-        const patterns = [['pause', /^(pausa|pausar|deten temporalmente)( el temporizador| la cuenta atras| la sesion)?$/], ['resume', /^(reanuda|reanudar|continua|continuar)( el temporizador| la cuenta atras| la sesion)?$/], ['cancel', /^(cancela|cancelar|quita|deten|para)( el temporizador| temporizador| la cuenta atras| la sesion)?$/], ['notes', /^(mis notas|muestra mis notas|ver notas|notas|abre mis notas)$/], ['todos', /^(mis tareas|muestra mis tareas|ver tareas|tareas|que tengo pendiente|pendientes)$/], ['time', /^((?:y |oye |mira |dime |ahora )?(?:que hora (?:es|son|tienes)|a que hora estamos)(?: ahora| ya| mismo| ahi)*|(?:me (?:dices|das|puedes decir) |dime |puedes decirme )?la hora(?: actual)?|hora|hora actual)$/], ['date', /^((?:y |oye |dime |hoy )?(?:que fecha es|que dia es|a que (?:dia )?estamos)(?: hoy)?|fecha|(?:dime )?la fecha(?: de hoy)?|dia de hoy)$/], ['help', /^(ayuda|help|que puedes hacer|comandos|instrucciones|que sabes hacer)$/], ['greet', /^(hola|buenos dias|buenas tardes|buenas noches|hey|ey|saludos|gracias|muchas gracias|como estas|que tal)$/], ['summon', /^(ven|ven aqui|ven a mi mouse|acercate|ven al cursor|aqui|aparece|llamame)$/], ['follow', /^(sigueme|sigue mi mouse|sigue el cursor|acompaname)$/], ['stay', /^(quieto|quedate|deja de seguirme|no me sigas|quedate ahi)$/], ['hide', /^(ocultate|ocultar|escondete)$/]];
+        const patterns = [['pause', /^(pausa|pausar|deten temporalmente)( el temporizador| la cuenta atras| la sesion)?$/], ['resume', /^(reanuda|reanudar|continua|continuar)( el temporizador| la cuenta atras| la sesion)?$/], ['cancel', /^(cancela|cancelar|quita|deten|para)( el temporizador| temporizador| la cuenta atras| la sesion)?$/], ['notes', /^(mis notas|muestra mis notas|ver notas|notas|abre mis notas)$/], ['todos', /^(mis tareas|muestra mis tareas|ver tareas|tareas|que tengo pendiente|pendientes)$/], ['time', /^((?:oye |mira |dime |ahora )?(?:que hora (?:es|son|tienes)|a que hora estamos)(?: ahora| ya| mismo)*|(?:me (?:dices|das|puedes decir) |dime |puedes decirme )?la hora(?: actual)?|hora|hora actual)$/], ['date', /^((?:oye |dime |hoy )?(?:que fecha es|que dia es|a que (?:dia )?estamos)(?: hoy)?|fecha|(?:dime )?la fecha(?: de hoy)?|dia de hoy)$/], ['help', /^(ayuda|help|que puedes hacer|comandos|instrucciones|que sabes hacer)$/], ['greet', /^(hola|buenos dias|buenas tardes|buenas noches|hey|ey|saludos|gracias|muchas gracias|como estas|que tal)$/], ['summon', /^(ven|ven aqui|ven a mi mouse|acercate|ven al cursor|aqui|aparece|llamame)$/], ['follow', /^(sigueme|sigue mi mouse|sigue el cursor|acompaname)$/], ['stay', /^(quieto|quedate|deja de seguirme|no me sigas|quedate ahi)$/], ['hide', /^(ocultate|ocultar|escondete)$/]];
         for (const [type, re] of patterns)
             if (re.test(s))
                 return { type };
@@ -7799,7 +7799,7 @@ var Axx;
             this.sayStatus('');
             let intent = null;
             try {
-                intent = this.attachment ? null : visual || liveContext ? Axx.clockIntent(raw) : Axx.parseIntent(raw);
+                intent = this.attachment ? null : Axx.clockIntent(raw) || (visual || liveContext ? null : Axx.parseIntent(raw));
             }
             catch (e) {
                 const errText = this.error(e);
