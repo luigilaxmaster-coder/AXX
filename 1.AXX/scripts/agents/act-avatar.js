@@ -19,6 +19,9 @@
   const REACTION = {planning: 'thinking', thinking: 'thinking', working: 'working', awaiting_approval: 'approval',
     completed: 'completed', failed: 'error', blocked: 'error'};
   const tick = cb => (document.hidden ? setTimeout(cb, 0) : requestAnimationFrame(cb));
+  // Each portrait holds the page about 0.2 s: while he talks or waits for an answer they wait their turn (15 s at most).
+  const answering = () => { const live = Axx.freefallLive; return !!Axx.companion?.pending || ['starting', 'speaking'].includes(Axx.symbiosis?.reader?.state) || !!live?.active && (live.ownerSpeaking || live.state !== 'listening'); };
+  const quiet = (cb, until = performance.now() + 15000) => (answering() && performance.now() < until ? setTimeout(quiet, 300, cb, until) : tick(cb));
   const userSettings = () => ({...Axx.DEFAULT_SETTINGS, ...(Axx.app?.store?.data?.settings || {})});
   const reduced = look => !!look?.reduce_motion || !!userSettings().reducedMotion || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const int = (v, max) => Math.min(max, Math.max(0, Number.parseInt(v, 10) || 0));
@@ -75,7 +78,7 @@
   function portrait(rawLook, size = 128) {
     const look = normal(rawLook), key = keyOf(look, size);
     if (!cache.has(key)) {
-      const job = queue.then(() => new Promise(resolve => tick(() => {
+      const job = queue.then(() => new Promise(resolve => quiet(() => {
         try {
           const r = stillRenderer(look, size); apply(r, look, true, 1); r.resize();
           r.draw(0);

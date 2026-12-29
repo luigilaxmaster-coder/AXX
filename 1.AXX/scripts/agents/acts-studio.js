@@ -2180,4 +2180,6 @@
     stopComputer: () => { if (state.computerActivity) state.stopComputer?.(); },
     open: () => toggleStudio(true), close: () => toggleStudio(false)};
   void load().catch(() => {});
+  // Opening AXX, this load loses the race with the backend; without a second one the first question paid for all of it.
+  void Axx.app?.bridge?.listen?.('axx-backend-ready', () => { if (!state.acts.length) void load().catch(() => {}); });
 })(window.Axx);

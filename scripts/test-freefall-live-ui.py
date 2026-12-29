@@ -191,6 +191,9 @@ def check_main(page, base):
     # ONE TOUCH: never show "Escuchando" before a real captured frame arrives.
     assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
     assert page.evaluate('() => Axx.freefallLive.capturing') is False
+    # The clock answers by itself, even with a window under assistance; anything else about time goes to the model.
+    assert page.evaluate("() => ['¿Qué hora es?','Que hora es.','oye, ¿qué hora es ahora?','dime la hora','¿Qué día es hoy?','¿a qué estamos hoy?','¿A qué hora es la reunión?','pon un temporizador de una hora','¿qué hora es en Tokio?'].map(q => Axx.clockIntent(q)?.type || null)") == ['time'] * 4 + ['date'] * 2 + [None] * 3
+    assert page.evaluate("() => /^(Son las|Es la) \\d{1,2}:\\d\\d\\s[ap]\\.\\sm\\.$/.test(Axx.companion.runLocal({type: 'time'}))")
     assert not page.locator('#freefall-live-chip').is_visible()  # the open panel already shows the status
     page.click('#ffl-close')
     assert page.locator('#freefall-live-chip').is_visible()  # a hidden panel leaves the chip to reopen it
@@ -505,7 +508,7 @@ def check_main(page, base):
     assert history[:7] == [1200, 'Explícame qué son las mareas', '(Esto quedó sin contestar.)', 'Explícame qué es la gravedad',
                            'La gravedad atrae', 'Explícame por qué llueve tanto', '(Esto quedó sin contestar.)'], history
     # The model is reminded last that nothing was executed, so it cannot answer «ya lo hice» to a misheard order.
-    assert len(history) == 9 and history[7].startswith('Explícame qué es un eclipse') and 'si una herramienta de este turno lo confirmó' in history[8], history
+    assert len(history) == 10 and history[7].startswith('Explícame qué es un eclipse') and history[8].startswith('Ahora es ') and 'si una herramienta de este turno lo confirmó' in history[9], history
     return page.evaluate('() => window.__fflTest.requests.length')
 
 
