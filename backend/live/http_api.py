@@ -401,6 +401,7 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         handler._send_json(200, dive_setup.run_dive_smoke_test(
             live,
             config_path=getattr(handler, 'config_path', None),
+            speech=getattr(handler, 'speech', None),
             run_cloud=run_cloud,
         ))
         return True

@@ -79,6 +79,11 @@ class GroundingServiceTests(unittest.TestCase):
                 wrong = svc.ground(sid, selector='Otra ventana')
                 self.assertEqual(wrong['status'], 'UNKNOWN')
                 self.assertIsNone(wrong.get('point'))
+                self.assertEqual(wrong['ax_rejected'], 'window_mismatch')
+                # A twin higher up in another window does not hide the one in front.
+                twin = {'role': 'Button', 'name': 'Enviar', 'window_id': 99, 'bounds': {'x': 0, 'y': 0, 'width': 80, 'height': 20}}
+                svc.handle_control(sid, {'type': 'context.update', 'context': {'ax_elements': [twin, *CANDIDATES]}})
+                self.assertEqual(svc.ground(sid, selector='el botón Enviar')['point'], {'x': 640, 'y': 360})
                 # Context stays bounded.
                 with self.assertRaises(ValueError):
                     svc.handle_control(sid, {'type': 'context.update', 'context': {'ax_elements': 'bad'}})

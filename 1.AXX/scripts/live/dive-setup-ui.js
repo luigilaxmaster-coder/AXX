@@ -313,7 +313,7 @@
                 <button type="button" class="ds-btn" data-ds-action="test-mic">Probar micrófono</button>
                 <div class="ds-meter" aria-label="Nivel de micrófono"><div class="ds-meter-fill" style="width:${Math.round(state.micLevel * 100)}%"></div></div>
                 <button type="button" class="ds-btn" data-ds-action="test-tts">Escuchar muestra de voz</button>
-                <button type="button" class="ds-btn" data-ds-action="smoke-test" ${state.busy ? 'disabled' : ''}>Probar DIVE ahora</button>
+                <button type="button" class="ds-btn" data-ds-action="smoke-test" title="Hace una pregunta corta al modelo que usa LIVE" ${state.busy ? 'disabled' : ''}>Probar DIVE ahora</button>
               </div>
               ${renderSmokeResult()}
             </section>
@@ -509,7 +509,7 @@
       });
       state.smokeResult = res;
       state.statusMessage = res.ok
-        ? `Prueba DIVE completada en ${res.duration_ms} ms (${res.evidence_tier}).`
+        ? `Prueba terminada en ${(res.duration_ms / 1000).toFixed(1)} s. ` + (res.attention ? `${res.attention} punto${res.attention === 1 ? '' : 's'} por revisar.` : 'Todo respondió.')
         : 'La prueba DIVE detectó un fallo; revisa las etiquetas.';
     } catch (err) {
       state.statusMessage = 'Error en prueba DIVE: ' + (err.message || err);

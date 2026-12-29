@@ -106,6 +106,7 @@ class Task:
         self.allowed = self.hold = False
         self.cancel, self.notes, self.history = threading.Event(), [], [f'Ya hecho antes: {step}' for step in done]
         self.number, self.steps, self.deadline, self.last, self.waiting = 0, [], 0.0, None, False
+        self.verified = False  # the last step was checked on the screen, not only sent
         self.heard = 0  # how many of his notes the model had read when it chose the present steps
 
     # ---------- what the owner says meanwhile ----------
@@ -357,6 +358,7 @@ class Task:
             if result.get('reason') not in ('operation_pending', 'cancelled_before_dispatch') or time.monotonic() > until:
                 break
             time.sleep(.1)
+        self.verified = result.get('verified') is True
         if result.get('executed'):
             return True, 'hecho y comprobado' if result.get('verified') else 'enviado; mira si cambió algo'
         return False, 'no se hizo: ' + str(result.get('error') or result.get('reason') or 'sin motivo')[:200]
@@ -372,6 +374,7 @@ class Task:
         if waiting.get('answer') is not True:
             return False, 'el propietario dijo que no' if waiting.get('answer') is False else 'el propietario no contestó'
         done = (waiting.get('result') or {}).get('executed') is True
+        self.verified = (waiting.get('result') or {}).get('verified') is True
         return done, 'el propietario dijo que sí y se hizo' if done else 'el propietario dijo que sí, pero no se pudo'
 
     # ---------- end ----------
@@ -382,7 +385,7 @@ class Task:
                 session.task = None
             if session.closed:
                 return
-            live._emit(session, 'task_finished', {'ok': ok, 'steps': len(self.steps), 'text': speech or ''})
+            live._emit(session, 'task_finished', {'ok': ok, 'verified': ok and self.verified, 'steps': len(self.steps), 'text': speech or ''})
             if talk:
                 live._request_followup(session, self.instruction, source='model_followup', intent_revision=session.intent_revision, primary=None)
                 return

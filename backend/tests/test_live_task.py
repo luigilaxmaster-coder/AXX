@@ -306,6 +306,13 @@ class LiveTaskTests(unittest.TestCase):
             self.assertFalse(world.finished()['ok'])
 
     def test_without_permission_to_read_the_screen_the_chat_answers(self):
+        with TaskWorld({'done': True, 'say': 'Listo.'}) as world:
+            twin = {**DESTINATION, 'provider_name': 'otra'}
+            world.scope['authorized_destinations'] = [DESTINATION, twin]
+            world.live._live_cloud_access = lambda profile: {DESTINATION['provider_name']: 'REJECTED', 'otra': 'VERIFIED'}
+            self.assertEqual(world.live._task_route(world.session)['provider_name'], 'otra')
+            world.scope['authorized_destinations'] = [DESTINATION]
+            self.assertIsNone(world.live._task_route(world.session))
         for change in ({'send_to_model': False}, {'input': False}, {'authorized_destinations': [{'provider_name': 'ollama', 'model': 'caro'}]}):
             with self.subTest(change=change), TaskWorld() as world:
                 world.scope.update(change)

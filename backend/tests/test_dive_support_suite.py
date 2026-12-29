@@ -312,30 +312,29 @@ def test_protocol_defect_5_para_un_segundo_and_otra_pestana():
     assert rf is not None and rf.get('action') == 'hotkey' and rf.get('keys') == ['Control', 'Tab']
 
 
-def test_voice_self_test_prefers_piper_over_sapi():
-    fake_piper = {
-        'ok': True,
-        'engine': 'piper:es_MX-ald-medium',
-        'voice': 'piper:es_MX-ald-medium',
-        'language': 'es',
-        'mime': 'audio/wav',
-        'audio_base64': 'UklGRg==',
-        'bytes': 64,
-        'latency_ms': 142.0,
-        'external_calls': 0,
-    }
-    with mock.patch.object(dive_setup, '_try_piper_tts_wav', return_value=fake_piper) as m_piper:
-        out = dive_setup.run_voice_self_test(mode='tts', tts_engine='auto')
-    m_piper.assert_called_once()
-    assert out['tts']['engine'] == 'piper:es_MX-ald-medium'
-    assert out['tts']['external_calls'] == 0
+def test_smoke_test_says_what_did_not_answer():
+    asked = []
 
+    class Live:
+        def load_profile(self):
+            return {'setup': {'fast_model': 'gemma4:31b'}}
 
-def test_run_dive_smoke_test_offline_contract():
-    fake_conns = [{'name': 'axx1.1', 'status': 'CONNECTED_VERIFIED', 'http_status': 200}]
-    with mock.patch.object(dive_setup, 'probe_ollama_cloud_connections', return_value=fake_conns):
-        out = dive_setup.run_dive_smoke_test(run_cloud=False)
-    assert out['ok'] is True
-    assert out['run_cloud'] is False
-    ids = {c['id'] for c in out['checks']}
-    assert {'reflex', 'capture_z_order', 'speech', 'antigravity', 'ollama_auth'}.issubset(ids)
+        def _live_cloud_access(self, profile):
+            return {'vieja': 'REJECTED'}
+
+        def reasoner(self, text, decision, context):
+            asked.append(decision)
+            return {'ok': False, 'error': 'BLOCKED_PROVIDER_AUTH', 'model': decision['model']}
+
+    rows = [{'name': 'vieja', 'status': 'AUTH_EXPIRED'}, {'name': 'buena', 'status': 'CONNECTED_VERIFIED'}]
+    with mock.patch.object(dive_setup, 'probe_ollama_cloud_connections', return_value=rows):
+        local = dive_setup.run_dive_smoke_test(Live())
+        assert asked == []  # without permission for the cloud nothing is asked to a model
+        full = dive_setup.run_dive_smoke_test(Live(), run_cloud=True)
+    state = {row['id']: row for row in full['checks']}
+    assert local['evidence_tier'] == full['evidence_tier'] == 'REAL_HOST_LOCAL'
+    assert state['reflex']['status'] == 'OK'
+    assert state['speech']['status'] == 'WARN'
+    assert state['ollama_auth']['status'] == 'WARN' and 'vieja' in state['ollama_auth']['detail']
+    assert state['ollama_answer']['status'] == 'FAIL' and full['ok'] is False
+    assert asked[0]['model'] == 'gemma4:31b' and asked[0]['ollama_access'] == {'vieja': 'REJECTED'}

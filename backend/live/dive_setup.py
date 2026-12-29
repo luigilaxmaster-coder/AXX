@@ -467,272 +467,81 @@ def apply_dive_profile(
     }
 
 
-def _try_piper_tts_wav(phrase: str, *, data_dir: Path | None = None) -> dict[str, Any] | None:
-    """Try synthesizing Spanish WAV via installed local PiperSpeechService (zero downloads)."""
-    t0 = time.perf_counter()
-    base = data_dir
-    if base is None:
-        local = os.environ.get('LOCALAPPDATA') or ''
-        if not local:
-            return None
-        base = Path(local) / 'Axx'
-    if not (base / 'speech' / 'piper').is_dir():
-        return None
-    try:
-        from backend.speech.piper_tts import PiperSpeechService
-        svc = PiperSpeechService(base)
-        if not svc.available:
-            return None
-        models = svc._models()
-        preferred = [
-            'piper:es_MX-ald-medium',
-            'piper:es_ES-carlfm-x_low',
-        ]
-        chosen = next((u for u in preferred if u in models), None)
-        if chosen is None:
-            chosen = next((u for u, meta in models.items() if str(meta[2]).lower().startswith('es')), None)
-        if chosen is None:
-            return None
-        out = svc.synthesize({'text': phrase, 'voice': chosen, 'rate': 0, 'volume': 100})
-        if out and out.get('audio_base64'):
-            return {
-                'ok': True,
-                'engine': chosen,
-                'voice': chosen,
-                'language': out.get('language'),
-                'mime': out.get('mime') or 'audio/wav',
-                'audio_base64': out['audio_base64'],
-                'bytes': int((out.get('evidence') or {}).get('size') or 0),
-                'duration_seconds': out.get('duration_seconds'),
-                'latency_ms': round((time.perf_counter() - t0) * 1000.0, 1),
-                'external_calls': 0,
-            }
-    except Exception:
-        return None
-    return None
+def _ask_live_model(live_service: Any) -> dict[str, Any]:
+    """One short question to the model LIVE really uses, on the connection LIVE would really pick, inside its limits."""
+    from backend.live import unified
+    profile = live_service.load_profile()
+    decision = {'route': 'R1', 'model': unified.UnifiedIntelligencePolicy.from_profile(profile).models['R1'],
+                'ollama_access': live_service._live_cloud_access(profile)}
+    pinned = unified.manual_cloud_name(profile, 'R1')
+    if pinned:
+        decision['provider_name'] = pinned
+    return live_service.reasoner('Di solo la palabra: listo.', decision, {})
 
 
-def _probe_ollama_stream_ttft(config_path: Path, *, model: str = 'gemma4:31b', timeout: float = 12.0) -> dict[str, Any]:
-    """Single tiny streaming TTFT probe against a verified Ollama Cloud connection (never prints secrets)."""
-    import urllib.error
-    import urllib.request
-    if not config_path.is_file():
-        return {'ok': False, 'status': 'MISSING_CONFIG', 'detail': 'No se encontró providers.json.'}
-    try:
-        cfg = json.loads(config_path.read_text(encoding='utf-8-sig'))
-        from backend.inference.vault import CredentialVault
-        vault = CredentialVault(config_path)
-    except Exception as exc:
-        return {'ok': False, 'status': 'CONFIG_ERROR', 'detail': type(exc).__name__}
-
-    # Prefer axx1.1 or first verified non-401 connection (never silently hide axxx3 401 in auth audit).
-    conns = probe_ollama_cloud_connections(config_path, timeout=4.0)
-    verified_names = [c['name'] for c in conns if c.get('status') == 'CONNECTED_VERIFIED']
-    expired_names = [c['name'] for c in conns if c.get('status') == 'AUTH_EXPIRED']
-    if not verified_names:
-        return {
-            'ok': False,
-            'status': 'AUTH_EXPIRED' if expired_names else 'OFFLINE',
-            'detail': f'Sin conexiones verificadas (401 en: {", ".join(expired_names) or "ninguna"}).',
-            'expired_connections': expired_names,
-        }
-    target_name = 'axx1.1' if 'axx1.1' in verified_names else verified_names[0]
-    entry = next((e for e in (cfg.get('providers') or []) if isinstance(e, dict) and e.get('name') == target_name), None)
-    if entry is None:
-        return {'ok': False, 'status': 'MISSING_ENTRY', 'detail': f'Entrada {target_name} ausente.'}
-    key = vault.api_key(entry)
-    if not key:
-        return {'ok': False, 'status': 'MISSING_KEY', 'detail': f'Clave no disponible para {target_name}.'}
-
-    payload = json.dumps({
-        'model': model,
-        'messages': [{'role': 'user', 'content': 'Di solo: listo.'}],
-        'max_tokens': 256,
-        'temperature': 0,
-        'stream': True,
-    }).encode('utf-8')
-    req = urllib.request.Request(
-        'https://ollama.com/v1/chat/completions',
-        data=payload,
-        headers={
-            'Authorization': 'Bearer ' + key,
-            'Content-Type': 'application/json',
-            'Accept': 'text/event-stream',
-        },
-        method='POST',
-    )
-    t0 = time.perf_counter()
-    ttft_ms: float | None = None
-    first_reasoning_ms: float | None = None
-    chunks = 0
-    collected: list[str] = []
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            for raw_line in resp:
-                line = raw_line.decode('utf-8', 'replace').strip()
-                if not line.startswith('data:'):
-                    continue
-                data = line[5:].strip()
-                if data == '[DONE]':
-                    break
-                try:
-                    evt = json.loads(data)
-                except ValueError:
-                    continue
-                delta_obj = (evt.get('choices') or [{}])[0].get('delta') or {}
-                if delta_obj.get('reasoning') and first_reasoning_ms is None:
-                    first_reasoning_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-                delta = delta_obj.get('content') or ''
-                if delta:
-                    if ttft_ms is None:
-                        ttft_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-                    collected.append(delta)
-                    chunks += 1
-                    if chunks >= 4:
-                        break
-        total_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        return {
-            'ok': ttft_ms is not None,
-            'status': 'OK' if ttft_ms is not None else 'EMPTY_STREAM',
-            'connection': target_name,
-            'model': model,
-            'ttft_ms': ttft_ms,
-            'first_reasoning_ms': first_reasoning_ms,
-            'total_ms': total_ms,
-            'reply_preview': ''.join(collected).strip()[:40],
-            'expired_connections': expired_names,
-        }
-    except urllib.error.HTTPError as exc:
-        return {
-            'ok': False,
-            'status': f'HTTP_{exc.code}',
-            'connection': target_name,
-            'model': model,
-            'detail': f'HTTP {exc.code}',
-            'expired_connections': expired_names,
-        }
-    except Exception as exc:
-        return {
-            'ok': False,
-            'status': type(exc).__name__,
-            'connection': target_name,
-            'model': model,
-            'detail': str(exc)[:120],
-            'expired_connections': expired_names,
-        }
-
-
-def run_dive_smoke_test(
-    live_service: Any = None,
-    *,
-    config_path: str | Path | None = None,
-    run_cloud: bool = False,
-) -> dict[str, Any]:
-    """1-click end-to-end smoke check covering REFLEX, Capture Z-order, Speech, Antigravity & optional Cloud TTFT."""
+def run_dive_smoke_test(live_service: Any = None, *, config_path: str | Path | None = None,
+                        speech: Any = None, run_cloud: bool = False) -> dict[str, Any]:
+    """1-click check of what LIVE needs. A check is OK only when the thing itself answered."""
     t0 = time.perf_counter()
     cfg_file = Path(config_path) if config_path else (Path(os.environ.get('LOCALAPPDATA') or '') / 'Axx' / 'providers.json')
     checks: list[dict[str, Any]] = []
 
-    # 1. REFLEX local latency
-    r0 = time.perf_counter()
-    try:
-        from backend.live import protocol
-        rf = protocol.resolve_reflex('abre la otra pestaña')
-        rf_ms = round((time.perf_counter() - r0) * 1000.0, 3)
-        ok_rf = bool(rf and rf.get('action') == 'hotkey' and rf.get('keys') == ['Control', 'Tab'])
-        checks.append({
-            'id': 'reflex',
-            'title': 'REFLEX local',
-            'status': 'OK' if ok_rf else 'FAIL',
-            'latency_ms': rf_ms,
-            'detail': f'{rf.get("keys") if rf else None} en {rf_ms} ms',
-        })
-    except Exception as exc:
-        checks.append({'id': 'reflex', 'title': 'REFLEX local', 'status': 'FAIL', 'latency_ms': None, 'detail': type(exc).__name__})
-
-    # 2. Win32 capture Z-order ownership guard
-    c0 = time.perf_counter()
-    if os.name == 'nt':
+    def check(id_: str, title: str, run: Any) -> None:
+        started = time.perf_counter()
         try:
-            from backend.actions import native_capture
-            user, _ = native_capture._win32_gdi()
-            fg = user.GetForegroundWindow()
-            if fg:
-                prov = native_capture.get_window_provenance(int(fg), user=user)
-                own = native_capture.verify_window_surface_ownership(int(fg), prov['pid'], prov['window_bounds'], user=user)
-                checks.append({
-                    'id': 'capture_z_order',
-                    'title': 'Captura Z-order',
-                    'status': 'OK',
-                    'latency_ms': round((time.perf_counter() - c0) * 1000.0, 1),
-                    'detail': f'visible_ratio={own["visible_ratio"]}, dpi={prov["dpi"]}',
-                })
-            else:
-                checks.append({'id': 'capture_z_order', 'title': 'Captura Z-order', 'status': 'WARN', 'latency_ms': round((time.perf_counter() - c0) * 1000.0, 1), 'detail': 'Sin ventana en primer plano.'})
+            status, detail = run()
         except Exception as exc:
-            checks.append({'id': 'capture_z_order', 'title': 'Captura Z-order', 'status': 'FAIL', 'latency_ms': round((time.perf_counter() - c0) * 1000.0, 1), 'detail': type(exc).__name__})
-    else:
-        checks.append({'id': 'capture_z_order', 'title': 'Captura Z-order', 'status': 'SKIPPED', 'latency_ms': None, 'detail': 'Solo Windows.'})
+            status, detail = 'FAIL', type(exc).__name__
+        checks.append({'id': id_, 'title': title, 'status': status, 'detail': detail,
+                       'latency_ms': round((time.perf_counter() - started) * 1000.0, 1)})
 
-    # 3. Speech readiness (ASR + Piper)
-    sp = _speech_inventory()
-    checks.append({
-        'id': 'speech',
-        'title': 'Voz local (ASR/TTS)',
-        'status': 'OK' if sp.get('faster_whisper') and sp.get('piper') else 'WARN',
-        'latency_ms': None,
-        'detail': f'faster_whisper={sp.get("faster_whisper")}, piper={sp.get("piper")}',
-    })
+    def reflex() -> tuple[str, str]:
+        from backend.live import protocol
+        found = protocol.resolve_reflex('abre la otra pestaña') or {}
+        return ('OK' if found.get('keys') == ['Control', 'Tab'] else 'FAIL'), 'Órdenes que no esperan al modelo'
 
-    # 4. Antigravity CLI
-    a0 = time.perf_counter()
-    try:
-        from backend.convergence.antigravity_adapter import AntigravityAdapter
-        agy = AntigravityAdapter().detect()
-        checks.append({
-            'id': 'antigravity',
-            'title': 'Antigravity CLI',
-            'status': 'OK' if agy.get('installed') else 'WARN',
-            'latency_ms': round((time.perf_counter() - a0) * 1000.0, 1),
-            'detail': 'CLI agy disponible' if agy.get('installed') else 'No instalado',
-        })
-    except Exception as exc:
-        checks.append({'id': 'antigravity', 'title': 'Antigravity CLI', 'status': 'WARN', 'latency_ms': None, 'detail': type(exc).__name__})
+    def capture() -> tuple[str, str]:
+        if os.name != 'nt':
+            return 'SKIPPED', 'Solo Windows.'
+        from backend.actions import native_capture
+        user, _ = native_capture._win32_gdi()
+        window = user.GetForegroundWindow()
+        if not window:
+            return 'WARN', 'Sin ventana en primer plano.'
+        found = native_capture.get_window_provenance(int(window), user=user)
+        own = native_capture.verify_window_surface_ownership(int(window), found['pid'], found['window_bounds'], user=user)
+        return ('OK' if own['z_order_verified'] else 'WARN'), f'{own["visible_ratio"]:.0%} de la ventana a la vista'
 
-    # 5. Ollama Cloud auth / optional streaming TTFT
+    def voice() -> tuple[str, str]:
+        ready = [name for name in ('piper', 'moss') if getattr(getattr(speech, name, None), 'available', False)]
+        return ('OK', 'Voces instaladas: ' + ', '.join(ready)) if ready else ('WARN', 'No hay una voz local instalada.')
+
+    def accounts() -> tuple[str, str]:
+        rows = probe_ollama_cloud_connections(cfg_file)
+        good = [row['name'] for row in rows if row.get('status') == 'CONNECTED_VERIFIED']
+        expired = [row['name'] for row in rows if row.get('status') == 'AUTH_EXPIRED']
+        detail = ('Responde: ' + ', '.join(good)) if good else 'Ninguna conexión respondió'
+        return ('WARN' if expired or not good else 'OK'), detail + ('. Hay que reconectar: ' + ', '.join(expired) if expired else '')
+
+    def answer() -> tuple[str, str]:
+        reply = _ask_live_model(live_service)
+        if not reply.get('ok'):
+            return 'FAIL', f'{reply.get("model")}: {reply.get("error")}'
+        return 'OK', f'{reply["model"]} en {reply["provider_name"]}'
+
+    check('reflex', 'Órdenes directas', reflex)
+    check('capture_z_order', 'Ver la ventana', capture)
+    check('speech', 'Voz', voice)
+    check('ollama_auth', 'Conexiones', accounts)
     if run_cloud:
-        cloud = _probe_ollama_stream_ttft(cfg_file)
-        checks.append({
-            'id': 'ollama_ttft',
-            'title': 'Ollama Cloud TTFT',
-            'status': 'OK' if cloud.get('ok') else 'WARN',
-            'latency_ms': cloud.get('ttft_ms'),
-            'detail': (
-                f'{cloud.get("connection")} / {cloud.get("model")} TTFT {cloud.get("ttft_ms")} ms'
-                + (f' (401 en {", ".join(cloud["expired_connections"])})' if cloud.get('expired_connections') else '')
-                if cloud.get('ok')
-                else str(cloud.get('detail') or cloud.get('status'))
-            ),
-            'meta': cloud,
-        })
-    else:
-        conns = probe_ollama_cloud_connections(cfg_file)
-        ok_n = sum(1 for c in conns if c.get('status') == 'CONNECTED_VERIFIED')
-        exp = [c['name'] for c in conns if c.get('status') == 'AUTH_EXPIRED']
-        checks.append({
-            'id': 'ollama_auth',
-            'title': 'Ollama Cloud Auth',
-            'status': 'OK' if ok_n > 0 else 'WARN',
-            'latency_ms': None,
-            'detail': f'{ok_n} verificada(s)' + (f', 401 en {", ".join(exp)}' if exp else ''),
-        })
-
-    overall_ok = all(c['status'] != 'FAIL' for c in checks)
+        check('ollama_answer', 'Respuesta del modelo', answer)
+    answered = any(row['id'] == 'ollama_answer' and row['status'] == 'OK' for row in checks)
     return {
-        'ok': overall_ok,
+        'ok': all(row['status'] != 'FAIL' for row in checks),
+        'attention': sum(row['status'] in ('WARN', 'FAIL') for row in checks),
         'duration_ms': round((time.perf_counter() - t0) * 1000.0, 1),
         'run_cloud': bool(run_cloud),
-        'evidence_tier': 'REAL_HOST_PLUS_PROVIDER' if run_cloud else 'REAL_HOST_LOCAL',
+        'evidence_tier': 'REAL_HOST_PLUS_PROVIDER' if answered else 'REAL_HOST_LOCAL',
         'checks': checks,
     }
 
@@ -743,9 +552,8 @@ def run_voice_self_test(
     input_device: str | None = None,
     tts_engine: str | None = None,
     phrase: str = 'Hola, AXX DIVE está listo para escucharte.',
-    piper_data_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Non-destructive microphone RMS check and/or local Spanish Piper TTS sample (SAPI fallback only)."""
+    """Non-destructive microphone RMS check and/or local TTS sample generation."""
     result: dict[str, Any] = {'mode': mode, 'mic': None, 'tts': None}
 
     if mode in ('mic', 'both'):
@@ -788,12 +596,6 @@ def run_voice_self_test(
             result['mic'] = {'ok': False, 'detail': f'{type(exc).__name__}: {str(exc)[:140]}'}
 
     if mode in ('tts', 'both'):
-        # Prefer installed Spanish Piper voice (0 downloads, zero English SAPI accent).
-        if (tts_engine or 'auto') in ('auto', 'piper', ''):
-            piper_out = _try_piper_tts_wav(phrase, data_dir=piper_data_dir)
-            if piper_out is not None:
-                result['tts'] = piper_out
-                return result
         t0 = time.perf_counter()
         try:
             from backend.speech import windows_tts

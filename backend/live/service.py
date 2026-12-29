@@ -2823,7 +2823,7 @@ class LiveService:
                     return {'ok': False, 'ignored': 'stale_tts_generation'}
                 elapsed = message.get('first_audio_ms')
                 if isinstance(elapsed, (int, float)) and math.isfinite(elapsed) and 0 <= elapsed <= 60000:
-                    self.metric('voice_to_first_audio_ms', float(elapsed))
+                    self.metric('tts_text_to_audio_ms', float(elapsed))
                     session.metrics_local['last_first_audio_ms'] = float(elapsed)
                 self._emit(session, 'tts.started', {'tts_generation': session.tts_generation,
                                                     'first_audio_ms': elapsed})
@@ -4170,8 +4170,9 @@ class LiveService:
         self._sync_intent_revision(session, update)
         self._contextualize_update(session, update)
         latency = (now - first_voice_at) * 1000.0 if first_voice_at else 0.0
-        self.metric('voice_to_transcript_ms', latency)
-        self.metric('voice_to_intent_ms', latency)
+        if not from_control:  # a typed order has no voice to measure
+            self.metric('voice_to_transcript_ms', latency)
+            self.metric('voice_to_intent_ms', latency)
         utterance['final_asr_ms'] = asr_ms
         session.last_final_text = text
         session.vad.set_partial_text(text)
@@ -4542,7 +4543,9 @@ class LiveService:
             choices = [(manual['provider_name'], manual['model'])]
         else:
             preferred = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).models['R1']
-            choices = [(name, model) for model in dict.fromkeys((preferred, *TASK_MODELS)) for name, known in allowed if known == model]
+            access = self._live_cloud_access(session.profile)
+            choices = [(name, model) for model in dict.fromkeys((preferred, *TASK_MODELS)) for name, known in allowed
+                       if known == model and access.get(name) != 'REJECTED']
         return next(({'provider_name': name, 'model': model} for name, model in choices if (name, model) in allowed), None)
 
     def _start_task(self, session: LiveSession, text: str, *, done: tuple[str, ...] = (), by_model: bool = False) -> bool:
@@ -6231,24 +6234,26 @@ class LiveService:
         ax_present = bool(isinstance(context.get('ax_elements'), list) and context['ax_elements'])
         ax_missed = False
         if selector and isinstance(context.get('ax_elements'), list):
-            match = proto.match_ax_element(selector, context['ax_elements'])
-            if match:
+            current = context.get('current_window') if isinstance(context.get('current_window'), dict) else {}
+            here = [e for e in context['ax_elements'] if not isinstance(e, dict)
+                    or None in (current.get('window_id'), e.get('window_id'))
+                    or str(e['window_id']) == str(current['window_id'])]
+            # The window in front is searched first: a better match in another one must not hide its control.
+            match = proto.match_ax_element(selector, here)
+            if not match and proto.match_ax_element(selector, context['ax_elements']):
+                result['ax_rejected'] = 'window_mismatch'
+                ax_blocked = True
+            elif match:
                 candidate = match.get('candidate') if isinstance(match.get('candidate'), dict) else {}
-                current = context.get('current_window') if isinstance(context.get('current_window'), dict) else None
-                if (current and current.get('window_id') is not None and candidate.get('window_id') is not None
-                        and str(current.get('window_id')) != str(candidate.get('window_id'))):
-                    result['ax_rejected'] = 'window_mismatch'
-                    ax_blocked = True
-                else:
-                    result.update({'status': 'FOUND', 'source': 'ax_match',
-                                   'point': match['point'], 'confidence': match['confidence'],
-                                   'label': match.get('label'), 'target': candidate,
-                                   'role': match.get('role')})
-                    if candidate.get('observation_id'):
-                        result['observation_id'] = str(candidate['observation_id'])
-                    if candidate.get('window_id') is not None:
-                        result['window_id'] = candidate['window_id']
-                    ax_matched = True
+                result.update({'status': 'FOUND', 'source': 'ax_match',
+                               'point': match['point'], 'confidence': match['confidence'],
+                               'label': match.get('label'), 'target': candidate,
+                               'role': match.get('role')})
+                if candidate.get('observation_id'):
+                    result['observation_id'] = str(candidate['observation_id'])
+                if candidate.get('window_id') is not None:
+                    result['window_id'] = candidate['window_id']
+                ax_matched = True
         ax_missed = bool(selector and ax_present and not ax_matched and not ax_blocked)
         if ax_missed:
             result['stale_context_suppressed'] = True
