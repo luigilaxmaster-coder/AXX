@@ -2017,7 +2017,12 @@
     document.body.append(liveDock);
     return liveDock;
   }
-  let ambientInFlight = false;
+  let ambientInFlight = false, ambientAgain = false;
+  // What has just happened may be missing from the answer already on its way: ask once more when it arrives.
+  async function pollAmbientNow() {
+    if (ambientInFlight) { ambientAgain = true; return; }
+    await pollAmbientRuntime();
+  }
   async function pollAmbientRuntime() {
     // One poll at a time: a slow backend or native call must not pile up a request every 450 ms.
     if (document.hidden || Axx.designLabPreview || ambientInFlight) return;
@@ -2029,7 +2034,9 @@
       if (window.__TAURI__?.core?.invoke) {
         // Real cursors keep the click-through overlay up even when no mission glow is shown ('cursor' state).
         const cursorsOnly = Array.isArray(snap.cursors) && snap.cursors.length && (!snap.state || snap.state === 'idle');
-        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(cursorsOnly ? {...snap, state: 'cursor'} : snap)}).catch(() => {});
+        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(cursorsOnly
+          // Newest first: the overlay goes to the monitor where AXX is acting now.
+          ? {...snap, state: 'cursor', spatial_anchor: snap.spatial_anchor || {x: snap.cursors[0].x, y: snap.cursors[0].y}} : snap)}).catch(() => {});
       }
       const mode = snap.visual_mode || 'ambient';
       const dock = ensureLiveDock();
@@ -2074,12 +2081,12 @@
           if (state.actStates[aid] !== (it.state || 'working')) { state.actStates[aid] = it.state || 'working'; markCard(aid, state.actStates[aid]); }
         }
       }
-      const nextIdle = (!snap.state || snap.state === 'idle') && !(Array.isArray(snap.cursors) && snap.cursors.length);
-      if (nextIdle !== lastPollWasIdle) {
-        lastPollWasIdle = nextIdle;
-        scheduleAmbientPoll();
-      }
-    } catch {} finally { ambientInFlight = false; }
+      lastPollWasIdle = (!snap.state || snap.state === 'idle') && !(Array.isArray(snap.cursors) && snap.cursors.length);
+    } catch {} finally {
+      ambientInFlight = false;
+      if (ambientAgain) { ambientAgain = false; void pollAmbientRuntime(); }
+      scheduleAmbientPoll();
+    }
   }
   // Time-delta damped spring for spatial Act avatar motion; stops RAF completely when settled or reducedMotion.
   let springRaf = 0, springState = {x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, lastTs: 0};
@@ -2125,17 +2132,22 @@
     };
     if (!springRaf) springRaf = requestAnimationFrame(step);
   }
-  let ambientTimer = null;
+  let ambientTimer = null, ambientEvery = 0;
   let lastPollWasIdle = true;
   function scheduleAmbientPoll() {
+    // During LIVE AXX may act at any moment, and its cursor has to be there in time.
+    const every = lastPollWasIdle && !Axx?.freefallLive?.active ? 2000 : 450;
+    if (ambientTimer && every === ambientEvery) return;
+    ambientEvery = every;
     if (ambientTimer) clearInterval(ambientTimer);
     if (typeof window !== 'undefined' && typeof Axx?.backendRequest === 'function') {
       ambientTimer = setInterval(() => {
         if (!document.hidden) void pollAmbientRuntime();
-      }, lastPollWasIdle ? 2000 : 450);
+      }, every);
     }
   }
   document.addEventListener?.('visibilitychange', scheduleAmbientPoll);
+  window.addEventListener?.('axx-live-state', scheduleAmbientPoll);
   scheduleAmbientPoll();
   Axx.ambient = {
     snapshot: () => structuredClone(ambientSnapshot),
@@ -2149,7 +2161,7 @@
     redo: () => api('POST', 'ambient/redo', {}),
     batchActs: payload => api('POST', 'ambient/batch-acts', payload || {}),
     command: text => api('POST', 'ambient/command', {text}),
-    pollNow: pollAmbientRuntime,
+    pollNow: pollAmbientNow,
   };
   Axx.acts = {load, mentioned, findAllMentions, runTeamFromChat, chatAs, computerTask, presence, presenceBox, lookImg, get acts() { return state.acts; }, chooseForChat,
     get computerActivity() { return state.computerActivity ? {...state.computerActivity} : null; },
