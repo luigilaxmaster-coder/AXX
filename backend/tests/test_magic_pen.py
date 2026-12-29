@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from PIL import Image
 from backend.magic_pen import MagicPenService, validate_selection, write_json, physical_dpi_context, monitors
+from backend.provider_capabilities import CAPABILITIES
 
 
 class MagicPenTests(unittest.TestCase):
@@ -153,7 +154,7 @@ class MagicPenTests(unittest.TestCase):
                  'free_confirmed': False, 'billing_allowed': False, 'capabilities': ['vision']}]}
         self.service.adapter = Adapter()
         self.assertEqual(self.service.capabilities()['vision'], [{'name': 'authorized', 'model': 'vision', 'protocol': 'openai', 'spatial_3d': False, 'efforts': [],
-            'aptitude': {'vision': 'declarado', 'json_estricto': 'sin_datos', 'scene_3d': 'sin_datos', 'diagram_2d': 'sin_datos', 'explicacion': 'sin_datos'}}])
+            'aptitude': {**dict.fromkeys(CAPABILITIES, 'sin_datos'), 'vision': 'declarado'}}])
 
     def test_late_response_keeps_original_selection_and_never_sends_ink(self):
         entered, release = threading.Event(), threading.Event()

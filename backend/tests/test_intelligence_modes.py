@@ -35,7 +35,7 @@ class IntelligenceModesTests(unittest.TestCase):
         self.profile.save({'preference': 'economy'}, self.config)
         self.assertEqual(self.profile.public(self.config)['preference'], 'economy')
         ids = [p['id'] for p in self.profile.public(self.config)['preferences']]
-        self.assertEqual(ids[:1] + ids[-2:], ['auto', 'economy', 'manual'])
+        self.assertEqual(ids[:1] + ids[-3:], ['auto', 'economy', 'private_local', 'manual'])
 
     def test_economy_puts_the_free_local_route_first(self):
         self.assertEqual(self.first('economy')['provider_name'], 'local')
