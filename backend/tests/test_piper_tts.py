@@ -81,6 +81,10 @@ class PiperSpeechTests(unittest.TestCase):
             self.assertEqual(audio.getsampwidth(), 2)
         self.assertEqual(result['engine'], 'piper-onnx')
         self.assertFalse(result['playback_verified'])
+        # Nobody spoke for a while: the loaded voice leaves memory, and comes back when it is needed.
+        service._rest()
+        self.assertFalse(service.status()['ready'])
+        self.assertTrue(service.synthesize({'voice': uri, 'text': 'Hola otra vez, soy Axx.'})['audio_base64'])
 
     def test_interrupting_a_phrase_drops_its_sound_and_keeps_the_voice_loaded(self):
         script = ("import base64,io,json,sys,time,wave\n"

@@ -389,8 +389,8 @@ cállate|pause
 cancela|pause
 cancela eso|pause
 olvídalo|pause
-sigue|
-continúa|
+sigue|go_on
+continúa|go_on
 dale|
 ok|
 gracias|

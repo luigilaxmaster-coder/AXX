@@ -190,6 +190,8 @@
     };
 
     launch.addEventListener('click', () => { void toggle(); });
+    // His hand is on the way to the button: the voice starts loading now.
+    launch.addEventListener('pointerenter', warmVoice);
     chip.addEventListener('click', () => show());
     S.ui.close.addEventListener('click', () => hidePanel());
     S.ui.interrupt.addEventListener('click', () => interrupt());
@@ -668,6 +670,13 @@
   function liveVoice() {
     const chosen = Axx.symbiosis?.reader?.voiceURI || '';
     return Axx.nativeVoice?.resolveLiveVoice?.(chosen, true) || chosen;
+  }
+
+  // Loads the voice unless it was asked for a moment ago; the backend lets it go after 20 quiet minutes.
+  function warmVoice() {
+    if (now() - (S.voiceWarmAt ?? -Infinity) < 600000) return;
+    S.voiceWarmAt = now();
+    try { Axx.nativeVoice?.prepareVoice?.(liveVoice()); } catch {}
   }
 
   // The short words LIVE says first are made once, while nobody talks; afterwards they sound at once.
@@ -1581,6 +1590,7 @@
         S.local.voiceOnsetAt = S.local.voiceOnsetAt || now();
         S.ownerSpeaking = true;
         if (S.cut) S.cut.heard = true;
+        warmVoice();
         clearTimeout(S.actionLead);
         setTranscript('', '');
         setState('listening', event.during_tts ? 'Te escucho durante la respuesta…' : 'Te escucho…');
@@ -2107,7 +2117,7 @@
       if (typeof Axx.prepareSpeechAudio === 'function') {
         try { const warm = Axx.prepareSpeechAudio(); warm?.catch?.(() => {}); } catch {}
       }
-      try { const warmVoice = Axx.nativeVoice?.prepareVoice?.(liveVoice()); warmVoice?.catch?.(() => {}); } catch {}
+      warmVoice();
       const started = await request('POST', '/axx-api/live/session/start', startBody);
       if (epoch !== S.lifecycle) {
         if (started?.session?.live_session_id) void request('POST', '/axx-api/live/session/stop', { live_session_id: started.session.live_session_id, reason: 'cancelled_start' }).catch(() => {});

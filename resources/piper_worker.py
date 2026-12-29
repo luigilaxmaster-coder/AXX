@@ -31,6 +31,10 @@ def _bounded(request, key, low, high):
 
 def main():
     directory = Path(sys.argv[1])
+    if os.name == 'nt':
+        # The voice he is hearing goes before background work.
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x8000)
     loaded = {}
     print('{"ready":true}', flush=True)
     for line in sys.stdin:

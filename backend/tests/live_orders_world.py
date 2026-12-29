@@ -141,7 +141,7 @@ class World:
         self.live.stop_session(sid)
         out = list(self.done)
         if 'followup_requested' in heard:
-            out.append('model')
+            out.append('go_on' if any(e['type'] == 'followup_requested' and e.get('source') == 'continue' for e in self.events) else 'model')
         if 'paused' in heard or 'work_cancelled' in heard:
             out.append('pause')
         if 'clarification_required' in heard:

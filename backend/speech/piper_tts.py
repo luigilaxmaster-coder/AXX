@@ -37,6 +37,7 @@ MODELS = {
     'piper:es_MX-ald-medium': ('es_MX-ald-medium', 'Piper · México · Ald · media', 'es-MX'),
 }
 MAX_AUDIO = 12 * 1024 * 1024
+IDLE_SECONDS = 20 * 60
 MAX_DISK_CACHE = 32 * 1024 * 1024
 MAX_DISK_CACHE_FILES = 256
 
@@ -82,6 +83,7 @@ class PiperSpeechService:
         self._last_error = None
         self._cancelled = threading.Event()
         self._audio_cache = {}
+        self._idle = None
 
     def _models(self):
         if not self.python.is_file() or not self.script.is_file():
@@ -132,7 +134,20 @@ class PiperSpeechService:
                     except (OSError, ValueError): pass
 
     def close(self):
+        if self._idle: self._idle.cancel()
         self._stop()
+
+    def _rest_later(self):
+        # The loaded voice holds memory: it stays through a conversation and leaves once nobody uses it.
+        if self._idle: self._idle.cancel()
+        self._idle = threading.Timer(IDLE_SECONDS, self._rest)
+        self._idle.daemon = True
+        self._idle.start()
+
+    def _rest(self):
+        if self._busy.acquire(blocking=False):
+            try: self._stop()
+            finally: self._busy.release()
 
     def cancel_active(self):
         if not self._busy.locked():
@@ -229,6 +244,9 @@ class PiperSpeechService:
                 with self._busy:
                     self._cancelled.clear()
                     self._request(uri)
+                    # The first phrase also loads the phonemizer and the sound filters: pay for that now, not when he waits.
+                    self._process_expressive_piper(uri, 'Hola, ¿qué tal?', 0, 100)
+                    self._rest_later()
             except SpeechError as error:
                 with self._lock: self._last_error = str(error)
             finally:
@@ -458,4 +476,5 @@ class PiperSpeechService:
         except (ValueError, KeyError, wave.Error):
             raise SpeechError('PROCESS_FAILURE', 'Piper devolvió audio inválido') from None
         finally:
+            self._rest_later()
             self._busy.release()
