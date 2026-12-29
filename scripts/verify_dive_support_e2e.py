@@ -75,6 +75,18 @@ window.Axx = {{
     if (path.endsWith('/profiles')) return {{ profiles: window.__MOCK_PROFILES__ }};
     if (path.endsWith('/diagnose-repair')) return window.__MOCK_DIAG__;
     if (path.endsWith('/apply')) return {{ ok: true, applied: true, applied_changes: ['live.profile', 'intelligence_profile'] }};
+    if (path.endsWith('/auto-configure')) return {{ ok: true, saved: true, fast_voice: true, bridge_phrases_preserved: true, voice_pipeline_synced: true, optimal_combination: {{
+      profile_id: 'recommended', fast_voice: true, bridge_phrases_preserved: true,
+      tts_engine: 'piper', tts_voice: 'piper:es_MX-ald-medium', asr_engine: 'faster_whisper',
+      fast_direct_model: 'gemma4:31b', fast_tools_model: 'glm-5.3-flash',
+      vision_model: 'gemma4:31b', reasoning_model: 'mimo-v2.6-pro',
+      mcp_compatible_templates: ['google_workspace_mcp', 'github_mcp', 'obsidian_mcp', 'figma_mcp', 'notion_mcp', 'blender_mcp', 'custom_http_mcp', 'custom_stdio_mcp']
+    }}, evaluation: {{ voice_external: new Array(13).fill({{}}) }}, smoke_test: {{ ok: true, attention: 0, duration_ms: 48.2, evidence_tier: 'MOCK', checks: [
+      {{ id: 'reflex', title: 'Órdenes directas', status: 'OK', latency_ms: 0.19, detail: 'simulado' }},
+      {{ id: 'capture_z_order', title: 'Ver la ventana', status: 'OK', latency_ms: 28.0, detail: 'simulado' }},
+      {{ id: 'speech', title: 'Voz', status: 'OK', latency_ms: 0.4, detail: 'Voces instaladas: piper' }},
+      {{ id: 'ollama_auth', title: 'Conexiones', status: 'OK', latency_ms: 120.0, detail: 'simulado' }}
+    ] }} }};
     if (path.endsWith('/smoke-test')) return {{ ok: true, attention: 1, duration_ms: 412.5, evidence_tier: 'MOCK', checks: [
       {{ id: 'reflex', title: 'Órdenes directas', status: 'OK', latency_ms: 0.1, detail: 'simulado' }},
       {{ id: 'ollama_auth', title: 'Conexiones', status: 'WARN', latency_ms: 300, detail: 'simulado' }}
@@ -118,6 +130,16 @@ window.Axx = {{
         custom_path = shots_dir / 'dive-custom-profile.png'
         page.screenshot(path=str(custom_path))
         summary['screenshots'].append(str(custom_path))
+
+        # Auto-configure, test, and save flow
+        page.evaluate("() => window.Axx.diveSetup.open({ theme: 'dark', tab: 'setup' })")
+        page.wait_for_selector('[data-ds-action="auto-configure"]', timeout=3000)
+        page.click('[data-ds-action="auto-configure"]')
+        page.wait_for_selector('[data-testid="dive-auto-summary"]', timeout=5000)
+        page.wait_for_timeout(150)
+        auto_path = shots_dir / 'dive-setup-auto.png'
+        page.screenshot(path=str(auto_path))
+        summary['screenshots'].append(str(auto_path))
 
         # Apply action
         page.click('[data-ds-action="apply"]')

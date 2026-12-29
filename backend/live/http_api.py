@@ -118,6 +118,18 @@ def get(handler: Any, path: str) -> bool:
         _query(handler, set())
         handler._send_json(200, dive_setup.list_dive_profiles())
         return True
+    if path == '/axx-api/live/dive-setup/evaluate':
+        query = _query(handler, {'probe'})
+        runtime = _runtime(handler)
+        hub = getattr(runtime, 'convergence', None) if runtime is not None else None
+        handler._send_json(200, dive_setup.evaluate_dive_stack(
+            live,
+            convergence_hub=hub,
+            mcp_host=getattr(handler, 'mcp_host', None),
+            config_path=getattr(handler, 'config_path', None),
+            probe_network=query.get('probe', '0') in ('1', 'true'),
+        ))
+        return True
     if path == '/axx-api/live/status':
         query = _query(handler, {'live_session_id', 'conversation_id'})
         if query.get('live_session_id'):
@@ -400,6 +412,23 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
             raise ValueError('run_cloud debe ser booleano.')
         handler._send_json(200, dive_setup.run_dive_smoke_test(
             live,
+            config_path=getattr(handler, 'config_path', None),
+            speech=getattr(handler, 'speech', None),
+            run_cloud=run_cloud,
+        ))
+        return True
+    if path == '/axx-api/live/dive-setup/auto-configure':
+        if set(body) - {'run_cloud'}:
+            raise ValueError('Parámetros de auto-configuración no admitidos.')
+        run_cloud = body.get('run_cloud', False)
+        if type(run_cloud) is not bool:
+            raise ValueError('run_cloud debe ser booleano.')
+        runtime = _runtime(handler)
+        handler._send_json(200, dive_setup.auto_configure_test_and_save(
+            live,
+            intelligence_profile=getattr(runtime, 'intelligence_profile', None) if runtime is not None else None,
+            convergence_hub=getattr(runtime, 'convergence', None) if runtime is not None else None,
+            mcp_host=getattr(handler, 'mcp_host', None),
             config_path=getattr(handler, 'config_path', None),
             speech=getattr(handler, 'speech', None),
             run_cloud=run_cloud,

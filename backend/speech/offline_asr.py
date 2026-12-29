@@ -22,6 +22,14 @@ import uuid
 from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
 from .windows_tts import SpeechError
 from . import dictation_models
+try:
+    from .dominican_asr_lexicon import (
+        DOMINICAN_VOICE_CONTEXT as _DOMINICAN_VOICE_CONTEXT,
+        normalize_dominican_transcript as _normalize_dominican_transcript,
+    )
+except Exception:  # pragma: no cover - optional fallback for stripped workers
+    _DOMINICAN_VOICE_CONTEXT = None
+    _normalize_dominican_transcript = None
 
 SNAPSHOT = 'd90ca5fe260221311c53c58e660288d3deb8d356'
 MAX_AUDIO = 1400 * 1024
@@ -30,7 +38,7 @@ MAX_SECONDS = 60
 MAX_WORKER_OUTPUT = 256 * 1024
 MAX_REQUEST_IDS = 4096
 AUTO_REQUEST_PREFIX = 'asr-auto-'
-VOICE_CONTEXT = (
+VOICE_CONTEXT = _DOMINICAN_VOICE_CONTEXT or (
     'Axx, Axxmorcito, Piper, MOSS, Spotify, Google Chrome, Excel, Calculadora, YouTube, '
     'ChatGPT, Obsidian, WhatsApp, Telegram, Discord, Visual Studio Code, Blender. '
     'Órdenes en español dominicano: abre Chrome, abre Excel, abre la calculadora, cierra Chrome, '
@@ -82,6 +90,8 @@ def _normalize_spanish_transcript(text: str) -> str:
     if not text:
         return text
     cleaned = re.sub(r'\s+', ' ', text).strip()
+    if _normalize_dominican_transcript is not None:
+        cleaned = _normalize_dominican_transcript(cleaned)
     for pattern, replacement in SPANISH_CORRECTIONS:
         cleaned = pattern.sub(replacement, cleaned)
     return cleaned

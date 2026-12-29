@@ -25,6 +25,7 @@ from .a2a_bridge import A2ABridge
 from .act_capabilities import resolve_act_capabilities
 from .antigravity_adapter import AntigravityAdapter
 from .artifact_contract import UniversalArtifactRegistry
+from .ecosystem_bundle import build_ecosystem_snapshot, ensure_default_act_voices
 from .capability_registry import CapabilityGraph, UniversalCapabilityRegistry
 from .cost_ledger import CostLedger
 from .creative_workflows import CreativePipelineOrchestrator
@@ -178,6 +179,12 @@ class UniversalConvergenceHub:
 
     def create_space_from_template(self, template_id: str, *, name: str | None = None) -> dict[str, Any]:
         return instantiate_template(template_id, name=name, spaces_service=getattr(self.rt, 'spaces', None))
+
+    def ecosystem_snapshot(self, *, mcp_host: Any = None, config_path: str | Path | None = None, probe_network: bool = False) -> dict[str, Any]:
+        return build_ecosystem_snapshot(self, mcp_host=mcp_host, config_path=config_path, probe_network=probe_network)
+
+    def sync_default_act_voices(self, *, force: bool = False) -> dict[str, Any]:
+        return ensure_default_act_voices(self.voice, force=force)
 
     def close(self) -> None:
         for svc in (
