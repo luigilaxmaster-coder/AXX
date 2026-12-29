@@ -46,10 +46,83 @@ FIXTURE_JS = r"""() => {
     { capability_id:'device:companion', provider_id:'companion', category:'devices', title:'Android Companion', description:'Sincronización cifrada y control remoto desde el móvil', transport:'cua_driver', health_status:'connected', native_vs_tool:'tool_adapter', latency_ms_estimate:140, input_modalities:['text','audio'], output_modalities:['structured'], permissions:['mobile:read'], auth_mode:'pairing_token', verification_criteria:'paired_v1', schema_sha256:'2468ace013579bdf', icon:{id:'brand-companion', color:'teal'} },
     { capability_id:'app:notion', provider_id:'notion', category:'applications', title:'Notion Workspace', description:'Páginas, bases de datos y documentación compartida', transport:'rest_openapi', health_status:'available', native_vs_tool:'tool_adapter', latency_ms_estimate:310, input_modalities:['text'], output_modalities:['structured'], permissions:['read_content'], auth_mode:'oauth', verification_criteria:'oauth_ready', schema_sha256:'0987654321fedcba', icon:{id:'brand-notion', color:'graphite'} },
   ];
+  const googleState = {
+    connected: false,
+    email: '',
+    client_id_configured: true,
+    unlocked_capabilities: [],
+    auth_mechanism: 'oauth2_pkce_loopback',
+    vault_protected: true,
+  };
+  const mcpConns = [
+    {
+      id: 'mcp_local_1',
+      name: 'Obsidian Local MCP',
+      transport: 'streamable_http',
+      endpoint: 'http://127.0.0.1:27123/mcp',
+      status: 'connected',
+      tools: [
+        { id: 'obs_search', name: 'search_notes', enabled: true, read_only: true },
+        { id: 'obs_read', name: 'read_note', enabled: true, read_only: true },
+      ],
+    },
+  ];
+  const mcpTemplates = [
+    { id: 'google_workspace_mcp', title: 'Google Workspace MCP', transport: 'streamable_http', url: '', use_google_auth: true, icon_id: 'brand-gemini', icon_color: 'ocean' },
+    { id: 'github_mcp', title: 'GitHub MCP', transport: 'streamable_http', url: 'https://api.githubcopilot.com/mcp/', use_google_auth: false, icon_id: 'brand-github', icon_color: 'obsidian' },
+    { id: 'obsidian_mcp', title: 'Obsidian Local MCP', transport: 'streamable_http', url: 'http://127.0.0.1:27123/mcp', use_google_auth: false, icon_id: 'brand-obsidian', icon_color: 'violet' },
+    { id: 'custom_http_mcp', title: 'MCP HTTP Remoto', transport: 'streamable_http', url: '', use_google_auth: false, icon_id: 'bolt', icon_color: 'indigo' },
+    { id: 'custom_stdio_mcp', title: 'MCP Local (.exe)', transport: 'stdio', command: '', use_google_auth: false, icon_id: 'cpu', icon_color: 'teal' },
+  ];
   Axx.backendRequest = async (method, path, body) => {
     if (method === 'POST') window.__ucPosts.push({ path, body });
     if (path.endsWith('/convergence/overview')) {
-      return { total_capabilities: caps.length, extensions_installed: 2, openapi_specs: 1, a2a_agents: 1, cost_ledger: { total_actual_or_estimated_usd: 0.0 } };
+      return { total_capabilities: caps.length, extensions_installed: 2, openapi_specs: 1, a2a_agents: 1, google_oauth: googleState, cost_ledger: { total_actual_or_estimated_usd: 0.0 } };
+    }
+    if (path.endsWith('/convergence/google/status')) return googleState;
+    if (path.endsWith('/convergence/google/start')) {
+      googleState.connected = true;
+      googleState.email = 'luigi@gmail.com';
+      googleState.unlocked_capabilities = ['google:workspace', 'google:gmail', 'google:drive', 'google:calendar'];
+      return { started: true, auth_url: 'https://accounts.google.com/o/oauth2/v2/auth?mock=1' };
+    }
+    if (path.endsWith('/convergence/google/disconnect')) {
+      googleState.connected = false;
+      googleState.email = '';
+      return { disconnected: true };
+    }
+    if (path.endsWith('/convergence/mcp/overview')) {
+      return { host_available: true, connections: mcpConns, templates: mcpTemplates, google_auth_available: googleState.connected };
+    }
+    if (path.endsWith('/convergence/mcp/quick-connect')) {
+      mcpConns.unshift({ id: 'mcp_new', name: body.name, transport: body.transport, endpoint: body.url || body.command, status: 'connected', tools: [{ id: 'g_list', name: 'list_files', enabled: true, read_only: true }] });
+      return { id: 'mcp_new', status: 'connected', tools_discovered: 1, used_google_auth: Boolean(body.use_google_auth) };
+    }
+    if (path.endsWith('/convergence/mcp/tool-toggle')) {
+      for (const c of mcpConns) {
+        const t = (c.tools || []).find(x => x.id === body.tool_id);
+        if (t) t.enabled = Boolean(body.enabled);
+      }
+      return { updated: true };
+    }
+    if (path.endsWith('/convergence/discover/local')) {
+      return {
+        duration_ms: 42,
+        summary: { running: 2, installed: 2, vaults: 1, mcp_servers: mcpConns.length },
+        items: [
+          { id: 'local:ollama', kind: 'loopback_http', title: 'Ollama Local', category: 'intelligence', endpoint_url: 'http://127.0.0.1:11434/v1', icon_id: 'brand-ollama', icon_color: 'obsidian', status: 'running', latency_ms: 11 },
+          { id: 'local:comfyui', kind: 'loopback_http', title: 'ComfyUI Local', category: 'creative', endpoint_url: 'http://127.0.0.1:8188', icon_id: 'brand-comfyui', icon_color: 'rose', status: 'running', latency_ms: 18 },
+          { id: 'bin:blender', kind: 'local_binary', title: 'Blender 4.2', category: 'spatial', endpoint_url: 'C:\\Blender\\blender.exe', icon_id: 'brand-blender', icon_color: 'coral', status: 'installed', latency_ms: 0 },
+          { id: 'obsidian:main', kind: 'obsidian_vault', title: 'Obsidian · AXX Notes', category: 'knowledge', endpoint_url: 'C:\\Vaults\\Notes', icon_id: 'brand-obsidian', icon_color: 'violet', status: 'installed', latency_ms: 0 },
+        ],
+      };
+    }
+    if (path.endsWith('/convergence/connections/credentials')) {
+      const t = caps.find(x => x.capability_id === body.capability_id);
+      if (t) {
+        t.compatibility = Object.assign({}, t.compatibility, { has_credential: body.action !== 'revoke', google_linked: body.action === 'use_google' });
+      }
+      return { saved: true, has_credential: body.action !== 'revoke', probe: { health_status: 'verified', latency_ms: 22, authenticated_probe: true, detail: 'HTTP 200' } };
     }
     if (path.endsWith('/convergence/capabilities')) return { capabilities: caps };
     if (path.endsWith('/convergence/connections/create')) {
@@ -126,7 +199,7 @@ def _audit(page) -> dict:
       const lum = c => c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
                         .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
       const visible = e => e.getClientRects().length && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden';
-      const nodes = [...root.querySelectorAll('.uc-brand-title,.uc-brand-pill,.uc-nav-item,.uc-title,.uc-subtitle,.uc-seg-btn,.uc-spotlight-eyebrow,.uc-spotlight-title,.uc-spotlight-sub,.uc-card-title,.uc-card-sub,.uc-status-line,.uc-proto-tag,.uc-card-cta,.uc-card-chevron,.uc-btn,.uc-sheet-title,.uc-inset-k,.uc-inset-v,.uc-probe-banner,.uc-preset-chip,.uc-toast')].filter(e => visible(e) && e.textContent.trim());
+      const nodes = [...root.querySelectorAll('.uc-brand-title,.uc-brand-pill,.uc-qa-btn,.uc-nav-item,.uc-title,.uc-subtitle,.uc-seg-btn,.uc-spotlight-eyebrow,.uc-spotlight-title,.uc-spotlight-sub,.uc-card-title,.uc-card-sub,.uc-status-line,.uc-auth-badge,.uc-proto-tag,.uc-card-cta,.uc-card-chevron,.uc-btn,.uc-btn-badge,.uc-discovery-title,.uc-discovery-name,.uc-discovery-meta,.uc-sheet-title,.uc-inset-k,.uc-inset-v,.uc-probe-banner,.uc-preset-chip,.uc-hub-hero-title,.uc-hub-hero-sub,.uc-scope-title,.uc-scope-desc,.uc-unlock-pill,.uc-mcp-tool-name,.uc-toast')].filter(e => visible(e) && e.textContent.trim());
       const ratios = [];
       const failures = [];
       for (const e of nodes) {
@@ -202,9 +275,23 @@ def main() -> int:
             page.screenshot(path=str(p2))
             saved.append(p2)
 
-            # Right Slide-Over Inspector + live Probe + verify Appearance tab update
+            # Capture Google Auth & MCP Rápido Studio Modal (switch to MCP tab to show live servers + Google Auth bridge!)
             page.evaluate("() => { if (Axx.interfaceTheme && Axx.interfaceTheme.apply) Axx.interfaceTheme.apply('dark', { persist: false }); }")
-            page.wait_for_timeout(350)
+            page.wait_for_timeout(300)
+            page.locator('#uc-center .uc-spotlight button', has_text='Google Auth').click()
+            page.wait_for_selector('#uc-center .uc-hub-modal', timeout=5000)
+            page.wait_for_timeout(300)
+            p_gm = OUT_DIR / 'uc-apple-google-mcp-1440x900.png'
+            page.screenshot(path=str(p_gm))
+            saved.append(p_gm)
+            page.locator('#uc-center .uc-hub-modal .uc-seg-btn', has_text='MCP Rápido').click()
+            page.wait_for_timeout(200)
+            page.locator('#uc-center .uc-hub-modal .uc-mcp-tool-row .uc-switch').first.click()
+            page.wait_for_timeout(150)
+            page.evaluate("() => Axx.universalConnections.closeGoogleMcpModal()")
+            page.wait_for_timeout(150)
+
+            # Right Slide-Over Inspector + live Probe + verify Appearance tab update
             page.locator('.uc-card[data-capability-id="knowledge:obsidian:vault"]').click()
             page.wait_for_selector('#uc-center .uc-sheet', timeout=5000)
             page.locator('#uc-center .uc-sheet button', has_text='Probar conexión').click()
@@ -235,15 +322,17 @@ def main() -> int:
             page.screenshot(path=str(p4))
             saved.append(p4)
 
-            # Click "Crear y conectar" and capture live newly created connection card + top Dynamic Island toast!
+            # Click "Crear y conectar", run Detectar local tray & capture live result!
             page.locator('#uc-center .uc-modal button', has_text='Crear y conectar').click()
             page.wait_for_selector('.uc-card[data-capability-id="custom:mi-lm-studio"]', timeout=5000)
+            page.locator('#uc-center .uc-spotlight button', has_text='Detectar local').click()
+            page.wait_for_selector('#uc-center .uc-discovery-tray', timeout=5000)
             page.wait_for_timeout(350)
             p5 = OUT_DIR / 'uc-apple-created-live-1440x900.png'
             page.screenshot(path=str(p5))
             saved.append(p5)
 
-            # Verify toggle switch & update POSTs worked
+            # Verify toggle switch, discovery, mcp & update POSTs worked
             page.locator('.uc-card[data-capability-id="custom:mi-lm-studio"] .uc-switch').click()
             page.wait_for_timeout(200)
             posts = page.evaluate('() => window.__ucPosts')
@@ -251,6 +340,8 @@ def main() -> int:
             assert any('connections/update' in x['path'] for x in posts), posts
             assert any('connections/pause' in x['path'] for x in posts), posts
             assert any('connections/test' in x['path'] for x in posts), posts
+            assert any('discover/local' in x['path'] for x in posts), posts
+            assert any('mcp/tool-toggle' in x['path'] for x in posts), posts
 
             # Compact Mobile 390x844
             page.set_viewport_size({'width': 390, 'height': 844})

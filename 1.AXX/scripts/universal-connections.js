@@ -1,12 +1,12 @@
-/* Universal Connection Center — Apple Design Award / macOS Sequoia Edition.
- * Bespoke multi-layer brand marks, monogram studio, spotlight health sweep & full CRUD.
+/* Universal Connection Center — Apple Obsidian / macOS Sequoia Edition.
+ * Live DPAPI Vault credentials, Google OAuth 2.0 PKCE -> Fast MCP Bridge, parallel
+ * local discovery, bespoke brand marks, monograms & Grid/List views.
  * ZERO localStorage calls. ZERO secrets persisted in the browser.
  */
 (function (A) {
   'use strict';
   if (!A || A.universalConnections) return;
 
-  // 20 crisp SF-inspired monochrome/duotone icons for custom & category connections.
   const ICON_PATHS = {
     sparkles: '<path d="m12 3 2.1 5.4L19.5 10.5l-5.4 2.1L12 18l-2.1-5.4L4.5 10.5l5.4-2.1Z" fill="currentColor" fill-opacity="0.24"/><path d="m12 3 2.1 5.4L19.5 10.5l-5.4 2.1L12 18l-2.1-5.4L4.5 10.5l5.4-2.1Z"/><path d="M19 3.2v3M20.5 4.7h-3"/>',
     brain: '<path d="M9.5 4a3 3 0 0 0-3 3v.5A2.5 2.5 0 0 0 5 10a2.5 2.5 0 0 0 1 2 2.5 2.5 0 0 0 1.5 4.5H9a3 3 0 0 0 3 3V4Z" fill="currentColor" fill-opacity="0.22"/><path d="M9.5 4a3 3 0 0 0-3 3v.5A2.5 2.5 0 0 0 5 10a2.5 2.5 0 0 0 1 2 2.5 2.5 0 0 0 1.5 4.5H9a3 3 0 0 0 3 3V4Z"/><path d="M14.5 4a3 3 0 0 1 3 3v.5A2.5 2.5 0 0 1 19 10a2.5 2.5 0 0 1-1 2 2.5 2.5 0 0 1-1.5 4.5H15a3 3 0 0 1-3 3V4Z"/>',
@@ -30,7 +30,6 @@
     plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0ZM12 16.5V21" fill="currentColor" fill-opacity="0.18"/><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0ZM12 16.5V21"/>',
   };
 
-  // 18 bespoke layered brand marks rendered cleanly inside Apple squircles.
   const BRAND_PATHS = {
     'brand-ollama': '<circle cx="12" cy="12.5" r="7.5" fill="currentColor" fill-opacity="0.14"/><path d="M8.6 9.8V6.2c0-.9 1.2-1.2 1.6-.4l1.1 2.1h1.4l1.1-2.1c.4-.8 1.6-.5 1.6.4v3.6c1.5.9 2.3 2.7 2.1 4.6-.3 3.2-2.6 5.1-5.5 5.1s-5.2-1.9-5.5-5.1c-.2-1.9.6-3.7 2.1-4.6Z" fill="currentColor" fill-opacity="0.22"/><path d="M8.6 9.8V6.2c0-.9 1.2-1.2 1.6-.4l1.1 2.1h1.4l1.1-2.1c.4-.8 1.6-.5 1.6.4v3.6c1.5.9 2.3 2.7 2.1 4.6-.3 3.2-2.6 5.1-5.5 5.1s-5.2-1.9-5.5-5.1c-.2-1.9.6-3.7 2.1-4.6Z"/><circle cx="9.6" cy="12.7" r="1" fill="currentColor"/><circle cx="14.4" cy="12.7" r="1" fill="currentColor"/><path d="M10.8 15.2c.7.5 1.7.5 2.4 0"/>',
     'brand-deepseek': '<path d="M4.2 14.5c2.2-5.4 6.7-7.8 11.4-6.4 1.6.5 2.9-.5 3.6-1.9-.2 2.4-1.3 4.3-2.9 5.5 1.2.4 2.3.5 3.5.3-.9 1.3-2.3 2-3.8 2-.9 2.9-3.9 4.7-7.3 4.4-2.1-.2-3.7-1.5-4.5-3.9Z" fill="currentColor" fill-opacity="0.28"/><path d="M4.2 14.5c2.2-5.4 6.7-7.8 11.4-6.4 1.6.5 2.9-.5 3.6-1.9-.2 2.4-1.3 4.3-2.9 5.5 1.2.4 2.3.5 3.5.3-.9 1.3-2.3 2-3.8 2-.9 2.9-3.9 4.7-7.3 4.4-2.1-.2-3.7-1.5-4.5-3.9Z"/><circle cx="12.6" cy="11.2" r="1.15" fill="currentColor"/>',
@@ -54,6 +53,7 @@
 
   const UI_ICONS = {
     all: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>',
+    list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     active: '<circle cx="12" cy="12" r="8"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/>',
     attention: '<path d="M12 4 3.5 19h17Z"/><path d="M12 9.5v4.5M12 16.5h.01"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -63,7 +63,16 @@
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     expand: '<path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/>',
     pulse: '<path d="M3 12h4l2.4-6 4.2 12L16.5 12H21"/>',
+    radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="m12 12 6-6"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
   };
+
+  const GOOGLE_G_SVG = '<svg class="uc-google-g" viewBox="0 0 24 24" aria-hidden="true">'
+    + '<path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.58-5.15 3.58-8.83Z"/>'
+    + '<path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.87-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>'
+    + '<path fill="#FBBC05" d="M5.27 14.29a7.2 7.2 0 0 1 0-4.58v-3.1H1.27a12 12 0 0 0 0 10.78l4-3.1Z"/>'
+    + '<path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4 3.1C6.22 6.86 8.87 4.75 12 4.75Z"/>'
+    + '</svg>';
 
   const ICON_IDS = Object.keys(ICON_PATHS);
   const BRAND_ICON_IDS = Object.keys(BRAND_PATHS);
@@ -135,7 +144,7 @@
     [/deepseek/i, 'brand-deepseek', 'ocean'],
     [/openai|gpt/i, 'brand-openai', 'teal'],
     [/claude|anthropic/i, 'brand-claude', 'coral'],
-    [/gemini/i, 'brand-gemini', 'indigo'],
+    [/gemini|google/i, 'brand-gemini', 'ocean'],
     [/elevenlabs/i, 'brand-elevenlabs', 'violet'],
     [/moss|piper|whisper|kokoro|deepgram|cartesia/i, 'brand-moss', 'mint'],
     [/comfyui|flux|stable|ideogram/i, 'brand-comfyui', 'rose'],
@@ -192,11 +201,19 @@
     cli: 'CLI local',
     mcp_local: 'MCP local',
     mcp_remote: 'MCP remoto',
+    streamable_http: 'MCP HTTP',
+    stdio: 'MCP stdio',
     a2a: 'A2A',
     cua_driver: 'Companion',
     sdk: 'SDK',
     webhook: 'Webhook',
   };
+
+  const GOOGLE_PRESETS = [
+    { id: 'mcp_fast', title: 'MCP Rápido', desc: 'Lectura de Gmail, Drive y Calendar + puente MCP' },
+    { id: 'workspace', title: 'Workspace Total', desc: 'Correo, agenda, Docs, Sheets y Drive' },
+    { id: 'gemini', title: 'Gemini AI', desc: 'Modelos y recuperación con cuenta Google' },
+  ];
 
   function isValidIconId(id) {
     return typeof id === 'string' && (Boolean(ICON_PATHS[id]) || Boolean(BRAND_PATHS[id]) || /^mono:.{1,2}$/u.test(id));
@@ -205,9 +222,8 @@
   function resolveVisual(cap) {
     if (cap && cap.icon && (cap.icon.id || cap.icon.color)) {
       const catDef = CATEGORY_FALLBACK[cap.category] || ['plug', 'graphite'];
-      const chosenId = isValidIconId(cap.icon.id) ? cap.icon.id : catDef[0];
       return {
-        id: chosenId,
+        id: isValidIconId(cap.icon.id) ? cap.icon.id : catDef[0],
         color: COLORS.includes(cap.icon.color) ? cap.icon.color : catDef[1],
       };
     }
@@ -223,27 +239,51 @@
     if (cap && cap.description && String(cap.description).trim().length > 4) {
       return String(cap.description).trim();
     }
-    const cat = String((cap && cap.category) || 'custom').toLowerCase();
-    return CATEGORY_TAGLINE[cat] || CATEGORY_TAGLINE.custom;
+    return CATEGORY_TAGLINE[String((cap && cap.category) || 'custom').toLowerCase()] || CATEGORY_TAGLINE.custom;
   }
 
   function formatTransport(t) {
     return TRANSPORT_LABELS[t] || String(t || 'SDK');
   }
 
+  function authKindFor(cap) {
+    const compat = (cap && cap.compatibility) || {};
+    if (compat.google_linked || cap.auth_mode === 'oauth_google_pkce') return ['google', 'Google'];
+    if (compat.has_credential) return ['vault', 'Vault'];
+    if (cap.auth_mode === 'none' || compat.local) return ['local', 'Local'];
+    return null;
+  }
+
+  function signalLevel(ms) {
+    if (typeof ms !== 'number' || ms <= 0) return null;
+    if (ms < 300) return 'fast';
+    if (ms < 1000) return 'mid';
+    return 'slow';
+  }
+
   const state = {
     category: 'all',
     quickView: 'all',
+    viewMode: 'grid',       // 'grid' | 'list'
     profile: 'auto',
     flow: 'preset',
     searchQuery: '',
     stateFilter: 'all',
     expandedId: null,
-    inspectorTab: 'summary', // 'summary' | 'appearance'
-    iconMode: 'brands',      // 'brands' | 'icons' | 'monogram'
+    inspectorTab: 'summary', // 'summary' | 'credentials' | 'appearance'
+    iconMode: 'brands',
     studioOpen: false,
     modalOpen: false,
+    hubModalOpen: false,
+    hubTab: 'google',        // 'google' | 'mcp'
     sweeping: false,
+    discovering: false,
+    discoveryResult: null,
+    googleStatus: { connected: false, email: '', client_id_configured: false, unlocked_capabilities: [] },
+    googleDraft: { preset: 'mcp_fast', client_id: '', client_secret: '' },
+    mcpOverview: { host_available: false, connections: [], templates: [] },
+    mcpDraft: { name: '', transport: 'streamable_http', url: '', command: '', token: '', use_google_auth: true, auto_enable_readonly: true },
+    credDraft: '',
     lastProbe: null,
     editDraft: null,
     createDraft: {
@@ -296,17 +336,32 @@
     return holder.firstChild || holder;
   };
 
+  const googleG = () => {
+    const holder = el('span');
+    holder.innerHTML = GOOGLE_G_SVG;
+    return holder.firstChild || holder;
+  };
+
   const squircle = (iconId, color, sizeClass) => {
     const cls = sizeClass ? `uc-squircle ${sizeClass}` : 'uc-squircle';
     const box = el('div', cls);
     box.dataset.color = COLORS.includes(color) ? color : 'indigo';
     if (typeof iconId === 'string' && iconId.startsWith('mono:')) {
-      const glyph = el('span', 'uc-mono-glyph', iconId.slice(5).trim().slice(0, 2).toUpperCase() || 'AX');
-      box.append(glyph);
+      box.append(el('span', 'uc-mono-glyph', iconId.slice(5).trim().slice(0, 2).toUpperCase() || 'AX'));
     } else {
       box.append(svgIcon(iconId, false));
     }
     return box;
+  };
+
+  const signalBars = (ms) => {
+    const lvl = signalLevel(ms);
+    if (!lvl) return null;
+    const wrap = el('span', 'uc-signal');
+    wrap.dataset.level = lvl;
+    wrap.setAttribute('aria-hidden', 'true');
+    wrap.append(el('i'), el('i'), el('i'));
+    return wrap;
   };
 
   const host = document.getElementById('view-settings');
@@ -335,12 +390,14 @@
   function closeStudio() {
     state.studioOpen = false;
     state.modalOpen = false;
+    state.hubModalOpen = false;
     syncStudioMount();
     render();
   }
 
   function openCreateModal() {
     state.modalOpen = true;
+    state.hubModalOpen = false;
     state.toast = '';
     const catDef = CATEGORY_FALLBACK[state.category] || ['sparkles', 'indigo'];
     state.iconMode = 'brands';
@@ -364,10 +421,32 @@
     render();
   }
 
+  function openGoogleMcpModal(tab) {
+    state.hubModalOpen = true;
+    state.modalOpen = false;
+    state.hubTab = tab === 'mcp' ? 'mcp' : 'google';
+    state.toast = '';
+    render();
+    void refreshGoogleAndMcp();
+  }
+
+  function closeGoogleMcpModal() {
+    state.hubModalOpen = false;
+    state.googleDraft.client_secret = '';
+    state.mcpDraft.token = '';
+    render();
+  }
+
+  function setViewMode(mode) {
+    state.viewMode = mode === 'list' ? 'list' : 'grid';
+    render();
+  }
+
   function selectInspector(capId) {
     if (!capId || state.expandedId === capId) {
       state.expandedId = null;
       state.editDraft = null;
+      state.credDraft = '';
       state.lastProbe = null;
       state.inspectorTab = 'summary';
     } else {
@@ -375,6 +454,7 @@
       const vis = resolveVisual(cap);
       state.expandedId = capId;
       state.inspectorTab = 'summary';
+      state.credDraft = '';
       state.iconMode = vis.id.startsWith('mono:') ? 'monogram' : (BRAND_PATHS[vis.id] ? 'brands' : 'icons');
       state.lastProbe = null;
       state.editDraft = cap ? {
@@ -389,14 +469,15 @@
   }
 
   function setInspectorTab(tab) {
-    state.inspectorTab = tab === 'appearance' ? 'appearance' : 'summary';
+    state.inspectorTab = ['summary', 'credentials', 'appearance'].includes(tab) ? tab : 'summary';
     render();
   }
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (state.modalOpen) closeCreateModal();
+        if (state.hubModalOpen) closeGoogleMcpModal();
+        else if (state.modalOpen) closeCreateModal();
         else if (state.expandedId) selectInspector(null);
         else if (state.studioOpen) closeStudio();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && state.studioOpen) {
@@ -438,6 +519,37 @@
     return state.capabilities.filter(c => String(c.category || 'custom').toLowerCase() === catId).length;
   }
 
+  async function refreshGoogleAndMcp() {
+    try {
+      const [gRes, mRes] = await Promise.all([
+        api('GET', 'google/status').catch(() => null),
+        api('GET', 'mcp/overview').catch(() => null),
+      ]);
+      if (gRes && typeof gRes === 'object') state.googleStatus = gRes;
+      if (mRes && typeof mRes === 'object') state.mcpOverview = mRes;
+    } catch (_err) {
+      /* graceful */
+    }
+    render();
+  }
+
+  async function discoverLocal(autoRegister) {
+    state.discovering = true;
+    render();
+    try {
+      const res = await api('POST', 'discover/local', { auto_register: Boolean(autoRegister) });
+      state.discoveryResult = res;
+      if (autoRegister) await refresh();
+      const s = (res && res.summary) || {};
+      showToast(`Detectado: ${s.running || 0} activos · ${s.installed || 0} instalados · ${s.vaults || 0} vaults`);
+    } catch (err) {
+      showToast(err.message || 'No se pudo escanear el entorno local');
+    } finally {
+      state.discovering = false;
+      render();
+    }
+  }
+
   async function testActiveConnections() {
     const targets = state.capabilities.filter(c => !c.paused && (c.health_status === 'verified' || c.health_status === 'connected')).slice(0, 8);
     if (!targets.length) {
@@ -451,16 +563,13 @@
     for (const c of targets) {
       try {
         const res = await api('POST', 'connections/test', { capability_id: c.capability_id });
-        if (res && (res.reachable !== false)) ok += 1;
+        if (res && res.reachable !== false) ok += 1;
         totalMs += Number((res && res.latency_ms) || c.latency_ms_estimate || 0);
-      } catch (_err) {
-        /* continue sweep */
-      }
+      } catch (_err) { /* continue */ }
     }
     state.sweeping = false;
     await refresh();
-    const avg = Math.round(totalMs / Math.max(1, targets.length));
-    showToast(`${ok}/${targets.length} activas · latencia media ${avg} ms`);
+    showToast(`${ok}/${targets.length} activas · latencia media ${Math.round(totalMs / Math.max(1, targets.length))} ms`);
   }
 
   function renderSidebar() {
@@ -483,6 +592,21 @@
     searchInput.value = state.searchQuery;
     searchInput.oninput = () => { state.searchQuery = searchInput.value; render(); };
     searchWrap.append(searchInput, el('kbd', 'uc-kbd', '⌘K'));
+
+    // Quick Auth Buttons (Google & MCP Hub)
+    const qa = el('div', 'uc-quick-auth');
+    const gBtn = el('button', 'uc-qa-btn');
+    gBtn.type = 'button';
+    gBtn.dataset.connected = String(Boolean(state.googleStatus.connected));
+    gBtn.append(googleG(), el('span', null, state.googleStatus.connected ? 'Google ON' : 'Google Auth'));
+    gBtn.onclick = () => openGoogleMcpModal('google');
+
+    const mBtn = el('button', 'uc-qa-btn');
+    mBtn.type = 'button';
+    const mcpCount = (state.mcpOverview.connections || []).length;
+    mBtn.append(svgIcon('bolt', false), el('span', null, mcpCount ? `MCP (${mcpCount})` : 'MCP Hub'));
+    mBtn.onclick = () => openGoogleMcpModal('mcp');
+    qa.append(gBtn, mBtn);
 
     const quickGroup = el('nav', 'uc-nav-group');
     const attnN = state.capabilities.filter(needsAttention).length;
@@ -528,7 +652,7 @@
     shield.append(svgIcon('shield', true), el('span', null, 'Vault DPAPI · Compras OFF · AX 30%'));
     foot.append(pCard, shield);
 
-    sb.append(brand, searchWrap, quickGroup, catGroup, foot);
+    sb.append(brand, searchWrap, qa, quickGroup, catGroup, foot);
     return sb;
   }
 
@@ -545,13 +669,13 @@
     copy.append(
       el('span', 'uc-spotlight-eyebrow', 'Convergencia activa'),
       el('h4', 'uc-spotlight-title', `${activeCaps.length} de ${state.capabilities.length} motores listos`),
-      el('p', 'uc-spotlight-sub', `${protoN} protocolos externos · Vault DPAPI · Reserva AX 30% · ${costStr} hoy`)
+      el('p', 'uc-spotlight-sub', `${protoN} externos · Vault DPAPI · Reserva AX 30% · ${costStr} hoy`)
     );
 
     const right = el('div', 'uc-spotlight-right');
     if (activeCaps.length) {
       const dock = el('div', 'uc-stack-dock');
-      for (const cap of activeCaps.slice(0, 6)) {
+      for (const cap of activeCaps.slice(0, 5)) {
         const vis = resolveVisual(cap);
         const item = el('div', 'uc-stack-item');
         item.title = cap.title || cap.capability_id;
@@ -561,14 +685,84 @@
       right.append(dock);
     }
 
+    const acts = el('div', 'uc-spotlight-actions');
+    const gBtn = el('button', 'uc-btn uc-btn-google');
+    gBtn.type = 'button';
+    gBtn.dataset.connected = String(Boolean(state.googleStatus.connected));
+    gBtn.append(googleG(), el('span', null, state.googleStatus.connected ? (state.googleStatus.email || 'Google conectado') : 'Google Auth'));
+    gBtn.onclick = () => openGoogleMcpModal('google');
+
+    const mcpBtn = el('button', 'uc-btn');
+    mcpBtn.type = 'button';
+    const toolN = (state.mcpOverview.connections || []).reduce((acc, c) => acc + ((c.tools || []).length), 0);
+    mcpBtn.append(svgIcon('bolt', false), el('span', null, 'MCP Rápido'), el('span', 'uc-btn-badge', String(toolN)));
+    mcpBtn.onclick = () => openGoogleMcpModal('mcp');
+
+    const scanBtn = el('button', 'uc-btn');
+    scanBtn.type = 'button';
+    scanBtn.append(svgIcon('radar', true), el('span', null, state.discovering ? 'Escaneando…' : 'Detectar local'));
+    scanBtn.onclick = () => void discoverLocal(false);
+
     const sweepBtn = el('button', 'uc-btn');
     sweepBtn.type = 'button';
     sweepBtn.append(svgIcon('pulse', true), el('span', null, state.sweeping ? 'Probando…' : 'Probar activos'));
     sweepBtn.onclick = () => void testActiveConnections();
-    right.append(sweepBtn);
 
+    acts.append(gBtn, mcpBtn, scanBtn, sweepBtn);
+    right.append(acts);
     hero.append(copy, right);
     return hero;
+  }
+
+  function renderDiscoveryTray() {
+    const res = state.discoveryResult;
+    if (!res || !Array.isArray(res.items)) return null;
+    const found = res.items.filter(x => x.status === 'running' || x.status === 'installed');
+    const tray = el('section', 'uc-discovery-tray');
+    const head = el('div', 'uc-discovery-head');
+    head.append(el('h5', 'uc-discovery-title', `Entorno local detectado (${found.length} disponibles · ${res.duration_ms || 0} ms)`));
+
+    const hActs = el('div', 'uc-head-actions');
+    const allBtn = el('button', 'uc-btn uc-btn-primary uc-btn-xs', 'Activar todos');
+    allBtn.type = 'button';
+    allBtn.onclick = () => void discoverLocal(true);
+    const hideBtn = el('button', 'uc-btn uc-btn-ghost uc-btn-xs', 'Ocultar');
+    hideBtn.type = 'button';
+    hideBtn.onclick = () => { state.discoveryResult = null; render(); };
+    hActs.append(allBtn, hideBtn);
+    head.append(hActs);
+    tray.append(head);
+
+    if (!found.length) {
+      tray.append(el('p', 'uc-subtitle', 'No se detectaron servicios adicionales en localhost ahora mismo.'));
+      return tray;
+    }
+
+    const grid = el('div', 'uc-discovery-grid');
+    for (const it of found.slice(0, 8)) {
+      const row = el('div', 'uc-discovery-item');
+      const copy = el('div', 'uc-discovery-copy');
+      const statusTxt = it.status === 'running' ? `Activo · ${it.latency_ms || 0} ms` : 'Instalado';
+      copy.append(el('div', 'uc-discovery-name', it.title), el('div', 'uc-discovery-meta', statusTxt));
+      const actBtn = el('button', 'uc-btn uc-btn-xs', 'Activar');
+      actBtn.type = 'button';
+      actBtn.onclick = async () => {
+        await runAction('POST', 'connections/create', {
+          name: it.title,
+          category: it.category,
+          flow: it.kind === 'obsidian_vault' ? 'obsidian' : (it.kind === 'loopback_http' ? 'url' : 'sdk'),
+          endpoint_url: it.kind === 'obsidian_vault' ? '' : (it.endpoint_url || ''),
+          vault_path: it.kind === 'obsidian_vault' ? (it.endpoint_url || '') : '',
+          icon_id: it.icon_id,
+          icon_color: it.icon_color,
+          auto_test: it.kind === 'loopback_http',
+        }, `${it.title} activado`);
+      };
+      row.append(squircle(it.icon_id, it.icon_color, 'uc-squircle-sm'), copy, actBtn);
+      grid.append(row);
+    }
+    tray.append(grid);
+    return tray;
   }
 
   function renderIconStudio(draft, onSelect, onColor) {
@@ -642,8 +836,10 @@
     const hs = STATE_LABELS[cap.health_status] ? cap.health_status : 'available';
     const vis = resolveVisual(cap);
     const attn = needsAttention(cap);
+    const auth = authKindFor(cap);
     const card = el('article', 'uc-card');
     card.dataset.capabilityId = cap.capability_id;
+    card.dataset.color = vis.color;
     card.dataset.selected = String(state.expandedId === cap.capability_id);
     card.dataset.paused = String(Boolean(cap.paused));
     card.onclick = () => selectInspector(cap.capability_id);
@@ -676,20 +872,67 @@
     dot.dataset.state = hs;
     const parts = [STATE_LABELS[hs]];
     if (typeof cap.latency_ms_estimate === 'number' && cap.latency_ms_estimate > 0) parts.push(`${Math.round(cap.latency_ms_estimate)} ms`);
-    if (cap.cost_model && cap.cost_model.billable) parts.push('Pago');
     st.append(dot, el('span', null, parts.join(' · ')));
+    const bars = signalBars(cap.latency_ms_estimate);
+    if (bars) st.append(bars);
 
     const rightMeta = el('div', 'uc-card-meta-right');
-    rightMeta.append(el('span', 'uc-proto-tag', formatTransport(cap.transport)));
-    if (attn) {
-      rightMeta.append(el('span', 'uc-card-cta', 'Configurar'));
-    } else {
-      rightMeta.append(el('span', 'uc-card-chevron', '›'));
+    const protoLabel = formatTransport(cap.transport);
+    if (auth && !(auth[0] === 'local' && protoLabel === 'Local')) {
+      const ab = el('span', 'uc-auth-badge', auth[1]);
+      ab.dataset.kind = auth[0];
+      rightMeta.append(ab);
     }
+    rightMeta.append(el('span', 'uc-proto-tag', protoLabel));
+    rightMeta.append(attn ? el('span', 'uc-card-cta', 'Configurar') : el('span', 'uc-card-chevron', '›'));
 
     foot.append(st, rightMeta);
     card.append(top, foot);
     return card;
+  }
+
+  function renderListRow(cap) {
+    const hs = STATE_LABELS[cap.health_status] ? cap.health_status : 'available';
+    const vis = resolveVisual(cap);
+    const auth = authKindFor(cap);
+    const row = el('div', 'uc-list-row');
+    row.dataset.capabilityId = cap.capability_id;
+    row.dataset.selected = String(state.expandedId === cap.capability_id);
+    row.onclick = () => selectInspector(cap.capability_id);
+
+    const copy = el('div', 'uc-card-copy');
+    copy.append(el('h4', 'uc-card-title', cap.title || cap.capability_id), el('p', 'uc-card-sub', describeCapability(cap)));
+
+    const st = el('div', 'uc-status-line uc-list-hide-sm');
+    const dot = el('span', 'uc-dot');
+    dot.dataset.state = hs;
+    st.append(dot, el('span', null, `${STATE_LABELS[hs]}${cap.latency_ms_estimate ? ' · ' + Math.round(cap.latency_ms_estimate) + ' ms' : ''}`));
+    const bars = signalBars(cap.latency_ms_estimate);
+    if (bars) st.append(bars);
+
+    const tags = el('div', 'uc-card-meta-right uc-list-hide-sm');
+    const protoLabel = formatTransport(cap.transport);
+    if (auth && !(auth[0] === 'local' && protoLabel === 'Local')) {
+      const ab = el('span', 'uc-auth-badge', auth[1]);
+      ab.dataset.kind = auth[0];
+      tags.append(ab);
+    }
+    tags.append(el('span', 'uc-proto-tag', protoLabel));
+
+    const toggle = el('button', 'uc-switch');
+    toggle.type = 'button';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(!cap.paused));
+    if (needsAttention(cap)) toggle.dataset.muted = 'true';
+    toggle.onclick = (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      void runAction('POST', cap.paused ? 'connections/resume' : 'connections/pause',
+        { capability_id: cap.capability_id },
+        cap.paused ? `${cap.title} reanudado` : `${cap.title} en pausa`);
+    };
+
+    row.append(squircle(vis.id, vis.color, 'uc-squircle-sm'), copy, st, tags, toggle, el('span', 'uc-card-chevron', '›'));
+    return row;
   }
 
   function renderInspector() {
@@ -698,11 +941,12 @@
     if (!cap) return null;
     const hs = STATE_LABELS[cap.health_status] ? cap.health_status : 'available';
     const vis = resolveVisual(cap);
+    const compat = cap.compatibility || {};
     if (!state.editDraft) {
       state.editDraft = {
         title: cap.title || '',
         description: describeCapability(cap),
-        endpoint_url: cap.endpoint_url || (cap.compatibility && cap.compatibility.endpoint_url) || '',
+        endpoint_url: cap.endpoint_url || compat.endpoint_url || '',
         icon_id: vis.id,
         icon_color: vis.color,
       };
@@ -714,7 +958,6 @@
     const sheet = el('aside', 'uc-sheet');
     sheet.setAttribute('aria-label', `Configurar ${cap.title}`);
 
-    // Ambient color-tinted Hero Header
     const hero = el('div', 'uc-sheet-hero');
     hero.dataset.tint = state.editDraft.icon_color || vis.color;
 
@@ -737,7 +980,7 @@
     head.append(squircle(state.editDraft.icon_id, state.editDraft.icon_color, 'uc-squircle-lg'), headCopy, closeBtn);
 
     const seg = el('div', 'uc-segmented uc-segmented-full');
-    for (const [id, label] of [['summary', 'Resumen'], ['appearance', 'Apariencia']]) {
+    for (const [id, label] of [['summary', 'Resumen'], ['credentials', 'Credenciales'], ['appearance', 'Apariencia']]) {
       const b = el('button', 'uc-seg-btn', label);
       b.type = 'button';
       b.setAttribute('aria-pressed', String(state.inspectorTab === id));
@@ -775,9 +1018,28 @@
         const banner = el('div', 'uc-probe-banner');
         const pDot = el('span', 'uc-dot');
         pDot.dataset.state = state.lastProbe.health_status || 'verified';
-        banner.append(pDot, el('span', null, `${STATE_LABELS[state.lastProbe.health_status] || state.lastProbe.health_status} · ${state.lastProbe.latency_ms || 0} ms · ${state.lastProbe.detail || ''}`));
+        const authTxt = state.lastProbe.authenticated_probe ? ' · Auth Vault' : '';
+        banner.append(pDot, el('span', null, `${STATE_LABELS[state.lastProbe.health_status] || state.lastProbe.health_status} · ${state.lastProbe.latency_ms || 0} ms · ${state.lastProbe.detail || ''}${authTxt}`));
         body.append(banner);
       }
+
+      // Editable Endpoint
+      const epWrap = el('div', 'uc-field');
+      epWrap.append(el('label', null, 'Endpoint / URL'));
+      const epRow = el('div', 'uc-inline-row');
+      const epInput = el('input');
+      epInput.value = state.editDraft.endpoint_url;
+      epInput.placeholder = 'https://api.ejemplo.com/v1';
+      epInput.oninput = () => { state.editDraft.endpoint_url = epInput.value; };
+      const epSave = el('button', 'uc-btn', 'Guardar');
+      epSave.type = 'button';
+      epSave.onclick = () => void runAction('POST', 'connections/update', {
+        capability_id: cap.capability_id,
+        endpoint_url: state.editDraft.endpoint_url.trim(),
+      }, 'Endpoint actualizado');
+      epRow.append(epInput, epSave);
+      epWrap.append(epRow);
+      body.append(epWrap);
 
       const specWrap = el('div');
       specWrap.append(el('h5', 'uc-section-title', 'Detalles técnicos'));
@@ -788,7 +1050,6 @@
         ['Modalidades', `${inM} → ${outM}`],
         ['Protocolo', formatTransport(cap.transport)],
         ['Autenticación', cap.auth_mode || 'none'],
-        ['Endpoint', cap.endpoint_url || (cap.compatibility && cap.compatibility.endpoint_url) || 'local'],
         ['Verificación', cap.verification_criteria || 'contract'],
         ['Esquema', cap.schema_sha256 ? String(cap.schema_sha256).slice(0, 12) : 'n/a'],
       ]) {
@@ -811,6 +1072,65 @@
       };
       danger.append(discBtn, delBtn);
       body.append(danger);
+    } else if (state.inspectorTab === 'credentials') {
+      const hasCred = Boolean(compat.has_credential);
+      const vCard = el('div', 'uc-vault-card');
+      vCard.dataset.ok = String(hasCred);
+      const vCopy = el('div', 'uc-hub-hero-copy');
+      vCopy.append(
+        el('h5', 'uc-discovery-name', hasCred ? 'Protegida en DPAPI Vault' : 'Sin credencial guardada'),
+        el('p', 'uc-discovery-meta', hasCred ? (compat.google_linked ? 'Vinculada a tu cuenta de Google OAuth' : 'Cifrada con DPAPI · nunca expuesta al navegador') : 'Guarda una clave API o vincula tu cuenta de Google')
+      );
+      vCard.append(svgIcon('lock', true), vCopy);
+      body.append(vCard);
+
+      const keyField = el('div', 'uc-field');
+      const keyInput = el('input');
+      keyInput.type = 'password';
+      keyInput.autocomplete = 'off';
+      keyInput.placeholder = 'sk-... o Bearer token';
+      keyInput.value = state.credDraft;
+      keyInput.oninput = () => { state.credDraft = keyInput.value; };
+      keyField.append(el('label', null, 'Nueva API Key / Token'), keyInput);
+      body.append(keyField);
+
+      const credActs = el('div', 'uc-sheet-actions');
+      const saveCred = el('button', 'uc-btn uc-btn-primary', 'Guardar en Vault y probar');
+      saveCred.type = 'button';
+      saveCred.onclick = async () => {
+        const key = state.credDraft.trim();
+        state.credDraft = '';
+        if (!key) { showToast('Introduce una credencial'); return; }
+        try {
+          const res = await api('POST', 'connections/credentials', { capability_id: cap.capability_id, action: 'save', api_key: key, auto_test: true });
+          state.lastProbe = res.probe || null;
+          await refresh();
+          showToast(res.probe && res.probe.detail ? `Guardada · ${res.probe.detail}` : 'Guardada en DPAPI Vault');
+        } catch (err) {
+          showToast(err.message || 'No se pudo guardar');
+        }
+      };
+      credActs.append(saveCred);
+
+      const linkGoogle = el('button', 'uc-btn uc-btn-google');
+      linkGoogle.type = 'button';
+      linkGoogle.append(googleG(), el('span', null, 'Usar Google Auth'));
+      linkGoogle.onclick = async () => {
+        if (!state.googleStatus.connected) {
+          openGoogleMcpModal('google');
+          return;
+        }
+        await runAction('POST', 'connections/credentials', { capability_id: cap.capability_id, action: 'use_google', auto_test: true }, 'Vinculada a Google Auth');
+      };
+      credActs.append(linkGoogle);
+
+      if (hasCred) {
+        const revBtn = el('button', 'uc-btn uc-btn-danger', 'Revocar clave');
+        revBtn.type = 'button';
+        revBtn.onclick = () => void runAction('POST', 'connections/credentials', { capability_id: cap.capability_id, action: 'revoke' }, 'Credencial revocada');
+        credActs.append(revBtn);
+      }
+      body.append(credActs);
     } else {
       const nameField = el('div', 'uc-field');
       const nInput = el('input');
@@ -845,6 +1165,286 @@
     return backdrop;
   }
 
+  function renderGoogleMcpModal() {
+    if (!state.hubModalOpen) return null;
+    const backdrop = el('div', 'uc-modal-backdrop');
+    backdrop.onclick = (e) => { if (e.target === backdrop) closeGoogleMcpModal(); };
+
+    const modal = el('div', 'uc-hub-modal');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Google Auth y MCP Rápido');
+
+    const head = el('div', 'uc-modal-head');
+    head.append(el('h4', 'uc-sheet-title', 'Acceso rápido'));
+    const closeBtn = el('button', 'uc-btn uc-btn-ghost uc-btn-icon');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'Cerrar');
+    closeBtn.append(svgIcon('close', true));
+    closeBtn.onclick = closeGoogleMcpModal;
+    head.append(closeBtn);
+
+    const seg = el('div', 'uc-segmented uc-segmented-full');
+    for (const [id, label] of [['google', 'Google Auth'], ['mcp', 'MCP Rápido']]) {
+      const b = el('button', 'uc-seg-btn', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(state.hubTab === id));
+      b.onclick = () => { state.hubTab = id; render(); };
+      seg.append(b);
+    }
+    modal.append(head, seg);
+
+    if (state.hubTab === 'google') {
+      const gs = state.googleStatus || {};
+      const hero = el('div', 'uc-hub-hero');
+      const gSq = el('div', 'uc-google-squircle');
+      gSq.append(googleG());
+      const hCopy = el('div', 'uc-hub-hero-copy');
+      hCopy.append(
+        el('h5', 'uc-hub-hero-title', gs.connected ? `Conectado · ${gs.email || 'Google'}` : 'Conecta tu cuenta de Google'),
+        el('p', 'uc-hub-hero-sub', gs.connected ? 'Sesión OAuth 2.0 PKCE protegida en DPAPI Vault · lista para MCP' : 'Un solo inicio de sesión habilita Gmail, Drive, Calendar y acceso rápido a MCP.')
+      );
+      hero.append(gSq, hCopy);
+      modal.append(hero);
+
+      // Unlocked capabilities chips
+      const unlockWrap = el('div');
+      unlockWrap.append(el('p', 'uc-section-title', 'Capacidades que se habilitan'));
+      const uRow = el('div', 'uc-unlocked-pills');
+      for (const lbl of ['Gmail', 'Google Drive', 'Calendar', 'Docs & Sheets', 'Gemini AI', 'Puente MCP Auth']) {
+        uRow.append(el('span', 'uc-unlock-pill', lbl));
+      }
+      unlockWrap.append(uRow);
+      modal.append(unlockWrap);
+
+      // 3 Scope presets
+      const scWrap = el('div');
+      scWrap.append(el('p', 'uc-section-title', 'Alcance de autorización'));
+      const pGrid = el('div', 'uc-preset-grid-3');
+      for (const p of GOOGLE_PRESETS) {
+        const b = el('button', 'uc-scope-card');
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(state.googleDraft.preset === p.id));
+        b.append(el('span', 'uc-scope-title', p.title), el('span', 'uc-scope-desc', p.desc));
+        b.onclick = () => { state.googleDraft.preset = p.id; render(); };
+        pGrid.append(b);
+      }
+      scWrap.append(pGrid);
+      modal.append(scWrap);
+
+      // Optional Desktop Client ID (saved encrypted to Vault)
+      if (!gs.connected) {
+        const cidGrid = el('div', 'uc-form-grid');
+        const cidField = el('div', 'uc-field');
+        const cidInput = el('input');
+        cidInput.placeholder = gs.client_id_configured ? 'Client ID ya configurado en Vault' : 'xxxx.apps.googleusercontent.com';
+        cidInput.value = state.googleDraft.client_id;
+        cidInput.oninput = () => { state.googleDraft.client_id = cidInput.value; };
+        cidField.append(el('label', null, 'Google OAuth Desktop Client ID'), cidInput);
+
+        const csecField = el('div', 'uc-field');
+        const csecInput = el('input');
+        csecInput.type = 'password';
+        csecInput.autocomplete = 'off';
+        csecInput.placeholder = 'Opcional · Solo se guarda en DPAPI Vault';
+        csecInput.value = state.googleDraft.client_secret;
+        csecInput.oninput = () => { state.googleDraft.client_secret = csecInput.value; };
+        csecField.append(el('label', null, 'Client Secret (opcional)'), csecInput);
+        cidGrid.append(cidField, csecField);
+        modal.append(cidGrid);
+      }
+
+      const foot = el('div', 'uc-modal-foot');
+      if (gs.connected) {
+        const revBtn = el('button', 'uc-btn uc-btn-danger', 'Desconectar Google');
+        revBtn.type = 'button';
+        revBtn.onclick = async () => {
+          await runAction('POST', 'google/disconnect', {}, 'Cuenta de Google desconectada');
+          await refreshGoogleAndMcp();
+        };
+        const goMcp = el('button', 'uc-btn uc-btn-primary', 'Abrir MCP con Google →');
+        goMcp.type = 'button';
+        goMcp.onclick = () => { state.hubTab = 'mcp'; render(); };
+        foot.append(revBtn, goMcp);
+      } else {
+        const cancelBtn = el('button', 'uc-btn', 'Cancelar');
+        cancelBtn.type = 'button';
+        cancelBtn.onclick = closeGoogleMcpModal;
+        const startBtn = el('button', 'uc-btn uc-btn-primary');
+        startBtn.type = 'button';
+        startBtn.textContent = 'Continuar con Google';
+        startBtn.onclick = async () => {
+          const payload = {
+            preset: state.googleDraft.preset,
+            open_browser: true,
+          };
+          if (state.googleDraft.client_id.trim()) payload.client_id = state.googleDraft.client_id.trim();
+          if (state.googleDraft.client_secret.trim()) payload.client_secret = state.googleDraft.client_secret.trim();
+          state.googleDraft.client_secret = '';
+          try {
+            const res = await api('POST', 'google/start', payload);
+            await refreshGoogleAndMcp();
+            showToast(res && res.started ? 'Autorización abierta en tu navegador' : 'Flujo Google iniciado');
+          } catch (err) {
+            showToast(err.message || 'Configura un Google OAuth Client ID primero');
+          }
+        };
+        foot.append(cancelBtn, startBtn);
+      }
+      modal.append(foot);
+    } else {
+      const mo = state.mcpOverview || { connections: [], templates: [] };
+      const d = state.mcpDraft;
+
+      // Templates row
+      const tWrap = el('div');
+      tWrap.append(el('p', 'uc-section-title', 'Plantillas MCP rápidas'));
+      const tRow = el('div', 'uc-presets-row');
+      for (const tpl of (mo.templates || [])) {
+        const chip = el('button', 'uc-preset-chip');
+        chip.type = 'button';
+        chip.append(squircle(tpl.icon_id || 'bolt', tpl.icon_color || 'indigo', 'uc-squircle-xs'), el('span', null, tpl.title));
+        chip.onclick = () => {
+          d.name = tpl.title;
+          d.transport = tpl.transport || 'streamable_http';
+          d.url = tpl.url || '';
+          d.command = tpl.command || '';
+          d.use_google_auth = Boolean(tpl.use_google_auth);
+          render();
+        };
+        tRow.append(chip);
+      }
+      tWrap.append(tRow);
+      modal.append(tWrap);
+
+      // Quick connect form
+      const form = el('div', 'uc-form-grid');
+      const nf = el('div', 'uc-field');
+      const ni = el('input');
+      ni.placeholder = 'Ej. Google Workspace MCP';
+      ni.value = d.name;
+      ni.oninput = () => { d.name = ni.value; };
+      nf.append(el('label', null, 'Nombre del servidor'), ni);
+
+      const tf = el('div', 'uc-field');
+      const ts = el('select');
+      for (const [val, lbl] of [['streamable_http', 'Streamable HTTP (remoto/local)'], ['stdio', 'Ejecutable local (.exe)']]) {
+        const o = el('option', null, lbl);
+        o.value = val;
+        o.selected = d.transport === val;
+        ts.append(o);
+      }
+      ts.onchange = () => { d.transport = ts.value; render(); };
+      tf.append(el('label', null, 'Transporte'), ts);
+      form.append(nf, tf);
+      modal.append(form);
+
+      const epf = el('div', 'uc-field');
+      const epi = el('input');
+      epi.placeholder = d.transport === 'stdio' ? 'C:\\ruta\\servidor-mcp.exe' : 'https://mcp.ejemplo.com/mcp o http://127.0.0.1:27123/mcp';
+      epi.value = d.transport === 'stdio' ? d.command : d.url;
+      epi.oninput = () => { if (d.transport === 'stdio') d.command = epi.value; else d.url = epi.value; };
+      epf.append(el('label', null, d.transport === 'stdio' ? 'Ruta ejecutable .exe' : 'URL del servidor MCP'), epi);
+      modal.append(epf);
+
+      if (d.transport === 'streamable_http') {
+        const gRow = el('label', 'uc-check-row');
+        const gCb = el('input');
+        gCb.type = 'checkbox';
+        gCb.checked = d.use_google_auth;
+        gCb.onchange = () => { d.use_google_auth = gCb.checked; render(); };
+        gRow.append(gCb, el('span', null, 'Reutilizar mi sesión de Google Auth automáticamente'));
+        modal.append(gRow);
+
+        if (!d.use_google_auth) {
+          const tkf = el('div', 'uc-field');
+          const tki = el('input');
+          tki.type = 'password';
+          tki.autocomplete = 'off';
+          tki.placeholder = 'Bearer token opcional';
+          tki.value = d.token;
+          tki.oninput = () => { d.token = tki.value; };
+          tkf.append(el('label', null, 'Token MCP (opcional)'), tki);
+          modal.append(tkf);
+        }
+      }
+
+      const roRow = el('label', 'uc-check-row');
+      const roCb = el('input');
+      roCb.type = 'checkbox';
+      roCb.checked = d.auto_enable_readonly;
+      roCb.onchange = () => { d.auto_enable_readonly = roCb.checked; };
+      roRow.append(roCb, el('span', null, 'Activar automáticamente herramientas seguras de solo lectura'));
+      modal.append(roRow);
+
+      const connectBtn = el('button', 'uc-btn uc-btn-primary', 'Conectar y descubrir herramientas');
+      connectBtn.type = 'button';
+      connectBtn.onclick = async () => {
+        const payload = {
+          name: d.name.trim(),
+          transport: d.transport,
+          url: d.url.trim(),
+          command: d.command.trim(),
+          use_google_auth: Boolean(d.use_google_auth),
+          auto_enable_readonly: Boolean(d.auto_enable_readonly),
+        };
+        if (d.token) payload.token = d.token;
+        d.token = '';
+        try {
+          const res = await api('POST', 'mcp/quick-connect', payload);
+          await refreshGoogleAndMcp();
+          await refresh();
+          showToast(res.probe_error ? `Guardado (${res.probe_error})` : `MCP conectado · ${res.tools_discovered || 0} herramientas`);
+        } catch (err) {
+          showToast(err.message || 'No se pudo conectar el servidor MCP');
+        }
+      };
+      modal.append(connectBtn);
+
+      // Connected MCP servers with live tool switches
+      const conns = mo.connections || [];
+      if (conns.length) {
+        const sWrap = el('div');
+        sWrap.style.display = 'grid';
+        sWrap.style.gap = '8px';
+        sWrap.append(el('p', 'uc-section-title', `Servidores MCP conectados (${conns.length})`));
+        for (const conn of conns) {
+          const sc = el('div', 'uc-mcp-server-card');
+          const sh = el('div', 'uc-mcp-server-head');
+          const scCopy = el('div', 'uc-hub-hero-copy');
+          scCopy.append(el('div', 'uc-discovery-name', conn.name), el('div', 'uc-discovery-meta', `${conn.status} · ${(conn.tools || []).length} herramientas · ${conn.endpoint || ''}`));
+          const dc = el('button', 'uc-btn uc-btn-danger uc-btn-xs', 'Desconectar');
+          dc.type = 'button';
+          dc.onclick = async () => {
+            await runAction('POST', 'mcp/disconnect', { id: conn.id }, `${conn.name} desconectado`);
+            await refreshGoogleAndMcp();
+          };
+          sh.append(scCopy, dc);
+          sc.append(sh);
+          for (const tool of (conn.tools || []).slice(0, 6)) {
+            const tr = el('div', 'uc-mcp-tool-row');
+            tr.append(el('span', 'uc-mcp-tool-name', tool.name));
+            const sw = el('button', 'uc-switch');
+            sw.type = 'button';
+            sw.setAttribute('role', 'switch');
+            sw.setAttribute('aria-checked', String(Boolean(tool.enabled)));
+            sw.onclick = async () => {
+              await runAction('POST', 'mcp/tool-toggle', { tool_id: tool.id, enabled: !tool.enabled, read_only: Boolean(tool.read_only !== false) }, `${tool.name} ${!tool.enabled ? 'activada' : 'pausada'}`);
+              await refreshGoogleAndMcp();
+            };
+            tr.append(sw);
+            sc.append(tr);
+          }
+          sWrap.append(sc);
+        }
+        modal.append(sWrap);
+      }
+    }
+
+    backdrop.append(modal);
+    return backdrop;
+  }
+
   function renderCreateModal() {
     if (!state.modalOpen) return null;
     const d = state.createDraft;
@@ -865,7 +1465,6 @@
     closeBtn.onclick = closeCreateModal;
     head.append(closeBtn);
 
-    // Live Card Preview Stage
     const stage = el('div', 'uc-live-stage');
     stage.append(el('span', 'uc-section-title', 'Vista previa en vivo'));
     const liveCard = el('div', 'uc-live-stage-card');
@@ -874,10 +1473,9 @@
     const liveTitle = el('h4', 'uc-card-title', d.name.trim() || 'Tu nueva conexión');
     const liveSub = el('p', 'uc-card-sub', CATEGORY_TAGLINE[d.category] || CATEGORY_TAGLINE.custom);
     liveCopy.append(liveTitle, liveSub);
-    liveCard.append(liveSq, liveCopy, el('span', 'uc-proto-tag', FLOW_OPTIONS.find(f => f.id === d.flow) ? formatTransport(d.flow === 'url' ? 'openai_compat' : d.flow) : 'API'));
+    liveCard.append(liveSq, liveCopy, el('span', 'uc-proto-tag', formatTransport(d.flow === 'url' ? 'openai_compat' : d.flow)));
     stage.append(liveCard);
 
-    // Visual Preset Dock with real mini-squircles
     const presetWrap = el('div');
     presetWrap.append(el('p', 'uc-section-title', 'Presets rápidos'));
     const pRow = el('div', 'uc-presets-row');
@@ -899,7 +1497,6 @@
     }
     presetWrap.append(pRow);
 
-    // Icon Studio
     const studio = renderIconStudio(
       d,
       (nextId, silent) => {
@@ -914,16 +1511,12 @@
       (nextCol) => { d.icon_color = nextCol; render(); }
     );
 
-    // Clean Form Fields
     const formGrid = el('div', 'uc-form-grid');
     const nameField = el('div', 'uc-field');
     const nameInput = el('input');
     nameInput.placeholder = 'Ej. Mi LM Studio';
     nameInput.value = d.name;
-    nameInput.oninput = () => {
-      d.name = nameInput.value;
-      liveTitle.textContent = nameInput.value.trim() || 'Tu nueva conexión';
-    };
+    nameInput.oninput = () => { d.name = nameInput.value; liveTitle.textContent = nameInput.value.trim() || 'Tu nueva conexión'; };
     nameField.append(el('label', null, 'Nombre'), nameInput);
 
     const catField = el('div', 'uc-field');
@@ -934,10 +1527,7 @@
       o.selected = d.category === c.id;
       catSel.append(o);
     }
-    catSel.onchange = () => {
-      d.category = catSel.value;
-      liveSub.textContent = CATEGORY_TAGLINE[d.category] || CATEGORY_TAGLINE.custom;
-    };
+    catSel.onchange = () => { d.category = catSel.value; liveSub.textContent = CATEGORY_TAGLINE[d.category] || CATEGORY_TAGLINE.custom; };
     catField.append(el('label', null, 'Categoría'), catSel);
 
     const flowField = el('div', 'uc-field');
@@ -954,12 +1544,11 @@
     const tokenField = el('div', 'uc-field');
     const tokenInput = el('input');
     tokenInput.type = 'password';
-    tokenInput.placeholder = 'Opcional · Solo se envía al Vault';
+    tokenInput.placeholder = 'Opcional · Cifrado en DPAPI Vault';
     tokenInput.autocomplete = 'off';
     tokenInput.value = d.token;
     tokenInput.oninput = () => { d.token = tokenInput.value; };
     tokenField.append(el('label', null, 'Credencial / API Key'), tokenInput);
-
     formGrid.append(nameField, catField, flowField, tokenField);
 
     const epField = el('div', 'uc-field');
@@ -993,10 +1582,7 @@
   async function submitCreate() {
     const d = state.createDraft;
     const name = d.name.trim();
-    if (!name) {
-      showToast('Escribe un nombre para la conexión');
-      return;
-    }
+    if (!name) { showToast('Escribe un nombre para la conexión'); return; }
     const payload = {
       name,
       category: d.category,
@@ -1047,6 +1633,17 @@
       seg.append(b);
     }
 
+    const viewToggle = el('div', 'uc-view-toggle');
+    for (const [vm, ic, lbl] of [['grid', 'all', 'Vista cuadrícula'], ['list', 'list', 'Vista lista']]) {
+      const vb = el('button', 'uc-view-btn');
+      vb.type = 'button';
+      vb.setAttribute('aria-label', lbl);
+      vb.setAttribute('aria-pressed', String(state.viewMode === vm));
+      vb.append(svgIcon(ic, true));
+      vb.onclick = () => setViewMode(vm);
+      viewToggle.append(vb);
+    }
+
     const refBtn = el('button', 'uc-btn uc-btn-icon');
     refBtn.type = 'button';
     refBtn.title = 'Actualizar';
@@ -1066,19 +1663,26 @@
     modeBtn.append(svgIcon(state.studioOpen ? 'close' : 'expand', true));
     modeBtn.onclick = () => { if (state.studioOpen) closeStudio(); else openStudio(); };
 
-    actions.append(seg, refBtn, newBtn, modeBtn);
+    actions.append(seg, viewToggle, refBtn, newBtn, modeBtn);
     head.append(left, actions);
 
-    const grid = el('div', 'uc-grid');
-    if (!filtered.length) {
-      grid.append(el('div', 'uc-empty', 'No hay conexiones que coincidan con este filtro. Pulsa «Nueva conexión» para añadir una.'));
-    } else {
-      for (const cap of filtered.slice(0, 60)) {
-        grid.append(renderCard(cap));
-      }
-    }
+    main.append(head, renderSpotlight());
+    const tray = renderDiscoveryTray();
+    if (tray) main.append(tray);
 
-    main.append(head, renderSpotlight(), grid);
+    if (!filtered.length) {
+      const emptyGrid = el('div', 'uc-grid');
+      emptyGrid.append(el('div', 'uc-empty', 'No hay conexiones que coincidan con este filtro. Pulsa «Nueva conexión» o «Detectar local».'));
+      main.append(emptyGrid);
+    } else if (state.viewMode === 'list') {
+      const list = el('div', 'uc-list');
+      for (const cap of filtered.slice(0, 60)) list.append(renderListRow(cap));
+      main.append(list);
+    } else {
+      const grid = el('div', 'uc-grid');
+      for (const cap of filtered.slice(0, 60)) grid.append(renderCard(cap));
+      main.append(grid);
+    }
     return main;
   }
 
@@ -1090,6 +1694,8 @@
     root.append(app);
     const insp = renderInspector();
     if (insp) root.append(insp);
+    const hub = renderGoogleMcpModal();
+    if (hub) root.append(hub);
     const modal = renderCreateModal();
     if (modal) root.append(modal);
     if (state.toast) {
@@ -1112,11 +1718,16 @@
 
   async function refresh() {
     try {
-      const ov = await api('GET', 'overview');
-      const caps = await api('GET', 'capabilities');
+      const [ov, caps] = await Promise.all([
+        api('GET', 'overview'),
+        api('GET', 'capabilities'),
+      ]);
       state.overview = ov || null;
+      if (ov && ov.google_oauth) state.googleStatus = ov.google_oauth;
       state.capabilities = (caps && caps.capabilities) || [];
       state.statusText = `${state.capabilities.length} capacidades sincronizadas`;
+      const mRes = await api('GET', 'mcp/overview').catch(() => null);
+      if (mRes && typeof mRes === 'object') state.mcpOverview = mRes;
     } catch (err) {
       state.statusText = err.message || 'Backend no disponible';
     }
@@ -1129,7 +1740,7 @@
       family: 'settings',
       title: 'Centro Universal',
       view: 'settings',
-      description: 'Conecta modelos, voz, creatividad, 3D/CAD, Obsidian, MCP, OpenAPI y agentes A2A.',
+      description: 'Conecta modelos, voz, creatividad, 3D/CAD, Obsidian, Google Auth, MCP, OpenAPI y agentes A2A.',
       availability: 'ECOSISTEMA UNIVERSAL',
     });
   }
@@ -1146,8 +1757,12 @@
     close: closeStudio,
     openCreateModal,
     closeCreateModal,
+    openGoogleMcpModal,
+    closeGoogleMcpModal,
+    discoverLocal,
     refresh,
     render,
+    setViewMode,
     setCategory(id) { state.category = id; state.quickView = 'all'; render(); },
     setProfile(id) { state.profile = id; render(); },
     setSearch(q) { state.searchQuery = String(q || ''); render(); },

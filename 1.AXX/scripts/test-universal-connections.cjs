@@ -81,14 +81,24 @@ assert.strictEqual(uc.colors.length, 10, '10 Apple squircle finishes');
 assert(features.some(f => f.id === 'universal-connections'), 'Feature registered in Axx.FEATURES');
 assert.strictEqual(typeof uc.openCreateModal, 'function');
 assert.strictEqual(typeof uc.closeCreateModal, 'function');
+assert.strictEqual(typeof uc.openGoogleMcpModal, 'function');
+assert.strictEqual(typeof uc.closeGoogleMcpModal, 'function');
+assert.strictEqual(typeof uc.discoverLocal, 'function');
+assert.strictEqual(typeof uc.setViewMode, 'function');
 assert.strictEqual(typeof uc.setInspectorTab, 'function');
 
 uc.refresh().then(() => {
   uc.setCategory('knowledge');
   uc.setProfile('private_local');
+  uc.setViewMode('list');
+  uc.setViewMode('grid');
   uc.toggleInspector('c2');
+  uc.setInspectorTab('credentials');
   uc.setInspectorTab('appearance');
   uc.setInspectorTab('summary');
+  uc.openGoogleMcpModal('google');
+  uc.openGoogleMcpModal('mcp');
+  uc.closeGoogleMcpModal();
   uc.openCreateModal();
   uc.closeCreateModal();
   assert(settingsView.children.length === 1, 'Connection center mounted into #view-settings');

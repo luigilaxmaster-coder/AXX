@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from backend.inference.vault import CredentialVault
 from backend.speech.universal_voice import UniversalVoiceEngine
 
 from .a2a_bridge import A2ABridge
@@ -28,6 +29,7 @@ from .cost_ledger import CostLedger
 from .creative_workflows import CreativePipelineOrchestrator
 from .engineering_tools import EngineeringToolRegistry
 from .extension_sdk import ExtensionLifecycleManager
+from .google_oauth import GoogleOAuthManager
 from .live_dispatcher import LiveConvergenceDispatcher
 from .model_orchestrator import (
     CapabilityComposer,
@@ -92,6 +94,8 @@ class UniversalConvergenceHub:
         )
         self.engineering = EngineeringToolRegistry(allowed_roots=[base_dir])
         self.obsidian = ObsidianKnowledgeVault(db_path)
+        self.vault = CredentialVault(base_dir / 'convergence-vault.json')
+        self.google_oauth = GoogleOAuthManager(base_dir, self.registry)
         self.live_dispatcher = LiveConvergenceDispatcher(self.graph)
 
     def sync_all(self, *, providers_config: dict[str, Any] | None = None, mcp_host: Any = None) -> dict[str, int]:
@@ -128,6 +132,17 @@ class UniversalConvergenceHub:
         for c in caps:
             by_category[c['category']] = by_category.get(c['category'], 0) + 1
             by_health[c['health_status']] = by_health.get(c['health_status'], 0) + 1
+        host = mcp_host or getattr(self.rt, 'mcp_host', None)
+        mcp_summary = {'host_available': host is not None, 'servers': 0, 'connected': 0, 'tools': 0, 'enabled_tools': 0}
+        if host is not None and hasattr(host, 'list'):
+            try:
+                conns = list((host.list() or {}).get('connections') or [])
+                mcp_summary['servers'] = len(conns)
+                mcp_summary['connected'] = sum(1 for c in conns if c.get('status') == 'connected')
+                mcp_summary['tools'] = sum(len(c.get('tools') or []) for c in conns)
+                mcp_summary['enabled_tools'] = sum(sum(1 for t in (c.get('tools') or []) if t.get('enabled')) for c in conns)
+            except Exception:
+                pass
         return {
             'project': 'PROJECT ULTRA CONVERGENCE',
             'sync_counts': sync_counts,
@@ -141,6 +156,8 @@ class UniversalConvergenceHub:
             'creative_jobs': len(self.creative.list_jobs()),
             'space_templates': [t['template_id'] for t in list_templates()],
             'cost_ledger': self.cost_ledger.summary(),
+            'google_oauth': self.google_oauth.status(),
+            'mcp_summary': mcp_summary,
             'security': {
                 'auto_purchase_credits': False,
                 'ax_connect_reserve_pct': 30.0,
@@ -162,6 +179,7 @@ class UniversalConvergenceHub:
 
     def close(self) -> None:
         for svc in (
+            self.google_oauth,
             self.obsidian,
             self.assets,
             self.creative,
