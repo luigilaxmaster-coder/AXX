@@ -8341,7 +8341,7 @@ var Axx;
             return false;
         } }
         // LIVE has its own mute button; it silences the chat's answers too.
-        repliesMuted() { return this.data.prefs.mutedAll || Boolean(Axx.freefallLive?.active && Axx.freefallLive.outputMuted); }
+        repliesMuted() { return this.data.prefs.mutedAll || Boolean(Axx.freefallLive?.active && Axx.freefallLive.repliesMuted); }
         speakReply(text) {
             if (!text || window.__contractCalls) {
                 this._forceVoiceReplyOnce = false;

@@ -424,7 +424,7 @@ def check_main(page, base):
         c.data.prefs.mutedAll=false; reader.play=()=>{}; reader.jump=()=>{};
         for (const quiet of [false,true]) {
           const said=[]; reader.state='ended';
-          Object.defineProperty(Axx,'freefallLive',{configurable:true,writable:true,value:Object.create(live,{active:{value:true},outputMuted:{value:quiet}})});
+          Object.defineProperty(Axx,'freefallLive',{configurable:true,writable:true,value:Object.create(live,{active:{value:true},repliesMuted:{value:quiet}})});
           c.read=text=>{said.push(text);reader.chunks=[text];reader.state='speaking';};
           c.brain.chat=async()=>{await new Promise(r=>setTimeout(r,500));throw new Error('sin red');};
           c._forceVoiceReplyOnce=true;

@@ -2275,7 +2275,7 @@
     getPolicyProfiles: () => (S.policyProfiles || []).slice(),
     get active() { return S.active || S.starting; },
     get capturing() { return S.capturing; },
-    get outputMuted() { return outputMuted(); },
+    get repliesMuted() { return S.replyMuted || S.profile?.tts?.silent_mode === true; },
     get nativeActive() { return S.native.active; },
     get engineMode() { return S.native.mode; },
     get effectiveMode() { return S.native.effectiveMode; },

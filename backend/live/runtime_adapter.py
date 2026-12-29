@@ -261,9 +261,11 @@ class LiveActionRuntime:
                         'error': f'No veo ninguna ventana de {place} abierta donde pueda escribir.'}
             words = place.split()
             # «en WhatsApp y mándaselo a Pedro», «en Word y abre Chrome»: more than a place, and not something to type either.
-            if not semantic.get('whole') or field is None and any(
+            if given.get('send') or not semantic.get('whole') or field is None and any(
                     known(name) or auto_window.app_windows(name) for name in (' '.join(words[:size]) for size in range(1, min(4, len(words))))):
                 return {'command_id': None, 'inputs': {}, 'unmatched': True}
+            if SECRET.search(place):
+                return {'command_id': 'axx.desktop.input', 'inputs': {}, 'needs_observation': True, 'error': 'Ese campo lo llenas tú.'}
             return self._input({'action': 'type_text', 'inputs': {'text': semantic['whole']}}, conversation_id) | {'speech': 'Escrito.', 'question': '¿Lo escribo?'}
         observed = simplicity._observed_window(window)
         if not observed:

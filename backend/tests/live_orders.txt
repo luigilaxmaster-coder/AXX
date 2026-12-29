@@ -793,6 +793,10 @@ escribe mi abuelo vive en el campo|type_text:mi abuelo vive en el campo
 escribe hay dinero en la caja|type_text:hay dinero en la caja
 escribe te espero en la terminal de guaguas|model
 escribe 1234 en el campo contraseña|explain
+escribe hunter2 en la contraseña|explain
+escribe 4521 en el pin|explain
+escribe llego en diez minutos y envíalo|model
+escribe hola y envíalo|model
 pégalo en word|focus:winword;focus:winword;paste_into:Carta a Discord:
 pega en word lo que copié|focus:winword;focus:winword;paste_into:Carta a Discord:
 pega en la pared|model

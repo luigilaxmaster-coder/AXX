@@ -213,6 +213,15 @@ def test_assert_capture_matches_target_rejects_mismatch_and_unverified():
         )
 
 
+def test_points_off_the_screen_are_nobodys():
+    """A window hanging over the edge is still its own; one with no visible point at all is refused."""
+    bounds = {'x': 0, 'y': 0, 'width': 400, 'height': 300}
+    for edge, verified in ((360, True), (-1, False)):
+        user = _FakeUser32(target_hwnd=100, target_pid=1000, hit_map=lambda x, y: 100 if x < edge else 0)
+        own = native_capture.verify_window_surface_ownership(100, 1000, bounds, user=user)
+        assert own['z_order_verified'] is verified
+
+
 def test_native_windows_smoke_foreground_provenance():
     """Read-only host smoke test verifying Win32 provenance & Z-order ownership APIs."""
     if os.name != 'nt':

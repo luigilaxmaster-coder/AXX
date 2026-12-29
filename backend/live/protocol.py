@@ -944,7 +944,7 @@ def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:
         text = match[1].strip().strip('«»"“”')
         # «escribe X en Word» names a window and «escribe un poema» asks for writing: neither is dictation.
         if text and len(text) <= 480 and not re.search(r'\ben\s+(?:el\s+|la\s+)?[\w .-]{2,30}[.!?]*$', text, re.I) \
-                and not _ASKED_TO_WRITE.match(plain(text)):
+                and not _ASKED_TO_WRITE.match(plain(text)) and not _SEND_TOO.search(text):
             return {'kind': 'reflex', 'action': 'type_text', 'semantic': 'type_text', 'model_safe': False,
                     'command_id': 'axx.desktop.input', 'inputs': {'action': 'type_text', 'text': text}, 'effect_class': 'input',
                     'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': 'Escrito.'}

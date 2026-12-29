@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from backend.actions.desktop import plain
-from backend.agents.act_computer import SENSITIVE
+from backend.agents.act_computer import ASKS_TO_SEND, SENSITIVE, asked_for, enter_sends
 from backend.live import protocol as proto
 
 MAX_STEPS = 14
@@ -44,13 +44,6 @@ _DO = frozenset('abre cierra marca desmarca selecciona elige escoge activa desac
                 'reproduce pausa graba para salta avanza retrocede gira recorta amplia reduce agranda achica aumenta sal regresa '
                 'combina separa oculta desoculta fija desfija extrae comprime descomprime vacia limpia apaga prende enciende'.split())
 _SEND = re.compile(r'\b(?:envi\w+|mand\w+|public\w+|post(?:ear?|ea)?|compart\w+|respond\w+|contest\w+|send|submit|share|reply|tweet\w*)\b')
-_ASKS_TO_SEND = r'\b(?:envi\w+|mand\w+|public\w+|poste\w+|compart\w+|respond\w+|contest\w+)\b'
-def _asked_for(said: str, verb: str) -> bool:
-    """Whether his own words ask for it: «no lo mandes» names the verb and is no permission."""
-    return bool(re.search(verb, said)) and not re.search(r'\b(?:no|sin|nunca|ni|tampoco)\b[^.;]{0,25}?(?:' + verb + ')', said)
-
-
-_MESSAGING = re.compile(r'whatsapp|telegram|discord|slack|teams|messenger|instagram|outlook|correo|mail|claude|codex|antigravity|cursor|chatgpt|gemini')
 _ADDRESS = re.compile(r'https?://|\w\.\w{2,}[/?#]')
 _KEYS = {(): {'Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'Home', 'End', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F2', 'F5', 'F11'},
          ('Control',): set('ACVXZYSFLTNPBIU') | {'Home', 'End', 'Tab', 'Enter'}, ('Shift',): {'Tab'}, ('Alt',): {'ArrowLeft', 'ArrowRight'}}
@@ -189,7 +182,7 @@ class Task:
             self._finish('Se me trabó esa tarea. Dímela otra vez.', ok=False)
 
     def _loop(self) -> None:
-        refused = 0
+        refused = stale = 0
         while self.number < MAX_STEPS and time.monotonic() < self.deadline:
             forget = time.monotonic() + HELD_SECONDS
             while self.held() and not self.over():
@@ -205,7 +198,11 @@ class Task:
             if self.over():
                 return self._finish(None, ok=False)
             if len(self.notes) != self.heard:
-                continue  # He said something meanwhile: that answer is old.
+                stale += 1  # He said something meanwhile: that answer is old.
+                if stale == 5:
+                    return self._finish('Te oigo hablar de otra cosa, así que dejo esa tarea. Dímela otra vez cuando quieras.', ok=False)
+                continue
+            stale = 0
             if choice is None:
                 return self._finish('No pude pensar esa tarea: el modelo no respondió. Inténtalo otra vez.', ok=False)
             if choice.get('talk') and not self.steps:
@@ -287,8 +284,8 @@ class Task:
             label = plain(row['name'])
             risky = SENSITIVE.search(label)
             # What sends, deletes, installs or signs has its own question, unless those were his words.
-            meant = (_asked_for(said, _ASKS_TO_SEND) if _SEND.search(label)
-                     else not risky or label == 'aceptar' or _asked_for(said, re.escape(risky[0].lower()[:4])))
+            meant = (asked_for(said, ASKS_TO_SEND) if _SEND.search(label)
+                     else not risky or label == 'aceptar' or asked_for(said, re.escape(risky[0].lower()[:4])))
             ask = 'press' in step and not meant
             done, note = self._do(f'pulso «{name}»', {
                 'kind': 'reflex', 'action': 'click_name', 'target': row['name'], 'control_id': row['control_id'], 'name': row['name'],
@@ -306,7 +303,10 @@ class Task:
             done, note = self._do(f'escribo «{text[:60]}»', {
                 'kind': 'reflex', 'action': 'type_text', 'command_id': 'axx.desktop.input', 'inputs': {'action': 'type_text', 'text': text},
                 'effect_class': 'input', 'risk': 'local_state', 'speech': ''})
-            return self._keys(['Enter'], screen, said) if done and step.get('enter') is True else (done, note)
+            if not done or step.get('enter') is not True:
+                return done, note
+            done, note = self._keys(['Enter'], screen, said)
+            return done, note if done or note == 'el propietario dijo que no' else 'el texto ya quedó escrito; falta Enter: ' + note
         if 'scroll' in step:
             down = step['scroll'] != 'up'
             return self._do('bajo' if down else 'subo', {
@@ -320,8 +320,8 @@ class Task:
             return False, 'esa combinación de teclas no está permitida'
         window = screen.get('window') or {}
         place = plain(f"{window.get('title')} {window.get('program')}")
-        pays = any('button' in str(row['type']).lower() and proto.money_word(row['name']) for row in screen.get('controls') or [])
-        ask = (keys[-1] == 'Enter' and (pays or _MESSAGING.search(place) and not _asked_for(said, _ASKS_TO_SEND))
+        buttons = [row['name'] for row in screen.get('controls') or [] if 'button' in str(row['type']).lower()]
+        ask = (keys[-1] == 'Enter' and enter_sends(said, place, buttons)
                or keys == ['Delete'] or keys == ['Control', 'V'] and not re.search(r'\b(?:peg|copi)', said))
         name = '+'.join(keys)
         return self._do(f'pulso {name}', {

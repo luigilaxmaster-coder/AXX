@@ -76,7 +76,7 @@ class _ComputerFixture(unittest.TestCase):
         observed = self.observed
         shot = {'id': 'obs-1', 'at': time.monotonic(), 'observed': observed, 'hash': 'frame', 'jpeg': b'x', 'width': 400, 'height': 300,
                 'image_bounds': {'x': 0, 'y': 0, 'width': 400, 'height': 300}}
-        output = {'observation_id': 'obs-1', 'title': 'Editor', 'controls': observed['controls'], 'focused_control_id': None,
+        output = {'observation_id': 'obs-1', 'title': observed['window_title'], 'controls': observed['controls'], 'focused_control_id': None,
                   'image_width': 400, 'image_height': 300, 'image_bounds': shot['image_bounds'], 'truncated': False}
         reads = iter([observed] + [after_click or {'controls': [{'name': 'Guardado'}]}] * 50)
         def observe(grant, event, **kw):
@@ -229,12 +229,25 @@ class ActComputerLoopTests(_ComputerFixture):
         self.assertEqual(self.dispatched, []); self.assertEqual(run['steps'], [])
 
     def test_a_button_that_sends_waits_for_the_owners_own_words(self):
-        for name, instruction, pressed in (('Enviar', 'Guarda el documento', 0), ('Pagar ahora', 'Pulsa Pagar ahora', 0), ('Enviar', 'Pulsa Enviar', 1)):
+        for name, instruction, pressed in (('Enviar', 'Guarda el documento', 0), ('Pagar ahora', 'Pulsa Pagar ahora', 0), ('Enviar', 'Pulsa Enviar', 1),
+                                           ('Enviar', 'Llena el correo pero no pulses Enviar', 0), ('Enviar', 'Abre el correo que acabo de enviar', 0)):
             with self.subTest(name=name, instruction=instruction):
                 self.dispatched.clear(); self.grant(); self.authorize()
                 self.observed['controls'] = [{**BUTTON, 'name': name}]
                 self.decisions = [{'action': {'action': 'click', 'control_id': 'btn-save'}, 'expected': {'name': 'Guardado'}}, {'done': True}]
                 run = self.run_task(instruction=instruction)
+                self.assertEqual(len(self.dispatched), pressed, run)
+                if not pressed: self.assertIn('lo pulsas tú', run['error'])
+
+    def test_enter_neither_pays_nor_sends_what_was_not_asked(self):
+        for title, name, instruction, pressed in (('Tienda', 'Pagar ahora', 'Guarda el documento', 0), ('WhatsApp', 'Guardar', 'Escribe hola', 0),
+                                                  ('WhatsApp', 'Guardar', 'Manda hola a Ana', 1), ('Editor', 'Guardar', 'Guarda el documento', 1)):
+            with self.subTest(title=title, instruction=instruction):
+                self.dispatched.clear(); self.grant(); self.authorize()
+                self.observed.update(controls=[{**BUTTON, 'name': name}], window_title=title)
+                self.decisions = [{'action': {'action': 'hotkey', 'keys': ['Enter']}, 'expected': {'name': 'Guardado'}}, {'done': True}]
+                with patch.object(cu.uia, 'inspect_focused_control', return_value=self.observed):
+                    run = self.run_task(instruction=instruction)
                 self.assertEqual(len(self.dispatched), pressed, run)
                 if not pressed: self.assertIn('lo pulsas tú', run['error'])
 

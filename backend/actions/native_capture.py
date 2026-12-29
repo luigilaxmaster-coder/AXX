@@ -248,11 +248,10 @@ def verify_window_surface_ownership(
     occluders_by_key: dict[tuple[int, int], dict[str, Any]] = {}
     for py in ys:
         for px in xs:
-            total += 1
             hit = user.WindowFromPoint(W.POINT(int(px), int(py)))
             if not hit:
-                occluders_by_key[(0, 0)] = {'hwnd': 0, 'pid': 0, 'process_name': 'unknown'}
-                continue
+                continue  # Outside the screen: nobody else's picture is there. With no point at all it is refused below.
+            total += 1
             root = user.GetAncestor(hit, GA_ROOT) or hit
             hit_pid = W.DWORD()
             user.GetWindowThreadProcessId(root, C.byref(hit_pid))

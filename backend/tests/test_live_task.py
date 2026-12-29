@@ -114,9 +114,13 @@ class LiveTaskTests(unittest.TestCase):
             self.assertNotIn('hotkey:Enter', world.done)
 
     def test_his_no_is_never_a_permission_to_send(self):
-        self.assertTrue(tasks._asked_for('manda el correo', tasks._ASKS_TO_SEND))
-        for said in ('no lo mandes', 'llena el correo y no lo envies', 'escribelo sin enviarlo', 'nunca lo publiques'):
-            self.assertFalse(tasks._asked_for(said, tasks._ASKS_TO_SEND), said)
+        for said in ('manda el correo', 'manda un mensaje a ana que diga que no voy', 'enviale un mensaje a ana, no a pedro',
+                     'rellena eso. ahora mandalo', 'manda un saludo a ana. ponle tambien la fecha'):
+            self.assertTrue(tasks.asked_for(said, tasks.ASKS_TO_SEND), said)
+        for said in ('no lo mandes', 'llena el correo y no lo envies', 'escribelo sin enviarlo', 'nunca lo publiques', 'escribe un correo a ana; enviarlo no',
+                     'espera a que yo lo revise antes de enviarlo', *('manda un saludo a ana. ' + then for then in (
+                         'no, todavia no', 'mejor no', 'no, gracias', 'no quiero que todavia se lo mandes', 'espera a que yo lo revise'))):
+            self.assertFalse(tasks.asked_for(said, tasks.ASKS_TO_SEND), said)
         with TaskWorld({'steps': [{'press': 1}]}, {'steps': [{'press': 1}]}, title='WhatsApp', mode='unrestricted') as world:
             world.tell('llena el correo y no lo mandes')
             self.assertTrue(until(world.question), world.kinds())
@@ -148,6 +152,29 @@ class LiveTaskTests(unittest.TestCase):
             world.tell('rellena el mensaje de saludo')
             self.assertTrue(until(world.finished), world.kinds())
             self.assertEqual(world.done, ['type_text:martes'])
+
+    def test_talk_that_never_stops_ends_the_task(self):
+        def chatter(context):
+            seen = len(world.session.task.notes)
+            world.tell('hoy hace mucho calor en la casa')
+            until(lambda: len(world.session.task.notes) > seen)
+            return {'steps': [{'type': 'x'}]}
+        with TaskWorld(*[chatter] * 9, mode='unrestricted') as world:
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual((world.done, len(world.asked)), ([], 5))
+
+    def test_the_model_knows_what_is_already_typed(self):
+        with TaskWorld({'steps': [{'type': 'hola', 'enter': True}]}, {'done': True}, title='WhatsApp', mode='unrestricted') as world:
+            keys = tasks.Task._keys
+            def late(task, *args):
+                task.note('ponle también la fecha')
+                return keys(task, *args)
+            with patch.object(tasks.Task, '_keys', late):
+                world.tell('manda un saludo a Ana')
+                self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['type_text:hola'])
+            self.assertIn('el texto ya quedó escrito', world.asked[1][1]['messages'][1]['content'] if 'messages' in world.asked[1][1] else str(world.asked[1]))
 
     def test_talking_over_the_voice_keeps_the_task(self):
         for reason, kept in (('local_double_talk_reader', True), ('button', False)):
