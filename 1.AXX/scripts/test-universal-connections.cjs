@@ -76,15 +76,19 @@ assert.strictEqual(uc.categories.length, 13, '12 categories + all');
 assert.strictEqual(uc.profiles.length, 6, '6 selection profiles');
 assert.strictEqual(Object.keys(uc.states).length, 8, '8 real health states');
 assert.strictEqual(uc.icons.length, 20, '20 selectable squircle icons');
-assert.strictEqual(uc.colors.length, 8, '8 Apple color swatches');
+assert(Array.isArray(uc.brandIcons) && uc.brandIcons.length >= 16, '16+ bespoke brand marks');
+assert.strictEqual(uc.colors.length, 10, '10 Apple squircle finishes');
 assert(features.some(f => f.id === 'universal-connections'), 'Feature registered in Axx.FEATURES');
 assert.strictEqual(typeof uc.openCreateModal, 'function');
 assert.strictEqual(typeof uc.closeCreateModal, 'function');
+assert.strictEqual(typeof uc.setInspectorTab, 'function');
 
 uc.refresh().then(() => {
   uc.setCategory('knowledge');
   uc.setProfile('private_local');
   uc.toggleInspector('c2');
+  uc.setInspectorTab('appearance');
+  uc.setInspectorTab('summary');
   uc.openCreateModal();
   uc.closeCreateModal();
   assert(settingsView.children.length === 1, 'Connection center mounted into #view-settings');

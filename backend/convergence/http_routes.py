@@ -13,7 +13,13 @@ from typing import Any
 _FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
 _PROTECTED_PREFIXES = ('security:', 'guardian:', 'vault:', 'sentinel:')
 _SAFE_SLUG_RE = re.compile(r'[^a-z0-9_-]+')
-_SAFE_COLOR_RE = re.compile(r'^(#[0-9a-fA-F]{6}|obsidian|indigo|ocean|mint|amber|rose|violet|graphite)$')
+_SAFE_COLOR_RE = re.compile(r'^(#[0-9a-fA-F]{6}|obsidian|indigo|ocean|mint|amber|rose|violet|graphite|teal|coral)$')
+_UNSAFE_ICON_CHARS_RE = re.compile(r'[\x00-\x1f\x7f<>&"\'`]+')
+
+
+def _sanitize_icon_id(raw: Any, fallback: str = 'plug') -> str:
+    cleaned = _UNSAFE_ICON_CHARS_RE.sub('', str(raw or '')).strip()[:48]
+    return cleaned or fallback
 
 
 def _validate_endpoint_url(url: str) -> str:
@@ -265,7 +271,7 @@ class ConvergenceRoutes:
                 category = str(body.get('category') or 'custom').strip().lower()
                 flow = str(body.get('flow') or 'url').strip().lower()
                 desc = str(body.get('description') or '').strip()[:500]
-                icon_id = str(body.get('icon_id') or category or 'plug').strip()[:48]
+                icon_id = _sanitize_icon_id(body.get('icon_id') or category or 'plug')
                 raw_color = str(body.get('icon_color') or 'indigo').strip()
                 icon_color = raw_color if _SAFE_COLOR_RE.fullmatch(raw_color) else 'indigo'
                 slug = _SAFE_SLUG_RE.sub('-', name.lower()).strip('-')[:48] or f'conn-{int(time.time())}'
@@ -367,12 +373,13 @@ class ConvergenceRoutes:
                     rc = str(raw_color).strip()
                     safe_color = rc if _SAFE_COLOR_RE.fullmatch(rc) else 'indigo'
                 ep = _validate_endpoint_url(str(body['endpoint_url'])) if 'endpoint_url' in body else None
+                safe_icon_id = _sanitize_icon_id(body['icon_id']) if 'icon_id' in body and body['icon_id'] is not None else None
                 updated = self.hub.registry.update_capability_meta(
                     cid,
                     title=body.get('title'),
                     description=body.get('description'),
                     category=body.get('category'),
-                    icon_id=body.get('icon_id'),
+                    icon_id=safe_icon_id,
                     icon_color=safe_color,
                     endpoint_url=ep,
                 )

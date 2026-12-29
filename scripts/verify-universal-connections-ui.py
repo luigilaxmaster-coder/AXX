@@ -30,21 +30,21 @@ INIT_STUB = (
 FIXTURE_JS = r"""() => {
   window.__ucPosts = [];
   const caps = [
-    { capability_id:'model:ollama_cloud:deepseek-v4.1-flash', provider_id:'ollama_cloud', category:'intelligence', title:'Ollama Cloud', transport:'openai_compat', health_status:'verified', native_vs_tool:'native_model', latency_ms_estimate:380, input_modalities:['text'], output_modalities:['text','structured'], permissions:['inference:chat'], auth_mode:'api_key_vault', verification_criteria:'catalog_and_benchmark', schema_sha256:'9f8e7d6c5b4a3210', endpoint_url:'https://ollama.com/v1', icon:{id:'sparkles', color:'obsidian'} },
-    { capability_id:'model:deepseek:r1', provider_id:'deepseek', category:'intelligence', title:'DeepSeek Reasoning', transport:'openai_compat', health_status:'connected', native_vs_tool:'native_model', latency_ms_estimate:620, cost_model:{billable:true}, input_modalities:['text'], output_modalities:['text'], permissions:['inference:chat'], auth_mode:'api_key_vault', verification_criteria:'http_probe', schema_sha256:'88442200aabbccdd', endpoint_url:'https://api.deepseek.com/v1', icon:{id:'cpu', color:'ocean'} },
-    { capability_id:'voice:tts:moss', provider_id:'moss', category:'voice', title:'MOSS TTS Nano', transport:'websocket', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:210, input_modalities:['text'], output_modalities:['audio'], permissions:['voice:tts'], auth_mode:'none', verification_criteria:'streaming_barge_in', schema_sha256:'1122aabb3344ccdd', icon:{id:'mic', color:'mint'} },
-    { capability_id:'voice:tts:elevenlabs', provider_id:'elevenlabs', category:'voice', title:'ElevenLabs Studio', transport:'websocket', health_status:'needs_config', native_vs_tool:'tool_adapter', latency_ms_estimate:195, cost_model:{billable:true}, input_modalities:['text'], output_modalities:['audio'], permissions:['voice:tts'], auth_mode:'api_key_vault', verification_criteria:'vault_key_required', schema_sha256:'aabb1122ccdd3344', endpoint_url:'https://api.elevenlabs.io/v1', icon:{id:'waveform', color:'violet'} },
-    { capability_id:'creative:comfyui_local', provider_id:'comfyui_local', category:'creative', title:'ComfyUI Nodes', transport:'local_library', health_status:'available', native_vs_tool:'tool_adapter', latency_ms_estimate:1400, input_modalities:['text','image'], output_modalities:['image'], permissions:['creative:generate'], auth_mode:'none', verification_criteria:'workflow_sha256', schema_sha256:'55aa66bb77cc88dd', endpoint_url:'http://127.0.0.1:8188', icon:{id:'palette', color:'rose'} },
-    { capability_id:'creative:runway', provider_id:'runway', category:'creative', title:'Runway Gen-3', transport:'native_api', health_status:'needs_config', native_vs_tool:'tool_adapter', latency_ms_estimate:4500, cost_model:{billable:true}, input_modalities:['text','image'], output_modalities:['video'], permissions:['creative:generate'], auth_mode:'api_key_vault', verification_criteria:'async_job_id', schema_sha256:'00ff11ee22dd33cc', icon:{id:'film', color:'amber'} },
-    { capability_id:'spatial:blender', provider_id:'blender', category:'spatial', title:'Blender 4.x', transport:'cli', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:950, input_modalities:['structured','3d'], output_modalities:['3d','image'], permissions:['spatial:generate'], auth_mode:'none', verification_criteria:'glb_roundtrip_check', schema_sha256:'de12ad34be56ef78', icon:{id:'cube', color:'amber'} },
-    { capability_id:'spatial:tripo', provider_id:'tripo', category:'spatial', title:'Tripo AI 3D', transport:'native_api', health_status:'partial', native_vs_tool:'tool_adapter', latency_ms_estimate:3200, cost_model:{billable:true}, input_modalities:['image'], output_modalities:['3d'], permissions:['spatial:generate'], auth_mode:'api_key_vault', verification_criteria:'artistic_mesh_only', schema_sha256:'c0ffee1234567890', icon:{id:'compass', color:'violet'} },
-    { capability_id:'knowledge:obsidian:vault', provider_id:'obsidian', category:'knowledge', title:'Obsidian Vault', transport:'local_files', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:32, input_modalities:['text','structured'], output_modalities:['text','structured'], permissions:['obsidian:read','obsidian:write_section'], auth_mode:'folder_authorization', verification_criteria:'sha256_atomic_section', schema_sha256:'7a6b5c4d3e2f1098', icon:{id:'diamond', color:'violet'} },
-    { capability_id:'eng:math.evaluate_symbolic', provider_id:'sympy', category:'engineering', title:'SymPy Math', transport:'local_library', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:18, input_modalities:['text'], output_modalities:['structured'], permissions:['engineering:execute'], auth_mode:'none', verification_criteria:'deterministic_local', schema_sha256:'4433221100ffeedd', icon:{id:'flask', color:'mint'} },
-    { capability_id:'connector:connect.github', provider_id:'github', category:'development', title:'GitHub', transport:'rest_openapi', health_status:'connected', native_vs_tool:'tool_adapter', latency_ms_estimate:420, input_modalities:['structured'], output_modalities:['structured'], permissions:['repo','pull_request:write'], auth_mode:'oauth', verification_criteria:'contract_tested', schema_sha256:'beef0123cafe4567', icon:{id:'git', color:'obsidian'} },
-    { capability_id:'openapi:n8n', provider_id:'n8n', category:'automation', title:'n8n Local', transport:'rest_openapi', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:54, input_modalities:['structured'], output_modalities:['structured'], permissions:['workflow:execute'], auth_mode:'api_key_vault', verification_criteria:'http_probe', schema_sha256:'f0e1d2c3b4a59687', endpoint_url:'http://127.0.0.1:5678', icon:{id:'bolt', color:'rose'} },
-    { capability_id:'a2a:codex:review', provider_id:'codex', category:'agents', title:'Codex A2A', transport:'a2a', health_status:'degraded', native_vs_tool:'tool_adapter', latency_ms_estimate:1400, input_modalities:['text'], output_modalities:['structured'], permissions:['repo:read'], auth_mode:'scoped_delegation', verification_criteria:'task_graph_scoped', schema_sha256:'13579bdf2468ace0', icon:{id:'bot', color:'indigo'} },
-    { capability_id:'device:companion', provider_id:'companion', category:'devices', title:'Android Companion', transport:'cua_driver', health_status:'connected', native_vs_tool:'tool_adapter', latency_ms_estimate:140, input_modalities:['text','audio'], output_modalities:['structured'], permissions:['mobile:read'], auth_mode:'pairing_token', verification_criteria:'paired_v1', schema_sha256:'2468ace013579bdf', icon:{id:'phone', color:'mint'} },
-    { capability_id:'app:notion', provider_id:'notion', category:'applications', title:'Notion Workspace', transport:'rest_openapi', health_status:'available', native_vs_tool:'tool_adapter', latency_ms_estimate:310, input_modalities:['text'], output_modalities:['structured'], permissions:['read_content'], auth_mode:'oauth', verification_criteria:'oauth_ready', schema_sha256:'0987654321fedcba', icon:{id:'book', color:'graphite'} },
+    { capability_id:'model:ollama_cloud:deepseek-v4.1-flash', provider_id:'ollama_cloud', category:'intelligence', title:'Ollama Cloud', description:'Modelos principales en la nube para chat, código y razonamiento', transport:'openai_compat', health_status:'verified', native_vs_tool:'native_model', latency_ms_estimate:380, input_modalities:['text'], output_modalities:['text','structured'], permissions:['inference:chat'], auth_mode:'api_key_vault', verification_criteria:'catalog_and_benchmark', schema_sha256:'9f8e7d6c5b4a3210', endpoint_url:'https://ollama.com/v1', icon:{id:'brand-ollama', color:'obsidian'} },
+    { capability_id:'model:deepseek:r1', provider_id:'deepseek', category:'intelligence', title:'DeepSeek Reasoning', description:'Razonamiento profundo y resolución analítica paso a paso', transport:'openai_compat', health_status:'connected', native_vs_tool:'native_model', latency_ms_estimate:620, cost_model:{billable:true}, input_modalities:['text'], output_modalities:['text'], permissions:['inference:chat'], auth_mode:'api_key_vault', verification_criteria:'http_probe', schema_sha256:'88442200aabbccdd', endpoint_url:'https://api.deepseek.com/v1', icon:{id:'brand-deepseek', color:'ocean'} },
+    { capability_id:'voice:tts:moss', provider_id:'moss', category:'voice', title:'MOSS TTS Nano', description:'Síntesis vocal local ultrarrápida con barge-in en vivo', transport:'websocket', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:210, input_modalities:['text'], output_modalities:['audio'], permissions:['voice:tts'], auth_mode:'none', verification_criteria:'streaming_barge_in', schema_sha256:'1122aabb3344ccdd', icon:{id:'brand-moss', color:'mint'} },
+    { capability_id:'voice:tts:elevenlabs', provider_id:'elevenlabs', category:'voice', title:'ElevenLabs Studio', description:'Voces expresivas neuronales y narración cinematográfica', transport:'websocket', health_status:'needs_config', native_vs_tool:'tool_adapter', latency_ms_estimate:195, cost_model:{billable:true}, input_modalities:['text'], output_modalities:['audio'], permissions:['voice:tts'], auth_mode:'api_key_vault', verification_criteria:'vault_key_required', schema_sha256:'aabb1122ccdd3344', endpoint_url:'https://api.elevenlabs.io/v1', icon:{id:'brand-elevenlabs', color:'violet'} },
+    { capability_id:'creative:comfyui_local', provider_id:'comfyui_local', category:'creative', title:'ComfyUI Nodes', description:'Pipelines modulares de imagen, control y re-texturizado', transport:'local_library', health_status:'available', native_vs_tool:'tool_adapter', latency_ms_estimate:1400, input_modalities:['text','image'], output_modalities:['image'], permissions:['creative:generate'], auth_mode:'none', verification_criteria:'workflow_sha256', schema_sha256:'55aa66bb77cc88dd', endpoint_url:'http://127.0.0.1:8188', icon:{id:'brand-comfyui', color:'rose'} },
+    { capability_id:'creative:runway', provider_id:'runway', category:'creative', title:'Runway Gen-3', description:'Generación de vídeo con cámara guiada y trabajos asíncronos', transport:'native_api', health_status:'needs_config', native_vs_tool:'tool_adapter', latency_ms_estimate:4500, cost_model:{billable:true}, input_modalities:['text','image'], output_modalities:['video'], permissions:['creative:generate'], auth_mode:'api_key_vault', verification_criteria:'async_job_id', schema_sha256:'00ff11ee22dd33cc', icon:{id:'brand-runway', color:'amber'} },
+    { capability_id:'spatial:blender', provider_id:'blender', category:'spatial', title:'Blender 4.x', description:'Escenas 3D, retopología, animación y render GLB en Magic Pen', transport:'cli', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:950, input_modalities:['structured','3d'], output_modalities:['3d','image'], permissions:['spatial:generate'], auth_mode:'none', verification_criteria:'glb_roundtrip_check', schema_sha256:'de12ad34be56ef78', icon:{id:'brand-blender', color:'coral'} },
+    { capability_id:'spatial:tripo', provider_id:'tripo', category:'spatial', title:'Tripo AI 3D', description:'Reconstrucción rápida de malla artística desde imagen', transport:'native_api', health_status:'partial', native_vs_tool:'tool_adapter', latency_ms_estimate:3200, cost_model:{billable:true}, input_modalities:['image'], output_modalities:['3d'], permissions:['spatial:generate'], auth_mode:'api_key_vault', verification_criteria:'artistic_mesh_only', schema_sha256:'c0ffee1234567890', icon:{id:'brand-tripo', color:'violet'} },
+    { capability_id:'knowledge:obsidian:vault', provider_id:'obsidian', category:'knowledge', title:'Obsidian Vault', description:'Búsqueda de notas, backlinks y edición atómica SHA-256', transport:'local_files', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:32, input_modalities:['text','structured'], output_modalities:['text','structured'], permissions:['obsidian:read','obsidian:write_section'], auth_mode:'folder_authorization', verification_criteria:'sha256_atomic_section', schema_sha256:'7a6b5c4d3e2f1098', icon:{id:'brand-obsidian', color:'violet'} },
+    { capability_id:'eng:math.evaluate_symbolic', provider_id:'sympy', category:'engineering', title:'SymPy Math', description:'Cálculo simbólico y verificación matemática determinista', transport:'local_library', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:18, input_modalities:['text'], output_modalities:['structured'], permissions:['engineering:execute'], auth_mode:'none', verification_criteria:'deterministic_local', schema_sha256:'4433221100ffeedd', icon:{id:'brand-sympy', color:'teal'} },
+    { capability_id:'connector:connect.github', provider_id:'github', category:'development', title:'GitHub', description:'Repositorios, pull requests, issues y estado de CI', transport:'rest_openapi', health_status:'connected', native_vs_tool:'tool_adapter', latency_ms_estimate:420, input_modalities:['structured'], output_modalities:['structured'], permissions:['repo','pull_request:write'], auth_mode:'oauth', verification_criteria:'contract_tested', schema_sha256:'beef0123cafe4567', icon:{id:'brand-github', color:'obsidian'} },
+    { capability_id:'openapi:n8n', provider_id:'n8n', category:'automation', title:'n8n Local', description:'Flujos automatizados y webhooks bajo control de Guardian', transport:'rest_openapi', health_status:'verified', native_vs_tool:'tool_adapter', latency_ms_estimate:54, input_modalities:['structured'], output_modalities:['structured'], permissions:['workflow:execute'], auth_mode:'api_key_vault', verification_criteria:'http_probe', schema_sha256:'f0e1d2c3b4a59687', endpoint_url:'http://127.0.0.1:5678', icon:{id:'brand-n8n', color:'rose'} },
+    { capability_id:'a2a:codex:review', provider_id:'codex', category:'agents', title:'Codex A2A', description:'Delegación acotada para revisión y pruebas de código', transport:'a2a', health_status:'degraded', native_vs_tool:'tool_adapter', latency_ms_estimate:1400, input_modalities:['text'], output_modalities:['structured'], permissions:['repo:read'], auth_mode:'scoped_delegation', verification_criteria:'task_graph_scoped', schema_sha256:'13579bdf2468ace0', icon:{id:'brand-codex', color:'indigo'} },
+    { capability_id:'device:companion', provider_id:'companion', category:'devices', title:'Android Companion', description:'Sincronización cifrada y control remoto desde el móvil', transport:'cua_driver', health_status:'connected', native_vs_tool:'tool_adapter', latency_ms_estimate:140, input_modalities:['text','audio'], output_modalities:['structured'], permissions:['mobile:read'], auth_mode:'pairing_token', verification_criteria:'paired_v1', schema_sha256:'2468ace013579bdf', icon:{id:'brand-companion', color:'teal'} },
+    { capability_id:'app:notion', provider_id:'notion', category:'applications', title:'Notion Workspace', description:'Páginas, bases de datos y documentación compartida', transport:'rest_openapi', health_status:'available', native_vs_tool:'tool_adapter', latency_ms_estimate:310, input_modalities:['text'], output_modalities:['structured'], permissions:['read_content'], auth_mode:'oauth', verification_criteria:'oauth_ready', schema_sha256:'0987654321fedcba', icon:{id:'brand-notion', color:'graphite'} },
   ];
   Axx.backendRequest = async (method, path, body) => {
     if (method === 'POST') window.__ucPosts.push({ path, body });
@@ -126,7 +126,7 @@ def _audit(page) -> dict:
       const lum = c => c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
                         .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
       const visible = e => e.getClientRects().length && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden';
-      const nodes = [...root.querySelectorAll('.uc-brand-title,.uc-nav-item,.uc-title,.uc-subtitle,.uc-stat-k,.uc-stat-v,.uc-card-title,.uc-card-sub,.uc-status-line,.uc-card-link,.uc-btn,.uc-sheet-title,.uc-inset-k,.uc-inset-v,.uc-probe-banner')].filter(e => visible(e) && e.textContent.trim());
+      const nodes = [...root.querySelectorAll('.uc-brand-title,.uc-brand-pill,.uc-nav-item,.uc-title,.uc-subtitle,.uc-seg-btn,.uc-spotlight-eyebrow,.uc-spotlight-title,.uc-spotlight-sub,.uc-card-title,.uc-card-sub,.uc-status-line,.uc-proto-tag,.uc-card-cta,.uc-card-chevron,.uc-btn,.uc-sheet-title,.uc-inset-k,.uc-inset-v,.uc-probe-banner,.uc-preset-chip,.uc-toast')].filter(e => visible(e) && e.textContent.trim());
       const ratios = [];
       const failures = [];
       for (const e of nodes) {
@@ -202,7 +202,7 @@ def main() -> int:
             page.screenshot(path=str(p2))
             saved.append(p2)
 
-            # Right Slide-Over Inspector + live Probe
+            # Right Slide-Over Inspector + live Probe + verify Appearance tab update
             page.evaluate("() => { if (Axx.interfaceTheme && Axx.interfaceTheme.apply) Axx.interfaceTheme.apply('dark', { persist: false }); }")
             page.wait_for_timeout(350)
             page.locator('.uc-card[data-capability-id="knowledge:obsidian:vault"]').click()
@@ -214,21 +214,28 @@ def main() -> int:
             page.screenshot(path=str(p3))
             saved.append(p3)
 
-            # Close inspector, open "Nueva conexión" modal, pick icon + color + fill name
+            # Exercise Apariencia tab save path (POST connections/update)
+            page.locator('#uc-center .uc-sheet .uc-seg-btn', has_text='Apariencia').click()
+            page.wait_for_timeout(150)
+            page.locator('#uc-center .uc-sheet .uc-swatch[aria-label="Elegir color teal"]').click()
+            page.locator('#uc-center .uc-sheet button', has_text='Guardar cambios').click()
+            page.wait_for_timeout(200)
+
+            # Close inspector, open "Nueva conexión" modal, pick brand icon + color + fill name
             page.evaluate("() => Axx.universalConnections.toggleInspector(null)")
             page.wait_for_timeout(150)
             page.locator('#uc-center .uc-main-head button', has_text='Nueva conexión').click()
             page.wait_for_selector('#uc-center .uc-modal', timeout=5000)
-            page.locator('#uc-center .uc-modal input').first.fill('Mi LM Studio')
-            page.locator('#uc-center .uc-modal .uc-icon-opt[aria-label="Elegir icono brain"]').click()
-            page.locator('#uc-center .uc-modal .uc-swatch[aria-label="Elegir color mint"]').click()
-            page.locator('#uc-center .uc-modal input').nth(2).fill('http://127.0.0.1:1234/v1')
+            page.locator('#uc-center .uc-modal .uc-icon-opt[aria-label="Elegir icono brand-openai"]').click()
+            page.locator('#uc-center .uc-modal .uc-swatch[aria-label="Elegir color teal"]').click()
+            page.locator('#uc-center .uc-modal .uc-form-grid input').first.fill('Mi LM Studio')
+            page.locator('#uc-center .uc-modal input[placeholder*="1234"]').fill('http://127.0.0.1:1234/v1')
             page.wait_for_timeout(300)
             p4 = OUT_DIR / 'uc-apple-create-modal-1440x900.png'
             page.screenshot(path=str(p4))
             saved.append(p4)
 
-            # Click "Crear y conectar" and capture live newly created connection card + toast!
+            # Click "Crear y conectar" and capture live newly created connection card + top Dynamic Island toast!
             page.locator('#uc-center .uc-modal button', has_text='Crear y conectar').click()
             page.wait_for_selector('.uc-card[data-capability-id="custom:mi-lm-studio"]', timeout=5000)
             page.wait_for_timeout(350)
@@ -236,11 +243,12 @@ def main() -> int:
             page.screenshot(path=str(p5))
             saved.append(p5)
 
-            # Verify toggle switch POST works
+            # Verify toggle switch & update POSTs worked
             page.locator('.uc-card[data-capability-id="custom:mi-lm-studio"] .uc-switch').click()
             page.wait_for_timeout(200)
             posts = page.evaluate('() => window.__ucPosts')
             assert any('connections/create' in x['path'] for x in posts), posts
+            assert any('connections/update' in x['path'] for x in posts), posts
             assert any('connections/pause' in x['path'] for x in posts), posts
             assert any('connections/test' in x['path'] for x in posts), posts
 

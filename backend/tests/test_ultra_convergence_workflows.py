@@ -384,6 +384,15 @@ def test_connections_crud_custom_icons_and_live_http_probe(tmp_path):
         assert status == 200 and upd['capability']['title'] == 'Ollama Studio'
         assert upd['capability']['icon'] == {'id': 'cpu', 'color': 'indigo'}
 
+        # 2b. Custom monogram icon & new teal color finish persist cleanly
+        responses.clear()
+        ConvergenceRoutes(_FakeHandler('/axx-api/agents/v1/convergence/connections/update'), rt).post(
+            '/axx-api/agents/v1/convergence/connections/update',
+            {'capability_id': cid, 'icon_id': 'mono:LM', 'icon_color': 'teal'},
+        )
+        status, upd2 = responses[-1]
+        assert status == 200 and upd2['capability']['icon'] == {'id': 'mono:LM', 'color': 'teal'}
+
         # 3. Block SSRF metadata URL on create
         responses.clear()
         ConvergenceRoutes(_FakeHandler('/axx-api/agents/v1/convergence/connections/create'), rt).post(
