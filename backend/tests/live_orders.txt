@@ -177,6 +177,10 @@ busca gatitos en youtube|search:youtube|gatitos
 busca en youtube gatitos|search:youtube|gatitos
 búscame en google el clima de santo domingo|search:google|el clima de santo domingo
 busca el precio del dólar|search:google|el precio del dólar
+busca dónde se cambia el fondo|model
+búscame dónde está el icono de la red|model
+encuentra dónde se activa el modo oscuro|model
+busca en google dónde se cambia el fondo|search:google|dónde se cambia el fondo
 búscame recetas de mangú|search:google|recetas de mangú
 busca en internet vuelos a nueva york|search:google|vuelos a nueva york
 quiero que busques en youtube a juan luis guerra|search:youtube|a juan luis guerra

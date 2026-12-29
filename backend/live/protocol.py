@@ -705,6 +705,28 @@ _CORRECTION_COMMAND_RE = re.compile(
     r'cambia|cambiar|busca|buscar|haz|hacer|muestra|reproduce)\b', re.I)
 
 
+# What somebody else is asked to do: a closed list, so «dile a Forge que ya terminé» or «que Atlas cree eso» never starts paid work.
+_ASKED_OF = (r'(?:(?:me|nos|l[aeo]s?)\s+)?(?:revise|prepare|busque|haga|investigue|escriba|organice|ordene|analice|resuma|compare|redacte|corrija|arregle|'
+             r'traduzca|calcule|verifique|compruebe|termine|empiece|planifique|dise[nñ]e|arme|junte|recopile|lea|encuentre|aver[ií]g[uü]e|programe|pruebe|mejore|actualice|estudie)\b.*')
+_WISH_FOR_ACT = re.compile(r'que\s+(?P<wished>\w{2,40})\s+(?P<wish>' + _ASKED_OF + ')', re.I | re.S)
+_ACT_ORDER = re.compile(r'cr[eé]a(?:me)?\s+una\s+(?:nueva\s+)?misi[oó]n\s+para\s+(?P<goal>.+)|dile\s+a\s+(?P<told>[^,.]{2,40}?)\s+que\s+(?P<asked>' + _ASKED_OF +
+                        r')|pon\s+a\s+(?P<put>[^,.]{2,40}?)\s+a\s+(?P<doing>\w+[aei]r(?:l[aeo]s?|me|nos)?\b.*)|' + _WISH_FOR_ACT.pattern, re.I | re.S)
+
+
+def act_order(text: Any) -> tuple[str, str] | None:
+    """(Act, work) of a whole sentence that clearly gives work to an Act; the Act is '' in «crea una misión para…»."""
+    raw = bare_order(text)
+    match = _ACT_ORDER.fullmatch(raw)
+    if not match or takes_back(raw) or not classify_speech(raw)['executable']:
+        return None
+    # «…y abre Chrome» is another order for AXX, not part of that work.
+    if any(not re.match(r'\w+[aei]r(?:l[aeo]s?|me|nos)?\b', clause) for clause in split_clauses(raw)[1:]):
+        return None
+    said = {key: value for key, value in match.groupdict().items() if value}
+    work = next(said[key] for key in ('goal', 'asked', 'doing', 'wish') if key in said).strip()
+    return (next((said[key] for key in ('told', 'put', 'wished') if key in said), ''), work) if len(work.split()) > 1 else None
+
+
 def classify_speech(text: Any) -> dict[str, Any]:
     raw = bare_order(text)
     low = plain(raw)
@@ -718,6 +740,8 @@ def classify_speech(text: Any) -> dict[str, Any]:
         reason = 'quoted_or_reported'
     elif correction_command:
         reason = None
+    elif '?' not in raw and '¿' not in raw and _WISH_FOR_ACT.fullmatch(raw):
+        reason = None  # «que Forge prepare la presentación» is a wish; «qué …» carries its accent
     elif polite_command:
         # "Puedes abrir Spotify" sin signos de interrogación es una orden cortés,
         # no una pregunta; si lleva '?'/'¿' sigue bloqueada como pregunta.

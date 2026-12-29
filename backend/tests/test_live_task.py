@@ -1,12 +1,16 @@
 """Spoken tasks nobody programmed, on the pretend PC of live_orders_world with a scripted model."""
 import json
+import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from backend.agents.autopilot import AutopilotEngine
 from backend.live import task as tasks
+from backend.live.runtime_adapter import LiveActionRuntime
 from backend.live.unified import make_adapter_reasoner
 from backend.tests.live_orders_world import BUTTONS, World
 
@@ -68,7 +72,7 @@ class TaskWorld(World):
 
 class LiveTaskTests(unittest.TestCase):
     def test_which_sentences_become_tasks(self):
-        for said in ('marca la casilla de recordar', 'descarga ese archivo', 'créame una carpeta nueva', 'quiero que organices el escritorio', 'mándale un mensaje a Pedro'):
+        for said in ('encuentra el botón de guardar', 'localiza dónde está el menú de idioma', 'marca la casilla de recordar', 'descarga ese archivo', 'créame una carpeta nueva', 'quiero que organices el escritorio', 'mándale un mensaje a Pedro'):
             self.assertTrue(tasks.wants_action(said), said)
         for said in ('dime qué hora es', 'cuéntame un chiste', '¿cómo está la bolsa?', 'no marques eso', 'ayer abrí Word y se cerró', 'traduce hola al inglés', 'gracias'):
             self.assertFalse(tasks.wants_action(said), said)
@@ -202,6 +206,42 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(until(world.finished))
             self.assertEqual(world.done, [])
             self.assertFalse(world.finished()['ok'])
+
+    def test_a_control_without_a_name_is_pressed_only_after_his_yes(self):
+        with patch.dict(BUTTONS[1], name='', automation_id='btnGear'), TaskWorld({'steps': [{'press': 2}]}, mode='unrestricted') as world:
+            world.tell('abre los ajustes de esa ventana')
+            self.assertTrue(until(world.question), world.kinds())
+            self.assertIn('2. Button «» id=btnGear lugar=arriba izquierda', world.asked[0][1]['messages'][1]['content'])
+            self.assertEqual((world.question(), world.done), ('¿Le doy al control sin nombre (botón, arriba izquierda)?', []))
+            world.tell('sí')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['click:220'])
+        with patch.dict(BUTTONS[1], name='', automation_id='btnPay'), TaskWorld({'steps': [{'press': 2}]}, mode='unrestricted') as world:
+            world.tell('abre los ajustes de esa ventana')
+            self.assertTrue(until(lambda: world.question() or world.finished()), world.kinds())
+            world.tell('sí')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, [])
+
+    def test_showing_where_something_is_moves_the_pointer_and_presses_nothing(self):
+        for said in ('señala el botón de descargas', 'muéstrame dónde está el botón de descargas', 'enséñame dónde está el botón de descargas',
+                     'busca dónde está el botón de descargas'):
+            with self.subTest(said=said), TaskWorld({'steps': [{'point': 6}]}, {'done': True, 'say': 'Es ese.'}, mode='unrestricted') as world:
+                world.tell(said)
+                self.assertTrue(until(world.finished), world.kinds())
+                self.assertEqual([step for step in world.done if not step.startswith('focus:')], ['pointer.move:420|110'])
+        with TaskWorld({'steps': [{'press': 6}]}, mode='unrestricted') as world:  # A model that presses instead has to ask first.
+            world.tell('señala el botón de descargas')
+            self.assertTrue(until(world.question), world.kinds())
+            self.assertEqual((world.question(), world.done), ('¿Le doy a Descargas?', []))
+
+    def test_pointing_needs_the_same_permission_as_pressing(self):
+        for step in ('point', 'press'):
+            with self.subTest(step=step), TaskWorld({'steps': [{step: 6}]}, granted=False) as world:
+                world.tell('abre la lista de descargas')
+                self.assertTrue(until(world.finished), world.kinds())
+                self.assertEqual((world.done, world.finished()['ok']), ([], True))
+                self.assertIn('no se hizo', world.asked[1][1]['messages'][1]['content'])
 
     def test_a_task_started_by_gemini_needs_its_own_yes(self):
         with TaskWorld({'steps': [{'type': 'hola'}]}, {'done': True}, {'steps': [{'type': 'adios'}]}, mode='unrestricted') as world:
@@ -370,6 +410,111 @@ class LiveTaskTests(unittest.TestCase):
         self.assertTrue(reason('', {'route': 'R1', 'provider_name': 'mio', 'model': 'm'}, screen)['ok'])
         self.assertEqual((calls[0][0]['provider_name'], calls[0][0]['sensitivity'], calls[0][1]), ('mio', 'approved_sensitive', cancel))
         self.assertEqual(reason('', {'route': 'R1', 'provider_name': 'nadie', 'model': 'm'}, screen)['error'], 'PROVIDER_NOT_AUTHORIZED')
+
+
+class ActWorkTests(unittest.TestCase):
+    """Work given to an Act by voice is a mission of the existing engine: it costs money and it outlives the next question."""
+
+    def world(self, *answers, active=('Forge',)):
+        world, self.state, self.started = TaskWorld(*answers, mode='unrestricted'), 'running', []
+
+        def start(act, work):
+            if act and act not in active:
+                return None
+            self.started.append((act, work))
+            return {'act': act, 'state': lambda: self.state}
+        self.enterContext(world)
+        world.live.act_starter, world.live.act_poll_seconds = start, .02
+        return world
+
+    def ends(self, world):
+        return [text for text in world.replies() if 'la misión que pediste' in text]
+
+    def test_only_clear_sentences_give_work_to_an_act(self):
+        for said, asked in (('crea una misión para organizar mis fotos y escribir un resumen', ('', 'organizar mis fotos y escribir un resumen')),
+                            ('dile a Forge que revise el informe de ventas', ('Forge', 'revise el informe de ventas')),
+                            ('pon a Forge a revisar el informe', ('Forge', 'revisar el informe')),
+                            ('que Forge prepare la presentación', ('Forge', 'prepare la presentación'))):
+            with self.subTest(said=said):
+                world = self.world()
+                world.tell(said)
+                self.assertEqual(self.started, [asked])
+                self.assertTrue(world.replies()[0].startswith('Misión en marcha'), world.replies())
+                self.assertEqual((world.asked, world.session.task), ([], None))
+        world = self.world()
+        for said in ('crea una misión', 'dile a Forge que ya terminé', 'dile a Forge que no revise nada', 'que Forge es mejor', '¿que Forge prepare la presentación?',
+                     'crea una misión para revisar el correo, no, mejor déjalo', 'pon a Forge a buscar vuelos y abre Chrome', 'dile a Pedro que revise el informe',
+                     'si puedes dile a Forge que revise el informe', 'pon a Juan Luis Guerra'):
+            world.tell(said)
+            self.assertEqual(self.started, [], said)
+
+    def test_the_conversation_goes_on_and_the_end_is_said_once(self):
+        world = self.world()
+        world.tell('dile a Forge que revise el informe de ventas')
+        world.tell('¿qué hora es?')
+        self.assertIn('followup_requested', world.kinds())
+        world.tell('abre Spotify')
+        self.assertIn('open:Spotify', world.done)
+        world.session.tts_active, self.state = True, 'completed'
+        time.sleep(.2)
+        self.assertEqual(self.ends(world), [])  # not over AXX's own voice
+        world.session.tts_active, world.session.utterance = False, {'id': 'habla'}
+        time.sleep(.2)
+        self.assertEqual(self.ends(world), [])  # nor over his
+        world.session.utterance = None
+        self.assertTrue(until(lambda: self.ends(world)), world.replies())
+        time.sleep(.2)
+        self.assertEqual(self.ends(world), ['Terminó la misión que pediste: «dile a Forge que revise el informe de ventas».'])
+        self.assertEqual(self.started, [('Forge', 'revise el informe de ventas')])
+
+    def test_a_running_screen_task_does_not_swallow_it(self):
+        gate = threading.Event()
+        world = self.world(lambda _: gate.wait(5) and {'done': True})
+        world.tell('organiza los apuntes de clase')
+        self.assertTrue(until(lambda: world.asked))
+        world.tell('dile a Forge que revise el informe de ventas')
+        self.assertEqual((len(self.started), world.session.task.notes), (1, []))
+        gate.set()
+        self.assertTrue(until(world.finished))
+
+    def test_nothing_is_said_when_the_session_closed_or_started_when_paused(self):
+        world = self.world()
+        world.tell('dile a Forge que revise el informe de ventas')
+        world.live.stop_session(world.sid)
+        self.state = 'completed'
+        time.sleep(.2)
+        self.assertEqual(self.ends(world), [])
+        world = self.world()
+        world.session.paused = True
+        world.tell('dile a Forge que revise el informe de ventas')
+        self.assertEqual(self.started, [])
+
+    def test_a_start_that_fails_is_said_and_never_tried_another_way(self):
+        world = self.world()
+        world.live.act_starter = lambda act, work: 1 / 0
+        world.tell('dile a Forge que revise el informe de ventas')
+        self.assertIn('No pude confirmar', world.replies()[-1])
+        self.assertNotIn('followup_requested', world.kinds())
+
+    def test_it_is_the_same_mission_the_chat_creates(self):
+        rows = [{'name': 'Forge'}, {'name': 'Muse', 'draining': True}, {'name': 'Inventado'}]
+        with tempfile.TemporaryDirectory() as folder:
+            pilot = AutopilotEngine(f'{folder}/a.db')
+            try:
+                runtime = SimpleNamespace(autopilot=pilot, registry=SimpleNamespace(list_profiles=lambda include_disabled: [] if include_disabled else rows))
+                hands = LiveActionRuntime(None, runtime_getter=lambda: runtime)
+                self.assertIsNone(hands.start_act('Muse', 'revise todo'))
+                self.assertIsNone(hands.start_act('Inventado', 'revise todo'))
+                self.assertIsNone(hands.start_act('Atlas', 'revise todo'))
+                self.assertEqual(pilot.list_missions(), [])
+                started = hands.start_act('forge', 'revise el informe')
+                mission = pilot.list_missions()[0]
+                self.assertEqual((mission['objective'], mission['budget_usd'], started['act'], started['state']()), ('Forge: revise el informe', 1.5, 'Forge', 'pending'))
+                pilot.cancel_mission(mission['mission_id'])
+                self.assertEqual(started['state'](), 'cancelled')
+                self.assertIsNone(LiveActionRuntime(None, runtime_getter=lambda: SimpleNamespace()).start_act('Forge', 'revise todo'))
+            finally:
+                pilot.close()
 
 
 class ReadChoiceTests(unittest.TestCase):

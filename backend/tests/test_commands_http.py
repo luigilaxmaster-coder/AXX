@@ -288,6 +288,30 @@ class CommandsHttpTests(unittest.TestCase):
         provider.cancel.side_effect = ProviderError('INVALID_INPUT', 'synthetic')
         self.assertEqual(self.request('chat/cancel', {'request_id': 'voz-2'})[0], 400)
 
+    def test_the_owners_question_keeps_its_place_without_a_cost_gate(self):
+        from unittest.mock import patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        from backend.inference.adapter import InferenceAdapter
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = InferenceAdapter({'providers': [
+            {'name': 'ollama-local', 'kind': 'ollama', 'base_url': 'http://127.0.0.1:11434', 'model': 'test', 'api_key_env': 'AXX_TEST_NO_KEY',
+             'daily_attempt_limit': 10, 'enabled': True, 'capabilities': ['text', 'tools']}]})
+        adapter.cost_gate = None
+        chat = chats.get(chats.mutate('create', {'command_mode': 'auto_safe'})['id'])
+        call = {'type': 'function', 'id': 'call_0', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}}
+        answers = [{'ok': True, 'request_id': 'human-1', 'message': {'content': '', 'tool_calls': [call]}},
+                   {'ok': True, 'request_id': 'human-1', 'message': {'content': 'Son las tres.'}}]
+        body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'human-1',
+                'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+        with patch.object(adapter, '_route', side_effect=answers) as routed:
+            status, result = self.request('chat', body, timeout=15)
+        self.assertEqual((status, routed.call_count), (200, 2), result)
+        self.assertEqual([call.kwargs['_human'] for call in routed.call_args_list], [True, True])
+
     def test_tool_continuation_keeps_every_id_and_does_not_execute_after_approval(self):
         from unittest.mock import Mock, patch
         from backend.chat_store import ChatStore

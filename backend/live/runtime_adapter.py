@@ -7,9 +7,13 @@ ActionExecutor.
 """
 from __future__ import annotations
 
+import base64
 import copy
+from pathlib import Path
 import re
+import tempfile
 import time
+import uuid
 from typing import Any
 
 from backend.actions.windows_system import ADAPTERS as SYSTEM_ADAPTERS, owner_question
@@ -39,6 +43,22 @@ _MESSAGE_BOX = re.compile(r'\b(?:mensaje|message|prompt|chat|pregunta\w*|ask|rep
 _SEARCH_BOX = re.compile(r'\b(?:busca\w*|busqueda|search|direccion\w*|address|url|find|filtr\w*|filter)\b|omnibox')
 _STATES = {'Toggle': {'On': 'activado', 'Off': 'desactivado', 'Indeterminate': 'a medias'}, 'SelectionItem': {True: 'seleccionado'},
            'ExpandCollapse': {'Expanded': 'abierto', 'Collapsed': 'cerrado'}}
+_KINDS = {'Button': 'botón', 'Hyperlink': 'enlace', 'Edit': 'cuadro de texto', 'CheckBox': 'casilla', 'Image': 'imagen', 'TabItem': 'pestaña', 'MenuItem': 'menú'}
+# «busca dónde se cambia el fondo»: something of the window in front, unless he names a place to search.
+_IN_WINDOW = re.compile(r'(?:busca(?:r|me)?|encuentra(?:me)?|localiza(?:me)?)\s+(?!.*\b(?:google|youtube|internet|web)\b).*\bdonde\s+(?:'
+                        r'se\s+(?:cambia|(?:des)?activa|pone|quita|configura)n?|(?:esta|queda)n?\s+(?:el|la|los|las)\s+(?:boton|opcion|menu|ajuste|icono)(?:es|s)?)\b.*')
+
+
+def place(bounds: Any, window: Any) -> str:
+    """Where something is in its window, in words: «arriba derecha», «abajo centro», «centro»."""
+    if not bounds or not window or not window.get('width') or not window.get('height'):
+        return ''
+    third = lambda start, size: min(2, max(0, int(3 * (bounds[start] + bounds[size] / 2 - window[start]) / window[size])))
+    return ' '.join(dict.fromkeys((('arriba', 'centro', 'abajo')[third('y', 'height')], ('izquierda', 'centro', 'derecha')[third('x', 'width')])))
+
+
+def nameless(kind: str, where: str) -> str:
+    return f"control sin nombre ({', '.join(filter(None, (_KINDS.get(kind, kind), where)))})"
 
 
 
@@ -162,9 +182,9 @@ class LiveActionRuntime:
         return next(row for row in rows if row['control_id'] == target['control_id']), ''
 
     @staticmethod
-    def _words(row: dict[str, Any]) -> str:
+    def _words(row: dict[str, Any], keys: tuple[str, ...] = ('name', 'automation_id', 'class_name')) -> str:
         """Everything a control calls itself, with «login_password» and «cardNumber» read as words."""
-        text = ' '.join(str(row.get(key) or '') for key in ('name', 'automation_id', 'class_name'))
+        text = ' '.join(str(row.get(key) or '') for key in keys)
         return plain(re.sub(r'(?<=[a-z])(?=[A-Z])|[_-]', ' ', text))
 
     @staticmethod
@@ -173,9 +193,10 @@ class LiveActionRuntime:
         return {'window_id': int(obs['window_id']), 'pid': int(obs['pid']), 'observation_id': str(obs['observation_id']), 'control_id': row['control_id']}
 
     def _click(self, semantic: dict[str, Any], conversation_id: str) -> dict[str, Any]:
-        """Press one visible control: the one that carries the name the owner said, or one exact row of the last look()."""
+        """Press, or only point at, one visible control: the one that carries the name the owner said, or one exact row of the last look()."""
         from backend.actions.smart_pointing import _center_from_bounds, _query_variants
-        stop = {'command_id': 'axx.desktop.input', 'inputs': {}, 'needs_observation': True}
+        points = semantic.get('action') == 'point_name'
+        stop = {'command_id': 'axx.desktop.pointer.move' if points else 'axx.desktop.input', 'inputs': {}, 'needs_observation': True}
         control_id, listed, window = semantic.get('control_id'), None, None
         if control_id:
             looked = self._looked.get(conversation_id) or {}
@@ -184,17 +205,17 @@ class LiveActionRuntime:
                 return {**stop, 'error': 'Ese control no está en lo último que miré; hay que mirar la ventana otra vez.'}
         name = listed[0] if listed else semantic['target']
         window = window or self._window(conversation_id)
-        found = self._find(window, _query_variants(name), limit=80 if listed else 20)
+        drawn = bool(listed) and listed[1] == 'texto'
+        found = self._drawn_words(window)[0] if drawn else self._find(window, _query_variants(name), limit=80 if listed else 20)
         if not found:
             return {**stop, 'error': 'No pude mirar los botones de esa ventana.'}
         if listed:
             row = next((row for row in found['controls'] if row['control_id'] == control_id and (row['name'], row['control_type']) == listed
                         and row.get('enabled') is not False and not row.get('offscreen')), None)
             error = 'Ese control ya no está igual; hay que mirar la ventana otra vez.'
-            if row and not row['name'].strip():
-                row, error = None, 'Ese control no dice qué hace; ese lo pulsas tú.'
-            elif row and (money_word(row['name']) or SECRET.search(plain(row['name']))):
-                row, error = None, f'Ese control dice «{row["name"][:60]}»; ese lo pulsas tú.'
+            words = self._words(row, ('name', 'automation_id')) if row else ''
+            if not points and (money_word(words) or SECRET.search(words)):
+                row, error = None, f'Ese control dice «{(row["name"].strip() or row["automation_id"])[:60]}»; ese lo pulsas tú.'
         elif semantic.get('tab'):
             row, error = self._named({**found, 'controls': [row for row in found['controls'] if row['control_type'] == 'ControlType.TabItem']}, name, 'una pestaña', exact=False)
         else:
@@ -203,8 +224,49 @@ class LiveActionRuntime:
         if not point:
             # Nothing carries that name: whoever can look at the window may still know which one he means.
             return {**stop, 'error': error or 'Ese control no se ve en la ventana.', 'unseen': not listed and error.startswith('No veo ')}
-        return {'command_id': 'axx.desktop.input', 'target_window': simplicity._window_identity_payload(window), 'label': row['name'][:60],
-                'inputs': {**self._bound(found, row), 'action': 'click', 'x': int(point['x']), 'y': int(point['y'])}}
+        label = row['name'][:60] if row['name'].strip() else nameless(row['control_type'].removeprefix('ControlType.'), place(row['bounds'], found['observation'].get('window_bounds')))
+        at = {'x': int(point['x']), 'y': int(point['y'])}
+        if points:
+            return {**stop, 'needs_observation': False, 'target_window': simplicity._window_identity_payload(window), 'label': label,
+                    'speech': f'Es aquí: {label}.', 'question': f'¿Te señalo {label}?', 'inputs': at}
+        inputs = {**self._bound(found, row), 'action': 'click', **at}
+        if drawn:
+            del inputs['control_id']  # Drawn words are no control of Windows: only their place can be clicked.
+        return {'command_id': 'axx.desktop.input', 'target_window': simplicity._window_identity_payload(window), 'label': label, 'inputs': inputs}
+
+    @staticmethod
+    def _drawn_words(window: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+        """Words a program draws instead of having controls (games, canvas), read by this PC's own OCR; the picture never leaves it. Or why not."""
+        from backend.actions import native_capture, windows_automation as uia
+        from backend.actions.artifact_verification import run_inspector
+        try:
+            seen = native_capture.capture_window_fast(int(window['window_id']), int(window['pid']), str(uia.process_started(int(window['pid']))))
+            with tempfile.TemporaryDirectory() as folder:
+                picture = Path(folder) / 'window.jpg'
+                picture.write_bytes(base64.b64decode(seen['jpeg']))
+                lines = run_inspector('ocr', str(picture.resolve()))['lines']
+            observed = simplicity._observed_window(window)
+        except (OSError, RuntimeError, ValueError):
+            return None, 'esa ventana casi no tiene controles, y el lector de letras de esta PC no está disponible o no pudo leerla.'
+        finally:
+            native_capture.release_thread_cache()
+        if not observed or observed['observation'].get('window_bounds') != seen['window_bounds']:
+            return None, 'esa ventana se movió mientras la leía.'
+        if any(SECRET.search(plain(line['text'])) for line in lines):
+            # A drawn password has no box of its own to hide: none of those words is passed on.
+            return None, 'esa ventana muestra datos privados; no leí sus letras.'
+        bounds, rows, times = seen['window_bounds'], [], {}
+        wide, high = bounds['width'] / seen['width'], bounds['height'] / seen['height']
+        for line in lines:
+            name = ' '.join(line['text'].split())[:200]
+            if not name or line['recognizer_score'] < .6:
+                continue
+            times[name] = times.get(name, 0) + 1
+            xs, ys = zip(*line['box'])
+            rows.append({'control_id': f'texto-{times[name]}-{name}', 'name': name, 'control_type': 'texto', 'enabled': True, 'bounds': {
+                'x': round(bounds['x'] + min(xs) * wide), 'y': round(bounds['y'] + min(ys) * high),
+                'width': round((max(xs) - min(xs)) * wide), 'height': round((max(ys) - min(ys)) * high)}})
+        return {'controls': rows, 'observation': observed['observation']}, ''
 
     def _check(self, semantic: dict[str, Any], conversation_id: str) -> dict[str, Any]:
         """«marca la casilla X»: reads how it is now and only changes what is not already right."""
@@ -302,21 +364,46 @@ class LiveActionRuntime:
 
     def look(self, conversation_id: str) -> dict[str, Any]:
         """What the owner has in front, for reading only: up to 80 usable controls, and the open windows."""
+        from backend.actions.smart_pointing import _GENERIC_SKIP_NAMES
         from backend.workspaces import auto_window
         windows = [{'title': str(row.get('title') or '')[:200], 'program': row.get('process_name') or ''} for row in auto_window.list_candidates()[:20]]
         window = self._window(conversation_id)
         found = self._find(window, values=True, limit=80)
-        rows = found['controls'][:80] if found else []
+        rows, note = found['controls'][:80] if found else [], ''
+        words = ' '.join([str(window.get('title')), str(window.get('process_name')), *map(self._words, rows)]) if window else ''
+        usable = [row for row in rows if row.get('enabled') is not False and self._words(row, ('name', 'automation_id')).strip() and plain(row['name']) not in _GENERIC_SKIP_NAMES]
+        if window and len(usable) < 2 and not SECRET.search(plain(words)) and not TERMINAL.search(plain(words)):
+            drawn, note = self._drawn_words(window)
+            found, rows = found or drawn, (rows + (drawn['controls'] if drawn else []))[:80]
+        around = found and found['observation'].get('window_bounds')
         self._looked[conversation_id] = {'window': window, 'controls': {row['control_id']: (row['name'], row['control_type']) for row in rows}}
         while len(self._looked) > 16:
             del self._looked[next(iter(self._looked))]
         return {'window': {'title': str(window.get('title') or '')[:200], 'program': window.get('process_name') or '',
                            'window_id': window['window_id'], 'pid': window['pid']} if window else {},
                 'controls': [{'n': number, 'control_id': row['control_id'], 'type': row['control_type'].removeprefix('ControlType.'), 'name': row['name'],
+                              'automation_id': row.get('automation_id') or '', 'place': place(row.get('bounds'), around),
                               'value': '' if SECRET.search(self._words(row)) else row.get('value') or '',
                               'state': ', '.join(_STATES[key][value] for key, value in (row.get('state') or {}).items() if value in _STATES.get(key, {})),
                               'enabled': row.get('enabled') is not False} for number, row in enumerate(rows, 1)],
-                'windows': windows, 'truncated': found is None or bool(found.get('truncated'))}
+                'windows': windows, 'truncated': found is None or bool(found.get('truncated')), 'note': note}
+
+    def start_act(self, act: str, work: str) -> dict[str, Any] | None:
+        """The same mission the chat's axx_autopilot_mission creates. None when that Act is not working today: then nobody was asked anything."""
+        from backend.connect.chat_tools import start_mission
+        from backend.workspaces.spaces import ACTS
+        runtime = self._runtime()
+        pilot = getattr(runtime, 'autopilot', None)
+        if pilot is None:
+            return None
+        # Only an Act whose name the team picker knows ends up in the mission's team.
+        name = act and next((row['name'] for row in runtime.registry.list_profiles(include_disabled=False)
+                             if plain(row['name']) == plain(act) and row['name'].upper() in ACTS and not row.get('draining')), None)
+        if name is None:
+            return None
+        mission_id = 'mission-' + uuid.uuid4().hex[:12]
+        start_mission(pilot, mission_id, f'{name}: {work}' if name else work, work)
+        return {'act': name, 'state': lambda: pilot.get_mission(mission_id)['state']}
 
     def _close(self, name: str, conversation_id: str) -> dict[str, Any]:
         """Close only a window whose own program carries the name the owner said."""
@@ -348,7 +435,9 @@ class LiveActionRuntime:
         known = getattr(commands, 'commands', {})
         result: dict[str, Any] | None = None
         # Prefer the existing natural resolver and its window/observation bindings.
-        direct = action in ('hotkey', 'back', 'type_text', 'scroll', 'click_name', 'set_check', 'type_into')
+        direct = action in ('hotkey', 'back', 'type_text', 'scroll', 'click_name', 'point_name', 'set_check', 'type_into')
+        if action == 'order' and _IN_WINDOW.fullmatch(plain(semantic['order']).strip(' .!¡')):
+            return {'command_id': None, 'inputs': {}, 'unmatched': True}
         if action == 'open_app' and OWN_SECTIONS.fullmatch(re.sub(r'^\w+\s+', '', plain(text).strip(' .!'))):
             return {'command_id': None, 'inputs': {}, 'unmatched': True}
         try:
@@ -374,9 +463,9 @@ class LiveActionRuntime:
                 return {'command_id': None, 'inputs': {}, 'unmatched': not message,
                         'error': message or resolve_error or 'No es una orden que pueda hacer yo solo.'}
         elif direct:
-            if ('axx.desktop.state' if action == 'set_check' else 'axx.desktop.input') not in known:
+            if {'set_check': 'axx.desktop.state', 'point_name': 'axx.desktop.pointer.move'}.get(action, 'axx.desktop.input') not in known:
                 return {'command_id': None, 'inputs': {}, 'error': 'El control del teclado y el ratón no está disponible.'}
-            result = {'click_name': self._click, 'set_check': self._check, 'type_into': self._place_to_write}.get(action, self._input)(semantic, conversation_id)
+            result = {'click_name': self._click, 'point_name': self._click, 'set_check': self._check, 'type_into': self._place_to_write}.get(action, self._input)(semantic, conversation_id)
             if result.get('needs_observation') or result.get('unmatched'):
                 return result
         if result is None and action == 'open_app':
@@ -497,8 +586,8 @@ class LiveActionRuntime:
         chat = self._chat(conversation_id)
         window = plan.get('target_window')
         doing = 'type_text' if resolved['inputs'].get('action') == 'type_text' else action.get('action')
-        if command_id in ('axx.desktop.input', 'axx.desktop.state') and window and doing in (
-                'hotkey', 'back', 'type_text', 'scroll', 'click_name', 'set_check', 'type_into'):
+        if command_id in ('axx.desktop.input', 'axx.desktop.state', 'axx.desktop.pointer.move') and window and doing in (
+                'hotkey', 'back', 'type_text', 'scroll', 'click_name', 'point_name', 'set_check', 'type_into'):
             # Pressing LIVE leaves AXX in front: bring the owner's window back before any key, and look again.
             observed = simplicity._observed_window(window)
             moved = observed and observed['observation'].get('foreground_window_id') not in (None, window['window_id'])
@@ -520,10 +609,10 @@ class LiveActionRuntime:
                     resolved['inputs'] = self._box_fields(window, {**action, 'inputs': resolved['inputs']})
                 except ValueError as exc:
                     return {'state': 'failed', 'error': {'code': 'NO_TEXT_BOX', 'message': str(exc)}}
-            elif doing not in ('click_name', 'set_check'):
+            elif doing not in ('click_name', 'point_name', 'set_check'):
                 resolved['inputs'] = self._input_fields({**action, 'action': doing}, observed['observation'])
             elif moved:
-                again = (self._click if doing == 'click_name' else self._check)(action, conversation_id)
+                again = (self._check if doing == 'set_check' else self._click)(action, conversation_id)
                 if again.get('label') != binding.get('label') or (again.get('target_window') or {}).get('window_id') != window['window_id']:
                     return {'state': 'failed', 'error': {'code': 'CONTROL_CHANGED', 'message': again.get('error') or 'La ventana cambió al traerla al frente; no toqué nada.'}}
                 resolved['inputs'] = again['inputs']

@@ -1520,10 +1520,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 'tier': tier_choice, 'remote_inference': False,
                                 'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0}}
                     else:
-                        from backend.inference.budget import InferenceCostGate
                         budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
                             **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
-                            if isinstance(getattr(self.adapter, 'cost_gate', None), InferenceCostGate) else {})
+                            if isinstance(self.adapter, InferenceAdapter) else {})
                         route_kwargs = ({
                             'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
                         } if context_lease else {})
@@ -1716,10 +1715,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     cont_messages.append({'role': 'user', 'content': 'Contesta ya con lo que tienes, sin usar más herramientas.'})
                             cont_envelope = {**envelope, 'partials': False, 'messages': cont_messages, 'generation': cont_gen}
                             try:
-                                from backend.inference.budget import InferenceCostGate
                                 budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
                                     **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
-                                    if isinstance(getattr(self.adapter, 'cost_gate', None), InferenceCostGate) else {})
+                                    if isinstance(self.adapter, InferenceAdapter) else {})
                                 cont_res = self.adapter.route(
                                     cont_envelope,
                                     **({'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']} if context_lease else {}),
@@ -2976,7 +2974,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             speech_getter=lambda: speech,
             config_path=config_path, start_background=True,
             reasoner=make_adapter_reasoner(adapter) if adapter is not None else None,
-            screen_reader=live_runtime.look, always_confirm=always_confirm)
+            screen_reader=live_runtime.look, always_confirm=always_confirm, act_starter=live_runtime.start_act)
         live._anticipation = anticipation
         services.append(live)
         memory_adapter = AiMemoryAdapter(start_owned=True, data_dir=state_dir / 'ai-memory')

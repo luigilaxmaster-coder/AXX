@@ -477,6 +477,8 @@ class LiveSession:
 
 
 class LiveService:
+    act_poll_seconds = 1.0
+
     def __init__(self, state_dir: str | Path, state_path: str | Path | None = None, *,
                  transcription: Any = None, action_executor: Callable[..., dict[str, Any]] | None = None,
                  cancel_operation: Callable[..., Any] | None = None,
@@ -496,6 +498,7 @@ class LiveService:
                  reasoner: Callable[..., dict[str, Any]] | None = None,
                  screen_reader: Callable[[str], dict[str, Any]] | None = None,
                  always_confirm: Callable[[str, dict[str, Any]], bool] | None = None,
+                 act_starter: Callable[[str, str], dict[str, Any] | None] | None = None,
                  speech_getter: Callable[[], Any] | None = None,
                  host_input_revoker: Callable[[], dict[str, Any]] | None = None,
                  permission_context_getter: Callable[[str], dict[str, Any]] | None = None):
@@ -545,6 +548,7 @@ class LiveService:
         self.reasoner = reasoner
         self.screen_reader = screen_reader
         self.always_confirm = always_confirm or (lambda _command, _inputs: False)
+        self.act_starter = act_starter
         self.speech_getter = speech_getter
         self._catalog_probe_lock = threading.Lock()
         self._catalog_probe_running = False
@@ -4409,6 +4413,8 @@ class LiveService:
                 if not standing():
                     return
                 yes = approval if index == 0 else None
+                if not yes and not quiet and self._start_act(session, ' y '.join(clauses[index:])):
+                    return
                 semantic = yes['semantic'] if yes else self._resolve_reflex_timed(clause, session.context)
                 if semantic.get('kind') == 'reflex':
                     result = self._execute_reflex(session, origin, semantic, clause, intent_revision, approval=yes)
@@ -4573,6 +4579,8 @@ class LiveService:
     def _start_task(self, session: LiveSession, text: str, *, done: tuple[str, ...] = (), by_model: bool = False) -> bool:
         if session.closed or session.paused or session.manual_mode or session.emergency_stopped:
             return False
+        if not by_model and self._start_act(session, text):
+            return True
         if session.task:
             session.task.note(text)
             return True
@@ -4585,6 +4593,43 @@ class LiveService:
             self._speak(session, TASK_OPENERS[session.results_spoken % len(TASK_OPENERS)], kind='progress')
         self._resume_listening(session, 'task_started')
         return True
+
+    def _start_act(self, session: LiveSession, text: str) -> bool:
+        """«dile a Forge que revise el informe»: work for an Act, which goes on whatever he says next. Missions cost money: only his own final, clear words."""
+        asked = proto.act_order(text) if self.act_starter else None
+        if asked is None or session.closed or session.paused or session.manual_mode or session.emergency_stopped:
+            return False
+        try:
+            started = self.act_starter(*asked)
+        except Exception as exc:
+            # It may exist already: neither a task nor the chat may try it a second time.
+            self._emit(session, 'act_start_error', {'error': type(exc).__name__})
+            self._speak(session, 'No pude confirmar que esa misión empezara. Míralo en Misiones antes de pedirla otra vez.', kind='error')
+            started = None
+        else:
+            if started is None:
+                return False
+            self._speak(session, f'Misión en marcha: la hace {started["act"] or "un equipo de Acts"}{" con su equipo" if started["act"] else ""}. Te aviso cuando acabe.', kind='progress')
+            threading.Thread(target=self._watch_act, args=(session, text.strip()[:120], started['state']), name='axx-live-act', daemon=True).start()
+        self._resume_listening(session, 'act_started')
+        return True
+
+    def _watch_act(self, session: LiveSession, said: str, state: Callable[[], str]) -> None:
+        """Say once how that work ended, never over his voice or AXX's own."""
+        ends = {'completed': 'Terminó', 'cancelled': 'Se canceló', 'stalled': 'Se atascó y no terminó', 'budget_exhausted': 'Se quedó sin presupuesto y no terminó'}
+        end = None
+        while not (session.closed or self._closed):
+            if end is None:
+                try:
+                    end = ends.get(state())
+                except (KeyError, sqlite3.Error):
+                    return
+            if end:
+                with self._lock:
+                    if not (session.utterance or session.barge_in_pending or session.tts_active or session.awaiting_yes or session.paused or session.emergency_stopped):
+                        self.task_say(session, f'{end} la misión que pediste: «{said}».', 'action_result')
+                        return
+            time.sleep(self.act_poll_seconds)
 
     def task_look(self, session: LiveSession) -> dict[str, Any]:
         if self._task_route(session) is None:
