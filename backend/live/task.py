@@ -158,6 +158,20 @@ class Task:
             self.live._emit(self.session, 'task_resumed', {'steps': len(self.steps)})
         return held
 
+    def _yield_to_owner(self, since: float) -> None:
+        """His own mouse or keys cut a step short: the task waits for «sigue» instead of pressing again."""
+        try:
+            last = self.live.action_executor.__self__.commands.executor.input_control.native.last_cancel_metrics()
+            # A packet already queued when he moved renames his cancel to «expired_or_revoked».
+            taken = last['cancelled_at_monotonic'] >= since and str(last['reason']).startswith(('local_', 'expired_or_revoked'))
+        except (AttributeError, KeyError, TypeError):  # No Windows input owner here.
+            return
+        if taken and not self.over() and not self.held():
+            self.last = None  # When he says «sigue», the same step is allowed again.
+            with self.live._lock:
+                self.pause()
+            self.live.task_say(self.session, 'Te dejo el ratón y el teclado. Di «sigue» y continúo.', 'progress')
+
     def snapshot(self) -> dict[str, Any]:
         return {'text': self.instruction, 'steps': len(self.steps), 'last': self.steps[-1] if self.steps else '', 'paused': self.held(), 'asking': self.waiting}
 
@@ -332,7 +346,8 @@ class Task:
     def _do(self, words: str, semantic: dict[str, Any] | None = None, *, order: str | None = None, ask: str | None = None) -> tuple[bool, str]:
         live, session = self.live, self.session
         self.steps.append(words)
-        until = time.monotonic() + 15
+        started = time.monotonic()
+        until = started + 15
         announced = False
         while True:
             with live._lock:
@@ -354,11 +369,14 @@ class Task:
                 waiting = session.awaiting_yes if result.get('reason') == 'needs_yes' else None
             if waiting:
                 live.task_say(session, waiting['question'], 'permission')
-                return self._answered(waiting)
+                done, note = self._answered(waiting)
+                self._yield_to_owner(started)
+                return done, note
             if result.get('reason') not in ('operation_pending', 'cancelled_before_dispatch') or time.monotonic() > until:
                 break
             time.sleep(.1)
         self.verified = result.get('verified') is True
+        self._yield_to_owner(started)
         if result.get('executed'):
             return True, 'hecho y comprobado' if result.get('verified') else 'enviado; mira si cambió algo'
         return False, 'no se hizo: ' + str(result.get('error') or result.get('reason') or 'sin motivo')[:200]

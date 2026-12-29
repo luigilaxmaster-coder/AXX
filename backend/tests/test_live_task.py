@@ -3,6 +3,7 @@ import json
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from backend.live import task as tasks
@@ -262,6 +263,32 @@ class LiveTaskTests(unittest.TestCase):
                 world.tell('sigue')
                 self.assertTrue(until(world.finished), world.kinds())
                 self.assertIn('type_text:dos', world.done)
+
+    def test_his_own_mouse_during_a_step_gives_it_back_and_waits(self):
+        for reason in ('local_mouse_move', 'local_keyboard', 'expired_or_revoked'):
+            with self.subTest(reason=reason), TaskWorld({'steps': [{'type': 'uno'}, {'type': 'otro'}]}, {'steps': [{'type': 'uno'}]}, mode='unrestricted') as world:
+                # He also moved it before the task: that is no reason to stop.
+                last = {'reason': reason, 'cancelled_at_monotonic': time.monotonic() - 1}
+                executor = world.commands.executor
+                executor.input_control = SimpleNamespace(native=SimpleNamespace(last_cancel_metrics=lambda: dict(last)))
+                really = executor.execute_action
+
+                def moved(*args, **kwargs):
+                    result = really(*args, **kwargs)
+                    if len(world.done) == 1:
+                        last['cancelled_at_monotonic'] = time.monotonic()
+                    return result
+
+                with patch.object(executor, 'execute_action', moved):
+                    world.tell('organiza los apuntes de clase')
+                    self.assertTrue(until(lambda: world.session.task and world.session.task.held()), world.kinds())
+                    time.sleep(.4)
+                    self.assertEqual((world.done, len(world.asked)), (['type_text:uno'], 1))
+                    self.assertEqual(world.kinds().count('task_paused'), 1)
+                    self.assertTrue([text for text in world.replies() if text.startswith('Te dejo el ratón')], world.replies())
+                    world.tell('sigue')
+                    self.assertTrue(until(world.finished), world.kinds())
+                self.assertEqual(world.done, ['type_text:uno'] * 2)
 
     def test_the_button_answers_only_its_own_question(self):
         with TaskWorld({'steps': [{'type': 'hola'}]}) as world:
