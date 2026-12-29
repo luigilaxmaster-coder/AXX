@@ -366,6 +366,25 @@ def check_main(page, base):
     }""")
     assert cut == {'held': 'paused', 'click': 'speaking', 'talking': 'paused', 'cough': 'speaking', 'goOn': 'speaking',
                    'at': 1, 'askedByGoOn': 0, 'repeated': 2, 'heard': 'Primera parte.'}, cut
+    # A question asked while an Act works in the chat is answered, and the Act goes on; «para» does stop it.
+    act = page.evaluate("""async () => {
+      const c=Axx.companion, live=Axx.freefallLive._state, saved={send:c.send,pending:c.pending}, hook=window.__axxLiveTest.onFollowup;
+      const ws=window.__fflTest.socket, wait=ms=>new Promise(r=>setTimeout(r,ms)), work=new AbortController(), asked=[], out={};
+      const ask=(text,seq)=>ws.emit({type:'followup_requested',text,source:'voice',event_seq:seq,intent_revision:92,live_session_id:'live-test-1',
+        routing:{available:true,route:'R1',model:'m',provider_name:'p'}});
+      try {
+        delete window.__axxLiveTest.onFollowup; live.tts.active=false;
+        c.pending=work; c.pendingKind='act';
+        c.send=async text=>{const own=c.pending=new AbortController();
+          await new Promise(done=>{own.signal.addEventListener('abort',done);setTimeout(done,500);});
+          asked.push([text,own.signal.aborted]);if(c.pending===own)c.pending=null;};
+        ask('¿Qué hora es en Madrid?',910); await wait(200); ask('¿Y en Tokio?',911); await wait(1500);
+        out.asked=asked; out.alive=c.pending===work&&!work.signal.aborted;
+        ws.emit({type:'work_cancelled',reason:'user_pause'}); out.stopped=work.signal.aborted;
+        return out;
+      } finally {c.pendingKind=null;if(hook)window.__axxLiveTest.onFollowup=hook;Object.assign(c,saved);}
+    }""")
+    assert act == {'asked': [['¿Qué hora es en Madrid?', True], ['¿Y en Tokio?', False]], 'alive': True, 'stopped': True}, act
     # Intent change cancels preparation and negation never executes.
     page.evaluate("""() => {
       const ws = window.__fflTest.socket;

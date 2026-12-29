@@ -1780,8 +1780,15 @@
     }
   }
 
+  // LIVE reads it: the message the chat is waiting for is Act work, and his next question must not cancel it.
+  function actInChat(signal) {
+    const mine = Boolean(signal && c.pending?.signal === signal);
+    if (mine) c.pendingKind = 'act';
+    return mine;
+  }
+
   async function runTeamFromChat(promptText, teamId = null, signal = null, onRunId = null) {
-    c.pendingKind = 'act';  // LIVE reads it: his next question must not cancel this work
+    const inChat = actInChat(signal);
     try {
       c.sayStatus?.('Coordinando equipo de Acts…');
       if (signal?.aborted) throw new DOMException('Equipo cancelado', 'AbortError');
@@ -1808,7 +1815,7 @@
         c.renderChat?.(); c.save?.();
       }
       return res;
-    } finally { c.pendingKind = null; }
+    } finally { if (inChat) c.pendingKind = null; }
   }
 
   // ---- Acts using the computer (backend: agents/v1/computer/act-task) ----
@@ -1856,9 +1863,9 @@
       throw new Error('Primero autoriza «Controlar PC» con entrada en este chat; después ' + act.name + ' podrá usar esa ventana.');
     signal?.throwIfAborted();
     if (convId !== Axx.chatWorkspace?.active?.id) throw new Error('Cambió el chat antes de iniciar la tarea.');
-    c.pendingKind = 'act';  // LIVE reads it: his next question must not cancel this work
+    const inChat = actInChat(signal);
     const {run} = await api('POST', 'computer/act-task', {act_id: act.agent_id, conversation_id: convId, instruction, max_steps: maxSteps,
-      ...(goalCondition ? {goal_condition: goalCondition} : {})}).catch(error => { c.pendingKind = null; throw error; });
+      ...(goalCondition ? {goal_condition: goalCondition} : {})}).catch(error => { if (inChat) c.pendingKind = null; throw error; });
     const t0 = performance.now(), clock = {startedAt: t0, model: modelLabel(act)}, cursor = actCursor(act);
     state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now(), actName:act.name, last:''};
     const stop = () => {
@@ -1905,7 +1912,7 @@
       presence(act, 'failed', 'Se perdió el seguimiento. Revisa la actividad antes de reintentar.', box);
       throw error;
     } finally {
-      c.pendingKind = null;
+      if (inChat) c.pendingKind = null;
       if (state.computerActivity?.runId === run.run_id) {
         state.computerActivity = null;
         Axx.inputMaterialOverride = null;

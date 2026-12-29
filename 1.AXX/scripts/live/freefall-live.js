@@ -1379,7 +1379,7 @@
     }
     sendControl('barge_in.manual', { reason: 'button' });
     // Barge-in also drops the reply still on its way, so late text cannot restart the voice.
-    if (Axx.companion?.pending) { try { Axx.companion.cancelRequest(); } catch {} }
+    if (Axx.companion?.pending && Axx.companion.pendingKind !== 'act') { try { Axx.companion.cancelRequest(); } catch {} }
     setState('interrupted', 'Interrumpido. Puedes seguir hablando.');
   }
 
@@ -1846,14 +1846,12 @@
     try {
       // A newer spoken turn replaces one still waiting; send() drops a question while the old one is still closing.
       S.lastFollowup = key;
-      if (Axx.companion.pending && Axx.companion.pendingKind === 'act') {
-        sayUnanswered('Un Act sigue trabajando en este chat. Di «para» si quieres que lo detenga.');
-        return;
-      }
       // shortcut: LIVE's own short confirmation is not cut; the question waits for it.
       for (let i = 0; i < 50 && S.tts.active && S.tts.audible; i++) await new Promise(resolve => setTimeout(resolve, 100));
-      if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
-      const busy = () => Axx.companion.pending || Axx.companion.connecting || Axx.companion.externalBusy;
+      // An Act at work in this chat keeps going: it steps aside, he gets his answer, and it takes its place back. «para» does stop it.
+      const actWorks = () => Axx.companion.pendingKind === 'act' && !S.actAside;
+      if (Axx.companion.pending && !actWorks()) { try { Axx.companion.cancelRequest(); } catch {} }
+      const busy = () => Axx.companion.pending && !actWorks() || Axx.companion.connecting || Axx.companion.externalBusy;
       for (let i = 0; i < 80 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 100));
       if (S.lastFollowup !== key) {
         // The newer question may lean on this one («¿y su capital?»): the model has to see it.
@@ -1863,10 +1861,15 @@
       if (!S.active) return;
       if (busy()) { sayUnanswered('Todavía estoy terminando lo anterior. Repítemelo en un momento.'); return; }
       Axx.companion._forceVoiceReplyOnce = key;
+      if (Axx.companion.pending) { S.actAside = Axx.companion.pending; Axx.companion.pending = null; }
       await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
     } catch (error) {
       sayUnanswered(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {
+      if (S.actAside && !Axx.companion.pending) {
+        if (Axx.companion.pendingKind === 'act') { Axx.companion.pending = S.actAside; Axx.companion.setBusy?.(true); }
+        S.actAside = null;
+      }
       // The sentence that replaced this one still needs its spoken answer.
       if (Axx.companion._forceVoiceReplyOnce === key) Axx.companion._forceVoiceReplyOnce = false;
       if (S.active && !S.tts.active && !['interrupted'].includes(S.uiState)) setState('listening', 'Te escucho.');
