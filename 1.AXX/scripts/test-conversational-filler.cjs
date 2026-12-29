@@ -27,4 +27,10 @@ const said=Array.from({length:60},()=>voice.leadFor('qué es la fotosíntesis','
 assert(said.every((text,i)=>text&&text.length<=24&&text!==said[i-1]));
 assert.equal(new Set(said.slice(0,30)).size,30);
 assert(voice.leadFor('what is gravity please','en',true));
+// The word fits the question: a doubt about the screen is not answered with «Te explico».
+const kind=text=>{const said=voice.leadFor(text,'es',true);return Axx.voicePhrases.find(item=>item.text===said).context;};
+for(const [text,context] of [['¿Por qué el cielo es azul?','why_lead'],['Explícame la gravedad','why_lead'],['¿Qué ves en mi pantalla?','look_lead'],['Busca vuelos a Madrid','find_lead'],
+ ['¿Cuál es mejor, Word o Docs?','compare_lead'],['¿Cuánto es 15 por 8?','count_lead'],['Redacta una carta','write_lead'],['No, mejor dime cuál es la capital de Francia','correct_lead'],
+ ['No sé qué hacer hoy','quick_lead'],['¿Quién descubrió América?','quick_lead']]) assert.equal(kind(text),context,text);
+for(const item of Axx.voicePhrases.filter(item=>['quick_lead',...voice.liveLeads.map(([context])=>context)].includes(item.context))) assert(item.text.length<=28&&!/entendido|hecho|listo/i.test(item.text),item.text);
 console.log('PASS: natural phrasing, decimals and titles, bounded chunks, final flush, once-only stream completion and silent waiting');

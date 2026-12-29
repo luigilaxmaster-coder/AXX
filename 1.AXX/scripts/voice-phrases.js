@@ -35,8 +35,37 @@ const AXX_VOICE_PHRASE_GROUPS = {
     quick_lead: [
         'A ver.', 'Déjame ver.', 'Mmm, a ver.', 'Ya te digo.', 'Claro, mira.', 'Pues mira.', 'Déjame pensar.', 'Buena pregunta.',
         'Okey, a ver.', 'Dale, te cuento.', 'Mira.', 'Ah, claro.', 'Ya voy.', 'Te cuento.', 'Bueno, mira.', 'Mmm, déjame pensar.',
-        'Okey, te explico.', 'Sí, mira.', 'Vamos a ver.', 'Ah, okey.', 'Entiendo, a ver.', 'Claro que sí.', 'Oye, buena esa.', 'Déjame ver eso.',
-        'Mmm, interesante.', 'Ya lo tengo casi.', 'Okey, okey.', 'Ajá, a ver.', 'Eso es fácil.', 'Pues a ver.'
+        'Okey, ya te cuento.', 'Sí, mira.', 'Vamos a ver.', 'Ah, okey.', 'Bueno, a ver.', 'Okey, mira.', 'Oye, buena esa.', 'Déjame ver eso.',
+        'Mmm, interesante.', 'Dame un chin.', 'Okey, okey.', 'Ajá, a ver.', 'A ver, a ver.', 'Pues a ver.'
+    ],
+    // The same first word, but about what he asked. None says that something was already done.
+    why_lead: [
+        'Te explico.', 'Mira, es así.', 'Pues la cosa es así.', 'Okey, te lo explico.', 'A ver cómo te explico.', 'Mira cómo funciona.',
+        'Te lo pongo fácil.', 'Vamos por partes.', 'Eso tiene su razón.', 'Ah, el porqué.'
+    ],
+    look_lead: [
+        'Déjame mirar.', 'A ver qué hay ahí.', 'Miro la pantalla.', 'Déjame ver qué tienes.', 'Voy a mirar eso.', 'A ver, miro.',
+        'Déjame echar un ojo.', 'Miro y te digo.', 'A ver esa ventana.', 'Déjame fijarme.'
+    ],
+    find_lead: [
+        'Lo busco.', 'Déjame buscarlo.', 'A ver si lo encuentro.', 'Voy a buscarlo.', 'Busco eso.', 'Déjame ver dónde está.',
+        'Okey, lo busco.', 'Dame, que lo busco.', 'A ver qué encuentro.', 'Voy a ver qué hay.'
+    ],
+    compare_lead: [
+        'Déjame compararlos.', 'A ver cuál conviene.', 'Pongo los dos lado a lado.', 'Eso depende, mira.', 'Déjame sopesarlo.', 'A ver las diferencias.',
+        'Mmm, cuál te diría yo.', 'Comparo y te digo.', 'Vamos a compararlos.', 'Tiene su truco, mira.'
+    ],
+    count_lead: [
+        'Saco la cuenta.', 'Déjame calcularlo.', 'A ver los números.', 'Hago la cuenta.', 'Déjame sumar.', 'Vamos a los números.',
+        'Lo calculo.', 'A ver cuánto da.', 'Echo números.', 'Déjame contar.'
+    ],
+    write_lead: [
+        'Te lo redacto.', 'Okey, lo escribo.', 'Déjame armar el texto.', 'A ver cómo lo digo.', 'Lo voy escribiendo.', 'Te preparo el texto.',
+        'Déjame ponerlo bonito.', 'Busco las palabras.', 'Voy con el texto.', 'A ver cómo suena.'
+    ],
+    correct_lead: [
+        'Ah, eso otro.', 'Okey, cambio.', 'Vale, mejor eso.', 'Ah, ya te sigo.', 'Okey, vamos con eso.', 'Bien, lo cambio.',
+        'Ah, era eso.', 'Dale, mejor así.', 'Okey, corrijo.', 'Ya, lo otro no.'
     ],
     still_lead: [
         'Sigo aquí, casi lo tengo.', 'Se está tardando un chin, dame un momentito.', 'Sigo pensando, no me he ido.', 'Ya casi, estoy cerrando la idea.',

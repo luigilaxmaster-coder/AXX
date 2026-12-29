@@ -673,7 +673,7 @@
   // The short words LIVE says first are made once, while nobody talks; afterwards they sound at once.
   async function prepareLeads(epoch) {
     const voice = liveVoice(), key = 'axx.live.leads';
-    const texts = (Axx.voicePhrases || []).filter(item => ['quick_lead', 'action_lead'].includes(item.context)).map(item => item.text);
+    const texts = (Axx.voicePhrases || []).filter(item => ['quick_lead', 'action_lead', 'still_lead', ...Axx.voiceConversation.liveLeads.map(([context]) => context)].includes(item.context)).map(item => item.text);
     const mark = `${voice}:${texts.length}`;
     if (!voice.startsWith('piper:') || localStorage.getItem(key) === mark) return;
     for (const text of texts) {
@@ -1562,7 +1562,7 @@
         if (event.source === 'model') { if (event.text) setDetail(`AXX: «${event.text.slice(0, 160)}»`); break; }
         S.lastFinalText = event.text || '';
         setTranscript(event.text || '', '');
-        setState('understanding', S.lastFinalText ? `Entendido: «${S.lastFinalText.slice(0, 120)}»` : 'Sin texto reconocido.');
+        setState('understanding', S.lastFinalText ? `Te oí: «${S.lastFinalText.slice(0, 120)}»` : 'Sin texto reconocido.');
         break;
       case 'intent_ready':
       case 'action_prepared':
@@ -1575,7 +1575,7 @@
         setState('understanding', 'La intención cambió; aún no ejecuto nada.');
         break;
       case 'intent_blocked':
-        setState('understanding', event.reason === 'negation' ? 'Entendido: no ejecuto esa orden.' : event.reason === 'question' ? 'Es una pregunta; no la ejecuto como acción.' : 'No ejecuto preguntas, citas ni negaciones.');
+        setState('understanding', event.reason === 'negation' ? 'De acuerdo: no ejecuto esa orden.' : event.reason === 'question' ? 'Es una pregunta; no la ejecuto como acción.' : 'No ejecuto preguntas, citas ni negaciones.');
         break;
       case 'intent_blocked_followup':
         break;

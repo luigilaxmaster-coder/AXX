@@ -112,6 +112,16 @@
             if (/^(adios|hasta luego|nos vemos)$/.test(words)) return this.select('farewell');
             return '';
         },
+        // What LIVE may say first, by the kind of question. The first match wins.
+        liveLeads: [
+            ['correct_lead', /^(?:(?:no|ah|perdon|espera)[\s,.]+)+(?:mejor|eso no|me refiero|quise decir|queria decir|digo|sino|dime|el otro|la otra)|^(?:mejor|me refiero|quise decir|queria decir)\b/],
+            ['look_lead', /\b(?:pantalla|que ves|ves (?:ahi|aqui|eso|esto)|mira(?:lo|la|me|r)?|ventanas?|que dice (?:ahi|aqui|esto|eso))\b/],
+            ['compare_lead', /\b(?:compara\w*|diferencias?|cual (?:es|seria) (?:el |la )?mejor|que me conviene|es mejor)\b/],
+            ['count_lead', /\b(?:calcula\w*|suma\w*|porcentaje|por ciento|multiplica\w*|divid\w+|cuanto (?:es|son|da|seria))\b/],
+            ['write_lead', /\b(?:escribe\w*|redacta\w*|resume\w*|traduce\w*|correo|carta|mensaje)\b/],
+            ['find_lead', /\b(?:busca\w*|encuentra\w*|averigua\w*|investiga\w*|donde (?:esta|queda|puedo|se))\b/],
+            ['why_lead', /\b(?:por que|explica\w*|como (?:funciona|se hace|es que|hago))\b/],
+        ],
         leadFor(text, language = 'es', live = false) {
             const query = String(text || '').toLowerCase();
             let context = 'general_lead';
@@ -125,7 +135,8 @@
             else if (/\b(?:terminal|powershell|cmd|comando)\b/.test(query)) context = 'terminal_lead';
             else if (/\b(?:archivo|carpeta|documento)\b/.test(query)) context = 'file_lead';
             else if (/\b(?:ventana|escritorio|aplicaci[oó]n)\b/.test(query)) context = 'desktop_lead';
-            if (live && context !== 'english_lead') return this.select('quick_lead');
+            const plain = query.normalize('NFD').replace(/[\u0300-\u036f¿¡]/g, '').trim();
+            if (live && context !== 'english_lead') return this.select(this.liveLeads.find(([, asked]) => asked.test(plain))?.[0] || 'quick_lead');
             return this.select(context === 'general_lead' ? ['general_lead', 'thinking_lead'] : context);
         },
         finish(reader) {
