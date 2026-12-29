@@ -331,9 +331,10 @@
                     || voices.find(v => v.engine !== 'moss-onnx' && v.engine !== 'piper-onnx' && v.language?.startsWith(lang.slice(0, 2)))
                     || voices.find(v => v.engine !== 'moss-onnx' && v.engine !== 'piper-onnx') || voices[0];
                 if (!voice) throw new Error('No hay una voz de Windows habilitada.');
+                // A cancel still on its way would silence this new phrase instead of the old one.
+                await state.cancelPromise;
+                if (generation !== this.generation) return;
                 if (voice.engine === 'moss-onnx' && Axx.CustomSpeechStream) {
-                    await state.cancelPromise;
-                    if (generation !== this.generation) return;
                     const stream = this.nativeStream = new Axx.CustomSpeechStream(this, voice, generation);
                     this.current = { engine: 'moss-onnx', streaming: true };
                     this.nativeVoiceName = voice.name;

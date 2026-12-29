@@ -335,6 +335,37 @@ def check_main(page, base):
       Axx.companion.send = window.__routingSend;
       window.__axxLiveTest.onFollowup = window.__routingHook;
     }""")
+    # A cut voice goes on from the same place; a click, a cough or «sigue» never leave him without the answer.
+    cut = page.evaluate("""async () => {
+      const reader=Axx.symbiosis.reader, keep={chunks:reader.chunks,index:reader.index,offset:reader.offset,state:reader.state,play:reader.play,pause:reader.pause};
+      const c=Axx.companion, saved=c.data.messages, send=c.send, hook=window.__axxLiveTest.onFollowup, muted=c.data.prefs.mutedAll;
+      const ws=window.__fflTest.socket, wait=ms=>new Promise(r=>setTimeout(r,ms)), out={}, asked=[], live=Axx.freefallLive._state, duplex=live.duplexFull;
+      const speaking=()=>{reader.chunks=['Primera parte.','Segunda parte larga.'];reader.index=1;reader.state='speaking';};
+      const loud=()=>{live.duplexFull=true;live.tts.active=false;for(let i=0;i<4;i++)window.__fflTest.emitFrame(0.3);};
+      try {
+        delete window.__axxLiveTest.onFollowup;
+        c.data.prefs.mutedAll=false; c.send=async text=>{asked.push(text);};
+        reader.pause=()=>{reader.state='paused';}; reader.play=()=>{reader.state='speaking';};
+        c.data.messages=[{role:'assistant',text:'Primera parte. Segunda parte larga.',source:'model'}];
+        speaking(); loud(); out.held=reader.state; await wait(900); out.click=reader.state;
+        await wait(700);
+        speaking(); loud(); ws.emit({type:'speech_started'}); await wait(900); out.talking=reader.state;
+        ws.emit({type:'speech_ended'}); ws.emit({type:'listening_resumed',reason:'empty_transcript'}); out.cough=reader.state;
+        await wait(700);
+        speaking(); loud(); ws.emit({type:'speech_started'}); ws.emit({type:'speech_ended'});
+        ws.emit({type:'followup_requested',text:'sigue',source:'continue',event_seq:901,intent_revision:90,live_session_id:'live-test-1'});
+        await wait(50); out.goOn=reader.state; out.at=reader.index; out.askedByGoOn=asked.length;
+        await wait(700);
+        speaking(); loud(); ws.emit({type:'speech_started'}); ws.emit({type:'speech_ended'});
+        const ask=seq=>ws.emit({type:'followup_requested',text:'¿Y cuándo fue?',source:'voice',event_seq:seq,intent_revision:91,live_session_id:'live-test-1',
+          routing:{available:true,route:'R1',model:'m',provider_name:'p'}});
+        ask(902); ask(902); await wait(200); ask(903); await wait(200);
+        out.repeated=asked.length; out.heard=c.data.messages[0].heard;
+        return out;
+      } finally {live.duplexFull=duplex;if(hook)window.__axxLiveTest.onFollowup=hook;c.send=send;c.data.messages=saved;c.data.prefs.mutedAll=muted;Object.assign(reader,keep);}
+    }""")
+    assert cut == {'held': 'paused', 'click': 'speaking', 'talking': 'paused', 'cough': 'speaking', 'goOn': 'speaking',
+                   'at': 1, 'askedByGoOn': 0, 'repeated': 2, 'heard': 'Primera parte.'}, cut
     # Intent change cancels preparation and negation never executes.
     page.evaluate("""() => {
       const ws = window.__fflTest.socket;
@@ -411,7 +442,7 @@ def check_main(page, base):
           return {text:'La luna mueve el mar. Eso son las mareas.',route:{model:p.model}};};
         await Object.getPrototypeOf(c).send.call(c,'Explícame qué son las mareas del mar',
           {source:'voice',liveRoute:{available:true,route:'R1',model:'m',provider_name:'p'}});
-        return {said,chunks:reader.chunks.slice(),quick:Axx.voicePhrases.filter(x=>x.context==='quick_lead').map(x=>x.text)};
+        return {said,chunks:reader.chunks.slice(),quick:Axx.voicePhrases.filter(x=>x.context==='why_lead').map(x=>x.text)};
       } finally {c.brain.chat=brain;c.read=read;c.data.prefs.mutedAll=muted;Object.assign(reader,{chunks,state,play,jump});}
     }""")
     assert len(said['said']) == 1 and said['said'][0][0] < 700 and said['said'][0][1] in said['quick'], said

@@ -67,10 +67,11 @@ const AXX_VOICE_PHRASE_GROUPS = {
         'Ah, eso otro.', 'Okey, cambio.', 'Vale, mejor eso.', 'Ah, ya te sigo.', 'Okey, vamos con eso.', 'Bien, lo cambio.',
         'Ah, era eso.', 'Dale, mejor así.', 'Okey, corrijo.', 'Ya, lo otro no.'
     ],
+    // Only what is true: the model has not answered yet. Never that it is almost there.
     still_lead: [
-        'Sigo aquí, casi lo tengo.', 'Se está tardando un chin, dame un momentito.', 'Sigo pensando, no me he ido.', 'Ya casi, estoy cerrando la idea.',
-        'Un poquito más y te respondo.', 'Esto lleva más cabeza de lo que pensé.', 'Aguántame un segundo más.', 'Estoy en eso todavía, ya casi.',
-        'Quiero darte la respuesta bien, dame un momento.', 'Tranquilo, sigo trabajando en eso.', 'Ya mismo te contesto.', 'Falta poquito.'
+        'El modelo se está tardando.', 'Todavía no me llega la respuesta.', 'Sigo esperando la respuesta.', 'Esto está tardando más de lo normal.',
+        'Aún no tengo la respuesta.', 'Sigo aquí, esperando al modelo.', 'Se está demorando, sigo pendiente.', 'Todavía nada, sigo esperando.',
+        'La nube está lenta ahora mismo.', 'Va lento, pero sigo aquí.', 'No me he ido; falta que conteste.', 'Sigo pendiente de la respuesta.'
     ],
     action_lead: [
         'Voy.', 'Dale.', 'Ahora mismo.', 'Enseguida.', 'Ya voy con eso.', 'Okey, lo hago.', 'Claro, voy.', 'En eso estoy.',

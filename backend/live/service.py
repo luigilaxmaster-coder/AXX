@@ -3111,11 +3111,13 @@ class LiveService:
             by_voice = message.get('reason') == 'local_double_talk_reader'
             if by_voice:
                 session.voice_cut_at = self.clock()
-            if by_voice and (session.vad.speaking or session.utterance is None):
-                # The words that cut AXX off are the ones to hear: keep what already came in.
+            if by_voice:
+                # The words that cut AXX off are the ones to hear, also when he already finished them: keep what came in.
                 self._cancel_asr(session)
                 if session.utterance is not None:
                     session.utterance['generation_at_start'] = session.generation
+                    if session.utterance.get('speech_ended_at') and not session.vad.speaking:
+                        self._schedule_final(session, self.clock())
             else:
                 self._discard_utterance(session)
             self._invalidate_prepared(session, reason='manual_barge_in')
@@ -3495,6 +3497,13 @@ class LiveService:
             return {'accepted': True, 'frames': len(frames), 'seq': seq}
 
     def _on_speech_started(self, session: LiveSession, event: dict[str, Any], current_chunk: bytes, now: float) -> None:
+        # He took a breath and went on before the first part was decoded: both parts are one sentence, none is thrown away.
+        owed = session.utterance
+        if not (owed and owed.get('speech_ended_at') and not owed['cancelled'] and not event.get('during_tts')
+                and len(owed['pcm']) < proto.SAMPLE_RATE * 2 * 20):
+            owed = None
+        else:
+            self._cancel_asr(session)
         session.utterance_counter += 1
         utterance_id = f'utt-{session.utterance_counter}'
         tracker_utterance = utterance_id
@@ -3511,6 +3520,8 @@ class LiveService:
             pcm.extend(frame['pcm'])
         if not pre_roll:
             pcm.extend(current_chunk)
+        if owed:
+            pcm = owed['pcm'] + pcm
         barge_in = bool(event.get('during_tts') and session.tts_active)
         utterance = {
             'id': utterance_id, 'pcm': pcm, 'frames': max(1, len(pre_roll)), 'started_at': now,
@@ -3526,6 +3537,10 @@ class LiveService:
             'early_valid': False, 'early_bytes': None, 'early_paused_at': None,
             'early_discarded': 0, 'early_reused': False, 'early_waiting': False,
         }
+        if owed:
+            utterance.update({key: owed[key] for key in ('first_voice_at', 'barge_in', 'during_tts_generation', 'tts_snapshot')}, joined=True)
+            if owed['barge_in'] and session.barge_in_pending:
+                session.barge_in_pending['utterance_id'] = utterance_id
         session.utterance = utterance
         if barge_in:
             self._begin_barge_in(session, utterance, event, now)
@@ -4166,6 +4181,10 @@ class LiveService:
                        asr_ms: float, first_voice_at: float, *, from_control: bool = False,
                        early_reused: bool = False) -> dict[str, Any]:
         now = self.clock()
+        if utterance.get('joined'):
+            # «Abre Chrome. Para.» said in one breath: the stop or the correction wins over what came before it.
+            last = re.split(r'(?<=[.!?])\s+', text.strip())[-1]
+            text = last if self.priority_text(last) else text
         update = session.tracker.update(text, final=True, now=now)
         self._sync_intent_revision(session, update)
         self._contextualize_update(session, update)
@@ -4320,6 +4339,9 @@ class LiveService:
             action = semantic.get('action')
             if action in ('pause', 'continue'):
                 self._apply_session_control_action(session, semantic, utterance, update['intent_revision'])
+                if action == 'continue' and not session.task and not session.manual_mode:
+                    # The panel goes on from the word where it was cut; with nothing cut, the model continues.
+                    self._request_followup(session, text, source='continue', intent_revision=session.intent_revision, primary=None)
             else:
                 clause = proto.split_clauses(text)[0]
                 started = self._already_started(session, utterance, clause)

@@ -13,6 +13,10 @@ assert.equal(voice.phraseLength('x'.repeat(200),true),200);
 const long = 'Esta es una frase larga, ' + 'palabra '.repeat(40);
 const size=voice.phraseLength(long);
 assert(size>0 && size<=180 && long[size]===' ');
+const opening='Los romanos llegaron a la península en el siglo tercero antes de Cristo, y se quedaron mucho tiempo';
+assert.equal(voice.phraseLength(opening),0);
+assert.equal(opening.slice(0,voice.phraseLength(opening,false,true)).at(-1),',');
+assert.equal(voice.phraseLength('Bueno, mira, es que esto',false,true),0);
 let endings=0;const reader={state:'waiting',awaitingText:true,onEnded(){endings++;}};
 voice.finish(reader);assert.equal(reader.state,'ended');assert.equal(reader.awaitingText,false);assert.equal(endings,1);
 voice.finish(reader);assert.equal(endings,1);
@@ -32,5 +36,6 @@ const kind=text=>{const said=voice.leadFor(text,'es',true);return Axx.voicePhras
 for(const [text,context] of [['¿Por qué el cielo es azul?','why_lead'],['Explícame la gravedad','why_lead'],['¿Qué ves en mi pantalla?','look_lead'],['Busca vuelos a Madrid','find_lead'],
  ['¿Cuál es mejor, Word o Docs?','compare_lead'],['¿Cuánto es 15 por 8?','count_lead'],['Redacta una carta','write_lead'],['No, mejor dime cuál es la capital de Francia','correct_lead'],
  ['No sé qué hacer hoy','quick_lead'],['¿Quién descubrió América?','quick_lead']]) assert.equal(kind(text),context,text);
+assert(Axx.voicePhrases.filter(item=>item.context==='still_lead').every(item=>!/casi|falta poco|un segundo|cerrando/i.test(item.text)));
 for(const item of Axx.voicePhrases.filter(item=>['quick_lead',...voice.liveLeads.map(([context])=>context)].includes(item.context))) assert(item.text.length<=28&&!/entendido|hecho|listo/i.test(item.text),item.text);
 console.log('PASS: natural phrasing, decimals and titles, bounded chunks, final flush, once-only stream completion and silent waiting');

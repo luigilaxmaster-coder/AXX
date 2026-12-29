@@ -1007,7 +1007,9 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
         return {'kind': 'reflex', 'action': 'pause', 'semantic': 'pause', 'command_id': None,
                 'effect_class': 'conversation', 'risk': 'none', 'local_only': True,
                 'speech': 'Listo, me detengo.'}
-    if low in ('continua', 'continúa', 'sigue', 'seguir', 'reanuda', 'reanudar', 'sigue adelante', 'continua adelante'):
+    if re.fullmatch(r'(?:continua|continúa|sigue|siguele|seguir|reanuda|reanudar|dale)(?:\s+(?:adelante|hablando|contando|contandome|explicando|explicandome'
+                    r'|(?:por|en)?\s*donde\s+(?:ibas|te\s+quedaste|estabas|quedaste|lo\s+dejaste)))?|(?:por|en)\s+(?:donde|que)\s+(?:ibas|te\s+quedaste|estabas)'
+                    r'|(?:que|como)\s+(?:me\s+)?(?:decias|ibas\s+diciendo|estabas\s+diciendo)|(?:como|que)\s+me\s+estabas\s+diciendo', low.strip('¿? ')) and low != 'dale':
         return {'kind': 'reflex', 'action': 'continue', 'semantic': 'continue', 'command_id': None,
                 'effect_class': 'conversation', 'risk': 'none', 'local_only': True,
                 'speech': 'Sigo.'}

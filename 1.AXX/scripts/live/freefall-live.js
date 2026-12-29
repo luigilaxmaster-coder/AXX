@@ -1028,6 +1028,37 @@
     window.dispatchEvent(new CustomEvent('axx-live-duck', { detail: { latency_ms: roundMs(latency), chains: applied, reason } }));
   }
 
+  // A cut voice waits where it stopped: «ajá», a cough or «sigue» go on from that very syllable.
+  function holdVoice() {
+    const reader = Axx.symbiosis?.reader;
+    if (!['starting', 'speaking'].includes(reader?.state)) return;
+    const cut = S.cut = { chunks: reader.chunks, at: now(), heard: S.ownerSpeaking };
+    reader.pause();
+    // The backend asks for more than two loud frames: if it heard nobody, that was a click.
+    setTimeout(() => { if (S.cut === cut && !cut.heard) resumeVoice(); }, 700);
+  }
+
+  function voiceHeld(within = 600000) {
+    const reader = Axx.symbiosis?.reader;
+    return Boolean(S.cut && reader?.state === 'paused' && reader.chunks === S.cut.chunks && now() - S.cut.at < within);
+  }
+
+  function resumeVoice(within) {
+    const held = voiceHeld(within) && S.active && !outputMuted();
+    if (held) { restoreLocalChains(); Axx.symbiosis.reader.play(); }
+    if (held || !voiceHeld()) S.cut = null;
+    return held;
+  }
+
+  // The model only knows what it wrote; when he cut the voice, this is what he really heard.
+  function markHeard() {
+    if (!voiceHeld()) return;
+    const reader = Axx.symbiosis.reader, audio = reader.nativeAudio, chunk = reader.chunks[reader.index] || '';
+    const played = audio?.duration > 0 ? chunk.slice(0, Math.round(chunk.length * audio.currentTime / audio.duration)).replace(/\S*$/, '') : '';
+    const message = Axx.companion?.data?.messages?.findLast?.(item => item.role === 'assistant' && item.source === 'model');
+    if (message) message.heard = (reader.chunks.slice(0, reader.index).join(' ') + ' ' + played).trim().slice(-80);
+  }
+
   function restoreLocalChains() {
     for (const chain of activeVoiceChains) {
       try {
@@ -1042,6 +1073,8 @@
   function handleWorkletFrame(data) {
     if (!S.active || S.localControlHold || S.session?.manual_mode === true || !data || !S.ws) return;
     const rms = Number.isFinite(data.rms) ? data.rms : 0;
+    // Without confirmed echo cancellation the microphone would hear AXX's own voice as his words.
+    if (!S.duplexFull && localTtsAudible()) return;
     S.local.lastRms = rms;
     S.local.meter = S.local.meter * 0.65 + clamp((20 * Math.log10(Math.max(rms, 1e-5)) + 60) / 60, 0, 1) * 0.35;
     if (!localTtsAudible()) {
@@ -1054,6 +1087,7 @@
     } else if (S.duplexFull) {
       const threshold = Math.max(0.018, S.local.noise * 2.4 + 0.004);
       if (rms > threshold) {
+        S.local.lastLoudAt = now();
         if (!S.local.voiceRun) S.local.voiceOnsetAt = now();
         S.local.voiceRun++;
         if (S.local.voiceRun >= 2) {
@@ -1068,6 +1102,8 @@
       } else {
         S.local.voiceRun = 0;
         S.local.voiceOnsetAt = 0;
+        // A click lowered the voice and nobody spoke: give the sentence its volume back.
+        if (S.tts.active && S.tts.attenuated && now() - S.local.lastLoudAt > 400) restoreLocalChains();
       }
     }
     if (S.ui.meter && (data.seq % 3 === 0)) S.ui.meter.style.width = `${Math.round(clamp(S.local.meter, 0, 1) * 100)}%`;
@@ -1207,6 +1243,8 @@
   function speakReply(event) {
     if (!S.active) return;
     if (S.tts.active) stopTTS({ notifyBackend: false, reason: 'superseded' });
+    // While the model's answer is sounding, LIVE's own sentence waits its turn behind it.
+    const behind = Axx.symbiosis?.reader?.state === 'speaking' ? Axx.symbiosis.reader : null;
     const generation = Number(event.tts_generation) || 0;
     const text = String(event.text || '').trim();
     if (!text) return;
@@ -1258,9 +1296,13 @@
       if (!reader.voiceURI) {
         try { reader.voiceURI = localStorage.getItem('axx.voice.uri') || ''; } catch {}
       }
-      reader.setText(text, 'Axx LIVE');
+      if (behind === reader) {
+        S.tts.completedIndex = reader.chunks.length - 1;
+        reader.chunks.push(...Axx.readerChunks(text));
+        reader.prefetchNativeNext?.();
+      } else reader.setText(text, 'Axx LIVE');
       S.tts.chunks = reader.chunks.slice();
-      reader.play();
+      if (behind !== reader) reader.play();
     } catch (error) {
       S.tts.active = false;
       restoreLocalChains();
@@ -1269,7 +1311,7 @@
     }
   }
 
-  function stopTTS({ notifyBackend = true, reason = 'barge_in' } = {}) {
+  function stopTTS({ notifyBackend = true, reason = 'barge_in', hold = false } = {}) {
     const stopStart = now();
     const generation = S.tts.serverGeneration;
     const wasActive = S.tts.active;
@@ -1282,10 +1324,13 @@
     try { if (S.ui.pause) S.ui.pause.dataset.paused = 'false'; } catch {}
     // Stop the existing reader/stream immediately; this is the same owner used
     // by Axx's voice UI, so MOSS/Piper/WAV playback is actually cancelled.
-    try { S.reader?.stop?.(); } catch {}
-    try { Axx.symbiosis?.reader?.stop?.(); } catch {}
-    try { Axx.companion?.stopSpeech?.(); } catch {}
-    try { window.speechSynthesis?.cancel?.(); } catch {}
+    if (hold) holdVoice();
+    else {
+      try { S.reader?.stop?.(); } catch {}
+      try { Axx.symbiosis?.reader?.stop?.(); } catch {}
+      try { Axx.companion?.stopSpeech?.(); } catch {}
+      try { window.speechSynthesis?.cancel?.(); } catch {}
+    }
     const elapsed = now() - stopStart;
     const latency = Math.max(elapsed, now() - onset);
     S.local.stopLatency = roundMs(latency);
@@ -1303,8 +1348,7 @@
 
   function manualInterruptFromVoice() {
     S.tts.attenuated = true;
-    try { Axx.symbiosis?.reader?.stop?.(); } catch {}
-    try { Axx.companion?.stopSpeech?.(); } catch {}
+    holdVoice();
     // Talking over a short lead word only silences it: the action it announced goes on.
     if (now() > (S.leadUntil || 0)) {
       sendControl('barge_in.manual', { reason: 'local_double_talk_reader' });
@@ -1536,6 +1580,7 @@
       case 'speech_started':
         S.local.voiceOnsetAt = S.local.voiceOnsetAt || now();
         S.ownerSpeaking = true;
+        if (S.cut) S.cut.heard = true;
         clearTimeout(S.actionLead);
         setTranscript('', '');
         setState('listening', event.during_tts ? 'Te escucho durante la respuesta…' : 'Te escucho…');
@@ -1583,6 +1628,8 @@
       case 'action_started':
         setState('acting', `Actuando: ${event.action || event.command_id || 'acción'}…`);
         scheduleActionLead();
+        // The cursor frame is born right before the press: look now and once more just after.
+        for (const wait of [0, 120]) setTimeout(() => { try { void Axx.ambient?.pollNow?.(); } catch {} }, wait);
         break;
       case 'action_verified':
         S.receipts.push({ ...event, receivedAt: now() });
@@ -1666,21 +1713,31 @@
       case 'tts_stop':
         if (S.native.active) stopNativeAudio();
         if (S.tts.active || ['starting', 'speaking'].includes(S.reader?.state)) {
-          stopTTS({ notifyBackend: true, reason: event.reason || 'barge_in' });
-        } else {
+          stopTTS({ notifyBackend: true, reason: event.reason || 'barge_in', hold: ['barge_in_voice', 'user_pause'].includes(event.reason) });
+        } else if (!voiceHeld()) {
           try { S.reader?.stop?.(); } catch {}
         }
         setState('interrupted', event.reason === 'manual_barge_in' ? 'Interrumpido.' : 'Interrumpido: te escucho.');
         break;
       case 'tts_resume':
         setDetail('Te escuché; no cancelé la tarea. Continúo lo que no habías oído.');
-        if (event.remaining_text) {
+        if (event.remaining_text && voiceHeld() && !outputMuted()) {
+          Object.assign(S.tts, { active: true, audible: true, serverGeneration: Number(event.tts_generation) || 0, stopRequestedAt: 0 });
+          S.tts.generation = S.tts.serverGeneration + 1;
+          resumeVoice();
+          setState('acting', 'Te escuché; sigo.');
+        } else if (event.remaining_text) {
           speakReply({ text: event.remaining_text, phrases: event.phrases || [event.remaining_text],
                        tts_generation: event.tts_generation, kind: 'assistant' });
         } else setState('listening', 'Te escuché; sigo.');
         break;
       case 'backchannel':
         setDetail('Te escuché; no cancelé la tarea.');
+        if (!event.during_tts) resumeVoice(15000);
+        break;
+      case 'listening_resumed':
+        // A cough or half a word: nobody asked for anything, so the answer goes on.
+        if (['empty_transcript', 'too_short'].includes(event.reason)) resumeVoice(15000);
         break;
       case 'barge_in_detected':
         setState('interrupted', 'Interrumpido.');
@@ -1700,9 +1757,11 @@
         break;
       }
       case 'work_cancelled':
+        dropUnspoken();
         setState('interrupted', 'Interrumpí el trabajo. Los efectos verificados se conservan.');
         break;
       case 'paused':
+        dropUnspoken();
         if (S.ui.pause) { S.ui.pause.dataset.paused = 'true'; S.ui.pause.textContent = 'Reanudar'; }
         setState('interrupted', 'Pausado. Di «continúa» o pulsa Reanudar.');
         break;
@@ -1729,6 +1788,11 @@
     }
   }
 
+  // «para» while AXX thinks: the answer on its way must not sound afterwards. One cut half way keeps arriving for «sigue».
+  function dropUnspoken() {
+    if (Axx.companion?.pending && !voiceHeld()) { try { Axx.companion.cancelRequest(); } catch {} }
+  }
+
   function setDetail(text) {
     S.detail = String(text || '').slice(0, 260);
     render();
@@ -1745,7 +1809,8 @@
     if (S.localControlHold || S.session?.manual_mode === true) return;
     const text = String(event.text || '').trim();
     if (!text) return;
-    const key = `${event.live_session_id || S.sessionId}:${event.intent_revision}:${text}`;
+    // The event number tells a question asked again from the same event delivered twice.
+    const key = `${event.live_session_id || S.sessionId}:${event.event_seq ?? event.intent_revision}:${text}`;
     if (S.followupsSent.has(key)) return;
     S.followupsSent.add(key);
     if (S.followupsSent.size > 40) S.followupsSent.delete(S.followupsSent.values().next().value);
@@ -1755,6 +1820,8 @@
       return;
     }
     if (!Axx.companion?.send) { setDetail('No pude enviar el seguimiento al chat.'); return; }
+    if (event.source === 'continue' && resumeVoice()) return;
+    markHeard();
     // A deliberately selected ChatGPT conversation keeps its existing Connect
     // transport, account/quota checks and voice model. Hybrid's automatic
     // Ollama recommendation must not silently replace that personal selection.
@@ -1769,10 +1836,21 @@
     try {
       // A newer spoken turn replaces one still waiting; send() drops a question while the old one is still closing.
       S.lastFollowup = key;
+      if (Axx.companion.pending && Axx.companion.pendingKind === 'act') {
+        sayUnanswered('Un Act sigue trabajando en este chat. Di «para» si quieres que lo detenga.');
+        return;
+      }
+      // shortcut: LIVE's own short confirmation is not cut; the question waits for it.
+      for (let i = 0; i < 50 && S.tts.active && S.tts.audible; i++) await new Promise(resolve => setTimeout(resolve, 100));
       if (Axx.companion.pending) { try { Axx.companion.cancelRequest(); } catch {} }
       const busy = () => Axx.companion.pending || Axx.companion.connecting || Axx.companion.externalBusy;
       for (let i = 0; i < 80 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 100));
-      if (S.lastFollowup !== key || !S.active) return;
+      if (S.lastFollowup !== key) {
+        // The newer question may lean on this one («¿y su capital?»): the model has to see it.
+        if (S.active) Axx.companion.message?.('user', text, 'model');
+        return;
+      }
+      if (!S.active) return;
       if (busy()) { sayUnanswered('Todavía estoy terminando lo anterior. Repítemelo en un momento.'); return; }
       Axx.companion._forceVoiceReplyOnce = key;
       await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
@@ -2274,6 +2352,7 @@
     getActivePolicyProfile: () => S.activePolicyProfile,
     getPolicyProfiles: () => (S.policyProfiles || []).slice(),
     get active() { return S.active || S.starting; },
+    get ownerSpeaking() { return S.active && S.ownerSpeaking === true; },
     get capturing() { return S.capturing; },
     get repliesMuted() { return S.replyMuted || S.profile?.tts?.silent_mode === true; },
     get nativeActive() { return S.native.active; },

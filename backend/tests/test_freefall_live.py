@@ -1022,6 +1022,66 @@ class LiveServiceTests(unittest.TestCase):
                 finally:
                     svc.close()
 
+    def test_a_breath_in_the_middle_never_loses_the_first_half(self):
+        # He pauses, the recognizer is still busy with the first half, and he goes on talking.
+        for text, expected in (('Abre la calculadora. Sube el volumen.', 'Abre la calculadora. Sube el volumen.'),
+                               ('Abre la calculadora. Para.', 'Para.')):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                gate = threading.Event()
+
+                class SlowASR(FakeASR):
+                    def transcribe(self, body):
+                        gate.wait(30)
+                        return super().transcribe(body)
+
+                svc, broker, events, actions, clock = make_service(tmp, asr=SlowASR(final=text))
+                try:
+                    sid = create_attached(svc, events)
+                    session = svc.session(sid)
+                    seq, ms = feed_sequence(svc, sid, clock, silence=30, speech=30, tail_silence=60)
+                    first = session.utterance
+                    self.assertTrue(first and first['speech_ended_at'])
+                    seq, ms = feed_sequence(svc, sid, clock, seq, ms, speech=30, tail_silence=60)
+                    self.assertGreater(len(session.utterance['pcm']), len(first['pcm']) + 30 * 640)
+                    gate.set()
+                    wait_for(lambda: any(e['type'] == 'transcript_final' for e in events))
+                    wait_for(lambda: session.utterance is None)
+                    finals = [e['text'] for e in events if e['type'] == 'transcript_final']
+                    self.assertEqual(finals, [expected])
+                finally:
+                    gate.set()
+                    svc.close()
+
+    def test_the_words_that_cut_the_voice_are_decoded_even_if_already_finished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, clock = make_service(tmp, asr=FakeASR(final='Abre la calculadora'))
+            try:
+                sid = create_attached(svc, events)
+                session = svc.session(sid)
+                feed_sequence(svc, sid, clock, silence=30, speech=30)
+                with svc._lock:
+                    session.vad.speaking = False
+                    session.utterance['speech_ended_at'] = clock()
+                svc.handle_control(sid, {'type': 'barge_in.manual', 'reason': 'local_double_talk_reader'})
+                wait_for(lambda: any(e['type'] == 'transcript_final' for e in events))
+            finally:
+                svc.close()
+
+    def test_go_on_reaches_the_panel_even_with_nothing_paused(self):
+        for text in ('Sigue', 'Continúa donde te quedaste', 'Sigue contándome'):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                svc, broker, events, actions, clock = make_service(tmp)
+                try:
+                    sid = create_attached(svc, events)
+                    session = svc.session(sid)
+                    with svc._lock:
+                        svc._process_final(session, {'id': 'u', 'barge_in': False, 'generation_at_start': session.generation,
+                                                     'first_voice_at': clock()}, text, 5.0, clock())
+                    asked = [e for e in events if e['type'] == 'followup_requested']
+                    self.assertEqual([e['source'] for e in asked], ['continue'])
+                finally:
+                    svc.close()
+
     def test_talking_over_the_voice_keeps_the_words_already_heard(self):
         with tempfile.TemporaryDirectory() as tmp:
             svc, broker, events, actions, clock = make_service(tmp)
