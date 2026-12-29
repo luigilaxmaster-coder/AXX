@@ -56,6 +56,13 @@ REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro
                    'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
 
 
+def _official_ollama_cloud(entry: dict[str, Any]) -> bool:
+    # Older profiles sometimes omit the kind or use a compatible protocol.
+    base = str(entry.get('base_url') or '').strip().rstrip('/')
+    return (base in ('https://ollama.com', 'https://ollama.com/v1')
+            if base else entry.get('kind') == 'ollama_cloud')
+
+
 def default_profile() -> dict[str, Any]:
     return {
         'schema_version': PROFILE_SCHEMA, 'id': PROFILE_ID, 'name': PROFILE_NAME,
@@ -343,6 +350,8 @@ class LiveSession:
         self.barge_in_pending: dict[str, Any] | None = None
         # Moves only when the owner stops or corrects: a cough over AXX's voice does not drop the orders under way.
         self.order_epoch = 0
+        # At most one replacement can wait behind a running correction.
+        self.pending_redirect: Callable[[], None] | None = None
         self.awaiting_yes: dict[str, Any] | None = None
         self.yes_done: tuple[str, float] | None = None
         self.barge_in_count = 0
@@ -684,6 +693,18 @@ class LiveService:
     # ------------------------------------------------------------------
     # Provider matrix / model routes / budget
     # ------------------------------------------------------------------
+    def _live_cloud_access(self, profile: dict[str, Any]) -> dict[str, str]:
+        if (not self.center_getter or not self.config_getter or self._closed
+                or unified_policy.manual_cloud_name(profile, 'R1')):
+            return {}
+        try:
+            center = self.center_getter()
+            if center is not None:
+                return center.live_auth_states((self.config_getter() or {}).get('providers') or [])
+        except (AttributeError, OSError, TypeError, ValueError, RuntimeError):
+            pass  # Unavailable preflight can never authorize a connection change.
+        return {}
+
     def provider_matrix(self, *, probe: bool = False, refresh: bool = False) -> dict[str, Any]:
         cache_path = self.live_dir / 'provider_matrix.json'
         cached = None
@@ -708,7 +729,7 @@ class LiveService:
         providers = [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)]
         entries = []
         for p in providers:
-            if p.get('kind') != 'ollama_cloud' and 'ollama.com' not in str(p.get('base_url') or ''):
+            if not _official_ollama_cloud(p) or p.get('native_only'):
                 continue
             entries.append({
                 'name': p.get('name'), 'base_url': p.get('base_url'), 'model': p.get('model'),
@@ -724,7 +745,8 @@ class LiveService:
         api_listing: dict[str, Any] = {'attempted': False, 'ok': None, 'models': [], 'error': None}
         if not probe and cache_fresh:
             api_listing = {**cached['api_probe'], 'cached': True}
-        active_providers = [p for p in providers if p.get('enabled') is True and not p.get('candidate_only')]
+        active_providers = [p for p in providers if _official_ollama_cloud(p)
+                            and p.get('enabled') is True and not p.get('candidate_only') and not p.get('native_only')]
         if probe and active_providers and self._ollama_cloud_key(active_providers) is not None:
             api_listing = self._probe_ollama_models(active_providers)
         schedule_catalog_probe = bool(
@@ -858,8 +880,7 @@ class LiveService:
         threading.Thread(target=_run, name='axx-live-catalog-probe', daemon=True).start()
 
     def _ollama_cloud_key(self, providers: list[dict[str, Any]]) -> str | None:
-        entries = [p for p in providers if isinstance(p, dict) and
-                   (p.get('kind') == 'ollama_cloud' or 'ollama.com' in str(p.get('base_url') or ''))]
+        entries = [p for p in providers if isinstance(p, dict) and _official_ollama_cloud(p)]
         if not entries:
             return None
         try:
@@ -878,26 +899,26 @@ class LiveService:
         return None
 
     def _probe_ollama_models(self, providers: list[dict[str, Any]]) -> dict[str, Any]:
-        key = self._ollama_cloud_key(providers)
-        if not key:
-            return {'attempted': False, 'ok': None, 'models': [], 'error': 'NO_KEY'}
-        import urllib.error
+        # GET /v1/models is public. One fixed origin, no bearer or redirects.
+        # A listed model is not proof that this connection can generate.
+        if not any(_official_ollama_cloud(p) and p.get('enabled') is True
+                   and not p.get('candidate_only') and not p.get('native_only') for p in providers):
+            return {'attempted': False, 'ok': None, 'models': [], 'error': 'NO_PROVIDER'}
         import urllib.request
-        errors = []
-        for base in sorted({str(p.get('base_url') or 'https://ollama.com/v1').rstrip('/') for p in providers
-                            if p.get('kind') == 'ollama_cloud' or 'ollama.com' in str(p.get('base_url') or '')}):
-            url = base.removesuffix('/v1') + '/v1/models'
-            request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + key, 'Accept': 'application/json'})
-            try:
-                with urllib.request.urlopen(request, timeout=8) as response:
-                    data = json.loads(response.read(2_000_000).decode('utf-8'))
-                ids = sorted({item.get('id') for item in data.get('data', []) if isinstance(item, dict) and isinstance(item.get('id'), str)})
-                if ids or isinstance(data.get('data'), list):
-                    return {'attempted': True, 'ok': True, 'models': ids, 'error': None,
-                            'source': url, 'checked_at': self.wall_clock()}
-            except (urllib.error.URLError, ValueError, OSError, TimeoutError) as exc:
-                errors.append(type(exc).__name__)
-        return {'attempted': True, 'ok': False, 'models': [], 'error': ','.join(errors) or 'PROBE_FAILED'}
+        from backend.inference.router import NoRedirect
+        url = 'https://ollama.com/v1/models'
+        request = urllib.request.Request(url, headers={'Accept': 'application/json'})
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
+                data = json.loads(response.read(2_000_000).decode('utf-8'))
+            if not isinstance(data, dict) or not isinstance(data.get('data'), list):
+                raise ValueError('Invalid catalog')
+            ids = sorted({item['id'] for item in data['data']
+                          if isinstance(item, dict) and isinstance(item.get('id'), str) and item['id']})
+            return {'attempted': True, 'ok': True, 'models': ids, 'error': None,
+                    'source': url, 'checked_at': self.wall_clock()}
+        except (ValueError, OSError) as exc:
+            return {'attempted': True, 'ok': False, 'models': [], 'error': type(exc).__name__}
 
     def route_model(self, route: str, *, needs_vision: bool = False, needs_tools: bool = False,
                     preferred_model: str | None = None) -> dict[str, Any]:
@@ -1695,6 +1716,10 @@ class LiveService:
                             result = {'ok': False, 'error': 'REASONER_UNAVAILABLE',
                                       'route': decision.get('route'), 'model': decision.get('model')}
                         else:
+                            decision['ollama_access'] = self._live_cloud_access(session.profile)
+                            pinned = unified_policy.manual_cloud_name(session.profile, decision['route'])
+                            if pinned:
+                                decision['provider_name'] = pinned
                             reason_result = self.reasoner(text, decision, {
                                 'live_session_id': session.live_session_id,
                                 'conversation_id': session.conversation_id,
@@ -1864,6 +1889,7 @@ class LiveService:
                        client_info: dict[str, Any] | None = None) -> dict[str, Any]:
         """Real, non-mutating readiness across existing AXX authorities."""
         profile = self._effective_profile()
+        access = self._live_cloud_access(profile)
         config = None
         if self.config_getter is not None:
             try:
@@ -1877,6 +1903,7 @@ class LiveService:
             local = entry.get('kind') == 'ollama' or base_url.startswith(('http://127.0.0.1', 'http://localhost'))
             auth_ok = bool(local or entry.get('auth_optional') is True
                            or vault_state == 'STORED_PROTECTED')
+            auth_ok = auth_ok and access.get(entry.get('name')) != 'REJECTED'
             ready = bool(entry.get('enabled') is True and not entry.get('candidate_only')
                          and not entry.get('native_only') and entry.get('model') and auth_ok)
             providers.append({
@@ -2412,6 +2439,7 @@ class LiveService:
         if not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 160 or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}', conversation_id):
             raise ValueError('conversation_id inválido.')
         profile = self._effective_profile()
+        self._live_cloud_access(profile)  # warm the private check outside the control lock
         with self._lock:
             if resume_session_id:
                 existing = self._sessions.get(resume_session_id)
@@ -2736,7 +2764,8 @@ class LiveService:
     # ------------------------------------------------------------------
     def handle_control(self, live_session_id: str, message: dict[str, Any], *,
                        _expected_generation: int | None = None,
-                       _cancelled: threading.Event | None = None) -> dict[str, Any]:
+                       _cancelled: threading.Event | None = None,
+                       _defer_orders: bool = False) -> dict[str, Any]:
         if not isinstance(message, dict):
             raise ValueError('Mensaje de control LIVE inválido.')
         with self._lock:
@@ -2873,7 +2902,8 @@ class LiveService:
             if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
                 raise ValueError('Texto de turno inválido.')
             return self.handle_text(live_session_id, text, source=str(message.get('source') or 'text'),
-                                    _expected_generation=_expected_generation, _cancelled=_cancelled)
+                                    _expected_generation=_expected_generation, _cancelled=_cancelled,
+                                    _defer_orders=_defer_orders)
         with self._lock:
             self._emit(session, 'control.error', {'control': kind[:80], 'code': 'UNKNOWN_CONTROL'})
         return {'ok': False, 'error': 'UNKNOWN_CONTROL'}
@@ -3971,6 +4001,14 @@ class LiveService:
                     self._emit(session, 'interruption_hypothesis', {'type': hyp['type'], 'text': text})
                     self._apply_interruption(session, utterance, hyp, final=False)
             return update
+        # A host action may be slow even while AXX is silent. Fence only an
+        # explicit interruption. A partial never dispatches its replacement.
+        if emit_events and (session.active_operation or utterance.get('silent_interrupt')):
+            priority = self.priority_text(text)
+            if priority:
+                if not utterance.get('silent_interrupt'):
+                    self._interrupt_turn(session, utterance, priority, final=False)
+                return update
         if update['analysis']['executable'] and update['preparable'] and isinstance(semantic, dict):
             # Prepare low-risk app/window actions during speech; never execute here.
             key = f"{update['intent_revision']}:{semantic.get('command_id')}:{semantic.get('action')}"
@@ -3978,7 +4016,9 @@ class LiveService:
             if not existing or session.prepared.get(existing, {}).get('status') == 'invalidated':
                 plan = self._prepare_action(session, utterance, semantic, update['stable_text'] or update['text'],
                                             partial=True, intent_revision=update['intent_revision'])
-                if plan and emit_events:
+                if not plan:
+                    return update
+                if emit_events:
                     self._emit(session, 'intent_ready', {
                         'utterance_id': utterance['id'], 'intent_revision': update['intent_revision'],
                         'plan_id': plan['plan_id'], 'action': semantic.get('action'),
@@ -4085,6 +4125,16 @@ class LiveService:
             'early_reused': bool(early_reused or utterance.get('early_reused')),
             'analysis': update['analysis'], 'semantic_kind': (update.get('semantic') or {}).get('kind') if isinstance(update.get('semantic'), dict) else None,
             'preview_kind': update.get('preview', {}).get('kind') if isinstance(update.get('preview'), dict) else None})
+        if not utterance.get('barge_in'):
+            priority = self.priority_text(text)
+            if priority == 'CORRECTION':
+                self._interrupt_turn(session, utterance, priority, final=True)
+            elif priority:
+                if proto.stop_lead(text):
+                    return self._dispatch_final_text(session, utterance, text, update)
+                self._apply_session_control_action(session, {'action': 'pause', 'hold': priority == 'PAUSE'},
+                                                   utterance, update['intent_revision'])
+                return update
         if self._answer_to_ask(session, utterance, text):
             session.utterance = None
             return update
@@ -4283,15 +4333,33 @@ class LiveService:
 
         def locked() -> None:
             with self._lock:
+                if (session.closed or session.order_epoch != epoch
+                        or (utterance.get('defer_orders') and session.generation != origin['generation_at_start'])):
+                    return
                 try:
                     run()
                 except Exception as exc:
+                    if session.closed or session.order_epoch != epoch:
+                        return
                     # The action thread has no caller to raise to: without this the owner only hears silence.
                     self._emit(session, 'action_failed', {'intent_revision': intent_revision, 'verified': False, 'error': type(exc).__name__})
                     self._speak(session, 'Se me trabó esa orden. Repítemela.', kind='error')
                     self._resume_listening(session, 'order_error')
 
-        if spoken:
+        if utterance.get('defer_orders'):
+            # The socket reader signals cancellation synchronously, but must
+            # never wait for the new action. Collapse superseded replacements.
+            def run_latest() -> None:
+                with self._lock:
+                    pending, session.pending_redirect = session.pending_redirect, None
+                if pending:
+                    pending()
+
+            enqueue = session.pending_redirect is None
+            session.pending_redirect = locked
+            if enqueue:
+                self._native_executor.submit(run_latest)
+        elif spoken:
             self._native_executor.submit(locked)
         else:
             run()
@@ -4347,9 +4415,23 @@ class LiveService:
             route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
                                      preferred_model=plan.get('model'))
             names = route.get('providers') or []
-            routing = {'available': bool(route.get('inference') and names), 'route': plan['route'],
-                       'model': route.get('model'), 'provider_name': names[0] if names else None,
-                       'selection_mode': 'manual', 'reason': route.get('reason')}
+            pinned = unified_policy.manual_cloud_name(session.profile, plan['route'])
+            provider_name = names[0] if names else None
+            access = self._live_cloud_access(session.profile)
+            if provider_name and (pinned or access.get(provider_name) == 'REJECTED'):
+                try:
+                    providers = (self.config_getter() or {}).get('providers') or []
+                except (AttributeError, OSError, TypeError, ValueError, RuntimeError):
+                    providers = []
+                provider_name = unified_policy.select_cloud_name(
+                    [p for p in providers if isinstance(p, dict)], provider_name, access,
+                    route=plan['route'], model=route.get('model'), pinned=pinned)
+                if pinned and route.get('model') != plan.get('model'):
+                    provider_name = None
+            routing = {'available': bool(route.get('inference') and provider_name), 'route': plan['route'],
+                       'model': route.get('model') if provider_name else None, 'provider_name': provider_name,
+                       'selection_mode': 'manual', 'reason': route.get('reason') if provider_name or not names else
+                       'No hay una conexión autorizada de Ollama para este modelo.'}
         followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
                     'primary': primary, 'conversation_id': session.conversation_id,
                     'live_session_id': session.live_session_id, 'at': self.wall_clock(), 'routing': routing}
@@ -4362,16 +4444,23 @@ class LiveService:
                                       utterance: dict[str, Any] | None, intent_revision: int) -> None:
         action = semantic.get('action')
         if action == 'pause':
-            session.paused = hold = semantic.get('hold') is not False
+            session.paused = hold = (semantic.get('hold') is not False or session.manual_mode
+                                     or session.emergency_stopped or session.paused)
             session.tts_active = False
             session.tts_generation += 1
             session.generation += 1
             self._discard_utterance(session)
-            cancelled = self._cancel_active_work(session, reason='user_pause')
-            self._invalidate_prepared(session, reason='user_pause')
-            self._emit(session, 'intent_ready', {'action': 'pause', 'intent_revision': intent_revision})
             self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation - 1,
                                              'reason': 'user_pause', 'generation': session.generation})
+            previous = (utterance or {}).get('silent_interrupt')
+            cancelled = self._cancel_active_work(session, reason='user_pause', previous=previous)
+            if not previous and session.native_bridge is not None and self._native_active(session):
+                try:
+                    session.native_bridge.interrupt(reason='barge_in')
+                except Exception:
+                    pass
+            self._invalidate_prepared(session, reason='user_pause')
+            self._emit(session, 'intent_ready', {'action': 'pause', 'intent_revision': intent_revision})
             session.state = 'interrupted' if hold or not session.audio_active else 'listening'
             self._emit(session, 'paused' if hold else 'work_cancelled', {
                 'reason': 'voice_pause' if hold else 'cancel_task', 'intent_revision': intent_revision,
@@ -4428,16 +4517,19 @@ class LiveService:
                                     'inputs': dict(semantic.get('inputs') or {}),
                                     'target_window': None}
         if self.action_resolver is not None:
+            generation = session.generation
             try:
-                # A partial keeps the lock (it only prepares); a final order must not stop AXX from listening.
-                candidate = (self.action_resolver(session.snapshot(), semantic, clause) if partial
-                             else self._resolve_unlocked(session, semantic, clause))
+                # UIA and application discovery may block even for a partial.
+                candidate = self._resolve_unlocked(session, semantic, clause)
                 if isinstance(candidate, dict):
                     resolved.update({k: candidate.get(k) for k in ('command_id', 'inputs', 'target_window', 'resolved', 'error',
                                                                  'needs_observation', 'unmatched',
                                                                  'pointing', 'observation', 'overlay_annotation')})
             except Exception as exc:
                 resolved['resolve_error'] = str(exc)[:200]
+            if (session.closed or session.generation != generation
+                    or (partial and (session.utterance is not utterance or session.intent_revision != intent_revision))):
+                return None
         command_id = resolved.get('command_id')
         inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
         if semantic.get('action') == 'switch_window' and isinstance(semantic.get('window'), dict):
@@ -4572,6 +4664,9 @@ class LiveService:
         if origin_generation != session.generation:
             return {'executed': False, 'reason': 'stale_utterance_generation'}
         if session.closed or session.active_operation:
+            if not session.closed:
+                self._emit(session, 'action_deferred', {'reason': 'operation_pending', 'action': action,
+                                                        'intent_revision': intent_revision})
             return {'executed': False, 'reason': 'session_closed' if session.closed else 'operation_pending'}
         if session.paused and action not in ('continue',):
             self._emit(session, 'action_deferred', {'reason': 'paused', 'action': action,
@@ -4657,6 +4752,9 @@ class LiveService:
                     resolved['resolve_error'] = str(fresh['error'])[:240]
             except Exception as exc:
                 resolved['resolve_error'] = str(exc)[:240]
+            if session.closed or session.generation != origin_generation or session.order_epoch != epoch:
+                plan['status'] = 'invalidated'
+                return {'executed': False, 'reason': 'cancelled_before_dispatch'}
         command_id = resolved.get('command_id')
         inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
         request = self._authorization_request(session, semantic, resolved, clause_text)
@@ -4872,6 +4970,7 @@ class LiveService:
                 self.metric('simple_action_verified_ms', elapsed)
                 self._emit(session, 'action_verified', {
                     'plan_id': plan['plan_id'], 'operation_id': real_operation,
+                    'stale': stale,
                     'intent_revision': intent_revision, 'generation': expected_generation,
                     'action': action, 'command_id': command_id, 'inputs': inputs,
                     'clause': clause_text[:400], 'verified': True,
@@ -4905,9 +5004,10 @@ class LiveService:
                 launched = evidence['verification'] == 'os_handoff'
                 self._emit(session, 'action_delivered', {
                     'plan_id': plan['plan_id'], 'operation_id': real_operation, 'intent_revision': intent_revision,
+                    'stale': stale,
                     'generation': expected_generation, 'action': action, 'command_id': command_id, 'inputs': inputs,
                     'verified': False, 'receipt': plan['receipt'], 'inference': False})
-                if action == 'scroll':
+                if action == 'scroll' and not stale:
                     session.context['last_scroll_direction'] = 'up' if inputs.get('delta_y', 0) > 0 else 'down'
                 if not stale:
                     say(session, 'Lo mandé a abrir, pero todavía no veo su ventana.' if launched
@@ -4923,6 +5023,7 @@ class LiveService:
             self._write_action_receipt(session, plan, receipt, clause_text, verified=False)
             self._emit(session, 'action_failed', {
                 'plan_id': plan['plan_id'], 'operation_id': real_operation,
+                'stale': stale,
                 'intent_revision': intent_revision, 'generation': expected_generation,
                 'action': action, 'command_id': command_id, 'inputs': inputs,
                 'error': str(message)[:600], 'receipt': plan['receipt'], 'verified': False,
@@ -5350,12 +5451,14 @@ class LiveService:
         self._presence.attention(session.presence_session_id, mode='understanding', tts_playing=False)
         session.barge_in_pending = None
 
-    def _cancel_active_work(self, session: LiveSession, *, reason: str) -> list[str]:
+    def _cancel_active_work(self, session: LiveSession, *, reason: str,
+                            previous: dict[str, Any] | None = None) -> list[str]:
         session.order_epoch += 1
         session.awaiting_yes = None
-        cancelled: list[str] = []
+        cancelled = list((previous or {}).get('cancelled') or [])
         active = session.active_operation
-        if active and active.get('operation_id'):
+        # A final transcript must not retry the same provisional cancellation.
+        if active and active.get('operation_id') and active['operation_id'] != (previous or {}).get('operation_id'):
             operation_id = active['operation_id']
             if self.cancel_operation is not None:
                 try:
@@ -5377,9 +5480,51 @@ class LiveService:
     # ------------------------------------------------------------------
     # Text continuity (typed message enters same persistent LIVE session)
     # ------------------------------------------------------------------
+    @classmethod
+    def priority_text(cls, text: Any) -> str | None:
+        """Recognize local control at ingress without granting permission to its suffix."""
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
+            return None
+        if proto.stop_lead(text):
+            return 'STOP'
+        if '?' in text or '¿' in text:
+            return None
+        classification = proto.classify_interruption(text)
+        if classification['type'] in ('CANCEL_TASK', 'PAUSE'):
+            return classification['type']
+        if (cls._is_explicit_partial_correction(text, classification)
+                and not re.match(r'^(?:era|corrige|perdon)\s+\w', proto.plain(text))):
+            return 'CORRECTION'
+        return None
+
+    def _interrupt_turn(self, session: LiveSession, utterance: dict[str, Any],
+                        priority: str, *, final: bool) -> None:
+        if not utterance.get('silent_interrupt'):
+            old_tts = session.tts_generation
+            session.generation += 1
+            utterance['generation_at_start'] = session.generation
+            session.tts_active = False
+            session.tts_generation += 1
+            session.barge_in_pending = None
+            reason = 'text_correction' if utterance.get('source') is not None else 'voice_interrupt'
+            self._emit(session, 'tts_stop', {'tts_generation': old_tts, 'reason': reason})
+            self._invalidate_prepared(session, reason=reason)
+            active_id = (session.active_operation or {}).get('operation_id')
+            cancelled = self._cancel_active_work(session, reason=reason)
+            utterance['silent_interrupt'] = {'operation_id': active_id, 'cancelled': cancelled}
+            if session.native_bridge is not None and self._native_active(session):
+                try:
+                    session.native_bridge.interrupt(reason='barge_in')
+                except Exception:
+                    pass
+            self._emit(session, 'planning_cancelled', {'reason': priority.lower(), 'final': final,
+                                                      'cancelled_operations': cancelled,
+                                                      'verified_effects_preserved': len(session.verified_effects)})
+
     def handle_text(self, live_session_id: str, text: str, *, source: str = 'text',
                     _expected_generation: int | None = None,
-                    _cancelled: threading.Event | None = None) -> dict[str, Any]:
+                    _cancelled: threading.Event | None = None,
+                    _defer_orders: bool = False) -> dict[str, Any]:
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
             raise ValueError('Texto LIVE inválido.')
         clean = re.sub(r'\s+', ' ', text).strip()
@@ -5403,7 +5548,7 @@ class LiveService:
                 'intent_revision_at_start': session.intent_revision,
                 'generation_at_start': session.generation, 'first_partial_emitted': True,
                 'finalized': False, 'pre_roll_frames': 0, 'last_asr_text': clean,
-                'pause_count': 0, 'source': source,
+                'pause_count': 0, 'source': source, 'defer_orders': _defer_orders,
             }
             session.tracker.reset(utterance['id'])
             session.utterance = utterance

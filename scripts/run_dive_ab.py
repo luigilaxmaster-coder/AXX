@@ -16,7 +16,6 @@ if str(ROOT) not in sys.path:
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from backend.actions.command_language import LocalFollowUpState, resolve_zero_inference_intent  # noqa: E402
 from backend.actions.fast_path import resolve_fast_path  # noqa: E402
 
 
@@ -42,7 +41,7 @@ OBS = {
 
 
 def fast_path_metrics(iterations=50):
-    followup = LocalFollowUpState(ttl_s=5.0, clock=lambda: 100.0)
+    samples = []
     cases = [
         ('scroll_dominican', lambda: resolve_fast_path('baja un chin', 'voice', observed_window=OBS), 'axx.desktop.input'),
         ('media_mute', lambda: resolve_fast_path('mutéalo', 'text'), 'axx.desktop.volume'),
@@ -62,10 +61,11 @@ def fast_path_metrics(iterations=50):
             latencies.append((time.perf_counter() - start) * 1000.0)
             if isinstance(result, dict) and result.get('command_id') == expected_command and result.get('model_calls') == 0:
                 correct += 1
+        samples.extend(latencies)
         results.append({'case': name, 'expected_command': expected_command, 'iterations': iterations,
                         'accuracy': round(correct / iterations, 4), 'latency_ms': p(latencies),
                         'model_calls': 0})
-    return results
+    return results, p(samples)
 
 
 def native_benchmark():
@@ -78,7 +78,7 @@ def native_benchmark():
 
 LLM_COMMAND_CATALOG = [
     {'command_id': 'axx.desktop.input', 'description': 'Desplazar, escribir o enviar entrada de teclado/ratón en la ventana observada'},
-    {'command_id': 'axx.desktop.media_key', 'description': 'Cambiar volumen, silenciar o controlar reproducción multimedia'},
+    {'command_id': 'axx.desktop.volume', 'description': 'Cambiar volumen o silenciar el audio del sistema'},
     {'command_id': 'axx.desktop.window.state', 'description': 'Minimizar, maximizar, restaurar, mover o ajustar la ventana'},
     {'command_id': 'axx.desktop.window.focus', 'description': 'Enfocar o cambiar a otra ventana'},
     {'command_id': 'axx.desktop.pointer.move', 'description': 'Mover o señalar el puntero sobre un control visible'},
@@ -92,7 +92,7 @@ LLM_COMMAND_CATALOG = [
 LLM_BASELINE_CASES = [
     {'case': 'scroll_dominican', 'utterance': 'baja un chin', 'expected_command': 'axx.desktop.input',
      'context': {'modality': 'voice', 'observed_window': True}},
-    {'case': 'media_mute', 'utterance': 'mutéalo', 'expected_command': 'axx.desktop.media_key',
+    {'case': 'media_mute', 'utterance': 'mutéalo', 'expected_command': 'axx.desktop.volume',
      'context': {'modality': 'text', 'observed_window': False}},
     {'case': 'window_snap', 'utterance': 'mueve la ventana a la derecha', 'expected_command': 'axx.desktop.window.state',
      'context': {'modality': 'text', 'observed_window': True}},
@@ -105,11 +105,11 @@ LLM_BASELINE_CASES = [
 
 def llm_planning_baseline(model, *, trials=3, timeout=45.0):
     """Real single-provider LLM command planning baseline for the same five OpenSky utterances."""
-    from run_model_arena import select_provider_by_catalog
+    from run_model_arena import AUTH_ERRORS, select_provider_by_catalog
     from run_model_arena_v2 import call_model_v2
     from backend.spend_budget import estimate_usd, prices_for
 
-    selected, _, _, catalog_error = select_provider_by_catalog()
+    selected, _, _, catalog_error = select_provider_by_catalog(require_auth=True)
     if selected is None:
         suffix = f' ({catalog_error})' if catalog_error else ''
         raise RuntimeError('No authorized Ollama Cloud provider returned its model catalog' + suffix)
@@ -131,11 +131,13 @@ def llm_planning_baseline(model, *, trials=3, timeout=45.0):
             response = call_model_v2(base, key, model, prompt, max_tokens=512, timeout=timeout)
             total_calls += 1
             latency = float(response.get('latency_ms') or 0.0)
-            latencies.append(latency)
-            all_latencies.append(latency)
             if not response.get('ok'):
+                if response.get('error') in AUTH_ERRORS:
+                    raise RuntimeError('BLOCKED_PROVIDER_AUTH ' + response['error'])
                 errors.append({'error': response.get('error')})
                 continue
+            latencies.append(latency)
+            all_latencies.append(latency)
             ok_calls += 1
             usage = {'input_tokens': response.get('prompt_tokens', 0),
                      'output_tokens': response.get('completion_tokens', 0)}
@@ -156,7 +158,7 @@ def llm_planning_baseline(model, *, trials=3, timeout=45.0):
                 errors.append({'error': 'wrong_command', 'actual': parsed})
         rows.append({'case': case['case'], 'expected_command': case['expected_command'],
                      'command_id_accuracy': round(case_correct / max(1, trials), 4),
-                     'model_calls': max(1, trials), 'latency_ms': p(latencies),
+                     'model_calls': max(1, trials), 'latency_ms': p(latencies) if latencies else None,
                      'errors': errors[:3]})
     if total_calls and ok_calls == 0:
         raise RuntimeError('All LLM baseline calls failed upstream: ' + json.dumps(rows[0].get('errors') if rows else [], ensure_ascii=False)[:200])
@@ -177,7 +179,11 @@ def main(argv=None):
     parser.add_argument('--llm-baseline-trials', type=int, default=3)
     parser.add_argument('--llm-baseline-timeout', type=float, default=45.0)
     args = parser.parse_args(argv)
-    fast = fast_path_metrics(args.iterations)
+    if args.iterations < 1:
+        parser.error('--iterations must be positive')
+    fast, fast_ms = fast_path_metrics(args.iterations)
+    if [(r['case'], r['expected_command']) for r in fast] != [(r['case'], r['expected_command']) for r in LLM_BASELINE_CASES]:
+        raise RuntimeError('A/B command targets differ')
     native = native_benchmark()
     llm_baseline, llm_error = None, None
     if args.llm_baseline_model:
@@ -188,7 +194,7 @@ def main(argv=None):
             llm_error = f'{type(exc).__name__}: {exc}'[:300]
     if llm_baseline:
         fast_accuracy = round(sum(item['accuracy'] for item in fast) / len(fast), 4)
-        fast_p95_max = max(item['latency_ms']['p95'] for item in fast)
+        fast_p95 = fast_ms['p95']
         llm_p95 = llm_baseline['latency_ms']['p95']
         baseline_comparison = {
             'status': 'MEASURED',
@@ -197,9 +203,11 @@ def main(argv=None):
             'llm_baseline_model_calls': llm_baseline['model_calls'],
             'fast_path_accuracy': fast_accuracy,
             'llm_accuracy': llm_baseline['accuracy'],
-            'fast_path_p95_max_ms': round(fast_p95_max, 4),
+            'fast_path_latency_ms': fast_ms,
+            'fast_path_p95_max_ms': max(item['latency_ms']['p95'] for item in fast),
             'llm_latency_ms': llm_baseline['latency_ms'],
-            'p95_speedup_factor': round(llm_p95 / fast_p95_max, 2) if fast_p95_max > 0 and llm_p95 else None,
+            'p95_speedup_factor': round(llm_p95 / fast_p95, 2) if (fast_p95 > 0 and llm_p95
+                                   and llm_baseline['successful_model_calls'] == llm_baseline['model_calls']) else None,
             'baseline': llm_baseline,
         }
     elif llm_error:
@@ -212,7 +220,7 @@ def main(argv=None):
         }
     report = {
         'schema': 'axx-dive-ab-v1',
-        'fast_path': {'status': 'MEASURED', 'cases': fast},
+        'fast_path': {'status': 'MEASURED', 'cases': fast, 'latency_ms': fast_ms},
         'fast_path_vs_llm_planning': baseline_comparison,
         'capture_previous_vs_optimized': {
             'status': 'MEASURED' if native.get('metrics') else 'NOT_AVAILABLE',

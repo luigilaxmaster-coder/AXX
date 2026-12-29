@@ -9,7 +9,6 @@ success. It never changes provider settings or touches AX Connect.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -23,9 +22,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.inference.provider_settings import load_credentials  # noqa: E402
+from backend.inference.provider_settings import load_credentials, verify_auth  # noqa: E402
+from backend.inference.router import NoRedirect  # noqa: E402
 from backend.spatial.model_adapters import MODEL_PROFILES  # noqa: E402
 
+OFFICIAL_BASE = 'https://ollama.com/v1'
+AUTH_ERRORS = ('HTTP_401', 'HTTP_403')
 PRIMARY = ('deepseek-v4.1-flash:1214', 'kimi-k2.7-code', 'kimi-k3.1-pro')
 SECONDARY = ('glm-5.4', 'mimo-v2.6-pro')
 CANDIDATES = PRIMARY + SECONDARY
@@ -164,39 +166,49 @@ def provider_configs():
     load_credentials(cfg_path)
     data = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
     entries = [p for p in data.get('providers', [])
-               if isinstance(p, dict) and p.get('enabled') and p.get('kind') == 'ollama_cloud']
+               if isinstance(p, dict) and p.get('enabled') is True and p.get('kind') == 'ollama_cloud'
+               and not p.get('candidate_only') and not p.get('native_only')]
     result, seen = [], set()
     for entry in entries:
+        base = str(entry.get('base_url') or OFFICIAL_BASE).strip().rstrip('/')
+        if base != OFFICIAL_BASE or entry.get('protocol', 'openai') != 'openai':
+            continue
         ref = entry.get('api_key_env', '')
-        key = os.environ.get(ref, '').strip() if ref else ''
-        base = str(entry.get('base_url') or 'https://ollama.com/v1').rstrip('/')
-        if key and (base, key) not in seen:
-            seen.add((base, key))
-            result.append((base, key, entry.get('name', 'ollama_cloud')))
+        if not isinstance(ref, str) or not re.fullmatch(r'AXX_API_[A-Za-z0-9_]{1,100}|OLLAMA_API_KEY', ref):
+            continue
+        key = os.environ.get(ref, '').strip()
+        if key and key not in seen:
+            seen.add(key)
+            result.append((base, key, f'ollama-{len(result) + 1}'))
     if not result:
         raise RuntimeError('No enabled Ollama Cloud credential is available')
     return result
 
 
 def probe_key(base, key):
-    body = {'model': 'gemma4:31b', 'messages': [{'role': 'user', 'content': 'OK'}],
-            'max_tokens': 1, 'stream': False}
-    req = urllib.request.Request(base + '/chat/completions', data=json.dumps(body).encode('utf-8'),
-                                 headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'},
-                                 method='POST')
+    """Use the same authenticated, zero-generation GET as AXX Settings."""
+    if base != OFFICIAL_BASE:
+        return 'INVALID_ENDPOINT'
     try:
-        with urllib.request.urlopen(req, timeout=15) as response:
-            return response.status == 200
-    except Exception:
-        return False
+        status = verify_auth({'provider': 'ollama_cloud', 'base_url': base, 'api_key': key}, {})
+    except ValueError as exc:
+        # Keep the status code only. Settings localizes the rest of the error.
+        code = re.search(r'HTTP ([0-9]{3})', str(exc))
+        return 'HTTP_' + code.group(1) if code else 'AUTH_UNAVAILABLE'
+    return None if status.get('auth_verified') is True else 'AUTH_UNAVAILABLE'
+
+
+def blocked_status(error):
+    if error in AUTH_ERRORS or error == 'NO_CREDENTIAL':
+        return 'BLOCKED_PROVIDER_AUTH'
+    return 'BLOCKED_PROVIDER_REQUEST'
 
 
 def discover_catalog(base, key):
     headers = {'Accept': 'application/json'}
-    if key:
-        headers['Authorization'] = 'Bearer ' + key
+    # The public catalog does not establish access and needs no credential.
     req = urllib.request.Request(base + '/models', headers=headers)
-    with urllib.request.urlopen(req, timeout=20) as response:
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
         payload = json.loads(response.read().decode('utf-8', errors='replace'))
     rows = payload.get('data') if isinstance(payload, dict) else None
     if not isinstance(rows, list):
@@ -206,23 +218,30 @@ def discover_catalog(base, key):
     return ids
 
 
-def select_provider_by_catalog(configs=None):
-    """Select an authorized provider using a read-only catalog request only."""
+def select_provider_by_catalog(configs=None, *, require_auth=False):
+    """Catalog discovery is public. Only an authenticated connection may issue chat requests."""
     blocked, last_error = [], None
     if configs is None:
         try:
             configs = provider_configs()
+        except RuntimeError:
+            return None, [], [], 'NO_CREDENTIAL'
         except Exception as exc:
             return None, [], [], type(exc).__name__
     for base, key, profile in configs:
+        if require_auth:
+            last_error = probe_key(base, key)
+            if last_error:
+                blocked.append(profile)
+                if last_error in AUTH_ERRORS:
+                    continue  # Distinct enabled Ollama connections only, before any inference.
+                return None, [], blocked, last_error  # No retry storm on 429 or network failure.
         try:
             catalog = discover_catalog(base, key)
         except Exception as exc:
-            blocked.append(profile)
-            last_error = type(exc).__name__
-            continue
+            return None, [], blocked, type(exc).__name__
         return (base, key, profile), catalog, blocked, None
-    return None, [], blocked, last_error
+    return None, [], blocked, last_error or 'NO_CREDENTIAL'
 
 
 def call_model(base, key, model, prompt, timeout=40):
@@ -241,7 +260,7 @@ def call_model(base, key, model, prompt, timeout=40):
                                  method='POST')
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
             payload = json.loads(response.read().decode('utf-8', errors='replace'))
         latency = round((time.perf_counter() - started) * 1000, 2)
         choices = payload.get('choices') or []
@@ -267,10 +286,10 @@ def main(argv=None):
     parser.add_argument('--timeout', type=float, default=40.0)
     parser.add_argument('--max-models', type=int, default=5)
     args = parser.parse_args(argv)
-    selected, catalog, blocked, catalog_error = select_provider_by_catalog()
+    selected, catalog, blocked, catalog_error = select_provider_by_catalog(require_auth=not args.catalog_only)
     if not selected:
-        report = {'schema': 'axx-model-arena-v1', 'status': 'BLOCKED_PROVIDER_AUTH',
-                  'blocked_profiles': blocked, 'inference_performed': False}
+        report = {'schema': 'axx-model-arena-v1', 'status': blocked_status(catalog_error),
+                  'blocked_profiles': blocked, 'inference_attempted': False, 'inference_performed': False}
         if catalog_error:
             report['catalog_error'] = catalog_error
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -296,7 +315,8 @@ def main(argv=None):
         'catalog_other_models': [m for m in catalog if m not in CANDIDATES][:30],
         'availability': availability,
         'cases': [{'id': c['id'], 'title': c['title'], 'modality': c['modality']} for c in CASES],
-        'inference_performed': False,
+        'inference_performed': False, 'inference_attempted': False,
+        'auth_verified': not args.catalog_only,
     }
     if args.catalog_only:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -321,6 +341,8 @@ def main(argv=None):
                 rows.append({'case': case['id'], 'response_ok': False, 'passed': False,
                              'error': response.get('error'), 'latency_ms': response.get('latency_ms'),
                              'tokens': 0})
+                if response.get('error') in AUTH_ERRORS:
+                    break
                 continue
             scored = score_case(case, response['content'])
             rows.append({
@@ -334,11 +356,14 @@ def main(argv=None):
                 'completion_tokens': response.get('completion_tokens', 0),
             })
         passed = sum(1 for row in rows if row['passed'])
-        latencies = [row['latency_ms'] for row in rows if row.get('latency_ms') is not None]
+        evaluated = [row for row in rows if row['response_ok']]
+        latencies = [row['latency_ms'] for row in evaluated if row.get('latency_ms') is not None]
         tokens = sum(row.get('tokens', 0) for row in rows)
         return model, {
             'model': model, 'cases_total': len(rows), 'passed': passed,
-            'success_rate': round(passed / len(rows), 4), 'latency_ms_total': round(sum(latencies), 2),
+            'evaluated_cases': len(evaluated),
+            'success_rate': round(passed / len(evaluated), 4) if evaluated else None,
+            'latency_ms_total': round(sum(latencies), 2),
             'latency_ms_avg': round(sum(latencies) / len(latencies), 2) if latencies else None,
             'tokens_total': tokens, 'wrong_actions': sum(1 for row in rows if row.get('wrong_action')),
             'abstentions': sum(1 for row in rows if row.get('abstained')),
@@ -346,24 +371,34 @@ def main(argv=None):
             'cases': rows,
         }
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        for model, result in pool.map(run_model, available_models):
-            results[model] = result
-    report['inference_performed'] = True
-    report['status'] = 'COMPLETED'
+    # Sequential requests allow an auth failure to stop the entire smoke run.
+    for model in available_models:
+        _, result = run_model(model)
+        results[model] = result
+        if any(r.get('error') in AUTH_ERRORS for r in result['cases']):
+            break
+    errors = [r['error'] for result in results.values() for r in result['cases'] if not r['response_ok']]
+    report['inference_attempted'] = bool(results)
+    report['inference_performed'] = any(r['evaluated_cases'] for r in results.values())
+    if any(error in AUTH_ERRORS for error in errors):
+        report['status'] = 'BLOCKED_PROVIDER_AUTH'
+    elif not report['inference_performed']:
+        report['status'] = 'BLOCKED_PROVIDER_REQUEST'
+    else:
+        report['status'] = 'COMPLETED_WITH_PROVIDER_ERRORS' if errors else 'COMPLETED'
     report['results'] = results
     report['ranking'] = sorted(
         [{'model': model, 'passed': r['passed'], 'success_rate': r['success_rate'],
           'latency_ms_avg': r['latency_ms_avg'], 'tokens_total': r['tokens_total'],
           'wrong_actions': r['wrong_actions'], 'abstentions': r['abstentions']}
-         for model, r in results.items()],
+         for model, r in results.items() if r['evaluated_cases'] == len(CASES)],
         key=lambda row: (-row['success_rate'], row['wrong_actions'], row['latency_ms_avg'] or 1e12),
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     print(json.dumps({'status': report['status'], 'models': len(results),
                       'ranking': report['ranking']}, ensure_ascii=False))
-    return 0
+    return 2 if report['status'].startswith('BLOCKED_') else 0
 
 
 if __name__ == '__main__':

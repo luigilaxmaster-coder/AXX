@@ -21,6 +21,19 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(()=>Axx.nativeMusic?.snapshot?.sessions?.length===2,{},{timeout:5000});
+  // System playback used to inject an unrelated floating button on top of chat.
+  await page.evaluate(()=>Axx.flow.select('chat'));
+  await page.locator('#chat-input').waitFor({state:'visible'});
+  const activities=page.locator('#a11-activities button');
+  for(const playing of [true,false,true]){
+   await page.evaluate(async playing=>{fixture.sessions[0].playing=playing;await Axx.nativeMusic.refresh();},playing);
+   await page.waitForFunction(playing=>Axx.media16.state.playing===playing,playing);
+   assert.equal(await activities.filter({hasText:/^Música$/}).count(),0,'System playback must not overlay the composer, including after resume');
+  }
+  await page.evaluate(()=>{Axx.app.store.data.timer=Axx.createTimer(120000,'timer');Axx.actions.sync();});
+  assert.equal(await activities.count(),1,'Keep the timer activity when music is playing');
+  assert.match(await activities.first().textContent(),/^(Temporizador|Tiempo ·)/);
+  await page.evaluate(()=>{Axx.app.store.data.timer=null;Axx.actions.sync();});
   await page.evaluate(()=>{Axx.notch.setPreferences({enabled:false});Axx.resident.summon(false);Axx.flow.select('music');});
   assert.equal(await page.evaluate(()=>Axx.media16.source),'system');
   assert.equal(await page.evaluate(()=>{const p=document.getElementById('panel').getBoundingClientRect(),b=document.getElementById('m16-play').getBoundingClientRect();return b.top>=p.top&&b.bottom<=p.bottom;}),true,'Playback control is visible without scrolling');

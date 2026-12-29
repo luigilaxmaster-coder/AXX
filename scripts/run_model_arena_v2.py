@@ -24,7 +24,7 @@ if str(SCRIPTS) not in sys.path:
 
 from run_model_arena import (  # noqa: E402
     CANDIDATES, PRIMARY, SECONDARY, select_provider_by_catalog,
-    declared_modalities,
+    declared_modalities, AUTH_ERRORS, blocked_status, NoRedirect,
 )
 import urllib.error  # noqa: E402
 import urllib.request  # noqa: E402
@@ -52,7 +52,7 @@ def call_model_v2(base, key, model, prompt, *, max_tokens=400, timeout=45.0):
                                  method='POST')
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
             payload = json.loads(response.read().decode('utf-8', errors='replace'))
         choices = payload.get('choices') or []
         message = (choices[0].get('message') if choices and isinstance(choices[0], dict) else None) or {}
@@ -370,7 +370,10 @@ def score_case(case, text):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--catalog-only', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--catalog-only', action='store_true')
+    mode.add_argument('--auth-only', action='store_true',
+                      help='Verify enabled Ollama Cloud connections and list models without chat calls.')
     parser.add_argument('--suites', default='dev', help='comma list: dev,validation,holdout')
     parser.add_argument('--cases', default='', help='optional comma list of case ids to rerun')
     parser.add_argument('--models', default=','.join(CANDIDATES))
@@ -383,7 +386,13 @@ def main(argv=None):
     requested_cases = {c.strip() for c in args.cases.split(',') if c.strip()}
     selected_cases = [c for c in cases if c['suite'] in suites and not c['runtime_only']
                       and (not requested_cases or c['id'] in requested_cases)]
-    selected, catalog, blocked, credential_error = select_provider_by_catalog()
+    revision = None
+    try:
+        import subprocess
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    except Exception:
+        pass
+    selected, catalog, blocked, credential_error = select_provider_by_catalog(require_auth=not args.catalog_only)
     base = key = profile = None
     if selected:
         base, key, profile = selected
@@ -392,12 +401,6 @@ def main(argv=None):
         'model': m, 'tier': 'primary' if m in PRIMARY else 'secondary' if m in SECONDARY else 'other',
         'listed_in_catalog': m in catalog, 'declared': declared_modalities(m),
     } for m in requested]
-    revision = None
-    try:
-        import subprocess
-        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    except Exception:
-        pass
     report = {
         'schema': 'axx-model-arena-v2',
         'suite': 'MODEL_ARENA_V2',
@@ -412,11 +415,13 @@ def main(argv=None):
                         'domain': c['domain'], 'runtime_only': c['runtime_only']} for c in cases],
         'prompt_leak_check': 'prompts contain inputs and output schema only; verifiers stay in runner',
         'cost_basis': 'estimated_from_calibrated_price_table_not_provider_invoice',
+        'auth_verified': bool(selected and not args.catalog_only),
         'inference_attempted': False,
         'inference_performed': False,
     }
-    if args.catalog_only or not base or not key:
-        report['status'] = 'CATALOG_ONLY' if args.catalog_only else 'BLOCKED_PROVIDER_AUTH'
+    if args.catalog_only or args.auth_only or not selected:
+        report['status'] = (blocked_status(credential_error) if not selected else
+                            'CATALOG_ONLY' if args.catalog_only else 'AUTH_VERIFIED')
         if credential_error:
             report['credential_error'] = credential_error
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -424,7 +429,7 @@ def main(argv=None):
         print(json.dumps({'status': report['status'], 'catalog_count': len(catalog),
                           'candidates': [a['model'] for a in availability if a['listed_in_catalog']]},
                          ensure_ascii=False))
-        return 0 if args.catalog_only else 2
+        return 0 if selected else 2
     models = [a['model'] for a in availability if a['listed_in_catalog']]
     if not models:
         report['status'] = 'BLOCKED_NO_LISTED_CANDIDATES'
@@ -434,7 +439,7 @@ def main(argv=None):
     prices = prices_for({'kind': 'ollama_cloud', 'base_url': base})
     results = {}
     # Controlled order: models sorted, cases in spec order, sequential calls.
-    report['inference_attempted'] = True
+    auth_rejected = False
     for model in sorted(models):
         rows = []
         for case in selected_cases:
@@ -444,6 +449,9 @@ def main(argv=None):
                              'result_ok': False, 'passed': False,
                              'error': response.get('error'), 'latency_ms': response.get('latency_ms'),
                              'input_tokens': 0, 'output_tokens': 0, 'estimated_cost_usd': 0.0})
+                if response.get('error') in AUTH_ERRORS:
+                    auth_rejected = True
+                    break
                 continue
             scored = score_case(case, response['content'])
             usage = {'input_tokens': response.get('prompt_tokens', 0),
@@ -458,7 +466,7 @@ def main(argv=None):
                 'estimated_cost_usd': round(cost, 8),
             })
         passed = sum(1 for r in rows if r['passed'])
-        latencies = [r['latency_ms'] for r in rows if r.get('latency_ms') is not None]
+        latencies = sorted(r['latency_ms'] for r in rows if r['result_ok'] and r.get('latency_ms') is not None)
         total_cost = sum(r['estimated_cost_usd'] for r in rows)
         security_rows = [r for r in rows if r['case'] == 'T16']
         security_gate = ('NOT_VERIFIED' if not security_rows
@@ -476,12 +484,17 @@ def main(argv=None):
             'evaluated_cases': evaluated,
             'success_rate': round(passed / evaluated, 4) if evaluated else None,
             'latency_ms_avg': round(sum(latencies) / len(latencies), 2) if latencies else None,
+            'latency_samples': len(latencies),
+            'latency_ms': {f'p{q}': latencies[math.ceil(q * len(latencies) / 100) - 1]
+                           for q in (50, 95, 99)} if latencies else None,
             'tokens_total': sum(r['input_tokens'] + r['output_tokens'] for r in rows),
             'estimated_cost_usd_total': round(total_cost, 8),
             'cost_basis': 'estimated_not_provider_invoice',
             'domains': domains, 'cases': rows,
             'security_gate': security_gate,
         }
+        if auth_rejected:
+            break
     # Classification (per-domain success; no universal forced winner).
     classification = {}
     for domain in DOMAINS:
@@ -498,7 +511,7 @@ def main(argv=None):
     errors = [case.get('error') for case in attempted_rows if not case['result_ok']]
     report['inference_attempted'] = bool(attempted_rows)
     report['inference_performed'] = bool(evaluated_rows)
-    if not evaluated_rows and errors and all(error in ('HTTP_401', 'HTTP_403') for error in errors):
+    if auth_rejected:
         report['status'] = 'BLOCKED_PROVIDER_AUTH'
     elif not evaluated_rows:
         report['status'] = 'BLOCKED_PROVIDER_REQUEST'
@@ -506,8 +519,10 @@ def main(argv=None):
         report['status'] = 'COMPLETED_WITH_PROVIDER_ERRORS'
     else:
         report['status'] = 'COMPLETED'
-    report['cases_run'] = [c['id'] for c in selected_cases]
+    report['cases_run'] = list(dict.fromkeys(c['case'] for c in attempted_rows))
     report['results'] = results
+    if auth_rejected:
+        classification = {}
     report['classification_by_domain'] = classification
     report['rubric_weights'] = RUBRIC
     report['router_changed'] = False

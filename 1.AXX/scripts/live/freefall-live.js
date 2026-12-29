@@ -37,6 +37,7 @@
     reconnect: { attempts: 0, timer: null, max: 3 },
     eventCursor: { sessionId: null, seq: -1, generation: -1 },
     lifecycle: 0, textRevision: 0, textQueue: Promise.resolve(),
+    turnAck: false, nextTurnId: 0, pendingTurns: new Map(),
     policyProfiles: [], activePolicyProfile: null, authData: null, profileApplyError: null,
     capturing: false, replyMuted: false, pointingTimer: null, localControlHold: false,
     native: { active: false, ctx: null, sources: new Set(), nextTime: 0, generation: 0,
@@ -639,7 +640,7 @@
 
   function holdControlLocally() {
     S.localControlHold = true;
-    S.textRevision++;
+    invalidateTextTurns();
     S.capturing = false;
     stopNativeAudio();
     stopTTS({ notifyBackend: false, reason: 'owner_takeover' });
@@ -1249,7 +1250,7 @@
 
   function interrupt() {
     if (!S.active) return;
-    S.textRevision++;
+    invalidateTextTurns();
     S.tts.stopRequestedAt = now();
     const ttsWasActive = S.tts.active;
     if (S.native.active) stopNativeAudio();
@@ -1269,6 +1270,15 @@
   function handleEvent(event) {
     if (!event || typeof event !== 'object') return;
     if (event.live_session_id && event.live_session_id !== S.sessionId) return;
+    if (event.type === 'turn.ack') {
+      if (event.live_session_id === S.sessionId) S.pendingTurns.get(event.client_turn_id)?.(event.accepted === true);
+      return;
+    }
+    if (event.stale === true && ['action_verified', 'action_delivered', 'action_failed'].includes(event.type)) {
+      // Retain history without moving the cursor or speaking for an old turn.
+      S.receipts.push({ ...event, receivedAt: now() });
+      return;
+    }
     if (S.eventCursor.sessionId !== S.sessionId) S.eventCursor = { sessionId: S.sessionId, seq: -1, generation: -1 };
     if (Number.isInteger(event.generation)) {
       if (event.generation < S.eventCursor.generation) return;
@@ -1296,6 +1306,9 @@
           generation: event.generation, manual_mode: event.manual_mode, control_owner: event.control_owner,
           control: { ...S.session?.control, epoch: event.takeover_epoch, state: event.state,
             cancellation_pending: event.cancellation_pending, receipt: event.receipt } });
+        break;
+      case 'socket.attached':
+        S.turnAck = event.turn_ack === true && event.live_session_id === S.sessionId;
         break;
       case 'session.started':
         if (event.profile) S.profile = { ...(S.profile || {}), ...event.profile };
@@ -1503,6 +1516,7 @@
         break;
       case 'action_verified':
         S.receipts.push({ ...event, receivedAt: now() });
+        if (event.effect === 'conversation') break;
         showPointingFromEvent(event);
         setState('verifying', 'Verificando resultado…');
         // The backend speaks only after verification; if no TTS follows, return
@@ -1513,6 +1527,13 @@
       case 'action_delivered':
         S.receipts.push({ ...event, receivedAt: now() });
         if (!S.tts.active) setState('listening', S.detail);
+        break;
+      case 'action.cancel_unconfirmed':
+        setState('needs_attention', 'La aplicación aún no confirmó que se detuvo.');
+        break;
+      case 'action_deferred':
+        if (event.reason === 'operation_pending')
+          setState('needs_attention', 'La acción anterior sigue pendiente. No ejecuté la nueva orden.');
         break;
       case 'action_failed':
         setState('interrupted', `No se completó: ${String(event.error || 'sin verificación').slice(0, 140)}`);
@@ -1575,7 +1596,7 @@
         const cls = event.classification || {};
         if (cls.type === 'BACKCHANNEL') setDetail('Backchannel: la tarea sigue.');
         else if (cls.type === 'PAUSE') setState('interrupted', 'Pausado. Di «continúa» o pulsa Reanudar.');
-        else if (cls.type === 'CANCEL_TASK') setState('interrupted', 'Tarea cancelada; conservé lo ya verificado.');
+        else if (cls.type === 'CANCEL_TASK') setState('interrupted', 'Detuve mi respuesta. Se conservan los efectos verificados.');
         else if (cls.type === 'CANCEL_SESSION') setState('interrupted', 'Sesión cancelada.');
         else if (cls.type === 'EMERGENCY_STOP') setState('interrupted', 'Detención de emergencia.');
         else if (cls.type === 'CORRECTION') setDetail('Corrección recibida; redirigiendo.');
@@ -1583,7 +1604,7 @@
         break;
       }
       case 'work_cancelled':
-        setState('interrupted', 'Trabajo cancelado. Los efectos ya verificados se conservan.');
+        setState('interrupted', 'Interrumpí el trabajo. Los efectos verificados se conservan.');
         break;
       case 'paused':
         if (S.ui.pause) { S.ui.pause.dataset.paused = 'true'; S.ui.pause.textContent = 'Reanudar'; }
@@ -1983,8 +2004,9 @@
 
   async function cleanupLocal({ keepSessionId = false, reason = 'user_stop', stopBackend = false } = {}) {
     S.lifecycle++;
-    S.textRevision++;
+    invalidateTextTurns();
     S.textQueue = Promise.resolve();
+    S.turnAck = false;
     clearPointing();
     if (reason !== 'socket_closed' && reason !== 'start_failed') resetReconnect();
     const ws = S.ws;
@@ -2045,11 +2067,35 @@
     else await start({ resume: Boolean(S.lastSessionId) });
   }
 
+  function invalidateTextTurns() {
+    S.textRevision++;
+    for (const finish of S.pendingTurns.values()) finish(false);
+  }
+
+  // The socket preserves order while its reader can preempt a stalled action.
+  // Acknowledgement means admitted to LIVE, never that an effect was verified.
+  function sendSocketText(clean, valid) {
+    const clientTurnId = ++S.nextTurnId;
+    return new Promise(resolve => {
+      const finish = accepted => {
+        clearTimeout(timer);
+        S.pendingTurns.delete(clientTurnId);
+        resolve(accepted && valid());
+      };
+      const timer = setTimeout(() => finish(false), 5000);
+      S.pendingTurns.set(clientTurnId, finish);
+      if (!sendControl('turn.text', { client_turn_id: clientTurnId, source: 'text', text: clean })) finish(false);
+    });
+  }
+
   function sendText(text) {
     const clean = String(text || '').trim();
     if (!S.active || !S.sessionId || !clean || clean.length > 4000) return Promise.resolve(false);
     const sid = S.sessionId, epoch = S.lifecycle, revision = S.textRevision;
     const valid = () => S.active && S.sessionId === sid && S.lifecycle === epoch && S.textRevision === revision;
+    if (S.localControlHold || S.session?.manual_mode === true) return Promise.resolve(false);
+    if (S.turnAck) return sendSocketText(clean, valid);
+    // Older peers without turn acknowledgements retain the serial HTTP contract.
     const send = async () => {
       if (!valid()) return false;
       try {

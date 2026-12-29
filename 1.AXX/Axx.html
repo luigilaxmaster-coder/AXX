@@ -13210,8 +13210,6 @@ var Axx;
         }
         activities() {
             const list = [];
-            if ((this.music.tracks.length && !this.music.audio.paused) || this.remoteMusic?.state.playing)
-                list.push('music');
             if (this.screen.active || this.screen.blob)
                 list.push('screen');
             if (this.app.store.data.timer && ['running', 'paused'].includes(this.app.store.data.timer.status))

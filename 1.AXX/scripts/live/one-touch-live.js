@@ -9,7 +9,7 @@
 
   const state = {
     setup: null, engine: null, readiness: null, devices: [], tabs: [], activeTab: 'general',
-    wizardStep: 1, wizardBusy: false, status: '', pendingMessage: '', settingsOpen: false,
+    wizardStep: 1, wizardBusy: false, status: '', pendingMessage: null, settingsOpen: false,
     lastRepair: null, initTimer: null, controlPending: false
   };
   const $ = id => document.getElementById(id);
@@ -245,16 +245,25 @@
     const sid = activeSessionId();
     const send = $('ffl-text-send');
     if (send?.disabled) return;
-    if (send) send.disabled = true;
+    const previous = state.pendingMessage;
+    if (previous && previous.sid === sid && previous.text === text) return;
+    const pending = state.pendingMessage = { sid, text };
+    // A new correction must be sendable while the previous receipt is in flight.
+    if (send && !st.turnAck) send.disabled = true;
     try {
       const sent = await live()?.sendText?.(text);
-      if (sid !== activeSessionId()) return;
+      if (sid !== activeSessionId() || state.pendingMessage !== pending || input?.value.trim() !== text) return;
       if (!sent) throw new Error('Envío sin confirmación. El texto se conserva; revisa la sesión antes de volver a enviar.');
       if (input && input.value.trim() === text) input.value = '';
-      detail('Texto enviado a la misma sesión LIVE.');
+      if (!st.turnAck) detail('Texto enviado a la misma sesión LIVE.');
     } catch (error) {
       detail(String(error?.message || error).slice(0, 220));
-    } finally { if (send) send.disabled = false; }
+    } finally {
+      if (state.pendingMessage === pending) {
+        state.pendingMessage = null;
+        if (send) send.disabled = false;
+      }
+    }
   }
 
   async function takeoverControl() {

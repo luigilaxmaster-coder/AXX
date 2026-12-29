@@ -16,6 +16,8 @@ import threading
 import time
 from typing import Any
 
+from .service import MAX_TEXT
+
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 MAX_MESSAGE = 64000          # one 20 ms frame is < 1 KB; 64 KB leaves room for control
 MAX_FRAGMENTED = 256000
@@ -178,6 +180,8 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
         close_written.wait(0.1)
 
     def sender(event: dict[str, Any]) -> None:
+        if event.get('type') == 'socket.attached':
+            event = {**event, 'turn_ack': True}
         try:
             encoded = json.dumps(event, ensure_ascii=False, allow_nan=False).encode('utf-8')
         except (ValueError, TypeError):
@@ -186,6 +190,12 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
             encoded = json.dumps({'type': 'event.truncated', 'event_type': event.get('type'),
                                   'bytes': len(encoded)}).encode('utf-8')
         send_frame(0x1, encoded)
+
+    def acknowledge_turn(turn_id: int | None, accepted: bool) -> None:
+        # Transport admission only. Host effects still require action receipts.
+        if turn_id is not None:
+            sender({'type': 'turn.ack', 'live_session_id': session_id,
+                    'client_turn_id': turn_id, 'accepted': accepted})
 
     def dispatch_controls() -> None:
         # Only controls that can wait for CommandService use this serial queue.
@@ -270,11 +280,43 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                     if not isinstance(message, dict):
                         raise ValueError('El mensaje debe ser un objeto JSON.')
                     if message.get('type') in ('turn.text', 'tool.fragment'):
+                        turn_id = None
+                        priority = None
+                        if message['type'] == 'turn.text':
+                            turn_id = message.get('client_turn_id')
+                            if turn_id is not None and (type(turn_id) is not int or not 0 < turn_id < 2 ** 53):
+                                raise ValueError('Identificador de turno no válido.')
+                            text = message.get('text')
+                            if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
+                                acknowledge_turn(turn_id, False)
+                                raise ValueError('Texto de turno inválido.')
+                            priority = live.priority_text(text)
                         with live._lock:
-                            generation = live.session(session_id).generation
+                            session = live.session(session_id)
+                            if session.sender is not sender:
+                                break  # A newer socket owns the conversation.
+                            generation = session.generation
+                            if priority:
+                                # Admit the fence before releasing the socket owner
+                                # lock. Actual actions run on the guarded worker.
+                                result = live.handle_control(session_id, message, _expected_generation=generation,
+                                                             _cancelled=closed, _defer_orders=True)
+                                acknowledge_turn(turn_id, result.get('ok') is True)
+                                if session.generation != generation:
+                                    # Only this reader enqueues controls, hence
+                                    # every buffered item predates the fence.
+                                    while True:
+                                        try:
+                                            controls.get_nowait()
+                                        except queue.Empty:
+                                            break
+                                        controls.task_done()
+                                continue
                         try:
                             controls.put_nowait((message, generation))
+                            acknowledge_turn(turn_id, True)
                         except queue.Full:
+                            acknowledge_turn(turn_id, False)
                             sender({'type': 'error', 'code': 'CONTROL_BUSY',
                                     'message': 'Hay demasiadas acciones pendientes. Espera o cancela la tarea.'})
                         continue

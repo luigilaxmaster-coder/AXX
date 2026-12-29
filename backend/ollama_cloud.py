@@ -162,10 +162,14 @@ class OllamaCloudCenter:
         self._inflight: set[str] = set()
         self._cooldown_until = 0.0
         self._last_retry_after = 0
+        self._live_access: dict[str, tuple[float, str]] = {}
+        self._live_checking = False
+        self._live_closed = False
         self._last_error: dict[str, Any] | None = None
 
     def close(self) -> None:
         with self.lock:
+            self._live_closed = True
             self.condition.notify_all()
 
     def bind(self, adapter: Any = None, spend_budget: Any = None) -> None:
@@ -277,7 +281,9 @@ class OllamaCloudCenter:
                     break
             if key not in self._inflight:
                 cached = self._cache.get(key)
-                if cached and (not refresh or cached.get('at', 0) >= now):
+                # The first check above rejected an expired entry. Only a
+                # concurrent refresh can make that entry current again.
+                if cached and cached.get('at', 0) >= now:
                     return {'data': copy.deepcopy(cached['data']), 'cached': True, 'stale': False,
                             'age_seconds': round(self._clock() - cached['at'], 1), 'error': None}
                 self._inflight.add(key)
@@ -312,6 +318,80 @@ class OllamaCloudCenter:
         finally:
             with self.condition:
                 self._inflight.discard(key)
+                self.condition.notify_all()
+
+    @staticmethod
+    def _live_identity(entry: dict[str, Any]) -> str | None:
+        # Match only credentials already loaded by the inference adapter. Never
+        # read Vault or perform network I/O on the audio/control thread.
+        from backend.inference.intelligence_profile import provider_is_ready
+        ref = entry.get('api_key_env')
+        if (entry.get('kind') != 'ollama_cloud' or entry.get('native_only')
+                or entry.get('protocol', 'openai') != 'openai'
+                or str(entry.get('base_url') or '').rstrip('/') != DEFAULT_BASE + '/v1'
+                or not isinstance(ref, str) or not (ref.startswith('AXX_API_') or ref == 'OLLAMA_API_KEY')
+                or not provider_is_ready(entry, budget_mode='authorized')):
+            return None
+        key = os.environ.get(ref, '').strip()
+        return hashlib.sha256(key.encode()).hexdigest() if key else None
+
+    def live_auth_states(self, providers: list[dict[str, Any]]) -> dict[str, str]:
+        """Read private auth evidence without delaying LIVE. Deduplicate aliases by secret."""
+        identities = {entry['name']: identity for entry in providers
+                      if isinstance(entry, dict) and isinstance(entry.get('name'), str)
+                      and (identity := self._live_identity(entry))}
+        distinct = tuple(dict.fromkeys(identities.values()))
+        with self.condition:
+            now = self._clock()
+            if self._live_closed or now < self._cooldown_until:
+                return {}
+            self._live_access = {fp: row for fp, row in self._live_access.items() if row[0] > now}
+            pending = [fp for fp in distinct if fp not in self._live_access]
+            if (len(distinct) > 1 and pending and not self._live_checking
+                    and all(row[1] != 'UNAVAILABLE' for fp, row in self._live_access.items() if fp in distinct)):
+                self._live_checking = True
+                try:
+                    threading.Thread(target=self._check_live_access, args=(pending,),
+                                     name='axx-live-ollama-auth', daemon=True).start()
+                except RuntimeError:
+                    self._live_checking = False
+            return {name: self._live_access[fp][1] for name, fp in identities.items()
+                    if fp in self._live_access}
+
+    def _check_live_access(self, pending: list[str]) -> None:
+        try:
+            for fp in pending:
+                with self.lock:
+                    if self._live_closed or self._clock() < self._cooldown_until:
+                        break
+                # Re-check the current binding before each GET. Never carry
+                # authorization across a disabled, removed or rotated entry.
+                entry = next((p for p in self._config().get('providers', [])
+                              if isinstance(p, dict) and self._live_identity(p) == fp), None)
+                if not entry:
+                    continue
+                key = os.environ.get(entry['api_key_env'], '').strip()
+                if hashlib.sha256(key.encode()).hexdigest() != fp:
+                    continue
+                state = 'UNAVAILABLE'
+                try:
+                    reply = self._cached_get('balance:' + fp[:16], DEFAULT_BASE + '/api/balance', key)
+                    error = reply.get('error') or {}
+                    if error.get('http_status') == 401:
+                        state = 'REJECTED'
+                    elif not error and not reply.get('stale') and reply.get('data') is not None:
+                        state = 'VERIFIED'
+                except (OSError, ValueError, RuntimeError):
+                    pass
+                with self.lock:
+                    if self._live_closed:
+                        break
+                    self._live_access[fp] = (self._clock() + 300, state)
+                if state == 'UNAVAILABLE':
+                    break  # 403, throttling, quota, and transport errors do not authorize rotation.
+        finally:
+            with self.condition:
+                self._live_checking = False
                 self.condition.notify_all()
 
     def _local_recorded(self) -> dict[str, Any]:

@@ -188,6 +188,40 @@ class UnifiedIntelligencePolicy:
 LIVE_LENGTH_RETRY_TOKENS = {'R1': 2048, 'R2': 4096, 'R3': 2048}
 
 
+def manual_cloud_name(profile: dict[str, Any], route: str) -> str | None:
+    provider = profile.get('provider') or {}
+    if route not in ('R1', 'R2') or (provider.get('auto_model') is not False
+                                     and provider.get('selection_mode') != 'manual'):
+        return None
+    return str(provider.get('connection') or '').strip() or None
+
+
+def select_cloud_name(providers: list[dict[str, Any]], preferred: str | None,
+                      access: dict[str, str], *, route: str, model: str,
+                      pinned: str | None = None) -> str | None:
+    """Only a private 401 may replace an automatic choice before any inference."""
+    from backend.inference.intelligence_profile import (CLOUD_KNOWN_SUFFIXES, provider_can_serve,
+                                                        provider_is_ready)
+    if pinned:
+        # A manual choice must never auto-switch, even if its credential was rejected.
+        return pinned if access.get(pinned) != 'REJECTED' and any(
+            p.get('name') == pinned and p.get('kind') == 'ollama_cloud' and p.get('enabled') is True
+            and not p.get('native_only') and not p.get('candidate_only') for p in providers) else None
+    if not preferred or access.get(preferred) != 'REJECTED':
+        return preferred
+    for entry in providers:
+        name = entry.get('name')
+        if (entry.get('kind') != 'ollama_cloud' or entry.get('native_only')
+                or access.get(name) != 'VERIFIED' or not provider_is_ready(entry, budget_mode='authorized')
+                or not provider_can_serve(entry, task='vision' if route == 'R3' else 'chat',
+                                          needs_vision=route == 'R3')):
+            continue
+        declared = [entry.get('model'), *(entry.get('models') or []), *(entry.get('fallback_models') or [])]
+        if model in declared or (model in CLOUD_KNOWN_SUFFIXES and route != 'R3'):
+            return name
+    return None
+
+
 def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None = None):
     """Bridge Native tool calls to the existing InferenceAdapter (Ollama Cloud).
 
@@ -227,7 +261,11 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
         model = decision.get('model')
         if route not in ('R1', 'R2', 'R3') or not model:
             return {'ok': False, 'error': 'ROUTE_NOT_GENERATIVE', 'route': route, 'model': model}
-        provider_name = candidate.get('name') if candidate is not None else decision.get('provider_name')
+        provider_name = select_cloud_name(
+            ollama, candidate.get('name') if candidate else None, decision.get('ollama_access') or {},
+            route=route, model=model, pinned=decision.get('provider_name'))
+        if not provider_name and candidate:
+            return {'ok': False, 'error': 'BLOCKED_PROVIDER_AUTH', 'route': route, 'model': model}
         if not provider_name:
             return {'ok': False, 'error': 'NO_OLLAMA_CLOUD_PROVIDER', 'route': route, 'model': model}
         context = context if isinstance(context, dict) else {}
