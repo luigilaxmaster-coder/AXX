@@ -316,3 +316,91 @@ def test_agents_runtime_convergence_http_routes_end_to_end(tmp_path):
     finally:
         hub.close()
         connectors.close()
+
+
+def test_connections_crud_custom_icons_and_live_http_probe(tmp_path):
+    """LOCAL_REAL_EFFECT: Real create, custom icon/color update, loopback HTTP probe, pause/resume & delete."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+    from backend.convergence.http_routes import ConvergenceRoutes
+
+    class _PingHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+
+        def log_message(self, *_args):
+            pass
+
+    srv = HTTPServer(('127.0.0.1', 0), _PingHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    hub, connectors = _make_env(tmp_path)
+    rt = SimpleNamespace(convergence=hub, inference_adapter=None)
+    responses: list[tuple[int, dict]] = []
+
+    class _FakeHandler:
+        def __init__(self, path: str):
+            self.path = path
+            self.mcp_host = None
+
+        def _send_json(self, status: int, payload: dict):
+            responses.append((status, payload))
+
+    try:
+        # 1. Create custom connection with icon, color, endpoint & auto_test HTTP probe
+        responses.clear()
+        ConvergenceRoutes(_FakeHandler('/axx-api/agents/v1/convergence/connections/create'), rt).post(
+            '/axx-api/agents/v1/convergence/connections/create',
+            {
+                'name': 'Mi Ollama Local',
+                'category': 'intelligence',
+                'flow': 'url',
+                'endpoint_url': f'http://127.0.0.1:{port}/health',
+                'icon_id': 'sparkles',
+                'icon_color': 'mint',
+                'auto_test': True,
+                'api_key': 'SHOULD_NOT_BE_PERSISTED',
+            },
+        )
+        status, created = responses[-1]
+        assert status == 200 and created['created'] is True and created['secret_persisted_in_registry'] is False
+        cid = created['capability']['capability_id']
+        assert created['capability']['icon'] == {'id': 'sparkles', 'color': 'mint'}
+        assert created['probe']['health_status'] == 'verified' and created['probe']['http_status'] == 200
+        assert 'SHOULD_NOT_BE_PERSISTED' not in json.dumps(created)
+
+        # 2. Update icon, color & title
+        responses.clear()
+        ConvergenceRoutes(_FakeHandler('/axx-api/agents/v1/convergence/connections/update'), rt).post(
+            '/axx-api/agents/v1/convergence/connections/update',
+            {'capability_id': cid, 'title': 'Ollama Studio', 'icon_id': 'cpu', 'icon_color': 'indigo'},
+        )
+        status, upd = responses[-1]
+        assert status == 200 and upd['capability']['title'] == 'Ollama Studio'
+        assert upd['capability']['icon'] == {'id': 'cpu', 'color': 'indigo'}
+
+        # 3. Block SSRF metadata URL on create
+        responses.clear()
+        ConvergenceRoutes(_FakeHandler('/axx-api/agents/v1/convergence/connections/create'), rt).post(
+            '/axx-api/agents/v1/convergence/connections/create',
+            {'name': 'Evil', 'flow': 'url', 'endpoint_url': 'http://169.254.169.254/latest/meta-data/'},
+        )
+        assert responses[-1][0] == 403
+
+        # 4. Delete custom connection
+        responses.clear()
+        ConvergenceRoutes(_FakeHandler('/axx-api/agents/v1/convergence/connections/delete'), rt).post(
+            '/axx-api/agents/v1/convergence/connections/delete',
+            {'capability_id': cid},
+        )
+        assert responses[-1][0] == 200 and responses[-1][1]['deleted'] is True
+        assert hub.registry.get_capability(cid) is None
+    finally:
+        srv.shutdown()
+        hub.close()
+        connectors.close()

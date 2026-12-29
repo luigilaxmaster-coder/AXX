@@ -1,8 +1,118 @@
 """Authenticated HTTP route dispatcher for /axx-api/agents/v1/convergence/*."""
 from __future__ import annotations
 
+import ipaddress
+import re
+import time
+import urllib.error
 import urllib.parse
+import urllib.request
+from pathlib import Path
 from typing import Any
+
+_FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
+_PROTECTED_PREFIXES = ('security:', 'guardian:', 'vault:', 'sentinel:')
+_SAFE_SLUG_RE = re.compile(r'[^a-z0-9_-]+')
+_SAFE_COLOR_RE = re.compile(r'^(#[0-9a-fA-F]{6}|obsidian|indigo|ocean|mint|amber|rose|violet|graphite)$')
+
+
+def _validate_endpoint_url(url: str) -> str:
+    clean = str(url or '').strip()
+    if not clean or clean.startswith('local://'):
+        return clean
+    parsed = urllib.parse.urlsplit(clean)
+    host = (parsed.hostname or '').casefold()
+    if parsed.scheme not in ('https', 'http') or not host:
+        raise ValueError(f'URL inválida: {clean!r}')
+    if parsed.username or parsed.password:
+        raise PermissionError('La URL no puede contener credenciales embebidas')
+    if host in _FORBIDDEN_HOSTS:
+        raise PermissionError(f'Host bloqueado por SSRF: {host}')
+    is_loopback = host in ('127.0.0.1', 'localhost', '::1')
+    try:
+        ip = ipaddress.ip_address(host)
+        if (ip.is_private or ip.is_link_local or ip.is_reserved or ip.is_multicast) and not ip.is_loopback:
+            raise PermissionError(f'IP privada/reservada bloqueada por SSRF: {host}')
+        is_loopback = is_loopback or ip.is_loopback
+    except ValueError:
+        pass
+    if parsed.scheme == 'http' and not is_loopback:
+        raise PermissionError('Los servicios remotos requieren HTTPS; HTTP solo se admite en loopback local')
+    return clean
+
+
+def _probe_capability(hub: Any, cap: dict[str, Any]) -> dict[str, Any]:
+    cid = cap['capability_id']
+    compat = cap.get('compatibility') or {}
+    vault_path = str(compat.get('vault_path') or '').strip()
+    if vault_path:
+        p = Path(vault_path)
+        ok = p.is_dir()
+        new_status = 'verified' if ok else 'degraded'
+        hub.registry.update_capability_meta(cid, health_status=new_status, latency_ms_estimate=5.0)
+        return {
+            'capability_id': cid,
+            'health_status': new_status,
+            'probe_kind': 'vault_directory',
+            'latency_ms': 5.0,
+            'reachable': ok,
+            'detail': 'Directorio accesible' if ok else 'No se encontró la carpeta del vault',
+            'authorization': hub.registry.check_authorization(cid),
+        }
+    endpoint = str(cap.get('endpoint_url') or compat.get('endpoint_url') or '').strip()
+    if endpoint and endpoint.startswith(('http://', 'https://')):
+        _validate_endpoint_url(endpoint)
+        t0 = time.perf_counter()
+        status_code = 0
+        reachable = False
+        new_status = 'degraded'
+        detail = ''
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        req = urllib.request.Request(endpoint, headers={'User-Agent': 'AXX-Convergence-Probe/1.0'}, method='GET')
+        try:
+            with opener.open(req, timeout=2.5) as resp:
+                status_code = int(getattr(resp, 'status', 200))
+                reachable = 200 <= status_code < 400
+                new_status = 'verified' if reachable else 'degraded'
+                detail = f'HTTP {status_code}'
+        except urllib.error.HTTPError as exc:
+            status_code = int(exc.code)
+            exc.close()
+            if status_code in (401, 403):
+                reachable = True
+                new_status = 'needs_config'
+                detail = f'HTTP {status_code} (requiere autenticación)'
+            elif status_code in (404, 405):
+                reachable = True
+                new_status = 'connected'
+                detail = f'Servidor alcanzable (HTTP {status_code})'
+            else:
+                new_status = 'degraded'
+                detail = f'HTTP {status_code}'
+        except Exception as exc:
+            new_status = 'degraded'
+            detail = f'Sin conexión ({type(exc).__name__})'
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        hub.registry.update_capability_meta(cid, health_status=new_status, latency_ms_estimate=latency_ms)
+        return {
+            'capability_id': cid,
+            'health_status': new_status,
+            'probe_kind': 'http_get',
+            'http_status': status_code,
+            'latency_ms': latency_ms,
+            'reachable': reachable,
+            'detail': detail,
+            'authorization': hub.registry.check_authorization(cid),
+        }
+    return {
+        'capability_id': cid,
+        'health_status': cap['health_status'],
+        'probe_kind': 'registry_state',
+        'latency_ms': cap.get('latency_ms_estimate', 0.0),
+        'reachable': cap['health_status'] in ('verified', 'connected', 'available'),
+        'detail': 'Estado actual del registro (sin endpoint HTTP directo)',
+        'authorization': hub.registry.check_authorization(cid),
+    }
 
 
 class ConvergenceRoutes:
@@ -148,13 +258,139 @@ class ConvergenceRoutes:
                 )
                 self.handler._send_json(200, res)
                 return True
+            if sub == 'connections/create':
+                name = str(body.get('name') or '').strip()
+                if not name:
+                    raise ValueError('El nombre de la conexión es obligatorio')
+                category = str(body.get('category') or 'custom').strip().lower()
+                flow = str(body.get('flow') or 'url').strip().lower()
+                desc = str(body.get('description') or '').strip()[:500]
+                icon_id = str(body.get('icon_id') or category or 'plug').strip()[:48]
+                raw_color = str(body.get('icon_color') or 'indigo').strip()
+                icon_color = raw_color if _SAFE_COLOR_RE.fullmatch(raw_color) else 'indigo'
+                slug = _SAFE_SLUG_RE.sub('-', name.lower()).strip('-')[:48] or f'conn-{int(time.time())}'
+                endpoint_url = _validate_endpoint_url(str(body.get('endpoint_url') or ''))
+                vault_path = str(body.get('vault_path') or '').strip()
+                transport = str(body.get('transport') or {
+                    'preset': 'openai_compat',
+                    'url': 'openai_compat',
+                    'mcp': 'mcp_remote',
+                    'openapi': 'rest_openapi',
+                    'a2a': 'a2a',
+                    'obsidian': 'local_files',
+                    'sdk': 'sdk',
+                    'webhook': 'webhook',
+                }.get(flow, 'native_api'))
+                if flow == 'obsidian':
+                    target_dir = vault_path or endpoint_url
+                    if not target_dir:
+                        raise ValueError('Indica la ruta local del vault de Obsidian')
+                    vault_info = self.hub.obsidian.authorize_vault(vault_id=slug, name=name, root_path=target_dir)
+                    cap_id = f'knowledge:obsidian:{slug}'
+                    self.hub.registry.register_entity(
+                        entity_id=f'conn:{cap_id}', entity_kind='application', name=name,
+                        provider_id=f'obsidian:{slug}', category='knowledge', health_status='available',
+                        metadata={'icon_id': icon_id, 'icon_color': icon_color},
+                    )
+                    cap = self.hub.registry.register_capability({
+                        'capability_id': cap_id, 'version': '1.0.0', 'entity_kind': 'application',
+                        'provider_id': f'obsidian:{slug}', 'connection_id': f'conn:{cap_id}',
+                        'category': 'knowledge', 'title': name, 'description': desc or 'Vault autorizado de Obsidian',
+                        'input_modalities': ['text', 'structured'], 'output_modalities': ['text', 'structured'],
+                        'transport': 'local_files', 'auth_mode': 'folder_authorization',
+                        'permissions': ['obsidian:read', 'obsidian:write_section'],
+                        'compatibility': {'vault_path': vault_info['root_path'], 'icon_id': icon_id, 'icon_color': icon_color, 'local': True, 'custom_created': True},
+                        'health_status': 'available', 'provenance': 'user_created', 'license': 'user_owned',
+                        'verification_criteria': 'vault_directory', 'native_vs_tool': 'tool_adapter',
+                    })
+                elif flow == 'a2a':
+                    if not endpoint_url:
+                        raise ValueError('Indica la URL del agente A2A')
+                    disc = self.hub.a2a.discover_agent(endpoint_url)
+                    cap_id = f'a2a:{disc["agent_id"]}'
+                    if disc.get('skills'):
+                        cap_id = f'a2a:{disc["agent_id"]}:{disc["skills"][0]["id"]}'
+                    cap = self.hub.registry.update_capability_meta(
+                        cap_id, title=name, description=desc or None, icon_id=icon_id, icon_color=icon_color, endpoint_url=disc['url']
+                    )
+                elif flow == 'openapi':
+                    if 'openapi_spec' not in body:
+                        raise ValueError('Incluye openapi_spec (JSON OpenAPI 3.0/3.1)')
+                    imp = self.hub.openapi.import_spec(spec_id=slug, spec=body['openapi_spec'], override_base_url=endpoint_url or None)
+                    cap_id = f'openapi:{imp["spec_id"]}'
+                    cap = self.hub.registry.register_capability({
+                        'capability_id': cap_id, 'version': imp['version'], 'entity_kind': 'provider',
+                        'provider_id': cap_id, 'connection_id': f'conn:{cap_id}',
+                        'category': category, 'title': name, 'description': desc or f'{imp["operations_discovered"]} operaciones importadas',
+                        'transport': 'rest_openapi', 'auth_mode': 'bearer_vault',
+                        'compatibility': {'endpoint_url': imp['base_url'], 'icon_id': icon_id, 'icon_color': icon_color, 'custom_created': True},
+                        'health_status': 'needs_config', 'provenance': 'user_created', 'native_vs_tool': 'tool_adapter',
+                    })
+                else:
+                    cap_id = f'custom:{slug}'
+                    native_vs_tool = 'native_model' if category == 'intelligence' else 'tool_adapter'
+                    is_local = endpoint_url.startswith(('http://127.0.0.1', 'http://localhost', 'local://')) or not endpoint_url
+                    self.hub.registry.register_entity(
+                        entity_id=f'conn:{cap_id}', entity_kind='connection', name=name,
+                        provider_id=slug, category=category, health_status='available' if not endpoint_url else 'connected',
+                        metadata={'icon_id': icon_id, 'icon_color': icon_color, 'endpoint_url': endpoint_url},
+                    )
+                    cap = self.hub.registry.register_capability({
+                        'capability_id': cap_id, 'version': '1.0.0',
+                        'entity_kind': 'model' if native_vs_tool == 'native_model' else 'tool',
+                        'provider_id': slug, 'connection_id': f'conn:{cap_id}',
+                        'category': category, 'title': name, 'description': desc or f'Conexión {flow} creada por el usuario',
+                        'input_modalities': list(body.get('input_modalities') or ['text']),
+                        'output_modalities': list(body.get('output_modalities') or ['text']),
+                        'transport': transport, 'auth_mode': str(body.get('auth_mode') or ('none' if is_local else 'api_key_vault')),
+                        'permissions': list(body.get('permissions') or [f'{category}:use']),
+                        'supports_streaming': flow in ('preset', 'url'),
+                        'supports_cancellation': True,
+                        'cost_model': {'unit': 'request', 'usd_per_unit': 0.0, 'billable': False},
+                        'compatibility': {'endpoint_url': endpoint_url, 'flow': flow, 'local': is_local, 'icon_id': icon_id, 'icon_color': icon_color, 'custom_created': True},
+                        'health_status': 'available' if is_local else 'needs_config',
+                        'provenance': 'user_created', 'license': 'user_configured',
+                        'verification_criteria': 'http_probe' if endpoint_url.startswith(('http://', 'https://')) else 'manual_config',
+                        'native_vs_tool': native_vs_tool,
+                    })
+                # NEVER store or echo raw API keys sent in the request body.
+                probe = _probe_capability(self.hub, cap) if body.get('auto_test') else None
+                if probe is not None:
+                    cap = self.hub.registry.get_capability(cap['capability_id']) or cap
+                self.handler._send_json(200, {'created': True, 'capability': cap, 'probe': probe, 'secret_persisted_in_registry': False})
+                return True
+            if sub == 'connections/update':
+                cid = str(body['capability_id'])
+                raw_color = body.get('icon_color')
+                safe_color = None
+                if raw_color is not None:
+                    rc = str(raw_color).strip()
+                    safe_color = rc if _SAFE_COLOR_RE.fullmatch(rc) else 'indigo'
+                ep = _validate_endpoint_url(str(body['endpoint_url'])) if 'endpoint_url' in body else None
+                updated = self.hub.registry.update_capability_meta(
+                    cid,
+                    title=body.get('title'),
+                    description=body.get('description'),
+                    category=body.get('category'),
+                    icon_id=body.get('icon_id'),
+                    icon_color=safe_color,
+                    endpoint_url=ep,
+                )
+                self.handler._send_json(200, {'updated': True, 'capability': updated})
+                return True
+            if sub == 'connections/delete':
+                cid = str(body['capability_id'])
+                if cid.startswith(_PROTECTED_PREFIXES):
+                    raise PermissionError('No se puede eliminar una autoridad de seguridad protegida')
+                self.hub.registry.unregister_capability(cid)
+                self.handler._send_json(200, {'deleted': True, 'capability_id': cid})
+                return True
             if sub == 'connections/test':
                 cid = str(body['capability_id'])
                 cap = self.hub.registry.get_capability(cid)
                 if not cap:
                     raise KeyError(f'Unknown capability_id: {cid}')
-                auth = self.hub.registry.check_authorization(cid)
-                self.handler._send_json(200, {'capability_id': cid, 'health_status': cap['health_status'], 'authorization': auth})
+                self.handler._send_json(200, _probe_capability(self.hub, cap))
                 return True
             if sub == 'openapi/import':
                 res = self.hub.openapi.import_spec(

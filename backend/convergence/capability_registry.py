@@ -434,7 +434,56 @@ class UniversalCapabilityRegistry:
             )
         return self.get_capability(capability_id) or {}
 
+    def update_capability_meta(
+        self,
+        capability_id: str,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        category: str | None = None,
+        icon_id: str | None = None,
+        icon_color: str | None = None,
+        endpoint_url: str | None = None,
+        health_status: str | None = None,
+        latency_ms_estimate: float | None = None,
+    ) -> dict[str, Any]:
+        with self._lock, self._db:
+            row = self._db.execute('SELECT * FROM uc_capabilities WHERE capability_id=?', (capability_id,)).fetchone()
+            if not row:
+                raise KeyError(f'Unknown capability_id: {capability_id}')
+            compat = json.loads(row['compatibility_json']) if row['compatibility_json'] else {}
+            if icon_id is not None:
+                compat['icon_id'] = str(icon_id).strip()[:48]
+            if icon_color is not None:
+                compat['icon_color'] = str(icon_color).strip()[:32]
+            if endpoint_url is not None:
+                compat['endpoint_url'] = str(endpoint_url).strip()[:512]
+            new_title = str(title).strip()[:120] if title is not None else row['title']
+            new_desc = str(description).strip()[:500] if description is not None else row['description']
+            new_cat = str(category).strip().lower()[:48] if category is not None else row['category']
+            new_health = str(health_status).strip() if health_status is not None else row['health_status']
+            if new_health not in HEALTH_STATES:
+                raise ValueError(f'Unknown health_status: {new_health!r}')
+            new_latency = max(0.0, float(latency_ms_estimate)) if latency_ms_estimate is not None else float(row['latency_ms_estimate'])
+            now = time.time()
+            self._db.execute(
+                '''UPDATE uc_capabilities
+                   SET title=?, description=?, category=?, compatibility_json=?,
+                       health_status=?, latency_ms_estimate=?, updated_at=?
+                   WHERE capability_id=?''',
+                (new_title, new_desc, new_cat, json.dumps(compat, ensure_ascii=False), new_health, new_latency, now, capability_id),
+            )
+            self._db.execute(
+                'UPDATE uc_entities SET name=?, category=?, health_status=?, updated_at=? WHERE entity_id=?',
+                (new_title, new_cat, new_health, now, row['connection_id']),
+            )
+        return self.get_capability(capability_id) or {}
+
     def _row_to_cap(self, r: sqlite3.Row) -> dict[str, Any]:
+        compat = json.loads(r['compatibility_json'])
+        icon_id = str(compat.get('icon_id') or '')
+        icon_color = str(compat.get('icon_color') or '')
+        endpoint_url = str(compat.get('endpoint_url') or '')
         return {
             'capability_id': r['capability_id'],
             'version': r['version'],
@@ -445,6 +494,8 @@ class UniversalCapabilityRegistry:
             'category': r['category'],
             'title': r['title'],
             'description': r['description'],
+            'icon': {'id': icon_id, 'color': icon_color} if (icon_id or icon_color) else None,
+            'endpoint_url': endpoint_url,
             'input_modalities': json.loads(r['input_modalities_json']),
             'output_modalities': json.loads(r['output_modalities_json']),
             'input_schema': json.loads(r['input_schema_json']),
@@ -458,7 +509,7 @@ class UniversalCapabilityRegistry:
             'latency_ms_estimate': float(r['latency_ms_estimate']),
             'cost_model': json.loads(r['cost_model_json']),
             'quota_policy': json.loads(r['quota_policy_json']),
-            'compatibility': json.loads(r['compatibility_json']),
+            'compatibility': compat,
             'dependencies': json.loads(r['dependencies_json']),
             'health_status': r['health_status'],
             'provenance': r['provenance'],

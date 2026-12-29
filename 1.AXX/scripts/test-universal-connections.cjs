@@ -16,6 +16,7 @@ function makeNode(tag) {
     value: '',
     innerHTML: '',
     firstChild: null,
+    parentNode: null,
     dataset: {},
     style: {},
     children: [],
@@ -46,19 +47,13 @@ const sandbox = {
     FEATURES: features,
     backendRequest: async (method, url) => {
       if (url.endsWith('/overview')) {
-        return {
-          total_capabilities: 3,
-          extensions_installed: 1,
-          openapi_specs: 1,
-          a2a_agents: 1,
-          cost_ledger: { total_actual_or_estimated_usd: 0.0 },
-        };
+        return { total_capabilities: 3, extensions_installed: 1, openapi_specs: 1, a2a_agents: 1, cost_ledger: { total_actual_or_estimated_usd: 0.0 } };
       }
       if (url.endsWith('/capabilities')) {
         return {
           capabilities: [
             { capability_id: 'c1', provider_id: 'ollama', category: 'intelligence', title: 'Ollama Cloud', transport: 'openai_compat', health_status: 'verified', native_vs_tool: 'native_model', paused: false, latency_ms_estimate: 420, input_modalities: ['text'], output_modalities: ['text'], permissions: ['inference:chat'], auth_mode: 'api_key_vault', schema_sha256: 'a1b2c3d4e5f6' },
-            { capability_id: 'c2', provider_id: 'obsidian', category: 'knowledge', title: 'Obsidian Vault', transport: 'local_files', health_status: 'available', native_vs_tool: 'tool_adapter', paused: false, latency_ms_estimate: 40, input_modalities: ['text'], output_modalities: ['structured'], permissions: ['obsidian:read'], auth_mode: 'folder_authorization', schema_sha256: 'b2c3d4e5f6a1' },
+            { capability_id: 'c2', provider_id: 'obsidian', category: 'knowledge', title: 'Obsidian Vault', transport: 'local_files', health_status: 'available', native_vs_tool: 'tool_adapter', paused: false, latency_ms_estimate: 40, input_modalities: ['text'], output_modalities: ['structured'], permissions: ['obsidian:read'], auth_mode: 'folder_authorization', schema_sha256: 'b2c3d4e5f6a1', icon: { id: 'diamond', color: 'violet' } },
             { capability_id: 'c3', provider_id: 'elevenlabs', category: 'voice', title: 'ElevenLabs TTS', transport: 'websocket', health_status: 'needs_config', native_vs_tool: 'tool_adapter', paused: false, latency_ms_estimate: 210, cost_model: { billable: true } },
           ],
         };
@@ -80,19 +75,18 @@ assert(uc, 'Axx.universalConnections must be exported');
 assert.strictEqual(uc.categories.length, 13, '12 categories + all');
 assert.strictEqual(uc.profiles.length, 6, '6 selection profiles');
 assert.strictEqual(Object.keys(uc.states).length, 8, '8 real health states');
+assert.strictEqual(uc.icons.length, 20, '20 selectable squircle icons');
+assert.strictEqual(uc.colors.length, 8, '8 Apple color swatches');
 assert(features.some(f => f.id === 'universal-connections'), 'Feature registered in Axx.FEATURES');
-assert.strictEqual(typeof uc.setSearch, 'function');
-assert.strictEqual(typeof uc.setStateFilter, 'function');
-assert.strictEqual(typeof uc.toggleInspector, 'function');
-assert.strictEqual(typeof uc.setFlow, 'function');
+assert.strictEqual(typeof uc.openCreateModal, 'function');
+assert.strictEqual(typeof uc.closeCreateModal, 'function');
 
 uc.refresh().then(() => {
   uc.setCategory('knowledge');
   uc.setProfile('private_local');
-  uc.setSearch('obsidian');
-  uc.setStateFilter('available');
   uc.toggleInspector('c2');
-  uc.setFlow('obsidian');
+  uc.openCreateModal();
+  uc.closeCreateModal();
   assert(settingsView.children.length === 1, 'Connection center mounted into #view-settings');
   console.log('UNIVERSAL_CONNECTIONS_UI_PASS');
 }).catch(err => {
