@@ -88,6 +88,10 @@ def _win32_gdi():
         user.GetWindowRect.restype = W.BOOL
         user.GetWindowThreadProcessId.argtypes = [W.HWND, C.POINTER(W.DWORD)]
         user.GetWindowThreadProcessId.restype = W.DWORD
+        user.GetWindow.argtypes = [W.HWND, W.UINT]
+        user.GetWindow.restype = W.HWND
+        user.GetWindowLongW.argtypes = [W.HWND, C.c_int]
+        user.GetWindowLongW.restype = W.LONG
         user.SetThreadDpiAwarenessContext.argtypes = [C.c_void_p]
         user.SetThreadDpiAwarenessContext.restype = C.c_void_p
         gdi.CreateCompatibleDC.argtypes = [W.HDC]
@@ -220,6 +224,20 @@ def capture_region_image(x: int, y: int, width: int, height: int) -> tuple[Image
         return image, {'engine': 'win32_gdi_dib', 'buffer_reused': reused, 'reused_count': dib.reused_count}
 
 
+def _covered(user: Any, hwnd: int, rect: W.RECT) -> bool:
+    """Whether another window is drawn over this one: a copy of the screen there would show that other window."""
+    cloaked, other, box = C.c_int(), user.GetWindow(hwnd, 3), W.RECT()  # GW_HWNDPREV: the ones above
+    while other:
+        # Click-through layers (AXX's own ring and notch) and windows parked on another desktop hide nothing.
+        if (user.IsWindowVisible(other) and not user.IsIconic(other) and not user.GetWindowLongW(other, -20) & 0x20
+                and user.GetWindowRect(other, C.byref(box)) and min(box.right, rect.right) > max(box.left, rect.left)
+                and min(box.bottom, rect.bottom) > max(box.top, rect.top)
+                and not (C.windll.dwmapi.DwmGetWindowAttribute(W.HWND(other), 14, C.byref(cloaked), 4) == 0 and cloaked.value)):
+            return True
+        other = user.GetWindow(other, 3)
+    return False
+
+
 def capture_window_fast(
     window_id: int,
     expected_pid: int,
@@ -263,13 +281,15 @@ def capture_window_fast(
         printed = bool(user.PrintWindow(hwnd, dib.dc, PW_RENDERFULLCONTENT))
         method = 'print_window'
         if not printed:
+            if _covered(user, hwnd, rect):
+                raise ValueError('Esa ventana no se deja capturar y otra la tapa; tráela al frente.')
             if not gdi.BitBlt(dib.dc, 0, 0, bounds['width'], bounds['height'], dib.screen, bounds['x'], bounds['y'], SRCCOPY | CAPTUREBLT):
                 raise OSError('PrintWindow y BitBlt fallaron')
             method = 'bitblt'
         image, is_black = dib.to_image()
         if is_black:
             # Retry once with BitBlt in case a layered/GPU surface ignored PrintWindow
-            if method == 'print_window' and gdi.BitBlt(
+            if method == 'print_window' and not _covered(user, hwnd, rect) and gdi.BitBlt(
                 dib.dc, 0, 0, bounds['width'], bounds['height'], dib.screen, bounds['x'], bounds['y'], SRCCOPY | CAPTUREBLT
             ):
                 image, is_black = dib.to_image()
