@@ -71,9 +71,10 @@ def test_misheard_orders_become_orders_and_plain_talk_is_left_alone():
     from backend.speech.offline_asr import _normalize_spanish_transcript as fix
     for heard, said in (('Posa el 5.', 'Pulsa el 5.'), ('Olsa más.', 'Pulsa más.'), ('Cédra la calculadora.', 'Cierra la calculadora.'),
                         ('Si era la calculadora.', 'Cierra la calculadora.'), ('No, porra todo.', 'No, borra todo.'),
-                        ('Abre el blog de notas.', 'Abre el bloc de notas.')):
+                        ('Abre el blog de notas.', 'Abre el bloc de notas.'), ('Avril Spotify.', 'abre Spotify.'),
+                        ('Abre Chat Hepat.', 'Abre ChatGPT.'), ('Escribe hola y dalenta.', 'Escribe hola y dale enter.')):
         assert fix(heard) == said
-    for said in ('Posa para la foto.', 'Si era la una, no lo sé.', 'La Sierra la visité ayer.', 'Me duele la porra.', 'Mira mi blog de viajes.'):
+    for said in ('Posa para la foto.', 'Si era la una, no lo sé.', 'La Sierra la visité ayer.', 'Me duele la porra.', 'Mira mi blog de viajes.', 'En abril Chrome sube.', 'Abril fue bueno.'):
         assert fix(said) == said
 
 

@@ -185,13 +185,27 @@ function audioManagerSandbox(withResonance = true) {
     const { Axx } = audioManagerSandbox();
     const audio = new Axx.AudioManager();
     audio.context();
-    assert.equal(audio.play('click', 'ui'), false, 'no consent');
+    assert.equal(audio.play('confirm', 'ui'), false, 'no consent');
     audio.setConsent(true);
     audio.setContext(false, true);
-    assert.equal(audio.play('click', 'ui'), false, 'capture');
+    assert.equal(audio.play('confirm', 'ui'), false, 'capture');
     audio.setContext(false, false); audio.muteAll(true);
-    assert.equal(audio.play('click', 'ui'), false, 'muted');
+    assert.equal(audio.play('confirm', 'ui'), false, 'muted');
     audio.muteAll(false);
+    assert.equal(audio.play('confirm', 'ui'), true);
+  });
+
+  await check('Discreet keeps quiet on routine taps and never repeats a notice within seconds', () => {
+    const { Axx } = audioManagerSandbox();
+    const audio = new Axx.AudioManager();
+    audio.context(); audio.setConsent(true);
+    for (const name of resonance.ROUTINE) assert.ok(resonance.CUES[name] && !audio.play(name, 'ui'), name);
+    assert.equal(audio.play('error', 'state'), true);
+    audio.active.clear(); audio.gate.clear(); audio.ctx.currentTime += 1;
+    assert.equal(audio.play('error', 'state'), false, 'same notice one second later');
+    audio.ctx.currentTime += 4;
+    assert.equal(audio.play('error', 'state'), true);
+    audio.profile = 'expressive';
     assert.equal(audio.play('click', 'ui'), true);
   });
 
@@ -199,7 +213,7 @@ function audioManagerSandbox(withResonance = true) {
     const { Axx, runTimers } = audioManagerSandbox();
     const audio = new Axx.AudioManager();
     audio.context(); audio.setConsent(true);
-    assert.equal(audio.play('click', 'ui'), true);
+    assert.equal(audio.play('confirm', 'ui'), true);
     audio.setContext(true, false); // voice speaking: keep the device
     runTimers();
     assert.equal(audio.ctx.state, 'running');
@@ -217,7 +231,7 @@ function audioManagerSandbox(withResonance = true) {
     audio.setConsent(false);
     audio.active.clear(); runTimers();
     audio.ctx.currentTime += 1;
-    assert.equal(audio.play('click', 'ui'), false, 'consent withdrawn must not resume the device');
+    assert.equal(audio.play('confirm', 'ui'), false, 'consent withdrawn must not resume the device');
   });
 
   await check('Preferences keep the palette through the existing companion decoder only', () => {

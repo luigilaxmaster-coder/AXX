@@ -59,6 +59,11 @@ def main():
                 assert page.evaluate('() => Axx.freefallLive.effectiveMode') == 'hybrid'
                 assert page.evaluate('() => JSON.stringify(Axx.freefallLive.getProfile())') == before
                 checks.append('blocked_native_reports_actual_hybrid_without_rewriting_profile')
+                assert page.evaluate("() => document.getElementById('ffl-unblock-gemini').hidden")
+                page.evaluate("() => __ot.socket.emit({type:'native.blocked',reason:'METER_UNAVAILABLE',fallback:'hybrid'})")
+                assert not page.evaluate("() => document.getElementById('ffl-unblock-gemini').hidden")
+                assert 'Volver a usar Gemini' in page.evaluate("() => document.getElementById('ffl-detail').textContent")
+                checks.append('blocked_meter_offers_one_owner_button')
                 page.evaluate('() => Axx.freefallLive.stop()')
                 assert not errors, errors
                 report = {'scope': 'INERT_BROWSER_IPC_AUDIO', 'checks': checks, 'page_errors': errors}

@@ -92,6 +92,7 @@
         <button type="button" id="ffl-pause" hidden>Pausar</button>
         <button type="button" id="ffl-auth-center-btn">Autorizaciones</button>
         <button type="button" id="ffl-open-auth" hidden>Revisar autorización</button>
+        <button type="button" id="ffl-unblock-gemini" hidden>Volver a usar Gemini</button>
         <button type="button" id="ffl-stop" hidden>Terminar</button>
       </div>`;
     (document.getElementById('chat-workspace') || document.querySelector('#panel') || document.body).append(panel);
@@ -171,6 +172,7 @@
       pause: panel.querySelector('#ffl-pause'),
       openAuth: panel.querySelector('#ffl-open-auth'),
       authBtn: panel.querySelector('#ffl-auth-center-btn'),
+      unblockGemini: panel.querySelector('#ffl-unblock-gemini'),
       stop: panel.querySelector('#ffl-stop'),
       close: panel.querySelector('#ffl-close'),
       chipText: chip.querySelector('.ffl-chip-text'),
@@ -212,6 +214,7 @@
     });
     S.ui.openAuth.addEventListener('click', () => { void openAuthCenter(); });
     S.ui.authBtn.addEventListener('click', () => { void openAuthCenter(); });
+    S.ui.unblockGemini.addEventListener('click', () => { void unblockGemini(); });
     authCenter.querySelector('#ffl-auth-close').addEventListener('click', closeAuthCenter);
     // Match the workspace explorer. Close the focused transient before the
     // resident's document-capture handler collapses its parent workspace.
@@ -239,6 +242,22 @@
   // -----------------------------------------------------------------------
   function authConversationId() {
     return S.conversationId || conversationId() || '';
+  }
+
+  /** The owner books the unconfirmed charge as spent; AXX never does it alone. */
+  async function unblockGemini() {
+    S.ui.unblockGemini.disabled = true;
+    try {
+      const result = await request('POST', '/axx-api/live/budget/settle', {});
+      if (!result?.available) throw new Error('el registro de gasto sigue sin cerrarse');
+      S.native.meterBlocked = false;
+      setDetail(`Conté $${Number(result.charged_usd || 0).toFixed(2)} como gastados hoy. Vuelvo a Gemini.`);
+      if (S.sessionId) await request('POST', '/axx-api/live/native/start', { live_session_id: S.sessionId });
+    } catch (error) {
+      setDetail('Gemini sigue bloqueado: ' + String(error?.message || error).slice(0, 180));
+    } finally {
+      S.ui.unblockGemini.disabled = false;
+    }
   }
 
   async function openAuthCenter() {
@@ -566,6 +585,7 @@
     S.ui.pause.hidden = !active;
     S.ui.stop.hidden = !active;
     S.ui.openAuth.hidden = !(active && /autoriz|permiso|observa|perfil|acepta/i.test(S.detail || ''));
+    S.ui.unblockGemini.hidden = !(active && S.native.meterBlocked);
     if (S.ui.authBtn) {
       const activeProfile = S.activePolicyProfile;
       S.ui.authBtn.textContent = 'Permisos';  // preset codes like P6 I2 stay in the tooltip, not the everyday label
@@ -1473,11 +1493,13 @@
           DAILY_BUDGET_EXCEEDED: 'se alcanzó el presupuesto diario local de Native Live',
           SESSION_BUDGET_EXHAUSTED: 'se alcanzó el tope de gasto de la sesión Native',
           SESSION_DURATION_EXCEEDED: 'se alcanzó la duración máxima de sesión Native',
+          METER_UNAVAILABLE: 'la última sesión de Gemini se cortó sin confirmar su gasto. Pulsa «Volver a usar Gemini» y lo cuento como gastado',
           BUDGET_POLICY_VIOLATION: 'revisa los topes de presupuesto (no se compran créditos)',
           TRANSPORT_UNAVAILABLE: 'no se pudo iniciar el transporte de Gemini',
           HYBRID_DEFAULT: 'Native Live no está seleccionado; uso Hybrid'
         };
         const reason = String(event.reason || '');
+        S.native.meterBlocked = reason === 'METER_UNAVAILABLE';
         const base = reasons[reason] || String(event.detail || reason || 'revisa Ajustes LIVE');
         const extra = event.detail && reasons[reason] ? ' (' + String(event.detail).slice(0, 140) + ')' : '';
         const fallback = event.fallback === 'hybrid' ? ' Continúo en Hybrid.' : '';

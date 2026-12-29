@@ -806,3 +806,15 @@ pega en word lo que copié|focus:winword;focus:winword;paste_into:Carta a Discor
 pega en la pared|model
 abre chrome, ponlo al frente y escribe hola|open:Google Chrome;focus:chrome;type_text:hola
 haz clic en transferir dinero|model
+intenta abrir Spotify|open:Spotify
+okay, intenta abrir ChatGPT|open:ChatGPT
+ahora necesito rápido que abras Chrome|open:Google Chrome
+me gustaría que abras Chrome|open:Google Chrome
+puedes abrirme Spotify|open:Spotify
+ciérrame también la ventana de Chrome|close:chrome
+puedes cerrarme también la ventana de Chrome que tengo|close:chrome
+puedes poner a sonar mi Spotify|spotify.play:
+ponle play a Spotify|spotify.play:
+intenta abrir la mente|model
+me gustaría abrir un negocio|model
+escribe intenta abrir Spotify|type_text:intenta abrir Spotify

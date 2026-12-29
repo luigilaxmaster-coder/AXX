@@ -37,6 +37,20 @@ class EffectiveRoutingTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_closing_the_app_settles_gemini_so_it_is_not_blocked_next_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, *_ = make_native_service(tmp)
+            try:
+                svc.save_profile(native_profile_patch())
+                sid = svc.create_session('c1')['session']['live_session_id']
+                self.assertTrue(svc.start_native_session(sid)['started'])
+                self.assertGreater(svc.native_meter.daily_usage()['reserved_usd'], 0)
+                self.assertEqual(svc.stop_all_sessions('application_exit'), {'stopped': 1})
+                self.assertEqual(svc.native_meter.daily_usage()['reserved_usd'], 0)
+                self.assertTrue(svc.session(sid).closed)
+            finally:
+                svc.close()
+
     def test_concurrent_start_claim_and_reservation_precede_transport_creation(self):
         with tempfile.TemporaryDirectory() as tmp:
             svc, *_ = make_native_service(tmp)

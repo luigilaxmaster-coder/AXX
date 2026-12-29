@@ -302,6 +302,7 @@ fn backend_timeout_seconds(path: &str) -> u64 {
         || path == "/axx-api/actions/cancel"
         || path == "/axx-api/commands/cancel"
         || path == "/axx-api/computer/stop"
+        || path == "/axx-api/live/shutdown"
     {
         3
     } else if matches!(path, "/axx-api/actions/execute" | "/axx-api/commands/execute" | "/axx-api/learning/propose") {
@@ -1215,7 +1216,11 @@ fn supervise_backend(app: &AppHandle) {
 }
 
 fn terminate_backend(state: &HostState) {
-    *state.backend.lock().unwrap() = None;
+    let connection = state.backend.lock().unwrap().take();
+    if let Some(connection) = connection {
+        // Killing the backend mid-call leaves the Gemini spending hold open and Gemini blocked next time.
+        let _ = request_backend(&connection, "POST", "/axx-api/live/shutdown", Some(json!({})));
+    }
     if let Ok(session_path) = std::env::var("AXX_OWNER_SESSION_FILE") {
         if !session_path.trim().is_empty() {
             let _ = fs::remove_file(session_path);

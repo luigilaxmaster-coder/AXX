@@ -3,8 +3,8 @@
  *
  * Extiende la autoridad sonora existente (Axx.SIGNALS, Axx.synthesizeSignal y
  * Axx.AudioManager); no crea un segundo motor ni otra preferencia.
- *  - Síntesis modal determinista: parciales inarmónicos con decaimientos
- *    propios, ataque de mazo suave, aire filtrado y un espacio estéreo corto.
+ *  - Síntesis modal determinista: armónicos suaves con decaimientos propios,
+ *    ataque redondo, casi sin agudos ni soplo y un espacio estéreo corto.
  *    Todo se renderiza una vez a PCM y se reutiliza: en reposo no hay nodos,
  *    osciladores ni temporizadores activos.
  *  - Una tonalidad común (pentatónica mayor sobre Sol) para que todas las
@@ -27,21 +27,27 @@
   const PENTATONIC = [0, 2, 4, 7, 9];
   const MAX_SECONDS = 1.25;
 
-  /** Materiales. ratios/amps/decays describen los modos de vibración. */
+  /** Materiales de madera y fieltro: solo armónicos suaves, sin parciales metálicos. */
   const BODIES = {
-    bowl: { ratios: [1, 2.76, 5.40, 8.93], amps: [1, .34, .13, .05], decays: [3.4, 7.5, 13, 20] },
-    mallet: { ratios: [1, 3.93, 9.54], amps: [1, .22, .06], decays: [9, 24, 44] },
-    pluck: { ratios: [1, 2, 3.01], amps: [1, .16, .05], decays: [15, 32, 55] }
+    bowl: { ratios: [1, 2, 3], amps: [1, .12, .03], decays: [7, 14, 24] },
+    mallet: { ratios: [1, 2, 4], amps: [1, .07, .015], decays: [11, 22, 40] },
+    pluck: { ratios: [1, 2, 3], amps: [1, .1, .02], decays: [17, 34, 55] }
   };
 
   /** Presets de Design Studio. Cambian el material; el significado no cambia. */
   const PALETTES = {
-    obsidian: { label: 'Obsidiana', description: 'Vidrio oscuro, grave y cálido.', body: 'bowl', tilt: .72, brightness: 3800, decay: 1, pitch: 0, air: .8, space: .16, width: .6, attack: .004 },
-    crystal: { label: 'Cristal', description: 'Más brillante y abierto, con cola larga.', body: 'bowl', tilt: 1.15, brightness: 6800, decay: 1.2, pitch: 5, air: .5, space: .22, width: .8, attack: .002 },
-    soft: { label: 'Zen suave', description: 'Madera mate, ataque redondo.', body: 'mallet', tilt: .8, brightness: 2400, decay: .9, pitch: -5, air: 1, space: .2, width: .5, attack: .007 },
-    tactile: { label: 'Táctil mínimo', description: 'Toques secos y breves para trabajar en foco.', body: 'pluck', tilt: .9, brightness: 5200, decay: .6, pitch: 7, air: .25, space: .05, width: .25, attack: .0015 }
+    obsidian: { label: 'Obsidiana', description: 'Grave, cálido y redondo.', body: 'bowl', tilt: .7, brightness: 1300, decay: 1, pitch: 0, air: .12, space: .1, width: .5, attack: .016 },
+    crystal: { label: 'Cristal', description: 'Un poco más claro, sin agudos punzantes.', body: 'bowl', tilt: 1, brightness: 1900, decay: 1.1, pitch: 2, air: .08, space: .14, width: .6, attack: .012 },
+    soft: { label: 'Zen suave', description: 'Madera mate, el más discreto.', body: 'mallet', tilt: .7, brightness: 900, decay: .9, pitch: -3, air: .1, space: .12, width: .4, attack: .022 },
+    tactile: { label: 'Táctil mínimo', description: 'Toques secos y breves para trabajar en foco.', body: 'pluck', tilt: .8, brightness: 1500, decay: .7, pitch: 0, air: 0, space: .03, width: .2, attack: .009 }
   };
   const DEFAULT_PALETTE = 'obsidian';
+
+  /**
+   * Gestos rutinarios: ya se ven en pantalla, así que solo suenan en el perfil
+   * «Expresivo». En «Discreto» quedan los avisos que aportan algo.
+   */
+  const ROUTINE = new Set(['click', 'dock1', 'dock2', 'dock3', 'back', 'pin', 'settle', 'thinking', 'processing', 'focus', 'paused', 'resume', 'cancel', 'transform', 'space-enter', 'act-start', 'pen-close', 'reconnect']);
 
   /**
    * Cada señal: notas [tiempo s, grado de la escala, velocidad], duración del
@@ -53,44 +59,44 @@
    */
   const CUES = {
     // Señales originales, re-sintetizadas con el nuevo material.
-    call: { label: 'Invocación', duration: .38, notes: [[0, 0, .8], [.06, 2, .6], [.12, 4, .5]], air: .45 },
-    dock1: { label: 'Primera apertura · gota', duration: .13, notes: [[0, 3, .7]], drop: 1, short: .7 },
-    dock2: { label: 'Segunda apertura · vidrio y aire', duration: .2, notes: [[0, 4, .6], [.035, 6, .45]], air: .6 },
-    dock3: { label: 'Tercera apertura · resonancia abierta', duration: .28, notes: [[0, 5, .6], [.06, 7, .5]], space: 1.4 },
-    back: { label: 'Volver un nivel', duration: .16, notes: [[0, 4, .6], [.05, 2, .45]], short: .8 },
-    pin: { label: 'Fijar', duration: .09, notes: [[0, 8, .55], [.022, 10, .35]], short: .45 },
-    settle: { label: 'Soltar', duration: .15, notes: [[0, 1, .7]], drop: 1, short: .7 },
-    click: { label: 'Seleccionar', duration: .08, notes: [[0, 9, .45]], short: .35 },
-    listening: { label: 'Captura iniciada', duration: .26, notes: [[0, 5, .55], [.09, 7, .5]] },
-    'audio-stop': { label: 'Captura detenida', duration: .22, notes: [[0, 7, .5], [.09, 5, .45]] },
-    thinking: { label: 'Inicio de espera', duration: .19, notes: [[0, 4, .4]], air: .3 },
-    processing: { label: 'Trabajo iniciado', duration: .24, notes: [[0, 0, .6], [.05, 4, .45]] },
-    focus: { label: 'Concentración', duration: .36, notes: [[0, 2, .5], [.07, 4, .45], [.13, 7, .4]] },
-    approval: { label: 'Espera tu autorización', duration: .34, notes: [[0, 5, .6], [.16, 5, .55]] },
-    paused: { label: 'Pausar', duration: .17, notes: [[0, 3, .5]], short: .6 },
-    resume: { label: 'Reanudar', duration: .2, notes: [[0, 3, .45], [.05, 5, .45]], air: .4 },
-    success: { label: 'Completado', duration: .43, notes: [[0, 5, .6], [.08, 7, .55], [.16, 10, .5]] },
-    error: { label: 'No completado', duration: .32, notes: [[0, 3, .6], [.12, 2, .55]], dull: 1 },
-    cancel: { label: 'Cancelado', duration: .23, notes: [[0, 2, .5]], glide: -2, air: .35 },
-    notification: { label: 'Nueva actividad', duration: .21, notes: [[0, 7, .5], [.07, 9, .35]] },
-    transform: { label: 'Cambio de materia', duration: .3, notes: [[0, 1, .5], [.1, 3, .4]], air: .8 },
+    call: { label: 'Invocación', duration: .38, notes: [[0, 0, .7], [.09, 2, .5]], air: .3 },
+    dock1: { label: 'Primera apertura · gota', duration: .13, notes: [[0, 1, .7]], short: .7 },
+    dock2: { label: 'Segunda apertura · vidrio y aire', duration: .2, notes: [[0, 2, .6]], short: .8 },
+    dock3: { label: 'Tercera apertura · resonancia abierta', duration: .28, notes: [[0, 3, .6]], short: .8 },
+    back: { label: 'Volver un nivel', duration: .16, notes: [[0, 0, .6]], short: .7 },
+    pin: { label: 'Fijar', duration: .09, notes: [[0, 4, .5]], short: .6 },
+    settle: { label: 'Soltar', duration: .15, notes: [[0, 0, .7]], short: .8 },
+    click: { label: 'Seleccionar', duration: .08, notes: [[0, 2, .45]], short: .5 },
+    listening: { label: 'Captura iniciada', duration: .26, notes: [[0, 2, .5], [.1, 4, .45]] },
+    'audio-stop': { label: 'Captura detenida', duration: .22, notes: [[0, 4, .45], [.1, 2, .4]] },
+    thinking: { label: 'Inicio de espera', duration: .19, notes: [[0, 1, .4]] },
+    processing: { label: 'Trabajo iniciado', duration: .24, notes: [[0, 0, .5], [.08, 2, .4]] },
+    focus: { label: 'Concentración', duration: .36, notes: [[0, 0, .5], [.12, 3, .4]] },
+    approval: { label: 'Espera tu autorización', duration: .34, notes: [[0, 3, .6], [.18, 3, .5]] },
+    paused: { label: 'Pausar', duration: .17, notes: [[0, 1, .5]], short: .6 },
+    resume: { label: 'Reanudar', duration: .2, notes: [[0, 1, .45], [.08, 3, .4]] },
+    success: { label: 'Completado', duration: .43, notes: [[0, 2, .55], [.12, 5, .5]] },
+    error: { label: 'No completado', duration: .32, notes: [[0, 1, .6], [.16, 0, .55]], dull: 1 },
+    cancel: { label: 'Cancelado', duration: .23, notes: [[0, 1, .5]], glide: -1 },
+    notification: { label: 'Nueva actividad', duration: .21, notes: [[0, 3, .5], [.1, 5, .4]] },
+    transform: { label: 'Cambio de materia', duration: .3, notes: [[0, 0, .5], [.12, 1, .4]], air: .4 },
     // Señales nuevas de PROJECT RESONANCE.
-    sleep: { label: 'Desactivación', channel: 'state', duration: .32, notes: [[0, 4, .55], [.07, 2, .45], [.14, 0, .4]], air: .35 },
-    'notch-open': { label: 'Notch · abrir', channel: 'ui', duration: .14, notes: [[0, 6, .45], [.03, 8, .35]], air: .5, short: .8 },
-    'notch-close': { label: 'Notch · cerrar', channel: 'ui', duration: .14, notes: [[0, 8, .4], [.03, 6, .35]], air: .4, short: .8 },
-    'pen-open': { label: 'Magic Pen · inicio', channel: 'state', duration: .24, notes: [[0, 7, .5], [.05, 9, .4], [.1, 11, .35]] },
-    'pen-close': { label: 'Magic Pen · salida', channel: 'state', duration: .18, notes: [[0, 9, .4], [.06, 7, .35]], short: .8 },
-    'pen-result': { label: 'Magic Pen · resultado', channel: 'notification', duration: .3, notes: [[0, 7, .5], [.09, 10, .5]] },
-    'live-start': { label: 'LIVE · entrar', channel: 'state', duration: .42, notes: [[0, 0, .6], [.08, 4, .5], [.16, 7, .45], [.24, 9, .4]], air: .6, space: 1.3 },
-    'live-end': { label: 'LIVE · salir', channel: 'state', duration: .34, notes: [[0, 7, .45], [.1, 4, .4], [.2, 0, .4]], air: .3 },
-    'dive-in': { label: 'Dive · sumergirse', channel: 'state', duration: .44, notes: [[0, 5, .5], [.1, 2, .5], [.22, -1, .55]], glide: -1, air: .9, space: 1.8 },
-    'dive-out': { label: 'Dive · emerger', channel: 'state', duration: .38, notes: [[0, -1, .5], [.1, 2, .45], [.2, 5, .45]], glide: 1, air: .6, space: 1.2 },
-    'space-enter': { label: 'Spaces · entrar', channel: 'state', duration: .26, notes: [[0, 2, .5], [.06, 6, .45]], space: 1.6 },
-    'act-start': { label: 'Act · inicio', channel: 'state', duration: .2, notes: [[0, 1, .5], [.05, 3, .4]] },
-    'act-done': { label: 'Act · completado', channel: 'notification', duration: .36, notes: [[0, 3, .5], [.07, 5, .45], [.14, 8, .45]] },
-    confirm: { label: 'Confirmación', channel: 'ui', duration: .16, notes: [[0, 5, .5], [.045, 7, .45]], short: .8 },
-    reconnect: { label: 'Reconexión', channel: 'state', duration: .24, notes: [[0, 1, .4], [.07, 4, .45]], air: .3 },
-    'transfer-complete': { label: 'Transferencia completada', channel: 'notification', duration: .3, notes: [[0, 4, .4], [.05, 6, .4], [.1, 9, .45]], air: .7 }
+    sleep: { label: 'Desactivación', channel: 'state', duration: .32, notes: [[0, 2, .5], [.12, 0, .4]] },
+    'notch-open': { label: 'Notch · abrir', channel: 'ui', duration: .14, notes: [[0, 3, .4]], short: .7 },
+    'notch-close': { label: 'Notch · cerrar', channel: 'ui', duration: .14, notes: [[0, 1, .4]], short: .7 },
+    'pen-open': { label: 'Magic Pen · inicio', channel: 'state', duration: .24, notes: [[0, 3, .45], [.09, 4, .4]] },
+    'pen-close': { label: 'Magic Pen · salida', channel: 'state', duration: .18, notes: [[0, 3, .4]], short: .9 },
+    'pen-result': { label: 'Magic Pen · resultado', channel: 'notification', duration: .3, notes: [[0, 4, .45], [.12, 5, .4]] },
+    'live-start': { label: 'LIVE · entrar', channel: 'state', duration: .42, notes: [[0, 0, .6], [.14, 3, .5]], air: .3, space: 1.3 },
+    'live-end': { label: 'LIVE · salir', channel: 'state', duration: .34, notes: [[0, 3, .5], [.14, 0, .45]] },
+    'dive-in': { label: 'Dive · sumergirse', channel: 'state', duration: .44, notes: [[0, 2, .5], [.16, -1, .55]], air: .4, space: 1.6 },
+    'dive-out': { label: 'Dive · emerger', channel: 'state', duration: .38, notes: [[0, -1, .5], [.16, 2, .45]], air: .3, space: 1.2 },
+    'space-enter': { label: 'Spaces · entrar', channel: 'state', duration: .26, notes: [[0, 1, .5], [.08, 4, .4]], space: 1.4 },
+    'act-start': { label: 'Act · inicio', channel: 'state', duration: .2, notes: [[0, 0, .5], [.08, 1, .4]] },
+    'act-done': { label: 'Act · completado', channel: 'notification', duration: .36, notes: [[0, 1, .5], [.12, 4, .45]] },
+    confirm: { label: 'Confirmación', channel: 'ui', duration: .16, notes: [[0, 2, .5], [.07, 3, .4]], short: .9 },
+    reconnect: { label: 'Reconexión', channel: 'state', duration: .24, notes: [[0, 0, .4], [.1, 3, .4]] },
+    'transfer-complete': { label: 'Transferencia completada', channel: 'notification', duration: .3, notes: [[0, 3, .45], [.12, 4, .45]] }
   };
 
   /** Nombres de producto → señal. Permite que cada módulo hable en sus propios términos. */
@@ -238,7 +244,7 @@
         peak = Math.max(peak, Math.abs(channel[i]));
       }
     }
-    const level = cue.channel === 'ui' || ['click', 'pin', 'back', 'dock1', 'settle'].includes(name) ? .5 : .66;
+    const level = cue.channel === 'ui' || ['click', 'pin', 'back', 'dock1', 'settle'].includes(name) ? .24 : .34;
     if (peak > 0) for (const channel of [wetL, wetR]) for (let i = 0; i < length; i++) channel[i] *= level / peak;
     wetL[0] = wetR[0] = 0; wetL[length - 1] = wetR[length - 1] = 0;
     return { left: wetL, right: wetR, sampleRate, palette: paletteName(palette), name };
@@ -292,7 +298,7 @@
     }
 
     const resonance = Object.freeze({
-      ROOT_HZ, PALETTES, CUES, ALIASES, NOTCH_PROFILE_PALETTE, DEFAULT_PALETTE,
+      ROOT_HZ, PALETTES, CUES, ALIASES, ROUTINE, NOTCH_PROFILE_PALETTE, DEFAULT_PALETTE,
       render, renderMono, resolve, paletteName, cue,
       notchPalette: profile => NOTCH_PROFILE_PALETTE[profile] || null,
       subscribe(listener) { if (typeof listener === 'function') listeners.add(listener); return () => listeners.delete(listener); },
@@ -355,5 +361,5 @@
     return resonance;
   }
 
-  return { ROOT_HZ, PALETTES, CUES, ALIASES, NOTCH_PROFILE_PALETTE, DEFAULT_PALETTE, BODIES, render, renderMono, resolve, paletteName, semitones, install };
+  return { ROOT_HZ, PALETTES, CUES, ALIASES, ROUTINE, NOTCH_PROFILE_PALETTE, DEFAULT_PALETTE, BODIES, render, renderMono, resolve, paletteName, semitones, install };
 });

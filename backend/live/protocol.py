@@ -607,13 +607,27 @@ _HEARD = [(re.compile(
     re.I), rf'\1{verb} ') for verb, heard in _HEARD_AS.items()]
 
 
+_LEAD = r'^((?:(?:ok|okay|okey|ah|axx|oye|mira|pues|bueno|ahora|por\s+favor|porfa)[\s,.]+|[\s¿¡]+)*)'
+_ASKS_FOR = r'(?=(?:que\s+)?(?:abr|[aá]bre|cierr|ci[eé]rra|cerrar|pon|busc|b[uú]sca|entr|minimi|maximi|sub|baj|reprodu|escrib)\w*\b)'
+# Longer ways of asking for the same thing, heard from the owner's own voice.
+_LONG_ASKS = [(re.compile(pattern, re.I), short) for pattern, short in (
+    (_LEAD + r'(?:(?:quiero|necesito|me\s+gustar[ií]a)\s+que\s+)?(?:intent(?:a|es)|trat(?:a|es)\s+de)\s+' + _ASKS_FOR, r'\1'),
+    (_LEAD + r'(?:necesito|quiero)\s+r[aá]pido\s+(?:que\s+)?' + _ASKS_FOR, r'\1necesito que '),
+    (_LEAD + r'me\s+gustar[ií]a\s+que\s+' + _ASKS_FOR, r'\1quiero que '),
+    (_LEAD + r'((?:(?:puedes|podr[ií]as)\s+)?)(abrir|cerrar)me\s+(?=\w)', r'\1\2\3 '),
+    (r'\b(abre|[aá]breme|cierra|ci[eé]rrame|abrir|cerrar)\s+tambi[eé]n\s+', r'\1 '),
+    (r'\b((?:abre|[aá]breme|cierra|ci[eé]rrame|abrir|cerrar)\s+(?:la\s+)?ventana\s+de\s+\w+(?:\s\w+)?)\s+que\s+(?:yo\s+)?tengo(?:\s+(?:abiert[oa]|ah[ií]|aqu[ií]))?(?=[\s?.!]*$)', r'\1'),
+    (_LEAD + r'(?:(?:puedes|podr[ií]as)\s+)?(?:(?:pon(?:me|er)?|pongas)\s+a\s+sonar|(?:dale|ponle|darle)\s+play\s+a)\s+(?:mi\s+)?spotify\b', r'\1pon Spotify'),
+)]
+
+
 def split_clauses(text: Any) -> list[str]:
     raw = _clean_text(text)
     opened = _OPENER_RE.sub('', raw)
     dictated = _DICTATES.search(opened)
     at = len(raw) - len(opened) + dictated.end() if dictated else len(raw)
     order, his_words = raw[:at], raw[at:]
-    for heard, verb in _HEARD:
+    for heard, verb in (*_LONG_ASKS, *_HEARD):
         order = heard.sub(verb, order)
     raw = bare_order(order + his_words)
     if not raw:
@@ -692,7 +706,7 @@ _POLITE_PREFIX = (
     r'ayudame\s+a|hazme\s+el\s+favor\s+de)[\s,]+'
 )
 _ACTION_VERB = (
-    r'(?:abre|abrir|abreme|lanza|lanzar|inicia|iniciar|arranca|cierra|cerrar|encierra|'
+    r'(?:abre|abrir|abrirme|abreme|lanza|lanzar|inicia|iniciar|arranca|cierra|cerrar|cerrarme|encierra|'
     r'baja|bajar|sube|subir|pon|poner|cambia|cambiar|busca|buscar|dime|responde|explica|haz|hacer|muestra|'
     r'entrar|ir|minimizar|maximizar|restaurar|mover|pasar|escribir|copiar|pegar|guardar|recargar|silenciar|'
     r'pausar|reproducir|quitar|presionar|volver|cierres|abras|busques|pongas|subas|bajes|entres|vayas|minimices|'

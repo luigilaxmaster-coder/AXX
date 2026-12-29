@@ -6625,18 +6625,23 @@ class LiveService:
         return {'released': True, 'idle_seconds': idle_for, 'result': result if isinstance(result, dict) else {'unloaded': True},
                 'threshold_seconds': self.asr_idle_release_seconds}
 
+    def stop_all_sessions(self, reason: str) -> dict[str, Any]:
+        with self._lock:
+            active = [sid for sid, s in self._sessions.items() if not s.closed]
+        for sid in active:
+            try:
+                self.stop_session(sid, reason)
+            except Exception:
+                pass
+        return {'stopped': len(active)}
+
     def close(self) -> None:
         with self._lock:
             if self._closed:
                 return
             self._closed = True
-            active = [sid for sid, s in self._sessions.items() if not s.closed]
         self._stop_event.set()
-        for sid in active:
-            try:
-                self.stop_session(sid, 'service_shutdown')
-            except Exception:
-                pass
+        self.stop_all_sessions('service_shutdown')
         try:
             self._persist_metrics()
         except Exception:

@@ -1683,8 +1683,6 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 or (r.get('error') or {}).get('code') in ('ACT_PERMISSION_REVOKED', 'MODE_CHANGED', 'AUTHORIZATION_CHECK_FAILED')), round_receipts[-1])
                             total_calls += len(round_receipts)
                             tool_rounds += 1
-                            if act is not None:
-                                break
                             # Re-validate live_context lease before every continuation round
                             if context_lease:
                                 context_lease['validate']()
@@ -1703,7 +1701,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 for r_item in round_receipts
                             )
                             allow_more_tools = (
-                                not has_uncertain_or_approval
+                                act is None  # an Act gets one round of tools, then tells the owner what it found
+                                and not has_uncertain_or_approval
                                 and tool_rounds < chat_tools.MAX_TOOL_ROUNDS
                                 and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
                             )
@@ -1725,6 +1724,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 )
                                 if not cont_res.get('ok'):
                                     break
+                                if act is not None:
+                                    if not acts.verify_router(act, cont_res.get('route'))['model_verified']:
+                                        break
+                                    # Both calls count against the Act's own budget.
+                                    usage = {'budget': {}, 'usage': {}}
+                                    first, last = (acts.usage_from_result(r) for r in (result, cont_res))
+                                    usage['usage'] = {key: first[key] + last[key] for key in ('input_tokens', 'output_tokens', 'cost_usd')}
+                                    result = {**result, **usage}
                                 next_msg = cont_res.get('message') or {}
                                 if next_msg.get('tool_calls') and allow_more_tools:
                                     message = next_msg

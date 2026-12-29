@@ -68,6 +68,11 @@ SPANISH_CORRECTIONS = (
     (re.compile(r'\b(?:abreme|ábreme)\b', re.IGNORECASE), 'abre'),
     # «Habré Chrome» is «abre Chrome»; «habré terminado» is what it says.
     (re.compile(r'^(\W*)habré\b(?!\s+(?:\w+(?:ado|ido|ído)|hecho|dicho|visto|puesto|escrito|abierto|vuelto|sido)\b)', re.IGNORECASE), r'\1abre'),
+    # «Avril Spotify» is «abre Spotify»; «en abril» stays a month.
+    (re.compile(r'(?<!en )(?<!de )\b(?:avril|abril)(?=\s+(?:(?:el|la|mi)\s+)?(?:spotify|chrome|word|excel|chatgpt|claude|whatsapp|youtube|calculadora|configuración)\b)', re.IGNORECASE), 'abre'),
+    (re.compile(r'\b(?:dalenta|dale\s+enta|dale\s+entra)(?=[\s.!]*$)', re.IGNORECASE), 'dale enter'),
+    (re.compile(r'\b(?:cloude|clode)\b', re.IGNORECASE), 'Claude'),
+    (re.compile(r'\bchat\s+(?:hepat|jepet|yipiti|ye\s*pe\s*te)\b', re.IGNORECASE), 'ChatGPT'),
     (re.compile(r'\b(?:espotifai|espotify|spotifai|spotifay|potifi|potifí|potify|potifay|espotifi|espotifay|espotifí)\b', re.IGNORECASE), 'Spotify'),
     (re.compile(r'\b(?:encierva|encierba)\b', re.IGNORECASE), 'encierra'),
     (re.compile(r'\ben\s+cierra\s+(?:me|mi)\b', re.IGNORECASE), 'encierra mi'),

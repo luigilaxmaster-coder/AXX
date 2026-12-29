@@ -281,6 +281,32 @@ class ActChatHttpTests(unittest.TestCase):
         self.assertEqual((code, body['error']['code']), (403, 'ACT_DISABLED'))
         self.assertEqual(len(_EchoModel.seen), 1)  # nothing was sent for the rejected turns
 
+    def test_an_act_answers_after_its_one_round_of_tools_and_pays_for_both_calls(self):
+        from unittest.mock import patch
+        from backend.connect.service import ConnectService
+        rt, chats = self.srv.rt, self.srv.chats
+        rt.flags.set_flag('agent_profiles_v1', True, reason='acts test')
+        self.srv.api.request('POST', '/axx-api/agents/v1/profiles', act_spec('act-dev', 'Dev', 'Helix', 'loop-a', 'model-alpha'))
+        self.srv.api.request('POST', '/axx-api/agents/v1/profiles/permissions/grant', {
+            'agent_id': 'act-dev', 'grant_id': 'g-cmd', 'tool_id': 'axx.commands', 'operation_kinds': ['command'], 'approval_mode': 'ask'})
+        connect = self.srv.server.RequestHandlerClass.connect = ConnectService(self.srv.commands, None)
+        chat = chats.get(chats.mutate('create', {'command_mode': 'auto_safe'})['id'])
+        call = {'type': 'function', 'id': 'call_0', 'function': {'name': 'axx_omnis_status', 'arguments': '{}'}}
+        route = {'provider': 'loop-a', 'configured_model': 'model-alpha', 'responder_model': 'model-alpha'}
+        replies = [{'ok': True, 'request_id': 'r', 'route': route, 'usage': {'input_tokens': 10, 'output_tokens': 2}, 'message': {'content': '', 'tool_calls': [call]}},
+                   {'ok': True, 'request_id': 'r', 'route': route, 'usage': {'input_tokens': 30, 'output_tokens': 5}, 'message': {'content': 'Chrome ya está abierto.'}}]
+        done = {'tool_call_id': 'call_0', 'state': 'succeeded', 'consultative': True, 'output': {}}
+        with patch.object(self.srv.adapter, 'route', side_effect=replies) as asked, \
+                patch.object(rt.acts, 'end_execution', wraps=rt.acts.end_execution) as paid, \
+                patch('backend.connect.chat_tools.dispatch_single', return_value=done):
+            code, said = self.chat('act-dev', axx_tools=True, conversation_id=chat['connect_id'], memory_scope=chat['memory_scope'])
+        connect.close()  # before tearDown deletes its database
+        self.assertEqual(code, 200, said)
+        self.assertEqual(said['choices'][0]['message']['content'], 'Chrome ya está abierto.')
+        self.assertEqual(asked.call_count, 2)
+        self.assertNotIn('tools', asked.call_args.args[0]['generation'])
+        self.assertEqual((paid.call_args.kwargs['input_tokens'], paid.call_args.kwargs['output_tokens']), (40, 7))
+
     def test_team_and_preview_routes(self):  # ACT-11
         api, rt = self.srv.api, self.srv.rt
         rt.flags.set_flag('agent_profiles_v1', True, reason='acts test')

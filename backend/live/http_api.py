@@ -263,6 +263,11 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         result = live.stop_session(body['live_session_id'], str(body.get('reason') or 'user_stop'))
         handler._send_json(200, result)
         return True
+    if path == '/axx-api/live/shutdown':
+        if body:
+            raise ValueError('Esta acción no lleva datos.')
+        handler._send_json(200, live.stop_all_sessions('application_exit'))
+        return True
     if path == '/axx-api/live/session/text':
         if set(body) - {'live_session_id', 'text', 'source'} or not isinstance(body.get('live_session_id'), str):
             raise ValueError('Indica live_session_id y text.')

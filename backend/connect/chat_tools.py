@@ -28,7 +28,7 @@ GUIDANCE = (
     'fuera el resultado de la acción. Las herramientas consultivas son únicamente para preguntas de disponibilidad o estado. '
     'Usa axx_desktop_action con la orden natural exacta del usuario para abrir/cerrar/enfocar aplicaciones, identificar '
     'la aplicación activa o señalar un elemento; el backend resuelve la acción por CommandService/Auto Window con '
-    'permisos y postcondiciones. También puedes usar axx_discover_capabilities para descubrir cualquier comando '
+    'permisos y postcondiciones. Si la aplicación ya está abierta, no la abras otra vez: ponla al frente. También puedes usar axx_discover_capabilities para descubrir cualquier comando '
     'ejecutable del registro real de AXX y axx_execute_capability para invocar un comando ejecutable descubierto. '
     'Usa axx_autopilot_mission para crear/pausar/reanudar misiones reales en Autopilot (distinto de axx_missions_status que solo consulta). '
     'No escribas esquemas JSON, no describas llamadas en texto y no inventes valores: solo un resultado verificado por Axx cuenta como ejecutado. '
