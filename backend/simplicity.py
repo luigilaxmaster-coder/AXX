@@ -822,17 +822,22 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
             }.get(action, 'Listo, actualicé la ventana solicitada.')
         if command_id in SYSTEM_ADAPTERS and isinstance(receipt.get('output'), dict) and receipt['output'].get('message'):
             return receipt['output']['message']
+        inputs, output = (receipt.get(key) if isinstance(receipt.get(key), dict) else {} for key in ('inputs', 'output'))
+        opened = f"abrí {str(output['label'])[:60]}" if output.get('label') else 'abrí la aplicación'
+        closed = str(inputs.get('expected_title') or '').rsplit(' - ', 1)[-1].strip()[:60] or 'la ventana solicitada'
         past = {
-            'axx.desktop.window.close': 'Listo, cerré la ventana solicitada.',
+            'axx.desktop.window.close': f'Listo, cerré {closed}.',
             'axx.desktop.window.focus': 'Listo, puse la ventana en primer plano.',
             'axx.app.close': 'Listo, cerré la aplicación solicitada.',
-            'axx.desktop.installed_app': 'Listo, abrí la aplicación.',
-            'axx.desktop.open_app': 'Listo, abrí la aplicación.',
+            'axx.desktop.installed_app': f'Listo, {opened}.',
+            'axx.desktop.open_app': f'Listo, {opened}.',
             'axx.desktop.settings': 'Listo, abrí esa página de Configuración.',
             'axx.desktop.open_url': 'Listo, abrí la página.',
             'axx.app.open': 'Listo, abrí la aplicación.',
             'axx.desktop.pointer.move': 'Listo, moví el puntero a la posición solicitada.',
-            'axx.desktop.media_key': 'Listo, ajusté la reproducción o el volumen.',
+            'axx.desktop.media_key': {'VolumeUp': 'Listo, subí el volumen.', 'VolumeDown': 'Listo, bajé el volumen.',
+                                      'MediaNext': 'Listo, pasé a la siguiente.', 'MediaPrevious': 'Listo, volví a la anterior.',
+                                      }.get(inputs.get('key'), 'Listo, cambié la reproducción o el sonido.'),
             'axx.desktop.spotify.play': 'Listo, inicié la reproducción en Spotify.',
         }.get(command_id, f'Listo, completé «{title}».')
         return past

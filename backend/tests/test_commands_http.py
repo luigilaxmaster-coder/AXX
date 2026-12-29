@@ -275,6 +275,19 @@ class CommandsHttpTests(unittest.TestCase):
         adapter.config['providers'][0]['capabilities']=['text']
         self.assertEqual(request_tool('unsupported','axx_system_telemetry','{}')['axx_tools_status'],'unsupported')
 
+    def test_cancelling_a_cloud_question_stops_it_although_ax_connect_does_not_know_it(self):
+        from unittest.mock import Mock
+        from backend.connect.provider import ProviderError
+        self.handler.adapter = adapter = Mock()
+        adapter.cancel.return_value = True
+        self.handler.provider = provider = Mock()
+        self.addCleanup(setattr, self.handler, 'provider', None)
+        provider.cancel.side_effect = ProviderError('NOT_FOUND', 'synthetic')
+        self.assertEqual(self.request('chat/cancel', {'request_id': 'voz-1'}), (200, {'request_id': 'voz-1', 'cancelled': True}))
+        adapter.cancel.assert_called_once_with('voz-1')
+        provider.cancel.side_effect = ProviderError('INVALID_INPUT', 'synthetic')
+        self.assertEqual(self.request('chat/cancel', {'request_id': 'voz-2'})[0], 400)
+
     def test_tool_continuation_keeps_every_id_and_does_not_execute_after_approval(self):
         from unittest.mock import Mock, patch
         from backend.chat_store import ChatStore
