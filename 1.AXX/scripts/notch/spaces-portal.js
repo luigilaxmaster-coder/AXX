@@ -50,8 +50,18 @@
     if (m < 1440) return 'Hace ' + Math.round(m / 60) + ' h';
     return new Date(ms).toLocaleDateString();
   }
-  async function browserCommand(inputs, commandId = 'axx.spaces.browser.control') {
-    if (!window.confirm('Autorizar esta operación de Space\n' + JSON.stringify(inputs, null, 2))) return false;
+  let armedArchiveId = '', armedStepId = '', pendingBrowserOp = null, lastLinkedResource = null;
+  function animateReveal(node) {
+    try {
+      if (!node || typeof node.animate !== 'function') return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      node.animate(
+        [{ opacity: 0, transform: 'translateY(-4px) scale(0.99)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+        { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+      );
+    } catch (_) { /* optional animation */ }
+  }
+  async function executeConfirmedCommand(inputs, commandId = 'axx.spaces.browser.control') {
     const pending = await api('POST', '/axx-api/commands/prepare', {
       command_id: commandId, inputs, operation_id: crypto.randomUUID(), delivery_mode: 'background'
     });
@@ -68,6 +78,17 @@
     }
     if (result?.state !== 'succeeded') throw Error('La operación requiere revisión · ' + (result?.state || 'sin confirmación'));
     return true;
+  }
+  async function browserCommand(inputs, commandId = 'axx.spaces.browser.control') {
+    const key = commandId + ':' + JSON.stringify(inputs);
+    if (pendingBrowserOp !== key) {
+      pendingBrowserOp = key;
+      message = 'Pulsa de nuevo para autorizar esta operación en el Space.';
+      redraw();
+      return false;
+    }
+    pendingBrowserOp = null;
+    return await executeConfirmedCommand(inputs, commandId);
   }
   async function refreshPreview(sid) {
     const result = await api('GET', base + '/' + sid + '/browser-preview');
@@ -784,8 +805,15 @@
           selected = result.space.space_id; detail = null; message = 'Space duplicado.'; await load();
         })));
         if (current.lifecycle_state !== 'ARCHIVED') {
-          const archive = button('Archivar', () => {
-            if (!window.confirm('¿Archivar «' + (current.display_name || current.space_id) + '»?\n\nEs definitivo: un Space archivado no se puede reanudar. Sus resultados y recursos se conservan.')) return;
+          const isArmed = armedArchiveId === current.space_id;
+          const archive = button(isArmed ? 'Confirmar archivo' : 'Archivar', () => {
+            if (!isArmed) {
+              armedArchiveId = current.space_id;
+              message = 'Archivar es definitivo (conserva recursos y resultados). Pulsa «Confirmar archivo».';
+              redraw();
+              return;
+            }
+            armedArchiveId = '';
             void perform(async () => { await api('POST', base + '/' + selected + '/lifecycle', {state: 'ARCHIVED', revision: current.revision}); detail = null; await load(); });
           });
           archive.classList.add('axx-space-danger'); out.append(archive);
@@ -814,14 +842,23 @@
           line.dataset.status = mission.status || '';
           line.append(el('strong', String(mission.instruction || 'Misión').split('\n')[0].slice(0, 90)), el('em', MISSION_LABELS[mission.status] || mission.status || '—', 'axx-space-state'));
           line.title = mission.mission_id;
-          if (mission.desktop_pending) line.append(button('Revisar paso del Act', () => void perform(async () => {
-            const oid = mission.desktop_pending;
-            const operation = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(oid))).operation;
-            if (!operation || operation.state !== 'awaiting_approval') throw Error('El paso ya no está pendiente.');
-            if (!window.confirm('Autorizar este paso del Act?\n' + JSON.stringify(operation.inputs, null, 2))) return;
-            await api('POST', '/axx-api/commands/execute', {operation_id:oid, approved:true});
-            detail = await api('GET', base + '/' + selected);
-          })));
+          if (mission.desktop_pending) {
+            const stepArmed = armedStepId === mission.desktop_pending;
+            line.append(button(stepArmed ? 'Confirmar paso del Act' : 'Revisar paso del Act', () => void perform(async () => {
+              const oid = mission.desktop_pending;
+              const operation = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(oid))).operation;
+              if (!operation || operation.state !== 'awaiting_approval') throw Error('El paso ya no está pendiente.');
+              if (armedStepId !== oid) {
+                armedStepId = oid;
+                message = 'Paso pendiente: ' + JSON.stringify(operation.inputs || {}).slice(0, 120) + '. Pulsa «Confirmar paso del Act» para aprobar.';
+                redraw();
+                return;
+              }
+              armedStepId = '';
+              await api('POST', '/axx-api/commands/execute', {operation_id:oid, approved:true});
+              detail = await api('GET', base + '/' + selected);
+            })));
+          }
           const controls = actions();
           if (mission.status === 'RUNNING') for (const [action, label] of [mission.control_request === 'pause' ? ['resume','Reanudar'] : ['pause','Pausar'], ['cancel','Cancelar']]) {
             controls.append(button(label, () => void perform(async () => {
@@ -964,5 +1001,113 @@
       if (selected === sid && detail?.space?.space_id === sid) { detail = next; redraw(); }
     } catch (_) { /* Preserve the last observed activity. */ }
   }, 3000);
-  A.spacesPortal = {render, openSpace};
+  /* Level B — Quick Spaces (Notch L3 Peek): fast switcher, activity dots, drop reception + Undo */
+  function renderQuick(container, portalItems = [], opts = {}) {
+    if (!container) return;
+    host = container; items = portalItems || [];
+    if (!spaces && !tried) {
+      tried = true;
+      void load().then(() => { if (host === container && container.isConnected) renderQuick(container, items, opts); }).catch(() => {});
+    }
+    const wrap = el('section', '', 'axx-quick-spaces');
+    wrap.setAttribute('aria-label', 'Quick Spaces');
+    const readyList = (spaces || []).filter(s => s.lifecycle_state !== 'ARCHIVED');
+    const head = el('div', '', 'axx-quick-head');
+    head.append(
+      el('strong', 'Spaces · ' + readyList.length, 'axx-quick-title'),
+      (() => {
+        const grp = el('div', '', 'axx-quick-actions');
+        const btnNew = button('+ Nuevo', () => {
+          creating = true;
+          if (typeof opts.onExpandStage === 'function') opts.onExpandStage();
+          else render(container, items, true);
+        });
+        btnNew.classList.add('axx-space-primary');
+        const btnStage = button('Stage', () => {
+          if (typeof opts.onExpandStage === 'function') opts.onExpandStage();
+          else render(container, items, true);
+        });
+        const btnStudio = button('Studio', () => {
+          if (typeof opts.onOpenStudio === 'function') opts.onOpenStudio();
+          else A.spacesStudio?.open?.('overview');
+        });
+        grp.append(btnNew, btnStage, btnStudio);
+        return grp;
+      })()
+    );
+    wrap.append(head);
+
+    if (items.length) {
+      const tray = el('div', '', 'axx-drop-tray');
+      tray.setAttribute('role', 'region');
+      tray.setAttribute('aria-label', 'Soltar elementos en un Space');
+      const labels = items.slice(0, 3).map(i => i.name || String(i.path || '').split(/[\\/]/).pop() || 'elemento').join(', ');
+      tray.append(el('span', `Soltar ${plural(items.length, 'elemento', 'elementos')}: ${labels}`, 'axx-drop-label'));
+      const destRow = el('div', '', 'axx-quick-actions');
+      for (const sp of readyList.slice(0, 3)) {
+        destRow.append(button('→ ' + (sp.display_name || sp.owner_act_id), () => void perform(async () => {
+          let lastRes = null;
+          for (const it of items) {
+            if (!it.path) continue;
+            const r = await api('POST', base + '/' + sp.space_id + '/resources', {path: it.path});
+            if (r?.resource?.resource_id) lastRes = {space_id: sp.space_id, resource_id: r.resource.resource_id, name: it.name || it.path};
+          }
+          lastLinkedResource = lastRes;
+          message = 'Vinculado en ' + (sp.display_name || sp.owner_act_id) + ' (archivos originales intactos).';
+          await load();
+          if (container.isConnected) renderQuick(container, [], opts);
+        })));
+      }
+      tray.append(destRow);
+      wrap.append(tray);
+    }
+
+    const strip = el('div', '', 'axx-quick-strip');
+    strip.setAttribute('role', 'list');
+    for (const sp of readyList.slice(0, 8)) {
+      const chip = el('button', '', 'axx-quick-chip');
+      chip.type = 'button';
+      chip.setAttribute('role', 'listitem');
+      chip.dataset.selected = String(sp.space_id === selected);
+      const work = workOf(sp);
+      const dot = el('span', '', 'axx-quick-dot');
+      dot.dataset.work = work;
+      chip.append(dot, el('span', sp.display_name || sp.owner_act_id, 'axx-quick-name'), el('small', sp.owner_act_id, 'axx-quick-act'));
+      chip.addEventListener('click', () => {
+        selected = sp.space_id;
+        if (A.spacesStudio?.open) {
+          void A.spacesStudio.open('focus');
+        } else if (typeof opts.onExpandStage === 'function') {
+          opts.onExpandStage();
+        }
+      });
+      strip.append(chip);
+    }
+    if (!readyList.length) strip.append(el('span', 'Sin Spaces activos todavía.', 'notch-muted'));
+    wrap.append(strip);
+
+    if (lastLinkedResource) {
+      const undoBar = el('div', '', 'axx-undo-bar');
+      undoBar.append(
+        el('span', 'Vinculado: ' + String(lastLinkedResource.name).split(/[\\/]/).pop(), 'notch-muted'),
+        button('Deshacer', () => void perform(async () => {
+          const target = lastLinkedResource;
+          lastLinkedResource = null;
+          await api('POST', base + '/' + target.space_id + '/resource-unlink', {resource_id: target.resource_id});
+          message = 'Vínculo deshecho (archivo original intacto).';
+          await load();
+          if (container.isConnected) renderQuick(container, [], opts);
+        }))
+      );
+      wrap.append(undoBar);
+    }
+    if (message) {
+      const status = el('div', message, 'notch-muted');
+      status.setAttribute('role', 'status');
+      wrap.append(status);
+    }
+    container.replaceChildren(wrap);
+    animateReveal(wrap);
+  }
+  A.spacesPortal = {render, renderQuick, openSpace};
 })();

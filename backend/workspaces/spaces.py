@@ -1218,3 +1218,65 @@ class SpacesService:
             if not row or row['state'] != 'COMPLETED' or not row['result']:
                 raise ValueError('Transfer did not complete')
             return json.loads(row['result'])
+
+    def update_layout(self, sid, body):
+        """Persist workspace layout, application/connection bindings, and model preferences with revision fencing."""
+        if not isinstance(body, dict) or type(body.get('revision')) is not int:
+            raise ValueError('Invalid layout update')
+        allowed = {'revision', 'workspace_layout', 'application_bindings', 'connection_bindings', 'model_preferences', 'display_name'}
+        if set(body) - allowed:
+            raise ValueError('Unsupported layout fields')
+        with self.lock:
+            space = self._get(sid)
+            if space['revision'] != body['revision']:
+                raise ValueError('Space revision conflict')
+            if 'display_name' in body:
+                dn = str(body['display_name'] or '').strip()
+                if not 1 <= len(dn) <= 120:
+                    raise ValueError('Invalid display_name')
+                space['display_name'] = dn
+            if 'workspace_layout' in body:
+                if not isinstance(body['workspace_layout'], dict) or len(json.dumps(body['workspace_layout'])) > 16000:
+                    raise ValueError('Invalid workspace_layout')
+                space['workspace_layout'] = body['workspace_layout']
+            if 'application_bindings' in body:
+                apps = body['application_bindings']
+                if not isinstance(apps, list) or len(apps) > 40:
+                    raise ValueError('Invalid application_bindings')
+                space['application_bindings'] = [str(a).strip()[:160] for a in apps if str(a or '').strip()]
+            if 'connection_bindings' in body:
+                conns = body['connection_bindings']
+                if not isinstance(conns, list) or len(conns) > 40:
+                    raise ValueError('Invalid connection_bindings')
+                space['connection_bindings'] = [str(c).strip()[:160] for c in conns if str(c or '').strip()]
+            if 'model_preferences' in body:
+                mp = body['model_preferences']
+                if not isinstance(mp, dict) or len(mp) > 20:
+                    raise ValueError('Invalid model_preferences')
+                space['model_preferences'] = {str(k).strip()[:64]: str(v).strip()[:160] for k, v in mp.items() if str(k or '').strip()}
+            space['revision'] += 1
+            space['last_activity'] = int(time.time() * 1000)
+            with self.db:
+                self._save(space)
+                self._event(sid, 'space.layout', {'revision': space['revision']})
+            return space
+
+    def unlink_resource(self, sid, resource_id):
+        """Remove a resource reference from a Space WITHOUT deleting the user's original file on disk."""
+        if not isinstance(resource_id, str) or not resource_id.strip():
+            raise ValueError('Invalid resource_id')
+        with self.lock:
+            space = self._get(sid)
+            row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (resource_id, sid)).fetchone()
+            if not row:
+                raise ValueError('Resource does not belong to space')
+            resource = json.loads(row['data'])
+            with self.db:
+                self.db.execute('DELETE FROM space_resources_v1 WHERE id=? AND space_id=?', (resource_id, sid))
+                space['resource_refs'] = [r for r in (space.get('resource_refs') or []) if r != resource_id]
+                space['revision'] += 1
+                space['last_activity'] = int(time.time() * 1000)
+                self._save(space)
+                self._event(sid, 'resource.unlinked', {'resource_id': resource_id, 'original_preserved': True})
+            return {'space': space, 'unlinked_resource_id': resource_id, 'original_file_deleted': False, 'path': resource.get('path')}

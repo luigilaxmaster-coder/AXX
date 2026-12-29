@@ -8,6 +8,49 @@ import uuid
 from .leases import StaleFencingTokenError, build_window_identity_key, verify_window_identity
 from .window_identity import read_window_identity
 
+_SENSITIVE_PROCESSES = frozenset({
+    '1password.exe', 'keepass.exe', 'keepassxc.exe', 'bitwarden.exe',
+    'dashlane.exe', 'lastpass.exe', 'roboform.exe', 'enpass.exe',
+    'nordpass.exe', 'protonpass.exe', 'authy.exe',
+})
+_WINDOW_ACTIONS = frozenset({'focus', 'minimize', 'restore', 'resize'})
+
+
+def list_eligible_windows(limit: int = 40) -> list[dict]:
+    """Enumerate visible top-level Windows eligible for explicit Space binding (excludes password managers)."""
+    import os
+    if os.name != 'nt':
+        return []
+    try:
+        from backend.actions import windows_automation as uia
+        raw = uia.list_windows() if hasattr(uia, 'list_windows') else []
+    except Exception:
+        raw = []
+    out: list[dict] = []
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        hwnd = int(item.get('hwnd') or item.get('window_id') or 0)
+        pid = int(item.get('pid') or 0)
+        title = str(item.get('title') or '').strip()
+        proc = str(item.get('process_name') or item.get('process') or '').strip()
+        if hwnd <= 0 or pid <= 0 or not title:
+            continue
+        if proc.lower() in _SENSITIVE_PROCESSES:
+            continue
+        out.append({
+            'hwnd': hwnd,
+            'pid': pid,
+            'title': title[:160],
+            'process_name': proc[:120],
+            'class_name': str(item.get('class_name') or '')[:120],
+            'bounds': item.get('bounds') or item.get('rect'),
+            'monitor': item.get('monitor'),
+        })
+        if len(out) >= limit:
+            break
+    return out
+
 
 class WindowSpaceBindings:
     def __init__(self, spaces, leases):
@@ -129,6 +172,47 @@ class WindowSpaceBindings:
                 'control_id': control_id,
                 'postcondition': postcondition,
             }
+
+    def window_action(self, sid, action, bounds=None):
+        """Perform a verified Win32 window action (focus/minimize/restore/resize) on a bound Window Space."""
+        import os
+        if action not in _WINDOW_ACTIONS:
+            raise ValueError('Acción de ventana no admitida')
+        with self.spaces.lock:
+            self._space(sid)
+            binding = self._binding(sid)
+            if not binding:
+                raise ValueError('Window Space is not bound')
+            self._verify(binding)
+            live = read_window_identity(binding['hwnd'])
+            verify_window_identity(binding['window_key'], live)
+            hwnd = int(binding['hwnd'])
+        if os.name != 'nt':
+            return {'ok': True, 'action': action, 'hwnd': hwnd, 'simulated': True}
+        import ctypes
+        user32 = ctypes.windll.user32
+        SW_RESTORE, SW_MINIMIZE = 9, 6
+        if action == 'focus':
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            user32.SetForegroundWindow(hwnd)
+        elif action == 'restore':
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        elif action == 'minimize':
+            user32.ShowWindow(hwnd, SW_MINIMIZE)
+        elif action == 'resize':
+            if not isinstance(bounds, dict):
+                raise ValueError('Dimensiones de ventana inválidas')
+            x = int(bounds.get('x', 0))
+            y = int(bounds.get('y', 0))
+            w = int(bounds.get('width', 0))
+            h = int(bounds.get('height', 0))
+            if not (200 <= w <= 7680 and 150 <= h <= 4320):
+                raise ValueError('Dimensiones de ventana fuera de rango')
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            user32.MoveWindow(hwnd, x, y, w, h, True)
+        with self.spaces.lock, self.spaces.db:
+            self.spaces._event(sid, 'window.action', {'action': action, 'hwnd': hwnd})
+        return {'ok': True, 'action': action, 'hwnd': hwnd, 'window_key': binding['window_key']}
 
     def release(self, sid):
         with self.spaces.lock:

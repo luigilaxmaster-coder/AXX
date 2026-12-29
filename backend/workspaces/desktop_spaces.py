@@ -64,7 +64,7 @@ def run_bounded(args, payload, timeout):
     return subprocess.CompletedProcess(args,proc.returncode,bytes(output),bytes(errors))
 
 
-def validate_operation(operation, parameters):
+def validate_operation(operation, parameters, *, surface_width=1024, surface_height=768):
     if operation not in OPERATIONS or not isinstance(parameters, dict):
         raise ValueError('Operación de escritorio inválida')
     if operation in ('start', 'stop') and parameters: raise ValueError('Parámetros inesperados')
@@ -76,9 +76,18 @@ def validate_operation(operation, parameters):
     if operation in ('click','type','key') and (not isinstance(parameters.get('frame_sha256'),str)
             or not re.fullmatch(r'[0-9a-f]{64}',parameters['frame_sha256'])):
         raise ValueError('Se requiere el hash de la vista actual')
-    if operation == 'click' and (set(parameters) != {'x','y','frame_sha256'} or type(parameters['x']) is not int
-            or type(parameters['y']) is not int or not 0 <= parameters['x'] < 1024 or not 0 <= parameters['y'] < 768):
-        raise ValueError('Coordenadas inválidas')
+    if operation == 'click':
+        allowed_keys = {'x', 'y', 'frame_sha256', 'surface_width', 'surface_height'}
+        required_keys = {'x', 'y', 'frame_sha256'}
+        if not required_keys.issubset(parameters) or not set(parameters).issubset(allowed_keys):
+            raise ValueError('Coordenadas inválidas')
+        sw = parameters.get('surface_width', surface_width)
+        sh = parameters.get('surface_height', surface_height)
+        if type(sw) is not int or type(sh) is not int or not 320 <= sw <= 7680 or not 240 <= sh <= 4320:
+            raise ValueError('Dimensiones de superficie inválidas')
+        if (type(parameters['x']) is not int or type(parameters['y']) is not int
+                or not 0 <= parameters['x'] < sw or not 0 <= parameters['y'] < sh):
+            raise ValueError('Coordenadas inválidas')
     if operation == 'type' and (set(parameters) != {'text','frame_sha256'} or not isinstance(parameters['text'],str)
             or not 1 <= len(parameters['text']) <= 2000 or any(ord(c)<32 for c in parameters['text'])):
         raise ValueError('Texto inválido')

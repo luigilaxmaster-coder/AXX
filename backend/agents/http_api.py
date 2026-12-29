@@ -854,6 +854,14 @@ class EvolutionHTTP:
                 raise ValueError('Spaces does not accept query parameters')
             self.handler._send_json(200, self.rt.spaces.listing())
             return True
+        if path == '/axx-api/workspaces/v1/spaces/templates':
+            from backend.convergence.space_workstations import list_templates_with_status
+            self.handler._send_json(200, {'templates': list_templates_with_status(getattr(self.rt, 'convergence', None))})
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/windows':
+            from backend.workspaces.window_spaces import list_eligible_windows
+            self.handler._send_json(200, {'windows': list_eligible_windows()})
+            return True
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
             parts = path[len(prefix):].split('/')
@@ -2297,6 +2305,21 @@ class EvolutionHTTP:
         if path == '/axx-api/workspaces/v1/spaces/suggest':
             self.handler._send_json(200, {'suggestion': self.rt.spaces.suggest(body)})
             return True
+        if path == '/axx-api/workspaces/v1/spaces/from-template':
+            if not isinstance(body, dict) or not isinstance(body.get('template_id'), str):
+                raise ValueError('Indica template_id.')
+            from backend.convergence.space_workstations import instantiate_template
+            res = instantiate_template(
+                body['template_id'],
+                name=body.get('name'),
+                spaces_service=self.rt.spaces,
+                space_type=body.get('space_type'),
+                owner_act=body.get('owner_act_id'),
+                member_act_ids=body.get('member_act_ids') if isinstance(body.get('member_act_ids'), list) else None,
+                idempotency_key=body.get('idempotency_key'),
+            )
+            self.handler._send_json(200, res)
+            return True
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
             parts = path[len(prefix):].split('/')
@@ -2365,6 +2388,16 @@ class EvolutionHTTP:
             elif operation == 'window-release' and not body:
                 self.rt.space_windows.release(sid)
                 result = {'released': True}
+            elif operation == 'window-action':
+                if not isinstance(body, dict) or not isinstance(body.get('action'), str):
+                    raise ValueError('Indica la acción de ventana.')
+                result = self.rt.space_windows.window_action(sid, body['action'], body.get('bounds'))
+            elif operation == 'layout':
+                result = {'space': self.rt.spaces.update_layout(sid, body)}
+            elif operation == 'resource-unlink':
+                if not isinstance(body, dict) or not isinstance(body.get('resource_id'), str):
+                    raise ValueError('Indica resource_id.')
+                result = self.rt.spaces.unlink_resource(sid, body['resource_id'])
             elif operation == 'viewer-open':
                 result = {'viewer': self.rt.viewers.open(sid, body)}
             elif operation == 'viewer-takeover':

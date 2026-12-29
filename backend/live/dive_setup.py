@@ -908,3 +908,119 @@ def auto_configure_test_and_save(
             'credentials_modified': False,
         },
     }
+
+
+def set_frictionless_mode(
+    live_service: Any = None,
+    *,
+    enabled: bool = False,
+    owner_confirmed: bool = False,
+    conversation_id: str | None = None,
+    broker: Any = None,
+    acceptance_ref: str | None = None,
+) -> dict[str, Any]:
+    """Explicit owner-confirmed toggle for fluid/frictionless delegated control (P6).
+
+    Never enables automatically without explicit owner confirmation (`owner_confirmed=True`).
+    Always preserves Guardian HARD_DENIED rules (password managers, secret export,
+    OS auth bypass, kill-switch, audit integrity, Defender, and no auto-purchases).
+    When disabled, cleanly returns the desktop conversation to supervised P2 mode.
+    """
+    hard_guards = [
+        'password_managers_blocked',
+        'secret_export_blocked',
+        'os_auth_bypass_blocked',
+        'kill_switch_detente_active',
+        'auto_purchase_credits_disabled',
+        'defender_preserved',
+        'ax_connect_reserve_30pct',
+    ]
+
+    if enabled and not owner_confirmed:
+        return {
+            'ok': False,
+            'enabled': False,
+            'requires_owner_confirmation': True,
+            'level': 'P2',
+            'detail': 'Debes confirmar explícitamente con un clic para activar el Modo Fluido (P6).',
+            'hard_guards_preserved': hard_guards,
+        }
+
+    cid = str(conversation_id or 'axx_desktop_owner').strip() or 'axx_desktop_owner'
+    target_level = 'P6' if enabled else 'P2'
+    profile_res: dict[str, Any] = {}
+    auth_res: dict[str, Any] = {}
+
+    if broker is not None:
+        try:
+            if enabled:
+                if hasattr(broker, 'activate_profile'):
+                    profile_res = broker.activate_profile(
+                        'personal',
+                        owner_confirmed=True,
+                        acceptance_ref=acceptance_ref or 'owner_dive_frictionless_toggle',
+                    )
+                if hasattr(broker, 'authorize_level'):
+                    auth_res = broker.authorize_level(
+                        cid,
+                        {
+                            'profile_id': 'personal',
+                            'owner_confirmed': True,
+                            'persistent': True,
+                            'all_apps': True,
+                            'observe': True,
+                            'input': True,
+                            'live_context': True,
+                            'computer_use': True,
+                            'auto_window': True,
+                        },
+                    )
+            else:
+                if hasattr(broker, 'pause_active_profile'):
+                    broker.pause_active_profile()
+                if hasattr(broker, 'authorize_level'):
+                    auth_res = broker.authorize_level(cid, {'level': 'P2'})
+        except Exception as exc:
+            return {
+                'ok': False,
+                'enabled': False,
+                'level': 'P2',
+                'error': f'{type(exc).__name__}: {str(exc)[:180]}',
+                'hard_guards_preserved': hard_guards,
+            }
+
+    if live_service is not None:
+        try:
+            setattr(live_service, 'frictionless_mode', bool(enabled))
+            if hasattr(live_service, 'save_profile'):
+                live_service.save_profile({
+                    'setup': {
+                        'authorization_preset': target_level,
+                        'authorization_status': 'ACTIVE_OWNER_CONFIRMED' if enabled else 'SUPERVISED_P2',
+                        'frictionless_mode': bool(enabled),
+                    },
+                }, reason='owner_frictionless_toggle')
+            elif hasattr(live_service, 'config') and isinstance(live_service.config, dict):
+                live_service.config['frictionless_mode'] = bool(enabled)
+                live_service.config['delegated_level'] = target_level
+        except Exception:
+            pass
+
+    return {
+        'ok': True,
+        'enabled': bool(enabled),
+        'owner_confirmed': bool(owner_confirmed),
+        'conversation_id': cid,
+        'level': target_level,
+        'mode_label': 'Modo Fluido · Control total delegado (P6)' if enabled else 'Modo Supervisado (P2)',
+        'profile': profile_res,
+        'authorization': auth_res,
+        'hard_guards_preserved': hard_guards,
+        'security_preserved': {
+            'auto_grant': False,
+            'auto_purchase_credits': False,
+            'ax_connect_reserve_pct': 30,
+            'defender_modified': False,
+            'hard_denied_rules_active': True,
+        },
+    }

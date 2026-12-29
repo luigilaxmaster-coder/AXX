@@ -175,7 +175,7 @@ def test_ecosystem_snapshot_covers_all_7_domains_and_act_voices(tmp_path: Path):
         assert snap['acts']['total_acts'] == 12
         assert snap['acts']['all_12_compatible'] is True
         assert snap['acts']['voices_bound_count'] == 12
-        assert snap['spaces']['templates_count'] == 4
+        assert snap['spaces']['templates_count'] == 12
         assert snap['spaces']['simulated_vms_created'] == 0
         assert snap['security']['ax_connect_reserve_pct'] == 30.0
     finally:

@@ -31,6 +31,7 @@
     statusMessage: '',
     smokeResult: null,
     autoConfigResult: null,
+    frictionlessMode: false,
     busy: false,
     micStream: null,
     micTimer: null,
@@ -320,6 +321,15 @@
               ${renderAutoConfigSummary()}
             </section>
             <section>
+              <h3 class="ds-section-title">Control directo sin interrupciones (opcional)</h3>
+              <div class="ds-voice-bar">
+                <button type="button" class="ds-pill" data-ds-action="toggle-fluid-mode" aria-pressed="${state.frictionlessMode}" ${state.busy ? 'disabled' : ''}>
+                  ${state.frictionlessMode ? 'Modo Fluido P6: Activo (volver a Supervisado P2)' : 'Activar Modo Fluido sin confirmaciones (P6)'}
+                </button>
+              </div>
+              <p class="ds-profile-desc">Solo se activa con tu clic explícito. Permite que AXX actúe directo sin pedir permiso en cada paso; gestores de contraseñas, exportación de secretos, compras automáticas, Defender y «detente» permanecen siempre protegidos.</p>
+            </section>
+            <section>
               <h3 class="ds-section-title">Detección automática del entorno</h3>
               ${renderCards(state.discovery)}
             </section>
@@ -369,6 +379,7 @@
     act('test-tts', testTts);
     act('smoke-test', runSmokeTest);
     act('auto-configure', runAutoConfigure);
+    act('toggle-fluid-mode', toggleFluidMode);
     act('open-providers', () => {
       close();
       if (window.Axx && window.Axx.companion && window.Axx.companion.openFeature) window.Axx.companion.openFeature('settings');
@@ -393,6 +404,33 @@
       state.statusMessage = 'Detección completada. Revisa y aplica en un solo paso.';
     } catch (err) {
       state.statusMessage = 'No se pudo detectar el entorno: ' + (err.message || err);
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function toggleFluidMode() {
+    const next = !state.frictionlessMode;
+    state.busy = true;
+    state.statusMessage = next ? 'Activando Modo Fluido (P6) con confirmación del propietario…' : 'Volviendo a Modo Supervisado (P2)…';
+    render();
+    try {
+      const res = await apiFetch(API_BASE + '/frictionless-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: next,
+          owner_confirmed: true,
+          acceptance_ref: 'owner_dive_setup_fluid_toggle',
+        }),
+      });
+      state.frictionlessMode = Boolean(res && res.enabled);
+      state.statusMessage = state.frictionlessMode
+        ? 'Modo Fluido (P6) activo: AXX actúa sin fricción manteniendo contraseñas, pagos y «detente» protegidos.'
+        : 'Modo Supervisado (P2) restaurado.';
+    } catch (err) {
+      state.statusMessage = 'No se pudo actualizar Modo Fluido: ' + (err.message || err);
     } finally {
       state.busy = false;
       render();

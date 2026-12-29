@@ -434,6 +434,22 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
             run_cloud=run_cloud,
         ))
         return True
+    if path == '/axx-api/live/dive-setup/frictionless-mode':
+        if set(body) - {'enabled', 'owner_confirmed', 'conversation_id', 'acceptance_ref'}:
+            raise ValueError('Parámetros de modo fluido no admitidos.')
+        enabled = body.get('enabled')
+        owner_confirmed = body.get('owner_confirmed')
+        if type(enabled) is not bool or type(owner_confirmed) is not bool:
+            raise ValueError('enabled y owner_confirmed deben ser booleanos.')
+        handler._send_json(200, dive_setup.set_frictionless_mode(
+            live,
+            enabled=enabled,
+            owner_confirmed=owner_confirmed,
+            conversation_id=body.get('conversation_id') if isinstance(body.get('conversation_id'), str) else None,
+            broker=_broker(handler),
+            acceptance_ref=body.get('acceptance_ref') if isinstance(body.get('acceptance_ref'), str) else None,
+        ))
+        return True
     if path == '/axx-api/live/dive-setup/diagnose-repair':
         if set(body) - {'probe_network', 'apply_repairs'}:
             raise ValueError('Parámetros de diagnóstico no admitidos.')

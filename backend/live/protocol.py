@@ -981,6 +981,111 @@ def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:
     return None
 
 
+_SPACE_ACT_IDS = frozenset((
+    'atlas', 'forge', 'prism', 'scout', 'ledger', 'chronos',
+    'sentinel', 'archive', 'operator', 'pulse', 'muse', 'flow',
+))
+
+
+def _resolve_spaces_voice_order(low: str, raw: str, context: dict[str, Any]) -> dict[str, Any] | None:
+    """Deterministic Spaces voice commands (Section 16 — LIVE <-> Spaces bridge).
+
+    Resolves unambiguous Space navigation, creation, Act inspection, window layout
+    and mission controls without interrupting LIVE audio playback.
+    """
+    # Open Spaces Stage / Studio
+    if re.fullmatch(
+        r'(?:abre|abreme|abrir|muestra|muestrame|ensena|ensename|ve\s+a)\s+'
+        r'(?:mis\s+|los\s+)?(?:spaces|espacios(?:\s+de\s+trabajo)?|spaces\s+studio)',
+        low,
+    ):
+        return {
+            'kind': 'reflex', 'action': 'space_open', 'semantic': 'space_open',
+            'command_id': 'axx.spaces.open', 'inputs': {'view': 'overview'},
+            'effect_class': 'ui', 'risk': 'none', 'local_only': True,
+            'speech': 'Abro Spaces.',
+        }
+    # Open/switch to named Space: «abre mi espacio de arquitectura», «cambia al espacio de programación»
+    m = re.fullmatch(
+        r'(?:abre|abreme|abrir|cambia|cambiate|pasa|ve|vete|entra|muestra|muestrame)\s+'
+        r'(?:a\s+|al\s+|en\s+)?(?:mi\s+|el\s+|ese\s+)?(?:espacio|space)\s+'
+        r'(?:de\s+|del\s+|llamado\s+)?(.{2,48})',
+        low,
+    )
+    if m:
+        query = m.group(1).strip()
+        if query and not re.search(r'\b(?:nuevo|nueva|vacio|vacia)\b', query):
+            return {
+                'kind': 'reflex', 'action': 'space_focus', 'semantic': 'space_focus',
+                'command_id': 'axx.spaces.focus', 'inputs': {'query': query},
+                'effect_class': 'ui', 'risk': 'local_state', 'local_only': True,
+                'speech': f'Abro el espacio {query}.',
+            }
+    # Create Space: «crea un espacio para este proyecto», «crea un space de arquitectura»
+    m = re.fullmatch(
+        r'(?:crea|creame|crear|abre|abreme|haz|hazme)\s+(?:un\s+)?(?:nuevo\s+)?'
+        r'(?:espacio|space)(?:\s+(?:nuevo|de\s+trabajo))?(?:\s+(?:para|de|llamado)\s+(.{2,56}))?',
+        low,
+    )
+    if m:
+        name = (m.group(1) or '').strip()
+        return {
+            'kind': 'reflex', 'action': 'space_create', 'semantic': 'space_create',
+            'command_id': 'axx.spaces.create', 'inputs': {'name': name or 'Nuevo espacio'},
+            'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,
+            'speech': f'Creo el espacio {name}.' if name else 'Abro el creador de espacios.',
+        }
+    # Inspect Act inside Spaces: «enséñame qué está haciendo PRISM»
+    m = re.fullmatch(
+        r'(?:ensena|ensename|muestra|muestrame|dime|abre|ver)\s+'
+        r'(?:que\s+esta\s+haciendo|el\s+espacio\s+de|la\s+actividad\s+de)\s+([a-z]+)',
+        low,
+    )
+    if m and m.group(1) in _SPACE_ACT_IDS:
+        act_id = m.group(1)
+        return {
+            'kind': 'reflex', 'action': 'space_inspect_act', 'semantic': 'space_inspect_act',
+            'command_id': 'axx.spaces.inspect_act', 'inputs': {'act_id': act_id},
+            'effect_class': 'ui', 'risk': 'none', 'local_only': True,
+            'speech': f'Te muestro lo que está haciendo {act_id.upper()}.',
+        }
+    # Pause/cancel active mission: «pausa esa misión», «cancela la misión»
+    m = re.fullmatch(r'(pausa|pausar|deten|detener|cancela|cancelar|reanuda|continua)\s+(?:esa|esta|la)\s+mision', low)
+    if m:
+        verb = m.group(1)
+        op = 'cancel' if verb.startswith('cancel') else ('resume' if verb in ('reanuda', 'continua') else 'pause')
+        speech = {'pause': 'Pauso la misión.', 'cancel': 'Cancelo la misión.', 'resume': 'Reanudo la misión.'}[op]
+        return {
+            'kind': 'reflex', 'action': 'space_mission_control', 'semantic': 'space_mission_control',
+            'command_id': 'axx.spaces.mission', 'inputs': {'op': op},
+            'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,
+            'speech': speech,
+        }
+    # Move/bind current window to a Space: «mueve esta ventana al espacio de programación»
+    m = re.fullmatch(
+        r'(?:mueve|mueveme|pasa|lleva|vincula|pon)\s+(?:esta|esa|la)\s+ventana\s+'
+        r'(?:al|en\s+el|a\s+mi)\s+(?:espacio|space)\s+(?:de\s+|del\s+)?(.{2,48})',
+        low,
+    )
+    if m:
+        query = m.group(1).strip()
+        return {
+            'kind': 'reflex', 'action': 'space_bind_window', 'semantic': 'space_bind_window',
+            'command_id': 'axx.spaces.bind_window', 'inputs': {'space_query': query},
+            'requires_observation': True, 'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,
+            'speech': f'Vinculo la ventana al espacio {query}.',
+        }
+    # Arrange windows: «organízame estas ventanas»
+    if re.fullmatch(r'(?:organiza|organizame|ordena|ordename|acomoda|acomodame)\s+(?:estas|esas|las|mis)\s+ventanas', low):
+        return {
+            'kind': 'reflex', 'action': 'space_arrange_windows', 'semantic': 'space_arrange_windows',
+            'command_id': 'axx.spaces.arrange', 'inputs': {},
+            'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,
+            'speech': 'Organizo las ventanas del espacio.',
+        }
+    return None
+
+
 def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] | None:
     low = plain(raw)
     low = re.sub(r'[,.;:!?¡¿]+', ' ', low)
@@ -1045,6 +1150,9 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
     spoken = _spoken_order(raw, low)
     if spoken and not spoken.get('weak'):
         return spoken
+    spaces_order = _resolve_spaces_voice_order(low, raw, context)
+    if spaces_order is not None:
+        return spaces_order
     # «la boca», «una tienda», «eso»: with an article and no such program, it was talk and not an order.
     talk = bool(re.match(r'(?:abri|abrio|ave|avre)\b|\w+\s+(?:el|la|los|las|un|una|unos|unas|mis?|tus?|sus?|eso|esto|es[ae]|aquello|bien|que|algo|todo|sesion|comillas|parentesis)\b', low)) or low.count(' ') > 3
     # Open exact app.

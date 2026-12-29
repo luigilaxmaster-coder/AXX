@@ -10,7 +10,7 @@
   const state = {
     setup: null, engine: null, readiness: null, devices: [], tabs: [], activeTab: 'general',
     wizardStep: 1, wizardBusy: false, status: '', pendingMessage: null, settingsOpen: false,
-    lastRepair: null, initTimer: null, controlPending: false
+    lastRepair: null, initTimer: null, controlPending: false, frictionlessMode: false
   };
   const $ = id => document.getElementById(id);
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
@@ -64,7 +64,7 @@
   // Minimal HUD: the keys you need while talking stay in view; everything else waits behind «Más».
   const ROUND = { 'ffl-mic-toggle': 'axx:voice', 'ffl-interrupt': 'axx:hand', 'ffl-stop': 'axx:power', 'ffl-more': 'axx:more' };
   const CHIPS = { 'ffl-mute-reply': 'axx:speaker', 'ffl-share-screen': 'axx:screen', 'ffl-pause': 'axx:pause', 'ffl-takeover': 'axx:pointer', 'ffl-release-control': 'axx:pointer', 'ffl-quick-settings': 'axx:sliders',
-    'ffl-setup-open': 'axx:checklist', 'ffl-auth-center-btn': 'axx:shield', 'ffl-open-auth': 'axx:shield' };
+    'ffl-fluid-mode': 'axx:shield', 'ffl-setup-open': 'axx:checklist', 'ffl-auth-center-btn': 'axx:shield', 'ffl-open-auth': 'axx:shield' };
   function dressControls(panel) {
     // Inline !important: the global finish sheen and the #panel field size are layered !important rules that would
     // otherwise draw on the label box of these keys and enlarge the mode picker; the circle carries the sheen instead.
@@ -102,6 +102,7 @@
     add('ffl-takeover', 'Tomar control', 'Detener la entrada local y solicitar el control manual del escritorio');
     add('ffl-release-control', 'Salir del control manual', 'Permitir nuevas solicitudes sin reanudar acciones ni captura');
     $('ffl-release-control').hidden = true;
+    add('ffl-fluid-mode', 'Modo Fluido (P6)', 'Activar control delegado sin confirmaciones repetidas (mantiene contraseñas, pagos y «detente» protegidos)');
     add('ffl-quick-settings', 'Ajustes rápidos', 'Centro de configuración LIVE');
     add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
     const more = add('ffl-more', 'Más', 'Más opciones de LIVE');
@@ -121,6 +122,7 @@
     $('ffl-share-screen').addEventListener('click', () => { void shareScreen(); });
     $('ffl-takeover').addEventListener('click', () => { void takeoverControl(); });
     $('ffl-release-control').addEventListener('click', () => { void releaseControl(); });
+    $('ffl-fluid-mode')?.addEventListener('click', () => { void toggleFluidMode(); });
     $('ffl-quick-settings').addEventListener('click', () => { void openSettings(state.activeTab || 'general'); });
     $('ffl-setup-open').addEventListener('click', () => { void openSetup(); });
     composer.addEventListener('submit', event => { event.preventDefault(); void sendHudText(); });
@@ -176,6 +178,57 @@
     if (hint) hint.hidden = !state.setup || state.setup.completed === true;
     const openSetupBtn = $('ffl-setup-open');
     if (openSetupBtn) openSetupBtn.classList.toggle('primary', Boolean(state.setup && !state.setup.completed));
+    const fluidBtn = $('ffl-fluid-mode');
+    if (fluidBtn) {
+      const on = Boolean(state.frictionlessMode || state.setup?.frictionless_mode);
+      fluidBtn.setAttribute('aria-pressed', String(on));
+      fluidBtn.textContent = on ? 'Modo Fluido P6: Activo' : 'Modo Fluido (P6)';
+    }
+  }
+
+  async function toggleFluidMode() {
+    const next = !(state.frictionlessMode || state.setup?.frictionless_mode);
+    const btn = $('ffl-fluid-mode');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await request('POST', '/axx-api/live/dive-setup/frictionless-mode', {
+        enabled: next,
+        owner_confirmed: true,
+        conversation_id: conversationId() || undefined,
+        acceptance_ref: 'owner_live_hud_fluid_toggle',
+      });
+      state.frictionlessMode = Boolean(res?.enabled);
+      if (state.setup) state.setup.frictionless_mode = state.frictionlessMode;
+      detail(state.frictionlessMode
+        ? 'Modo Fluido (P6) activo: sin confirmaciones por paso (contraseñas, pagos y «detente» siguen protegidos).'
+        : 'Modo Supervisado (P2) restaurado.');
+    } catch (err) {
+      detail('No se pudo cambiar el Modo Fluido: ' + String(err?.message || err).slice(0, 180));
+    } finally {
+      if (btn) btn.disabled = false;
+      syncHud();
+    }
+  }
+
+  function handleSpacesVoiceBridge(evDetail) {
+    if (!evDetail || typeof evDetail !== 'object') return;
+    const action = evDetail.action || evDetail.reflex?.action || '';
+    const inputs = evDetail.inputs || evDetail.reflex?.inputs || {};
+    if (action === 'space_open') {
+      void Axx.spacesStudio?.open?.(inputs.view || 'overview');
+    } else if (action === 'space_focus' && inputs.query) {
+      void Axx.spacesStudio?.focusByQuery?.(inputs.query, 'focus');
+    } else if (action === 'space_inspect_act' && inputs.act_id) {
+      void Axx.spacesStudio?.focusByQuery?.(inputs.act_id, 'live');
+    } else if (action === 'space_create') {
+      void Axx.spacesStudio?.open?.('overview').then(() => {
+        if (Axx.spacesStudio?.state) {
+          Axx.spacesStudio.state.creatorOpen = true;
+          if (inputs.name) Axx.spacesStudio.state.newSpaceName = inputs.name;
+          Axx.spacesStudio.render?.();
+        }
+      });
+    }
   }
 
   async function changeHudMode(mode) {
@@ -1146,6 +1199,7 @@
     window.addEventListener('axx-live-event', event => {
       const type = event?.detail?.type;
       if (type === 'native.blocked' || type === 'native.fallback' || type === 'engine.mode_changed') void refreshEngine();
+      handleSpacesVoiceBridge(event?.detail);
     });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
