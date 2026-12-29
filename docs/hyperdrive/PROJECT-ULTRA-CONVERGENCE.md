@@ -47,6 +47,7 @@ Además se ampliaron `PRESETS` (+15 proveedores en `backend/inference/provider_s
 | G9 · API y Centro Universal UI | PASS | `CONTRACT_TESTED` (`ConvergenceRoutes` E2E + `UNIVERSAL_CONNECTIONS_UI_PASS`). |
 | G10 · Extensibilidad y regresiones | PASS | 7 proveedores inéditos probados sin editar núcleo; 8 workflows multimodales + 2 tests E2E de `KnowledgeFabricIndex` y `ConvergenceRoutes`; suite final **291 passed, 7 subtests passed** (198.09s); `test-universal-connections.cjs` PASS; `release.py check` PASS (v0.39.1); Companion **PASS** (`build/ultra-convergence/companion-validation.json`: contrato 16, renderer_build, backend 156 [1 skip], navegador 90, selector de archivos 8). |
 | G11 · Docs, commit, push y handoff | PASS | `PROJECT_INFINITY.md` actualizado, recibo Companion PASS registrado, commit con autor humano y push en `origin/codex/axx-ultra-convergence`. |
+| G12 · Mejora visual y evidencia real | PASS | `BROWSER_FIXTURE` (`scripts/verify-universal-connections-ui.py`): modo Studio pantalla completa + tema claro/oscuro + KPI strip + búsqueda/filtro + inspector de capacidades + wizard con presets + 0 llamadas a `localStorage`. Contraste WCAG AA (`221` muestras por vista): oscuro **6.91:1**, claro **6.63:1**, móvil 390×844 **6.91:1**; `0` fallos, `0 px` overflow, `0` errores de consola/página (`build/ultra-convergence/visual-evidence/receipt.json`). |
 
 ## Pruebas no sustituidas / requisitos pendientes para producción
 
