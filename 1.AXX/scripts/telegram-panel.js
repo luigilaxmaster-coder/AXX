@@ -20,7 +20,7 @@
       <label><input type="checkbox" id="tg-enabled"> Activar Telegram</label>
       <div id="tg-permissions">
         <label><input type="checkbox" data-tg-grant="conversation"> Conversar por texto</label>
-        <label><input type="checkbox" data-tg-grant="voice_notes"> Notas de voz · en preparación</label>
+        <label><input type="checkbox" data-tg-grant="voice_notes"> Respuestas habladas · escribe /voz y tu pregunta</label>
         <label><input type="checkbox" data-tg-grant="files"> Archivos · en preparación</label>
         <label><input type="checkbox" data-tg-grant="pc_commands"> Acciones en esta PC</label>
         <label><input type="checkbox" data-tg-grant="private_calls"> Llamadas privadas · aún no disponibles (en reparación)</label>
@@ -37,7 +37,7 @@
       <div id="tg-pair-list"></div>
       <h4>4. Comprueba y empieza a usarlo</h4><p id="tg-check-status">Actualiza para ver el estado.</p><button type="button" id="tg-refresh">Comprobar conexión</button>
       <ol><li>Abre el chat del bot y envía /start para ver su menú.</li><li>Toca Comandos o escribe /comandos para ver ejemplos.</li><li>Toca Abrir Axx para buscar comandos, escribir al chat y consultar la actividad.</li><li>Revisa la tarjeta de cada orden y elige Aprobar una vez o Denegar. Las acciones reservadas requieren la PC.</li></ol>
-      <p class="micro-copy">Chat con IA todavía no está disponible; tu proveedor no cambió. Las llamadas están en reparación.</p>
+      <p class="micro-copy"><span id="tg-chat-status">Chat con IA: comprobando…</span> Las llamadas están en reparación.</p>
       <details id="tg-advanced"><summary>Opciones avanzadas · solo la primera vez</summary>
         <button type="button" id="tg-reconnect">Volver a vincular cuenta</button>
         <p class="micro-copy">Los datos se introducen en esta PC y no se vuelven a mostrar.</p>
@@ -104,6 +104,7 @@
     async function refresh() {
         try {
             render(await api('GET', 'desktop/status'));
+            $('tg-chat-status').textContent = 'Chat con IA: ' + ((await api('GET', 'status').catch(() => null))?.conversation_message || 'sin comprobar.');
             const pair = info.account?.configured && info.account?.enabled ? await api('GET', 'pairing/status') : { bindings: [] };
             const list = $('tg-pair-list'); list.replaceChildren();
             for (const binding of pair.bindings || []) {

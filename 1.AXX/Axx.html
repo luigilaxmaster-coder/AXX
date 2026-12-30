@@ -18801,7 +18801,8 @@ var Axx;
         schedule() { if (this.pendingLayout) return; this.pendingLayout = true; setTimeout(() => { this.pendingLayout = false; void this.layout(); }, 0); }
         visible(id) { const n = document.getElementById(id); return n && !n.hidden && n.getClientRects().length > 0; }
         // Windows opened while docked by anything but the Notch (tray Settings, voice, chat) still need placing and clicks.
-        toolOpen() { return ['panel', 'reach-tray', 'ink-review', 'v13-dock', 'v13-settings', 'v13-pad', 'reader-mini', 'reach-preview'].some(id => this.visible(id)); }
+        toolOpen() { return ['panel', 'reach-tray', 'ink-review', 'v13-dock', 'v13-settings', 'v13-pad', 'reader-mini', 'reach-preview'].some(id => this.visible(id))
+            || [...(Axx.organic?.surfaces.values() || [])].some(s => !s.minimized && !s.el.hidden); }
         async layout() {
             if (Axx.notch?.isDockingOrDocked?.() && !Axx.notch?.getState?.().stageOpen && !this.toolOpen()) {
                 await Axx.app.updateHitMap();
@@ -18917,7 +18918,7 @@ var Axx;
                 }
                 for (const id of extraIds) if (this.visible(id)) {
                     const opposite = id === 'v13-dock' && (panel || this.visible('v13-pad') || this.visible('v13-settings'));
-                    panelBox(id, ['v13-dock','reader-mini'].includes(id) ? 320 : 420, id === 'reader-mini' ? 190 : id === 'v13-dock' ? (this.visible('v13-permit') ? 560 : 400) : 530,
+                    panelBox(id, ['v13-dock','reader-mini'].includes(id) ? 320 : 420, id === 'reader-mini' ? 190 : id === 'v13-dock' ? (this.visible('v13-permit') ? 560 : 400) : id === 'reach-tray' ? 680 : 530,
                         opposite ? (g.spaceLeft >= g.spaceRight ? 'right' : 'left') : null);
                 }
                 for (const [index, surface] of surfaces.entries()) { if (!surface.el.id) surface.el.id = 'resident-surface-' + index; panelBox(surface.el.id, 420, 530); }

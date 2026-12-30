@@ -586,3 +586,5 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .a
 #window-content>label{display:grid;gap:6px;margin-top:10px}
 /* Stopwatch: nothing to export until a lap exists. */
 #view-stopwatch:has(#stopwatch-laps > .empty-list) :is(.stopwatch-advanced-fold,#stopwatch-export){display:none}
+/* Alcance: the list is what he came for; the history shows once something was delivered. */
+.reach-history:not(:has(.reach-log)){display:none}

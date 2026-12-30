@@ -104,5 +104,17 @@ let browser;
   }
   assert.equal(await page.inputValue('#chat-input'),'Unsent docking test');assert.deepEqual(errors,[]);
  });
+ await check('A notebook opened with the Notch docked is seen, is on top and can be written',async()=>{
+  await page.evaluate(()=>Axx.notch.dockNow());await page.waitForFunction(()=>Axx.notch.getState().physical==='docked');
+  await page.evaluate(()=>{void Axx.companion.openFeature('organic');});await page.waitForTimeout(700);
+  await page.locator('#view-organic button:visible',{hasText:'Un nuevo cuaderno'}).first().click();
+  await page.locator('[data-workspace-text]').last().fill('Idea con el Notch acoplado');
+  await page.evaluate(()=>Axx.app.closePanel?.());await page.waitForTimeout(700);
+  const r=await page.evaluate(()=>{const e=document.querySelector('.organic-satellite'),b=e.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+   return {panel:document.getElementById('panel').checkVisibility(),top:e.contains(document.elementFromPoint(x,y)),text:Axx.organic.data.workspaces.at(-1).text}});
+  assert.deepEqual(r,{panel:false,top:true,text:'Idea con el Notch acoplado'});
+  await page.locator('.organic-satellite [data-remove]').click();await page.waitForTimeout(300);
+  assert.equal(await page.locator('.organic-satellite').count(),0);
+ });
  receipt.result='PASS';
 }catch(e){receipt.error=String(e.stack||e);throw e;}finally{fs.writeFileSync(path.join(out,'acceptance.json'),JSON.stringify(receipt,null,2));await browser?.close();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});

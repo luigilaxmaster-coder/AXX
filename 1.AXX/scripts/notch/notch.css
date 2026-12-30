@@ -1399,8 +1399,7 @@ body.axx-notch-docked #anticipation-card,
 body.axx-notch-docked #flow-pill,
 body.axx-notch-docked #flow-fan,
 body.axx-notch-docked #flow-all,
-body.axx-notch-docked #a11-mini-controls,
-body.axx-notch-docked .organic-satellite {
+body.axx-notch-docked #a11-mini-controls {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
