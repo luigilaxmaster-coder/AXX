@@ -1,5 +1,15 @@
 # DIVE — checkpoint y handoff para Claudia
 
+**Vigente (2026-12-30): AXX 0.40.0.** Rama `claude/axx-vertex` = `codex/axx-skyline-final`. Estado, hashes, latencias y límites: [PROJECT_INFINITY](PROJECT_INFINITY.md).
+
+- Instalado y comprobado: `757889ca`. El botón AXX LIVE responde con los ajustes del propietario.
+- Integrado de Antigravity: configuración de DIVE, frases puente y pruebas de apoyo. No se integró `takeover_guard.py`: el control existente en `backend/mobile/windows_input.py` es más estricto.
+- Integrado de `feat/spaces-reborn`: diseño y actividad. No se integró «Modo Fluido P6».
+- Pendiente del propietario: cerrar la retención de Gemini, reconectar `axxx3` y decidir la descarga del reconocedor `canary-180m-flash`.
+- Pendiente de prueba: véanse las filas `PARTIAL` y `NOT_TESTED` de la matriz.
+
+## Registro del checkpoint 0.39.1 — conservado
+
 **Fecha:** 2026-12-29
 
 **Rama:** `codex/axx-dive-integration`

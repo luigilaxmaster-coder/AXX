@@ -1,4 +1,80 @@
-# PROJECT INFINITY — checkpoint vigente ULTRA CONVERGENCE 0.39.1
+# PROJECT INFINITY — checkpoint vigente AXX 0.40.0
+
+Fuente integrada en `claude/axx-vertex` y `codex/axx-skyline-final`. Niveles de evidencia: SOURCE, UNIT, FIXTURE, BROWSER_FIXTURE, PROVIDER_REAL, NATIVE, INSTALLED, PHYSICAL. UNKNOWN o BLOCKED nunca es PASS.
+
+## Instalación vigente (2026-12-30)
+
+| Elemento | Valor |
+|---|---|
+| Fuente | `757889caf8b6a0aa1ed4956eb4d216c62ca861bf` |
+| Instalador | `030F85489BECE3F37E5E0977BF4AD4EAA2D514D71C2ECCB67E5A9867D5CBADBC` |
+| `Axx.exe` instalado | `1b9cdaabf95721dfdcdbe1cf59c014baff11912bf13abec22c4dfcd6033b1417` |
+| `axx-backend.exe` instalado | `e5f4926d9807ae7d7858aa974750c2bf503adc7759990f2426cc688e7205ff44` |
+| Archivos instalados = compilados | PASS |
+| Defender | activo, tiempo real, firmas 1.469.20.0, sin amenazas en el instalador |
+| Companion | `validate_companion.py` PASS sobre esta fuente |
+
+## Latencia de LIVE instalado
+
+Voz sintética por un micrófono simulado, PC libre y altavoces a cero. Segundos desde que termina la frase. La frase puente no cuenta como respuesta.
+
+| Etapa | n | p50 | p95 | máximo |
+|---|---|---|---|---|
+| Texto reconocido | 10 | 1,00 | 1,88 | 1,88 |
+| Frase puente | 8 | 1,73 | 2,77 | 2,77 |
+| Primera respuesta útil | 10 | 3,08 | 5,06 | 5,06 |
+
+Con tan pocas muestras el p99 es el máximo. Compilaciones `99c5f595` y `757889ca`; entre ellas no cambia la conversación.
+
+Desde el texto reconocido hasta el efecto comprobado: abrir Calculadora 1,5 y 2,7 s; pulsar un botón tras el «sí» 1,2–1,4 s (4 veces); cerrar Calculadora 0,4 y 0,5 s.
+
+## Matriz
+
+| Función | Estado | Evidencia |
+|---|---|---|
+| Botón AXX LIVE con los ajustes del propietario | PASS_REAL | escucha a los 1,2 s; avisa de que Gemini está bloqueado y sigue en Hybrid; 3/3 frases; se apaga con el mismo botón |
+| LIVE Hybrid con Ollama Cloud | PASS_REAL | grabación de 13 frases, 13 cumplidas; voz sintética por micrófono simulado |
+| REFLEX | PASS_REAL | abrir y cerrar Calculadora, comprobado |
+| Computer Use con permiso por paso | PASS_REAL | 5 × 3 = pulsado y comprobado, cursor de AXX en cada clic |
+| Interrumpir con otra pregunta | PASS_REAL | «No, mejor dime cuál es la capital de Francia» |
+| Cancelar | PASS_REAL | tres seguidas, 25–30 ms; la pregunta siguiente contestó en 3,4 s |
+| Ajustes tras reiniciar | PASS_REAL | modo, perfil PERSONAL y conexiones conservados |
+| Spaces | PASS_REAL | cuatro vistas a 1536×816 sin desbordes, tapados ni errores |
+| AX Connect | PARTIAL | sesión iniciada, catálogo vigente con 9 modelos; inferencia no probada para no gastar la reserva |
+| Gemini Native | BLOCKED | `METER_UNAVAILABLE`: retención de gasto que cierra el propietario |
+| Micrófono y altavoces reales | PARTIAL | 17/18 frases en silencio; 5–6/12 hablando encima de AXX |
+| Conversación larga, arranque frío y carga con Acts en esta compilación | NOT_TESTED | medidos solo en compilaciones anteriores o sin medir |
+| Tomar el control con el ratón real | NOT_TESTED | solo pruebas UNIT |
+| Magic Pen, música, dictado, Code Studio, Design Studio y Companion en esta compilación | NOT_TESTED | sin repetir en la app instalada |
+
+## Otras medidas
+
+| Comprobación | Nivel | Resultado |
+|---|---|---|
+| Reconocimiento, 72 frases cortas con tres voces sintéticas | FIXTURE | exactas 15 → 51; p50 ≈ 950 ms |
+| Ruido tomado como voz | FIXTURE | 78/78 rechazados; 0/288 frases perdidas |
+| `gemma4:31b` conversación | PROVIDER_REAL | 24/24; p50/p95/p99 1610/2657/2781 ms |
+| `deepseek-v4.1-flash` pasos con herramientas | PROVIDER_REAL | 30/32; 1797/3093/7234 ms |
+| `glm-5.3-flash` pasos con herramientas | PROVIDER_REAL | 13/24, no elegido |
+| Afirmar algo que no hizo, contrato real del chat | PROVIDER_REAL | 0 de 24 |
+| Decir la hora cuando la recibe | PROVIDER_REAL | 12/12 |
+| Carga en reposo | INSTALLED | 16,6 → 11,2 peticiones/s; vista web 63 % → 27 % de un núcleo |
+| Editor de código | SOURCE | Monaco 0.57.0 (MIT) desde npm, compilado desde fuente, integridad fijada en el lock; `npm audit` 0. DOMPurify 3.5.0; existe 3.5.2, no introducida |
+
+## Límites conocidos
+
+- Hablar encima de la voz de AXX: la cancelación de eco apaga el principio de la frase. Con altavoces reales se reconocieron 5–6 de 12.
+- Se quitó el filtro de ruido del navegador en LIVE porque dañaba las frases cortas (11/18 con él, 17/18 sin él). El dictado lo conserva.
+- Con audio muy dañado el reconocedor puede devolver un ejemplo de su propia guía. Una segunda lectura lo reducía, pero perdía órdenes reales como «Para»; se retiró.
+- Un botón fuera de la pantalla no se pulsa: AXX pide mover la ventana.
+- Con el chat en «Preguntar», AXX pide un sí por cada botón. Es la autorización de entrada existente; la elige el propietario.
+- Ollama `axxx3` responde HTTP 401 y LIVE la salta. Requiere reconexión del propietario.
+- Gemini Native bloqueado por una retención de gasto sin cerrar; la libera el propietario en LIVE → «Volver a usar Gemini».
+- Fallos anteriores a esta versión: `scripts/test-computer-use.cjs`, `1.AXX/scripts/test-task-memory.cjs`, `test_ambiguous_background_windows_are_not_focused`.
+- Defender activo no equivale a un veredicto de Microsoft: 14 detecciones históricas, 0 activas, revisión `NOT_VERIFIED`.
+- Sin publicar descarga, sin tocar `main` y sin cambio de versión de Android.
+
+## Registro histórico ULTRA CONVERGENCE 0.39.1 — conservado
 
 Este checkpoint consolida el ecosistema universal y extensible sobre `codex/axx-ultra-convergence` (worktree aislado `C:/Users/luigi/.codex/worktrees/axx-ultra-convergence/axx2`, base `882a6cd3` de `codex/axx-dive-integration`). Conserva los registros históricos DIVE y SKYLINE debajo sin modificar `main` ni los demás worktrees.
 
