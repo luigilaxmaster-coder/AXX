@@ -898,7 +898,8 @@
   async function openMicrophone(t) {
     const constraints = {
       audio: {
-        echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1,
+        // The browser's noise suppression eats short words: «sí, dale» was missed half the time on a real microphone.
+        echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1,
         ...(Axx.nativeVoice?.liveDeviceId ? { deviceId: { exact: Axx.nativeVoice.liveDeviceId } } : {})
       },
       video: false
@@ -2129,7 +2130,7 @@
         auto_gain_control: typeof mic.settings.autoGainControl === 'boolean' ? mic.settings.autoGainControl : null,
         device_sample_rate: Number(mic.settings.sampleRate) || 48000,
         device_label: String(mic.track.label || '').slice(0, 160),
-        constraints_applied: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        constraints_applied: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
         double_talk_supported: mic.aec === true
       } : { aec_available: false, mode: 'silent_no_microphone' };
       S.aec = mic?.aec === true;

@@ -2,10 +2,13 @@
 from __future__ import annotations
 import base64
 from dataclasses import dataclass, field
+import difflib
+import functools
 import hashlib
 import importlib.util
 import importlib.abc
 import io
+import itertools
 import json
 import logging
 import math
@@ -17,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import uuid
 
 from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
@@ -57,6 +61,21 @@ ORDERS_CONTEXT = (
 # With that hint a bare noise comes out as an order, but the model scores it as «not speech»: noises >= 0.11, speech <= 0.03 even as loud as the noise.
 # shortcut: measured with the base model only; the other sizes keep VOICE_CONTEXT until they are measured.
 NOISE_LIMIT = .08
+
+
+def _plain(text):
+    return re.sub(r'\W+', ' ', ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if unicodedata.category(c) != 'Mn')).strip()
+
+
+_HINTED = {_plain(part) for part in re.split(r'(?<=[.?])\s+', ORDERS_CONTEXT)}
+
+
+def _copied_hint(text, confidence):
+    """Damaged audio can come back as one of the examples of the hint: «Haz clic en enviar» out of a muffled «Abre la calculadora»."""
+    parts = [_plain(part) for part in re.split(r'(?<=[.?!])\s+', text)]
+    return confidence < -.4 and bool(text) and all(part in _HINTED for part in parts)
+
+
 SPANISH_CORRECTIONS = (
     # Misheard verbs, only where nothing but the order makes sense.
     (re.compile(r'^(\W*)(?:posa|poza|olsa|puesa|pulza|bulsa)(?=\s+(?:el|la|más|menos|igual|por|entre|\d)\b)', re.IGNORECASE), r'\1Pulsa'),
@@ -293,15 +312,23 @@ def worker_main(raw=None):
             req_lang = request.get('language')
             use_es_prompt = (req_lang is None or str(req_lang).startswith('es')) and request['task'] == 'transcribe'
             orders = use_es_prompt and Path(requested_model).name == 'faster-whisper-base'
-            generated,info=model.transcribe(audio,language=req_lang,task=request['task'],
-                beam_size=2 if orders else 1,best_of=1,temperature=(0.0, 0.2),
+            read=functools.partial(model.transcribe,audio,language=req_lang,task=request['task'],
+                best_of=1,temperature=(0.0, 0.2),
                 compression_ratio_threshold=2.2,log_prob_threshold=-1.0,no_speech_threshold=0.55,
-                condition_on_previous_text=False,vad_filter=False,max_new_tokens=224,
+                condition_on_previous_text=False,vad_filter=False,max_new_tokens=224)
+            generated,info=read(beam_size=2 if orders else 1,
                 initial_prompt=ORDERS_CONTEXT if orders else VOICE_CONTEXT if use_es_prompt else None)
+            if orders:
+                generated=[segment for segment in itertools.islice(generated,129) if segment.no_speech_prob <= NOISE_LIMIT]
+                hinted=' '.join(segment.text.strip() for segment in generated)
+                if _copied_hint(hinted,min((segment.avg_logprob for segment in generated),default=0)):
+                    # A second reading without the hint: when it hears something else, he did not say the example.
+                    bare=list(itertools.islice(read(beam_size=1)[0],129))
+                    if difflib.SequenceMatcher(None,_plain(hinted),_plain(' '.join(segment.text for segment in bare))).ratio() < .57:
+                        generated=bare
             segments=[]
             for segment in generated:
                 if len(segments)>=128: raise SpeechError('INVALID_RESPONSE','Too many transcription segments')
-                if orders and segment.no_speech_prob > NOISE_LIMIT: continue
                 seg_text = segment.text.strip()[:4000]
                 if (info.language or req_lang or '').startswith('es'):
                     seg_text = _normalize_spanish_transcript(seg_text)

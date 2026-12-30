@@ -2,13 +2,17 @@ import unittest
 import base64
 import io
 import json
+import math
+import struct
 import tempfile
 import subprocess
 import queue
 import sys
 import threading
 import time
+import wave
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from backend.speech.speech_text import detect_voice_language, prepare_spoken_text, spanish_integer
@@ -315,6 +319,29 @@ class SpokenTextTests(unittest.TestCase):
                     self.assertTrue(result['result']['silence_detected']); self.assertEqual(result['result']['text'], '')
                     self.assertEqual(result['result']['timings_ms']['model_load'], 0)
                     self.assertEqual(result['result']['timings_ms']['inference'], 0)
+
+    def test_an_example_of_the_hint_is_not_taken_as_his_words_when_a_plain_reading_hears_something_else(self):
+        tone = io.BytesIO()
+        with wave.open(tone, 'wb') as wav:
+            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+            wav.writeframes(struct.pack('<16000h', *(int(8000 * math.sin(i / 8)) for i in range(16000))))
+        audio = {'audio_base64': base64.b64encode(tone.getvalue()).decode(), 'mime': 'audio/wav'}
+        for heard, confidence, noise, plain, expected, readings in (
+                ('Haz clic en enviar.', -.6, .015, 'Adiós, adiós.', 'Adiós, adiós.', 2),
+                ('Abre la calculadora.', -.6, .01, 'Habre la calculadora', 'Abre la calculadora.', 2),
+                ('Abre la calculadora.', -.1, .01, 'nada', 'Abre la calculadora.', 1),
+                ('Abre Word y escribe.', -.9, .01, 'nada', 'Abre Word y escribe.', 1),
+                ('Haz clic en enviar.', -.6, .4, 'Gracias.', '', 1)):
+            with self.subTest(heard=heard, confidence=confidence, noise=noise), patch('backend.speech.offline_asr._load_worker_model') as load, \
+                    patch('sys.stdout') as stdout:
+                stdout.buffer = io.BytesIO()
+                row = lambda text, sure, quiet: SimpleNamespace(text=text, avg_logprob=sure, no_speech_prob=quiet, start=0, end=1)
+                read = load.return_value.transcribe
+                read.side_effect = lambda *_a, initial_prompt=None, **_k: (iter([row(heard, confidence, noise) if initial_prompt else row(plain, -1, .4)]),
+                                                                           SimpleNamespace(language='es', language_probability=1.0))
+                code = worker_main(json.dumps({**audio, 'model_path': 'faster-whisper-base', 'language': 'es', 'task': 'transcribe'}).encode())
+                result = json.loads(stdout.buffer.getvalue())
+                self.assertEqual(code, 0, result); self.assertEqual(result['result']['text'], expected); self.assertEqual(read.call_count, readings)
 
     def test_large_memory_payload_remains_cancellable_if_worker_never_reads(self):
         children = []
