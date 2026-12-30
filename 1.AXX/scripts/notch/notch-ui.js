@@ -1256,8 +1256,9 @@
 
       const resultsWrap = createEl('div', 'notch-intent-results', { id: 'notch-intent-results', role: 'listbox', 'aria-label': 'Capacidades compatibles' });
       const candidates = (ctx.intentResults || []).slice(0, 4);
-      const rebuildResults = (items) => {
+      const rebuildResults = (items, answer = '') => {
         resultsWrap.replaceChildren();
+        if (answer) resultsWrap.append(createEl('div', 'notch-title-md', { role: 'status', text: answer }));
         items.slice(0, 4).forEach((item, idx) => {
           const btn = createEl('button', 'notch-intent-item', {
             type: 'button',
@@ -1281,9 +1282,9 @@
           resultsWrap.append(btn);
         });
         input.setAttribute('aria-activedescendant', items.length ? `notch-intent-option-${Math.min(selectedIntentIdx, items.length - 1)}` : '');
-        if (!items.length) resultsWrap.append(createEl('div', 'notch-empty-inline', { text: 'Sin coincidencias exactas. Pulsa Ir para enviarlo a AXX.' }));
+        if (!items.length && !answer) resultsWrap.append(createEl('div', 'notch-empty-inline', { text: 'Sin coincidencias exactas. Pulsa Ir para enviarlo a AXX.' }));
       };
-      rebuildResults(candidates);
+      rebuildResults(candidates, ctx.intentAnswer);
 
       input.addEventListener('input', () => {
         selectedIntentIdx = 0;
@@ -1311,8 +1312,9 @@
         if (!val) return;
         const selected = resultsWrap.querySelectorAll('.notch-intent-item')[selectedIntentIdx];
         if (selected) { selected.click(); return; }
-        handlers.onSubmitIntent?.(val);
+        const answer = handlers.onSubmitIntent?.(val);
         input.value = '';
+        if (answer) rebuildResults([], answer);  // the panel is not redrawn while this field has the focus
       });
       bodyEl.append(resultsWrap);
 

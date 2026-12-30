@@ -220,6 +220,20 @@ function resolveAsset(reqUrl) {
     await page.fill('#notch-intent-input', 'temporizador 5 min');
     await page.click('#notch-intent-submit');
     await page.waitForFunction(() => Axx.app.store.data.timer?.status === 'running');
+    assert.equal(await page.evaluate(() => document.getElementById('panel').hidden), true, 'a timer from the Notch must not open the chat');
+
+    // What AXX answers by itself is seen from the Notch: a short answer right there, a long one in the chat
+    for (const [said, answer] of [['¿Qué hora es ahora?', '^(Son las|Es la) '], ['Oye, ¿a qué estamos hoy?', ' de 20\\d\\d\\.$'], ['calcula 2+2', '= 4$']]) {
+      await page.fill('#notch-intent-input', said);
+      await page.click('#notch-intent-submit');
+      await page.waitForFunction(re => { const t = document.querySelector('#notch-intent-results [role=status]'), r = t?.getBoundingClientRect(); return t && new RegExp(re).test(t.textContent) && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }, answer, { timeout: 5000 });
+    }
+    if (process.env.NOTCH_SHOTS) await page.screenshot({ path: path.join(process.env.NOTCH_SHOTS, 'notch-answer.png') });
+    await page.fill('#notch-intent-input', 'ayuda');
+    await page.click('#notch-intent-submit');
+    await page.waitForFunction(() => { const l = document.getElementById('chat-log'); return !document.getElementById('panel').hidden && l.clientHeight > 0 && /Herramientas que funcionan sin IA/.test(l.textContent) && l.scrollHeight - l.clientHeight - l.scrollTop < 60; }, null, { timeout: 5000 });
+    if (process.env.NOTCH_SHOTS) await page.screenshot({ path: path.join(process.env.NOTCH_SHOTS, 'notch-long.png') });
+    await page.evaluate(() => Axx.app.closePanel());
 
     // Collapse back to compact via Escape key and confirm real timer metric stays visible
     await page.locator('#axx-notch-shell').press('Escape');

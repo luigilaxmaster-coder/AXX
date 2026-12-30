@@ -34,7 +34,7 @@
     let portalItems = [];
     let offlineQueue = [];
     let recentIntents = [];
-    let intentQuery = '';
+    let intentQuery = '', intentAnswer = '';  // what AXX answered by itself to the last thing sent from the Notch, until he types again
     let telemetryCache = null;
     let telemetryPending = false, telemetryError = '', portalReceipt = '';
     let approachPull = 0;
@@ -743,6 +743,7 @@
         portalItems,
         offlineQueue,
         intentQuery,
+        intentAnswer,
         intentCategory,
         intentResults: buildIntentCandidates(intentQuery, intentCategory),
         pinnedActivityId: state.pinnedActivityId || prefs.pinnedActivityId || null,
@@ -896,11 +897,16 @@
         let reply, source = 'local';
         try { reply = c.runLocal(parsed); } catch (e) { reply = c.error(e); source = 'error'; }
         c.message('user', raw, 'local'); c.message('assistant', reply, source);
-        c.renderChat(); c.save(); c.speakReply(reply);
-        // The Notch already shows a running timer in its compact form; everything else is read in the conversation.
-        if (source === 'error' || !['timer', 'pause', 'resume', 'cancel'].includes(parsed.type)) dispatch({ type: 'SET_CONTENT_MODE', content: 'orbit', size: 'expanded' });
+        // The Notch already shows a timer, closed or open, so it opens nothing.
+        const timer = source !== 'error' && ['timer', 'pause', 'resume', 'cancel'].includes(parsed.type), long = !timer && reply.length > 160;
+        intentQuery = ''; intentAnswer = long ? '' : reply;
+        if (long) {
+          dispatch({ type: 'OPEN_STAGE', content: 'chat' }); syncStagePanel(true, 'chat');
+          c.setChatScroll20(true); requestAnimationFrame(() => c.scrollChat());  // it opens on this answer
+        } else if (!timer) dispatch({ type: 'SET_CONTENT_MODE', content: 'intent', size: 'expanded' });
+        c.renderChat(); c.save();
         stepProjections();
-        return;
+        return intentAnswer;
       }
       // Safe Offline Queue: preserve intent/chat draft when backend is disconnected without auto-replay
       if (Axx.isNative?.() && Axx.desktop && !Axx.desktop.ready && !Axx.companion?.brain?.connected) {
@@ -1084,7 +1090,7 @@
         stepProjections();
       },
       onIntentQueryChange(q, rebuildCb, cat) {
-        intentQuery = q;
+        intentQuery = q; intentAnswer = '';
         if (typeof cat === 'string') intentCategory = cat;
         rebuildCb?.(buildIntentCandidates(q, intentCategory));
       },
