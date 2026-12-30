@@ -989,6 +989,13 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     assert.equal(await page.evaluate(() => document.body.classList.contains('avatar-hidden')), false);
     assert.equal(await page.locator('#restore').isHidden(), true);
     results.push('A native summon event restores the hidden avatar');
+    const recentred = await page.evaluate(() => window.__contractCalls.filter(c => JSON.stringify(c).includes('recenter')).length);
+    await page.evaluate(() => { Axx.companion.openFeature('studio'); });
+    await page.locator('#view-appearance').waitFor({ state: 'visible' });
+    // The real window answers «recenter» by folding every panel, so this access must not ask for it.
+    assert.equal(await page.evaluate(() => window.__contractCalls.filter(c => JSON.stringify(c).includes('recenter')).length), recentred);
+    await page.evaluate(() => { Axx.companion.setMode('companion'); Axx.resident.fold(); });
+    results.push('Estudio 3D keeps its panel open');
     await page.evaluate(() => localStorage.setItem('contract.restore-conflict', '1'));
     await page.reload();
     await page.waitForFunction(() => window.Axx?.desktop?.ready && Axx.chatWorkspace?.ready);

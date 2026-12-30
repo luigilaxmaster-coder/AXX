@@ -227,6 +227,15 @@ fn native_status(app: AppHandle, state: State<HostState>) -> NativeStatusRespons
     }
 }
 
+/// The warning a person reads when Windows refuses a global shortcut; the code goes to the log.
+#[cfg(windows)]
+fn shortcut_taken(keys: &str, instead: &str) -> String {
+    let error = std::io::Error::last_os_error();
+    log::warn!("Global shortcut {keys} unavailable: {error}");
+    let why = if error.raw_os_error() == Some(1409) { "ya lo usa otro programa" } else { "no está disponible ahora" };
+    format!("{keys} {why}. {instead}")
+}
+
 /// Startup evidence contains no token, request body, or conversation data.
 pub fn write_runtime_snapshot(app: &AppHandle) {
     let state = app.state::<HostState>();
@@ -1443,10 +1452,7 @@ fn start_global_hotkey_thread(app: AppHandle) {
                 0x41,
             ) == 0
             {
-                *app.state::<HostState>().shortcut_error.lock().unwrap() = Some(format!(
-                    "Alt+Shift+A unavailable: {}",
-                    std::io::Error::last_os_error()
-                ));
+                *app.state::<HostState>().shortcut_error.lock().unwrap() = Some(shortcut_taken("Alt+Mayús+A", "Llama a AXX desde su icono junto al reloj."));
             }
             if hook.is_null() {
                 log::warn!(
@@ -1455,7 +1461,7 @@ fn start_global_hotkey_thread(app: AppHandle) {
                 );
             }
             if RegisterHotKey(std::ptr::null_mut(), 1003, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x20) == 0 {
-                *app.state::<HostState>().restore_shortcut_error.lock().unwrap() = Some(format!("Ctrl+Alt+Espacio no disponible: {}. Use Alt+Mayús+A o la bandeja de Axx.", std::io::Error::last_os_error()));
+                *app.state::<HostState>().restore_shortcut_error.lock().unwrap() = Some(shortcut_taken("Ctrl+Alt+Espacio", "Usa Alt+Mayús+A o el icono de AXX junto al reloj."));
             } else {
                 app.state::<HostState>().restore_shortcut_available.store(true, Ordering::Relaxed);
             }

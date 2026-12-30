@@ -1195,12 +1195,14 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/code/v1/git/status':
             root = self.rt.code_projects.get_project_root(query.get('project_id', [''])[0])
+            from backend.code_studio.git_workspace import NO_COMMITS
             try:
-                dirty, head = self.rt.code_git.detect_dirty_files(root), self.rt.code_git.get_head_commit(root)
-            except RuntimeError as exc:
-                if 'not a git repository' not in str(exc):
+                head = self.rt.code_git.get_head_commit(root)
+            except ValueError as exc:
+                if str(exc) != NO_COMMITS:
                     raise
-                raise ValueError('Esta carpeta no es un repositorio Git. Abre un proyecto Git o inicialízalo con «git init».') from exc
+                head = 'todavía sin commits'
+            dirty = self.rt.code_git.detect_dirty_files(root)
             self.handler._send_json(200, {'dirty_files': dirty, 'head': head})
             return True
         if path == '/axx-api/code/v1/lsp/status':

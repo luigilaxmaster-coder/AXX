@@ -893,6 +893,12 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             self._speech_error(exc)
         except ValueError as exc:
             self._send_json(400, {'error': {'code': 'INVALID_REQUEST', 'message': str(exc)}})
+        except LookupError as exc:
+            if type(exc) is not LookupError:  # KeyError and IndexError are defects, not «no existe»
+                LOG.exception('GET endpoint failed')
+                self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local state operation failed'}})
+                return
+            self._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
         except Exception:
             LOG.exception('GET endpoint failed')
             self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local state operation failed'}})

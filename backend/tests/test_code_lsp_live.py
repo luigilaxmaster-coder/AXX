@@ -33,6 +33,21 @@ class LiveLspTests(unittest.TestCase):
         self.assertEqual(code, 400, body)
         self.assertIn('no es un repositorio Git', body['error']['message'])
 
+    def test_an_unknown_project_is_a_clear_404(self):
+        for route in ('git/status', 'directory', 'drafts'):
+            code, body = self.srv.api.request('GET', f'/axx-api/code/v1/{route}?project_id=nope')
+            self.assertEqual(code, 404, body)
+            self.assertIn('no está abierto', body['error']['message'])
+
+    def test_git_status_on_a_new_repository_lists_its_files_and_asks_for_a_first_commit(self):
+        root = self.srv.rt.code_projects.get_project_root('proj')
+        subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+        code, body = self.srv.api.request('GET', '/axx-api/code/v1/git/status?project_id=proj')
+        self.assertEqual((code, body['head']), (200, 'todavía sin commits'))
+        self.assertTrue(body['dirty_files'])
+        with self.assertRaisesRegex(ValueError, 'primer commit'):
+            self.srv.rt.code_git.get_head_commit(root)
+
     def test_concurrent_cold_requests_share_one_process(self):
         self.lsp.commands['pyright-langserver'] = FIXTURE
         with ThreadPoolExecutor(max_workers=4) as pool:

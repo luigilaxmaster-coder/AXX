@@ -285,7 +285,7 @@ class CodeProjectService:
                 (project_id,),
             ).fetchone()
             if not row:
-                raise LookupError(f'Project not registered: {project_id}')
+                raise LookupError('Este proyecto no está abierto en Code Studio. Ábrelo de nuevo.')
             return Path(row['project_root_ref']).resolve()
 
     @staticmethod

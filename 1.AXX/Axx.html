@@ -7353,7 +7353,7 @@ var Axx;
         } this.positionPanel(); this.clampDock(); this.paintDock(); }
         center(announce = true) { const mobile = innerWidth < 761; this.setSize(mobile ? Math.min(290, innerWidth * .80) : Math.min(570, innerHeight * .63)); this.follower.go(mobile ? innerWidth * .52 : innerWidth * .64, mobile ? 430 : innerHeight * .50, innerWidth, innerHeight, this.size * .30); this.follower.snap(); this.paintStage(); this.dockFrozen = false; if (announce)
             this.app.toast('Presencia centrada.'); }
-        setMode(mode, save = true) { this.data.prefs.mode = mode; document.body.classList.toggle('companion-mode', mode === 'companion'); document.body.classList.toggle('studio-mode', mode === 'studio'); node('mode-toggle').setAttribute('aria-pressed', String(mode === 'studio')); node('mode-toggle').textContent = mode === 'studio' ? 'Volver a presencia ↙' : 'Estudio 3D ↗'; this.app.renderer.setStudio({ floor: mode === 'studio' }); this.center(false); if (save)
+        setMode(mode, save = true) { this.data.prefs.mode = mode; document.body.classList.toggle('companion-mode', mode === 'companion'); document.body.classList.toggle('studio-mode', mode === 'studio'); node('mode-toggle').setAttribute('aria-pressed', String(mode === 'studio')); node('mode-toggle').textContent = mode === 'studio' ? 'Volver a presencia ↙' : 'Estudio 3D ↗'; this.app.renderer.setStudio({ floor: mode === 'studio' }); if (mode !== 'studio' || !Axx.resident) this.center(false); /* going home folds the panel this access opens */ if (save)
             this.save(); }
         summon(open = true) {
             this.app.setVisible(true);
@@ -18328,7 +18328,7 @@ var Axx;
             Axx.home18.position = Axx.home18.layout = () => {};
             for (const name of ['moveTo', 'moveHome', 'moveForPanel', 'compactCenter', 'centerOrbit']) Axx.orbit[name] = () => {};
             Axx.orbit.layout = Axx.flow.layout = Axx.organic.layout = () => this.schedule();
-            Axx.actions.layout = () => { Axx.app.renderer.setPreview20(!!Axx.app.appearancePreview || (!document.getElementById('panel').hidden && c.dock.selected === 'appearance')); this.schedule(); };
+            Axx.actions.layout = () => { Axx.app.renderer.setPreview20(!!Axx.app.appearancePreview || (!document.getElementById('panel').hidden && ['appearance', 'studio'].includes(c.dock.selected))); this.schedule(); };
             const after = Axx.app.renderer.onFrame;
             Axx.app.renderer.onFrame = dt => { after?.(dt); this.paintBody(); this.activity(); };
             this.bindDrag();

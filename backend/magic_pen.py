@@ -26,7 +26,7 @@ from backend.spatial.visual_intelligence import (GENERATION_CONTRACT, PATCH_EXTE
     QUALITY_CONTRACT, structural_audit, validate_quality_review, plan_hash, project_scene_document, quality_manifest)
 from backend.spatial.assembly_generation import (DESIGN_CONTRACT, ASSEMBLY_CONTRACT, should_decompose, validate_design,
     subsystem_contract, normalize_subsystem_ids, validate_subsystem, compose_assembly)
-from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays
+from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays, prune_unbuilt_connections
 from backend.inference.provider_settings import anthropic_efforts
 from backend.guide_plan import GUIDE_CONTRACT, NEEDS_READING, evaluate, prompt_controls, resolve, snapshot as control_snapshot, validate_guide
 
@@ -2006,6 +2006,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                         parsed = normalize_model_object_ids(parsed)
                         parsed = expand_components(parsed, self.shapes)  # catalog references become real parts before validation
                         parsed, dropped_overlays = prune_invalid_overlays(parsed) if not base_plan else (parsed, [])
+                        if attempts and not base_plan:  # the model already had its chance to add the missing part
+                            parsed, unbuilt = prune_unbuilt_connections(parsed)
+                            dropped_overlays += unbuilt
                         try:
                             drew_overlaps = bool(parsed.get('diagram')) and diagram_overlaps(parsed['diagram']['nodes'])
                         except (KeyError, TypeError, IndexError):

@@ -813,6 +813,28 @@ def prune_invalid_overlays(plan):
     return result, notes
 
 
+def prune_unbuilt_connections(plan):
+    """After the one repair: a connection that names a part the model never built has nothing to draw, so it is left out and reported.
+
+    Returns (plan, notes). Every connection between real parts stays strictly validated.
+    """
+    scene = plan.get('scene') if isinstance(plan, dict) else None
+    if not isinstance(scene, dict) or not isinstance(scene.get('connections'), list) or not isinstance(scene.get('objects'), list):
+        return plan, []
+    ids = [o.get('id') for o in scene['objects'] if isinstance(o, dict)]
+    kept, notes = [], []
+    for c in scene['connections']:
+        parts = [c.get('object_id'), *(c[k].get('object_id') for k in ('from', 'to') if isinstance(c.get(k), dict))] if isinstance(c, dict) else []
+        missing = next((p for p in parts if isinstance(p, str) and p not in ids), None)
+        if missing is None:
+            kept.append(c)
+        else:
+            notes.append(f'Falta la conexión «{str(c.get("id"))[:40]}»: el modelo no dibujó la pieza {missing[:20]}. Pídele que la añada.')
+    if not notes:
+        return plan, []
+    return {**plan, 'scene': {**{k: v for k, v in scene.items() if k != 'connections'}, **({'connections': kept} if kept else {})}}, notes
+
+
 def _fit_part(part):
     """Catalog parts may fall outside the validator's ranges after scaling; clamp like the model-output normalizer does."""
     part['size'] = [round(max(.05, min(10., v)), 4) for v in part['size']]
