@@ -8,7 +8,7 @@ import copy
 import heapq
 import math
 import re
-from backend.presentation_plan import PlanError, _closed, _vector, _rotation_matrix
+from backend.presentation_plan import PlanError, UnbuiltConnection, _closed, _vector, _rotation_matrix
 
 
 def local_to_world(obj, point):
@@ -112,7 +112,7 @@ def resolve_connections(raw, objects):
         if not isinstance(name, str) or not 1 <= len(name) <= 80 or name in names:
             raise PlanError(f'La conexión {str(name)[:80]} necesita un id propio y único.')
         if not isinstance(oid, str) or oid not in by_id:
-            raise PlanError(f'La conexión {name} recorre la pieza {str(oid)[:20]}, que no está en objects: añade ese tubo a objects (procedural, op sweep) o quita la conexión.')
+            raise UnbuiltConnection(f'La conexión {name} recorre la pieza {str(oid)[:20]}, que no está en objects: añade ese tubo a objects (procedural, op sweep) o quita la conexión.', name, str(oid))
         if oid in routed:
             raise PlanError(f'La pieza {oid} ya lleva otra conexión: crea en objects un tubo distinto para {name}, o quita esa conexión.')
         obj = by_id[oid]
@@ -128,7 +128,7 @@ def resolve_connections(raw, objects):
             ep = c[key]
             _closed(ep, ('object_id', 'anchor'), ('connector_type',), name='connection endpoint')
             if ep['object_id'] not in by_id:
-                raise PlanError(f"Extremo de conexión inexistente: {name[:80]} → {str(ep['object_id'])[:20]}.")
+                raise UnbuiltConnection(f"Extremo de conexión inexistente: {name[:80]} → {str(ep['object_id'])[:20]}.", name, str(ep['object_id']))
             anchor = _vector(ep['anchor'], 'connector anchor', -20, 20)
             if 'connector_type' in ep and (not isinstance(ep['connector_type'], str) or not 1 <= len(ep['connector_type']) <= 80):
                 raise PlanError('Tipo de conector inválido.')

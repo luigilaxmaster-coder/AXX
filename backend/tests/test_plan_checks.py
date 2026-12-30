@@ -83,24 +83,6 @@ class OverlayPruningTests(unittest.TestCase):
         self.assertEqual(prune_invalid_overlays(clean), (clean, []))
 
 
-class UnbuiltConnectionTests(unittest.TestCase):
-    def test_a_connection_to_a_part_that_was_never_built_is_left_out_and_reported(self):
-        from backend.presentation_plan import prune_unbuilt_connections
-        def link(ident, pipe, end='o2'):
-            return {'id': ident, 'object_id': pipe, 'from': {'object_id': 'o1', 'anchor': [0, 0, 0]}, 'to': {'object_id': end, 'anchor': [0, 0, 0]}, 'radius': .1}
-        p = {'title': 'T', 'scene': {'objects': [{'id': 'o1'}, {'id': 'o2'}, {'id': 'o3'}], 'connections': [link('good', 'o3'), link('no-pipe', 'o5'), link('no-end', 'o3', 'o9')]}}
-        before = copy.deepcopy(p)
-        pruned, notes = prune_unbuilt_connections(p)
-        self.assertEqual(p, before)
-        self.assertEqual([c['id'] for c in pruned['scene']['connections']], ['good'])
-        self.assertEqual(len(notes), 2)
-        self.assertIn('o5', notes[0])
-        p['scene']['connections'] = [link('no-pipe', 'o5')]
-        self.assertNotIn('connections', prune_unbuilt_connections(p)[0]['scene'])
-        for other in ({}, None, {'scene': {'objects': []}}, {'scene': {'objects': [], 'connections': [None, {'id': 'x', 'object_id': 7}]}}):
-            self.assertEqual(prune_unbuilt_connections(other), (other, []))  # malformed ones are left for the strict validator
-
-
 class PlanCheckTests(unittest.TestCase):
     def test_repeated_part_counts_are_compared_with_step_one(self):
         wrong = scene(obj('o1', 'Tornillo A', 0), obj('o2', 'Tornillo B', 1), s1='Se ven cuatro tornillos sujetando la tapa.')

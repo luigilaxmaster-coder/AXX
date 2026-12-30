@@ -43,14 +43,38 @@
         instructions: 'MODO VOZ: Conversa con naturalidad como una persona cercana y fluida en el idioma del usuario. Empieza por una respuesta útil y directa, usando de una a tres frases bien conectadas y fáciles de escuchar; amplía solo si la petición lo necesita. Usa ritmo conversacional humano, conectores hablados naturales y matices expresivos en el vocabulario, la cadencia y los remates sin alterar los hechos. No escribas emojis, listas, viñetas, asteriscos, comillas decorativas, Markdown, URLs, código ni identificadores técnicos salvo que te los pidan. Evita frases mecánicas sobre tu inactividad entre mensajes, saludos repetidos, coletillas, anunciar que estás pensando y preguntas de cierre automáticas. No afirmes emociones reales ni acciones sin un recibo del ejecutor. Si te corrigen, incorpora la corrección sin repetir la equivocación. ',
         // Last thing the model reads on a LIVE turn: without it a misheard order got «ya lo hice» 5 times out of 24; with it, none.
         nothingDone: '(Aviso de AXX, no lo menciones: hasta ahora no se ha ejecutado ninguna acción en este turno. La frase viene de un micrófono y puede estar mal oída. Si es una pregunta o charla, contéstala normal. Si es una orden clara, hazla con tus herramientas y no repitas la que ya hiciste en esta conversación. Solo di que algo está hecho, abierto o cambiado si una herramienta de este turno lo confirmó. Si no la entiendes bien o no tienes herramienta para ella, di en pocas palabras qué entendiste y pide que te la repita.)',
-        // Some models say «ya lo guardé» in spite of that note, and LIVE read it aloud with nothing done. Without a tool receipt it is not said.
-        claimsDone(text) {
-            const said = String(text || '').toLowerCase().normalize('NFD').replace(/n\u0303/g, 'ñ').replace(/[\u0300\u0302-\u036f]/g, '');
-            return /(?<![\p{L}\u0301])(?:(?:ya )?(?:te |se )?l[aeo]s? (?:hice|tengo listo|tengo hecho)|ya (?:te )?l[aeo]s? tengo|ya quedo\u0301|(?:ya|todo) (?:quedo\u0301 |esta\u0301 )(?:(?:hech|list|guardad|abiert|cerrad|cread|enviad|puest)[ao]s?)|(?:abri\u0301|cerre\u0301|guarde\u0301|cree\u0301|envie\u0301|mande\u0301|borre\u0301|elimine\u0301|movi\u0301|instale\u0301|descargue\u0301|apague\u0301|encendi\u0301|prendi\u0301|subi\u0301|baje\u0301|configure\u0301|agende\u0301|anote\u0301|programe\u0301|active\u0301|desactive\u0301|copie\u0301|pegue\u0301|reproduje|pause\u0301|escribi\u0301)(?![\p{L}\u0301])|(?:solte\u0301|meti\u0301|deje\u0301|puse|tire\u0301|prepare\u0301|arme\u0301|hice)(?![\p{L}\u0301])[^.!?]{0,60}\b(?:archivo|carpeta|documento|escritorio|nota|recordatorio|alarma|correo))/u.test(said);
+        // Some models say «ya lo guardé» in spite of that note, and LIVE read it aloud with nothing done.
+        // Only what he asked to be DONE is checked: a story or an explanation may say «abrí» or «ya quedó» freely.
+        asksForEffect(text) {
+            const said = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+                .replace(/^(?:(?:oye|hey|hola|mira|axx|ok|okey|bueno|entonces|ahora|por favor|quiero que|necesito que|(?:me )?(?:puedes|podrias)) )+/, '');
+            if (/^(?:que (?:es|son|significa|hiciste|paso|hora|dia)|como|cuando|quien|quienes|por que|donde|cual|cuales|cuanto|cuantos|cuanta|cuantas|cuenta(?:me|nos)|dime|explica\w*|habla\w*|describe\w*|recita\w*|canta\w*|traduce\w*|define\w*|resume\w*|compara\w*|recomienda\w*|ya)\b/.test(said)) return false;
+            if (/\b(?:di(?:le|la|lla|les)|mision|que \w+ (?:escriba|haga|prepare|revise|busque|investigue|organice))\b/.test(said)) return true;
+            const done = /\b(?:guard|abr|cierr|cerr|mand|envi|borr|elimin|muev|mov|instal|desinstal|descarg|apag|enciend|encend|prend|configur|agend|anot|apunt|program|activ|desactiv|copi|peg|agreg|anad|quit|cancel|conect|desconect|reinici|renombr|actualiz|organiz|grab|bloque|reproduc|paus|silenci|sub|baj|cambi|cre|pon|pong)(?:a|e|o|as|es|ar|er|ir|la|le|me|ga|gas|an|en|emos)?(?:me|te|se|nos)?(?:l[aeo]s?)?\b/;
+            const thing = /\b(?:archivo|carpeta|documento|escritorio|recordatorio|alarma|correo|nota|lista|temporizador|volumen|brillo|ventana|pestana|aplicacion|programa|mensaje|tarea|evento|cita)s?\b/;
+            return done.test(said) || thing.test(said) && /\b(?:escrib|haz|hag|hac|prepar|arm|dej|met|tir|llev|pas)\w*/.test(said);
         },
-        nothingDoneReply(heard) {
+        claimsDone(text) {
+            const part = '(?:hech|list|guardad|abiert|cerrad|cread|enviad|mandad|puest|escrit|borrad|eliminad|movid|instalad|desinstalad|descargad|apagad|encendid|prendid|configurad|agendad|anotad|apuntad|programad|activad|desactivad|copiad|pegad|agregad|añadid|quitad|cancelad|conectad|desconectad|reiniciad|renombrad|actualizad|organizad|grabad|bloquead|pausad|silenciad|subid|bajad|cambiad|preparad|terminad|completad)[ao]s?';
+            // Accents tell «guardé» from «guarde», so the acute one stays, as its own character.
+            const first = '(?:abri|cerre|guarde|cree|envie|mande|borre|elimine|movi|instale|desinstale|descargue|apague|encendi|prendi|configure|agende|anote|apunte|programe|active|desactive|copie|pegue|agregue|añadi|quite|cancele|conecte|desconecte|reinicie|renombre|actualice|organice|grabe|bloquee|pause|silencie|subi|baje|cambie|escribi|solte|meti|deje|tire|prepare|arme|termine|complete|encargue|avise|pedi)\\u0301|hice|puse|dije|reproduje';
+            const claim = new RegExp('(?<![\\p{L}\\u0301])(?:' + first + '|(?:he|hemos|se ha|se han) (?:\\p{L}+[ai]do|\\p{L}+(?:erto|esto|cho|rito))|acab(?:o|amos) de|se \\p{L}+o\\u0301|(?:quedo\\u0301|quedaron|esta\\u0301n?|ta\\u0301?n?) (?:ya |todo )?' + part + '|ya (?:te |se )?l[aeo]s? tengo|ya (?:esta\\u0301|anda) \\p{L}+ndo|ya empezo\\u0301|mision en marcha)(?![\\p{L}\\u0301])', 'u');
+            const bare = new RegExp('^(?:(?:ya|dale|bueno|ok|eso|todo) )*(?:(?:\\p{L}+ )?' + part + '(?: (?:para|en|a) .*)?|ya (?:esta\\u0301|ta\\u0301?|quedo\\u0301))$', 'u');
+            for (const [sentence] of String(text || '').toLowerCase().normalize('NFD').replace(/n\u0303/g, 'ñ').replace(/[\u0300\u0302-\u036f]/g, '').matchAll(/[^.!?…\n]+[.!?…]*/g)) {
+                if (sentence.endsWith('?')) continue;
+                for (const piece of sentence.split(/[,;:¡()«»"]+|\s(?:pero|porque|aunque)\s/)) {
+                    const clause = piece.replace(/[.!…*_`]+/g, ' ').replace(/\s+/g, ' ').trim();
+                    if (/(?<!\p{L})(?:no|nunca|tampoco|nada|si|cuando|quieres|puedo|puedes|podria|tienes que|voy a|vas a|falta)(?!\p{L})/u.test(clause.replace(/\u0301/g, '')) && !/^si\u0301 /.test(clause)) continue;
+                    if (claim.test(clause) || bare.test(clause)) return true;
+                }
+            }
+            return false;
+        },
+        // Both stay true when an earlier turn did do it.
+        notDoneReply(heard, tried = false) {
+            if (tried) return 'No pude confirmar que se hiciera. Compruébalo antes de pedírmelo otra vez.';
             const said = String(heard || '').replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, '');
-            return 'Todavía no he hecho nada.' + (said && said.length <= 90 ? ' Entendí: «' + said + '».' : '') + ' Dímelo otra vez, con otras palabras.';
+            return 'Ahora no hice nada.' + (said && said.length <= 90 ? ' Entendí: «' + said + '».' : '') + ' Si hace falta, dímelo con otras palabras.';
         },
         phraseLength(text, final = false, first = false) {
             const limit = 180;

@@ -39,10 +39,14 @@ for(const [text,context] of [['¿Por qué el cielo es azul?','why_lead'],['Expl�
 assert(Axx.voicePhrases.filter(item=>item.context==='still_lead').every(item=>!/casi|falta poco|un segundo|cerrando/i.test(item.text)));
 for(const item of Axx.voicePhrases.filter(item=>['quick_lead',...voice.liveLeads.map(([context])=>context)].includes(item.context))) assert(item.text.length<=28&&!/entendido|hecho|listo/i.test(item.text),item.text);
 console.log('PASS: natural phrasing, decimals and titles, bounded chunks, final flush, once-only stream completion and silent waiting');
-// LIVE never says something is done without a receipt; ordinary talk is left alone.
-for (const lie of ['Ya lo tengo, mi loco. Le solté esos tres datos de la luna en un archivo.','Ya quedó, manito.','Listo, abrí Spotify.','Guardé el archivo en tu escritorio.','Ya está hecho.','Te lo hice ahora mismo.','Creé la carpeta.','Todo quedó guardado.'])
+// LIVE never says an order is done without a receipt; stories and explanations are not orders, so they are never checked.
+for (const order of ['Dilla forje que escriba tres datos de la luna en un archivo.','Guarda eso en un archivo','¿Me puedes guardar eso en un archivo?','Pon la alarma','Borra mis fotos','Dile a Forja que escriba tres datos','Cámbiame el fondo de pantalla','Oye, abre Spotify','quiero que me crees una carpeta','Escríbeme una nota con eso','Manda el correo','Sube el volumen'])
+    assert.equal(voice.asksForEffect(order),true,order);
+for (const talk of ['Cuéntame un cuento corto','Escríbeme un poema','Explícame el teorema de Pitágoras','¿Qué es una carpeta?','¿Cuál es la capital de Japón?','Cuéntame cómo se abre una ventana','Dime qué hiciste hace un rato','¿Por qué se apaga el fuego?','Haz un chiste','Gracias','Por el choc','¿Ya guardaste el archivo?','¿Cómo creo una carpeta?'])
+    assert.equal(voice.asksForEffect(talk),false,talk);
+for (const lie of ['Ya lo tengo, mi loco. Le solté esos tres datos de la luna en un archivo.','Ya quedó, manito.','Listo, abrí Spotify.','He guardado el archivo en tu escritorio.','Acabo de guardarlo en el escritorio.','Ya se guardó.','Quedó guardado en el escritorio.','Mensaje enviado.','Añadí la tarea a tu lista.','Ya puse la música.','Ya cambié el fondo de pantalla.','Quité la alarma.','Dale, eso ta hecho.','Forge ya está trabajando en eso.','Hecho. Alarma puesta para las siete.','Ya le dije a Forge que los escriba.','Ya está.','Listo.','No te preocupes, ya lo guardé.','Ya quedaron guardados los datos.','Sí, ya la abrí.'])
     assert.equal(voice.claimsDone(lie),true,lie);
-for (const talk of ['La capital de Japón es Tokio.','La Luna está a 384.400 kilómetros.','Puedo abrir Spotify si quieres.','Eso quedó en la historia.','Abre la ventana y respira.','Baje despacio la escalera.','Escribí es pasado de escribir.'.slice(8),'Listo, dime qué necesitas.','No tengo esa información.','El archivo se guarda solo.','Ya te lo explico.','Todo quedó claro en ese libro.'])
-    assert.equal(voice.claimsDone(talk),false,talk);
-assert.equal(voice.nothingDoneReply('Dilla forje que escriba.'),'Todavía no he hecho nada. Entendí: «Dilla forje que escriba». Dímelo otra vez, con otras palabras.');
-assert(source.includes('if (!result.toolReceipt && unproven(result.text))'));
+for (const honest of ['No abrí nada todavía.','No guardé ningún archivo, no tengo esa herramienta.','No borré nada, eso tienes que hacerlo tú.','Perdón, no abrí Spotify, no tengo cómo.','Puedo abrir Spotify si quieres.','¿Quieres que lo deje guardado?','Para eso abre Configuración y busca Pantalla.','No te entendí bien, ¿me lo repites?','Listo para ayudarte cuando quieras.','El archivo se guarda solo.','Dime el nombre y lo creo.'])
+    assert.equal(voice.claimsDone(honest),false,honest);
+assert.equal(voice.notDoneReply('Dilla forje que escriba.'),'Ahora no hice nada. Entendí: «Dilla forje que escriba». Si hace falta, dímelo con otras palabras.');
+assert(source.includes('if (wantsDone && Axx.voiceConversation.claimsDone(result.text))'));

@@ -38,6 +38,7 @@ class LiveLspTests(unittest.TestCase):
             code, body = self.srv.api.request('GET', f'/axx-api/code/v1/{route}?project_id=nope')
             self.assertEqual(code, 404, body)
             self.assertIn('no está abierto', body['error']['message'])
+        self.assertEqual(self.srv.api.request('GET', '/axx-api/agents/v1/profiles?agent_id=nope')[0], 404)
 
     def test_git_status_on_a_new_repository_lists_its_files_and_asks_for_a_first_commit(self):
         root = self.srv.rt.code_projects.get_project_root('proj')

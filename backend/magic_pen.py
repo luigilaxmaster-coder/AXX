@@ -26,7 +26,7 @@ from backend.spatial.visual_intelligence import (GENERATION_CONTRACT, PATCH_EXTE
     QUALITY_CONTRACT, structural_audit, validate_quality_review, plan_hash, project_scene_document, quality_manifest)
 from backend.spatial.assembly_generation import (DESIGN_CONTRACT, ASSEMBLY_CONTRACT, should_decompose, validate_design,
     subsystem_contract, normalize_subsystem_ids, validate_subsystem, compose_assembly)
-from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays, prune_unbuilt_connections
+from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays, keep_what_was_built
 from backend.inference.provider_settings import anthropic_efforts
 from backend.guide_plan import GUIDE_CONTRACT, NEEDS_READING, evaluate, prompt_controls, resolve, snapshot as control_snapshot, validate_guide
 
@@ -1432,7 +1432,10 @@ class MagicPenService:
                 cached = json.loads(cache_path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             pass
+        last_try = {'now': False}
+
         def stage(name, contract, prompt, validator, tokens):
+            last_try['now'] = False
             # Recover a complete model answer that failed an older validator,
             # only for identical inputs and the same model-designed decomposition.
             # No geometry is authored or selected by topic in this recovery path.
@@ -1508,6 +1511,7 @@ class MagicPenService:
                     parsed = parse_json(text)
                     if isinstance(parsed, dict) and set(parsed) == {'plan_json'}:
                         parsed = parse_json(parsed['plan_json'])
+                    last_try['now'] = attempt == last
                     value = validator(parsed)
                     receipts.append({'stage': name, 'response_sha256': hashlib.sha256(text.encode()).hexdigest(),
                                      'provider': chosen['name'], 'model': chosen['model'], 'repairs': attempt})
@@ -1592,8 +1596,14 @@ class MagicPenService:
                 validated_source = {}
                 def validate_and_capture(raw, i=index, subsystem_spec=subsystem):
                     raw = normalize_subsystem_ids(raw, i, [o for scene in built for o in scene['objects']])
-                    validated = validate_subsystem(raw, design, subsystem_spec, i, part_budget, require_bindings=True,
-                                                   previous=[o for scene in built for o in scene['objects']])
+                    def check(source):
+                        return validate_subsystem(source, design, subsystem_spec, i, part_budget, require_bindings=True,
+                                                  previous=[o for scene in built for o in scene['objects']])
+                    if last_try['now']:
+                        validated, raw, unbuilt = keep_what_was_built(raw, check)
+                        job.setdefault('unbuilt_connections', []).extend(unbuilt)
+                    else:
+                        validated = check(raw)
                     validated_source['raw'] = copy.deepcopy(raw)
                     return validated
                 built.append(stage(f'part{index+1}', subsystem_contract(index, part_budget, skill_contract), context,
@@ -2006,9 +2016,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                         parsed = normalize_model_object_ids(parsed)
                         parsed = expand_components(parsed, self.shapes)  # catalog references become real parts before validation
                         parsed, dropped_overlays = prune_invalid_overlays(parsed) if not base_plan else (parsed, [])
-                        if attempts and not base_plan:  # the model already had its chance to add the missing part
-                            parsed, unbuilt = prune_unbuilt_connections(parsed)
-                            dropped_overlays += unbuilt
+                        dropped_overlays = dropped_overlays + job.get('unbuilt_connections', [])
                         try:
                             drew_overlaps = bool(parsed.get('diagram')) and diagram_overlaps(parsed['diagram']['nodes'])
                         except (KeyError, TypeError, IndexError):
@@ -2023,7 +2031,11 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                             if not chosen.get('spatial_3d'):
                                 changes['presentation'] = validate_2d_plan(changes['presentation'])
                         else:
-                            changes['presentation'] = validate_plan(parsed) if chosen.get('spatial_3d') else validate_2d_plan(parsed)
+                            if attempts and chosen.get('spatial_3d'):  # the model already had its chance to add the missing part
+                                changes['presentation'], parsed, unbuilt = keep_what_was_built(parsed, validate_plan)
+                                dropped_overlays += unbuilt
+                            else:
+                                changes['presentation'] = validate_plan(parsed) if chosen.get('spatial_3d') else validate_2d_plan(parsed)
                             if explicit_3d and not changes['presentation'].get('scene'):
                                 raise PlanError('la petición era un modelo 3D y la respuesta no incluye "scene": falta la escena 3D con las piezas del objeto.')
                         if chosen.get('spatial_3d') and changes['presentation'].get('schema_version') == '1.1':

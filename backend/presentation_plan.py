@@ -430,6 +430,14 @@ class PlanError(ValueError):
     """The model output does not satisfy the closed presentation contract."""
 
 
+class UnbuiltConnection(PlanError):
+    """A connection that names a part the model never built."""
+
+    def __init__(self, message, connection_id, part_id):
+        super().__init__(message)
+        self.connection_id, self.part_id = connection_id, part_id
+
+
 def _text(value, name, limit, *, optional=False):
     if optional and value is None:
         return None
@@ -813,26 +821,22 @@ def prune_invalid_overlays(plan):
     return result, notes
 
 
-def prune_unbuilt_connections(plan):
-    """After the one repair: a connection that names a part the model never built has nothing to draw, so it is left out and reported.
+def keep_what_was_built(source, validate):
+    """After the last repair: a connection that names a part nobody built has nothing to draw, so it is left out and reported.
 
-    Returns (plan, notes). Every connection between real parts stays strictly validated.
+    `source` is a plan or one subsystem. Only the strict validator says which connection that is, because a skill becomes its parts there.
+    Returns (validated, source without those connections, notes).
     """
-    scene = plan.get('scene') if isinstance(plan, dict) else None
-    if not isinstance(scene, dict) or not isinstance(scene.get('connections'), list) or not isinstance(scene.get('objects'), list):
-        return plan, []
-    ids = [o.get('id') for o in scene['objects'] if isinstance(o, dict)]
-    kept, notes = [], []
-    for c in scene['connections']:
-        parts = [c.get('object_id'), *(c[k].get('object_id') for k in ('from', 'to') if isinstance(c.get(k), dict))] if isinstance(c, dict) else []
-        missing = next((p for p in parts if isinstance(p, str) and p not in ids), None)
-        if missing is None:
-            kept.append(c)
-        else:
-            notes.append(f'Falta la conexión «{str(c.get("id"))[:40]}»: el modelo no dibujó la pieza {missing[:20]}. Pídele que la añada.')
-    if not notes:
-        return plan, []
-    return {**plan, 'scene': {**{k: v for k, v in scene.items() if k != 'connections'}, **({'connections': kept} if kept else {})}}, notes
+    notes = []
+    while True:
+        try:
+            return validate(source), source, notes
+        except UnbuiltConnection as exc:
+            holder = source['scene'] if 'scene' in source else source
+            kept = [c for c in holder['connections'] if c.get('id') != exc.connection_id]
+            holder = {**{k: v for k, v in holder.items() if k != 'connections'}, **({'connections': kept} if kept else {})}
+            source = {**source, 'scene': holder} if 'scene' in source else holder
+            notes.append(f'Falta la conexión «{exc.connection_id[:40]}»: el modelo no dibujó la pieza {exc.part_id[:20]}. Pídele que la añada.')
 
 
 def _fit_part(part):

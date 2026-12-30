@@ -47,6 +47,27 @@ class SubsystemConnectionsTests(unittest.TestCase):
     def setUp(self):
         self.design = design()
 
+    def test_after_the_last_repair_only_the_connection_without_its_part_is_left_out(self):
+        from backend.presentation_plan import keep_what_was_built
+        check = lambda raw: validate_subsystem(raw, self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        raw = circuit()
+        wire = raw['connections'][0]
+        raw['connections'] = [{**wire, 'id': 'no-pipe', 'object_id': 'o9'},
+                              {**wire, 'id': 'no-end', 'to': {**wire['to'], 'object_id': 'o8'}}, wire]
+        before = copy.deepcopy(raw)
+        with self.assertRaises(PlanError):
+            check(raw)
+        scene, kept, notes = keep_what_was_built(raw, check)
+        self.assertEqual(raw, before)
+        self.assertEqual([c['id'] for c in scene['connections']], ['a1-wire'])
+        self.assertEqual([c['id'] for c in kept['connections']], ['a1-wire'])
+        self.assertEqual((len(notes), 'o9' in notes[0], 'o8' in notes[1]), (2, True, True))
+        raw['connections'] = raw['connections'][:1]
+        self.assertNotIn('connections', keep_what_was_built(raw, check)[1])
+        raw['objects'][0]['size'] = 'grande'  # any other defect still rejects the drawing
+        with self.assertRaises(PlanError):
+            keep_what_was_built(raw, check)
+
     def test_constraints_and_connections_survive_composition(self):
         self.assertEqual(self.design['subsystems'][0]['material_notes'],
                          'Cuerpo cerámico mate; contactos de cobre satinado.')
