@@ -155,6 +155,7 @@
     speaker: 'M4 9h4l5-4v14l-5-4H4zM16 8a6 6 0 0 1 0 8',
     mute: 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6',
     orbit: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M17 3h4v4M16 8l5-5',
+    spaces: 'M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z',
     intent: 'm9 6 6 6-6 6M4 20h16',
     portal: 'M12 3v11m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
     media: 'M9 18V5l11-2v13M9 9l11-2M6 18a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm11-2a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z',
@@ -1768,8 +1769,9 @@
           row.append(sb);
 
           for (const [id, lbl, subtitle, shortcut] of [
-            ['intent', 'Acciones', 'Comandos y herramientas', '⌘K'],
-            ['portal', 'Archivos', 'Soltar, pegar y enviar', 'Drop']
+            ['spaces', 'Spaces', 'Tus entornos y Acts', 'Stage'],
+            ['intent', 'Acciones', 'Comandos rápidos', '⌘K'],
+            ['portal', 'Archivos', 'Soltar y compartir', 'Drop']
           ]) {
             const b = createEl('button', 'notch-quick-action', { type: 'button', 'data-tile': id });
             const tileHead = createEl('div', 'notch-quick-head');
@@ -1816,7 +1818,7 @@
       if (state.size === 'expanded') {
         footerEl.innerHTML = '';
         const modes = createEl('nav', 'notch-mode-dots', { 'aria-label': 'Cambiar superficie contextual' });
-        for (const m of MODE_LINKS.filter(m => ['orbit', 'intent', 'portal'].includes(m.id))) {
+        for (const m of MODE_LINKS.filter(m => ['orbit', 'spaces', 'intent', 'portal'].includes(m.id))) {
           const btn = createEl('button', 'notch-mode-link', {
             type: 'button',
             'aria-pressed': state.content === m.id ? 'true' : 'false'

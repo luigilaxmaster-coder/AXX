@@ -14,6 +14,18 @@
     b.type = 'button'; b.addEventListener('click', fn); return b;
   };
   const TYPE_LABELS = {LIGHT: 'Espacio ligero', BROWSER: 'Navegador aislado', WINDOW: 'Ventana de aplicación', DESKTOP: 'Escritorio local', REMOTE: 'Escritorio remoto', TEAM: 'Equipo de Acts'};
+  const ACT_COLORS = {
+    FORGE: '#60a5fa', PRISM: '#c084fc', SCOUT: '#34d399', SENTINEL: '#f87171',
+    MUSE: '#f472b6', ATLAS: '#fbbf24', LEDGER: '#2dd4bf', CHRONOS: '#a78bfa',
+    ARCHIVE: '#38bdf8', OPERATOR: '#fb923c', PULSE: '#4ade80', FLOW: '#818cf8'
+  };
+  const QUICK_TEMPLATES = [
+    { id: 'programming', label: 'Programación', act: 'FORGE', desc: 'Código, Git y pruebas' },
+    { id: 'architecture', label: 'Arquitectura', act: 'PRISM', desc: 'CAD, 3D y Magic Pen' },
+    { id: 'research', label: 'Investigación', act: 'SCOUT', desc: 'Web, fuentes y notas' },
+    { id: 'cinematography', label: 'Cine y vídeo', act: 'MUSE', desc: 'Guión, renders y edición' },
+    { id: 'automation', label: 'Automatización', act: 'FLOW', desc: 'Flujos y tareas' }
+  ];
   // Shared with the full Spaces view, so both say the same about the same Space.
   const facts = () => A.spacesStudio?.facts;
   const STATE_LABELS = {READY: 'Listo', PAUSED: 'En pausa', SUSPENDED: 'Suspendido', ARCHIVED: 'Archivado'};
@@ -236,9 +248,10 @@
     creating = true;
   }
   const actOf = id => profiles.find(p => String(p.agent_id).toUpperCase().replace(/^SYNDICATE-/, '') === id);
+  const actColor = id => A.actAvatar?.tint?.(actOf(id)) || ACT_COLORS[String(id || '').toUpperCase()] || '#8ab4f8';
   const face = (id, spot, size) => A.actAvatar?.face?.(actOf(id), 'notch-' + spot, size, 'axx-space-face')
-    || el('span', String(id || 'A').slice(0, 1), 'axx-space-initial');
-  const tinted = (node, id) => { const c = A.actAvatar?.tint?.(actOf(id)); if (c) node.style.setProperty('--act', c); return node; };
+    || (() => { const badge = el('span', String(id || 'AX').slice(0, 2), 'axx-space-initial'); badge.style.setProperty('--act', actColor(id)); return badge; })();
+  const tinted = (node, id) => { node.style.setProperty('--act', actColor(id)); return node; };
   const workOf = s => facts()?.workState(s) || '';
   const stateChip = s => { const work = workOf(s), chip = el('em', facts()?.WORK[work] || STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—', 'axx-space-state'); chip.dataset.work = work; return chip; };
   // A mission's result in words; its raw record stays under «Detalles técnicos».
@@ -374,7 +387,11 @@
         card.setAttribute('aria-pressed', String(s.space_id === selected));
         card.dataset.spaceId = s.space_id; card.dataset.type = s.space_type || 'LIGHT';
         card.dataset.state = s.lifecycle_state || ''; card.dataset.pinned = String(pins.includes(s.space_id));
-        const form = el('span', '', 'axx-space-form'); form.append(face(s.owner_act_id, 'card' + s.space_id, 72)); card.append(form);
+        const form = el('span', '', 'axx-space-form');
+        const miniBar = el('span', '', 'axx-space-minibar');
+        miniBar.append(el('i', '', 'axx-mini-dot'), el('span', TYPE_LABELS[s.space_type]?.split(' ')[0] || 'Space', 'axx-mini-kind'));
+        form.append(miniBar, face(s.owner_act_id, 'card' + s.space_id, 72));
+        card.append(form);
         const missions = (s.active_missions || []).length;
         const footer = (missions ? plural(missions, 'misión activa', 'misiones activas') : 'Sin misiones') + ' · ' + ago(s.last_activity);
         card.title = `${s.display_name || s.owner_act_id || 'Space'} · ${TYPE_LABELS[s.space_type] || 'Espacio'} · ${footer}`;
@@ -630,9 +647,14 @@
           out.append(button('Detener escritorio', () => void perform(async () => {
             if (await operation('stop')) { desktopSpace = desktopImage = ''; await desktopApi('desktop-release'); }
           })));
-          if (resourcePath) out.append(button('Transferir recurso al escritorio', () => {
+          if (resourcePath) out.append(button(armedStepId === 'transfer:' + resourcePath ? 'Confirmar envío al escritorio' : 'Transferir recurso al escritorio', () => {
             const path = resourcePath;
-            if (!window.confirm('Transferir una copia de este archivo al escritorio ' + current.host_device_id + '\n' + path)) return;
+            if (armedStepId !== 'transfer:' + path) {
+              armedStepId = 'transfer:' + path;
+              message = 'Pulsa de nuevo para copiar este archivo al escritorio ' + (current.host_device_id || '') + '.';
+              redraw(); return;
+            }
+            armedStepId = '';
             void perform(async () => {
               const intake = await api('POST', base + '/' + sid + '/resources', {path});
               const prepared = await runTransfer(sid, {kind:'prepare',
@@ -649,9 +671,15 @@
           if (desktopFiles.length) {
             const files = el('select', '', 'notch-field'); files.setAttribute('aria-label', 'Archivo del escritorio');
             desktopFiles.forEach((f, i) => { const opt = el('option', f.name); opt.value = String(i); files.append(opt); });
-            out.append(files, button('Copiar archivo al Space', () => {
+            out.append(files, button(armedStepId === 'export-file' ? 'Confirmar copia al Space' : 'Copiar archivo al Space', () => {
               const file = desktopFiles[Number(files.value)];
-              if (!file || !window.confirm('Copiar al Space: ' + file.name)) return;
+              if (!file) return;
+              if (armedStepId !== 'export-file') {
+                armedStepId = 'export-file';
+                message = 'Pulsa de nuevo para copiar «' + file.name + '» al Space.';
+                redraw(); return;
+              }
+              armedStepId = '';
               void perform(async () => {
                 if (await operation('export', {name:file.name, sha256:file.sha256})) {
                   message = 'Archivo copiado y verificado · ' + file.sha256; await load();
@@ -737,8 +765,13 @@
               await browserApi('browser-release');
             }
           })));
-          out.append(button('Liberar sesión inactiva o vencida', () => void perform(async () => {
-            if (!window.confirm('¿Liberar la sesión del navegador de este espacio?')) return;
+          out.append(button(armedStepId === 'release-browser:' + sid ? 'Confirmar liberación' : 'Liberar sesión inactiva o vencida', () => void perform(async () => {
+            if (armedStepId !== 'release-browser:' + sid) {
+              armedStepId = 'release-browser:' + sid;
+              message = 'Pulsa de nuevo para liberar la sesión del navegador de este Space.';
+              redraw(); return;
+            }
+            armedStepId = '';
             await browserApi('browser-release');
             previewSpace = previewImage = '';
           })));
@@ -914,12 +947,34 @@
         if (tech.children.length > 1) out.append(tech);
       }
       out = headActions;
-      const createToggle = button(creating ? 'Cancelar creación' : 'Nuevo Space', () => { creating = !creating; redraw(); });
+      const createToggle = button(creating ? 'Cancelar' : '+ Nuevo', () => { creating = !creating; redraw(); });
       if (!creating) createToggle.classList.add('axx-space-primary');
-      if (A.spacesStudio) out.append(button('Vista completa', () => { void A.spacesStudio.open(); }));
+      if (A.spacesStudio) {
+        const studioBtn = button('Abrir Studio ↗', () => { void A.spacesStudio.open(); });
+        studioBtn.classList.add('axx-space-studio-btn');
+        out.append(studioBtn);
+      }
       out.append(createToggle, ...(direct ? [] : [toggle]));
       out = createGroup;
       if (creating) {
+        const quickRow = el('div', '', 'axx-quick-tpl-row');
+        quickRow.append(el('span', 'Creación en 1 clic por especialidad:', 'notch-muted'));
+        const chips = el('div', '', 'axx-quick-tpl-chips');
+        for (const tpl of QUICK_TEMPLATES) {
+          const b = tinted(el('button', '', 'axx-tpl-pill'), tpl.act);
+          b.type = 'button';
+          b.append(el('strong', tpl.label), el('small', tpl.act + ' · ' + tpl.desc));
+          b.addEventListener('click', () => void perform(async () => {
+            const r = await api('POST', base + '/from-template', {template_id: tpl.id});
+            if (!r?.space?.space_id) throw Error('No se pudo crear el Space.');
+            selected = r.space.space_id; detail = null; creating = false;
+            message = 'Space «' + (r.space.display_name || tpl.label) + '» creado con ' + tpl.act + '.';
+            await load();
+          }));
+          chips.append(b);
+        }
+        quickRow.append(chips);
+        out.append(quickRow);
         if (suggestion) out.append(el('span', `Sugerencia: ${suggestion.type_label || TYPE_LABELS[suggestion.space_type] || suggestion.space_type} · ${suggestion.owner_act_id} · ${suggestion.reason || ''} (${suggestion.confidence || 'MEDIA'})`, 'notch-muted'));
         if (createReason) out.append(el('span', 'Selección automática: ' + createReason, 'notch-muted'));
         const field = el('input', '', 'notch-field'); field.placeholder = 'Nombre del espacio'; field.value = name;
