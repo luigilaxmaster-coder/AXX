@@ -1608,6 +1608,8 @@
         break;
       case 'vad.ready':
         if (event.threshold != null) S.local.noise = Math.min(S.local.noise, Number(event.threshold) * 0.5 || S.local.noise);
+        // A loud room from the start (a fan): this page only learns quiet frames by itself and would take the noise for his voice.
+        if (event.noise_floor > S.local.noise) S.local.noise = Math.min(0.05, Number(event.noise_floor));
         break;
       case 'speech_started':
         S.local.voiceOnsetAt = S.local.voiceOnsetAt || now();

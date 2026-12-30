@@ -216,6 +216,10 @@ def check_main(page, base):
     assert frame['magic'] == 'AXL1' and frame['version'] == 1 and frame['header'] == 24
     assert frame['rate'] == 16000 and frame['samples'] == 320 and frame['bytes'] == 664, frame
     # Server events update compact states and stable/provisional transcript.
+    noise = page.evaluate("""() => { const ws = window.__fflTest.socket, local = Axx.freefallLive._state.local, before = local.noise;
+      const at = floor => { ws.emit({type:'vad.ready', threshold: floor * 2, noise_floor: floor}); return local.noise; };
+      const out = [at(.04), at(.3)]; local.noise = before; return out; }""")
+    assert noise == [.04, .05], noise
     page.evaluate("""() => {
       const ws = window.__fflTest.socket;
       ws.emit({type:'speech_started', during_tts:false});

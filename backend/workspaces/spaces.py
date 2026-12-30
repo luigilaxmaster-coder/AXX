@@ -332,8 +332,9 @@ class SpacesService:
 
     def detail(self, sid):
         with self.lock:
+            # One row per live frame would push the real activity out of the list.
             events = [dict(seq=r['seq'], kind=r['kind'], at_ms=r['at_ms'], data=json.loads(r['data']))
-                      for r in self.db.execute('SELECT * FROM space_events_v1 WHERE space_id=? ORDER BY seq DESC LIMIT 100', (sid,))]
+                      for r in self.db.execute("SELECT * FROM space_events_v1 WHERE space_id=? AND kind<>'viewer.frame.captured' ORDER BY seq DESC LIMIT 100", (sid,))]
             resources = [json.loads(r['data']) for r in self.db.execute(
                 'SELECT data FROM space_resources_v1 WHERE space_id=? ORDER BY id', (sid,))]
             self._refresh_runs(sid)

@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import pytest
 from backend.workspaces.leases import ResourceLeaseManager
 from backend.workspaces.spaces import SpacesService, ACTS
@@ -289,3 +290,17 @@ def test_listing_reports_latest_run_status_for_cards(tmp_path):
     other = service.listing()['spaces'][1]['space_id']
     assert card(other)['last_run_status'] is None
     service.close(); leases.close()
+
+def test_every_space_event_has_words_for_the_owner_and_live_frames_do_not_bury_them(tmp_path):
+    root = Path(__file__).parents[2]
+    ui = (root / '1.AXX/scripts/spaces/spaces-studio.js').read_text(encoding='utf-8')
+    kinds = {kind for source in (root / 'backend/workspaces').glob('*.py')
+             for kind in re.findall(r"'((?:space|mission|resource|desktop|browser|window|viewer)\.[a-z_.]+)'(?=,| if)", source.read_text(encoding='utf-8')) if '._event(' in source.read_text(encoding='utf-8')}
+    assert len(kinds) > 25
+    assert not sorted(kind for kind in kinds - {'viewer.frame.captured'} if f"'{kind}': '" not in ui)
+    service = SpacesService(tmp_path / 'state.db', tmp_path / 'spaces', ResourceLeaseManager(tmp_path / 'state.db'))
+    sid = service.listing()['spaces'][0]['space_id']
+    before = service.detail(sid)['events']
+    for _ in range(120):
+        service._event(sid, 'viewer.frame.captured', {})
+    assert before and service.detail(sid)['events'] == before
