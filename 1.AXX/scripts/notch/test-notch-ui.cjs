@@ -222,7 +222,7 @@ function resolveAsset(reqUrl) {
     await page.waitForFunction(() => Axx.app.store.data.timer?.status === 'running');
     assert.equal(await page.evaluate(() => document.getElementById('panel').hidden), true, 'a timer from the Notch must not open the chat');
 
-    // What AXX answers by itself is seen from the Notch: a short answer right there, a long one in the chat
+    // What AXX answers by itself is seen from the Notch: right there, short or long
     for (const [said, answer] of [['¿Qué hora es ahora?', '^(Son las|Es la) '], ['Oye, ¿a qué estamos hoy?', ' de 20\\d\\d\\.$'], ['calcula 2+2', '= 4$']]) {
       await page.fill('#notch-intent-input', said);
       await page.click('#notch-intent-submit');
@@ -231,9 +231,13 @@ function resolveAsset(reqUrl) {
     if (process.env.NOTCH_SHOTS) await page.screenshot({ path: path.join(process.env.NOTCH_SHOTS, 'notch-answer.png') });
     await page.fill('#notch-intent-input', 'ayuda');
     await page.click('#notch-intent-submit');
-    await page.waitForFunction(() => { const l = document.getElementById('chat-log'); return !document.getElementById('panel').hidden && l.clientHeight > 0 && /Herramientas que funcionan sin IA/.test(l.textContent) && l.scrollHeight - l.clientHeight - l.scrollTop < 60; }, null, { timeout: 5000 });
+    await page.waitForFunction(() => { const t = document.querySelector('#notch-intent-results [role=status]'); return /^Herramientas que funcionan sin IA/.test(t?.textContent) && getComputedStyle(t).whiteSpace === 'pre-wrap' && t.closest('#notch-intent-results').scrollHeight >= t.offsetHeight; }, null, { timeout: 5000 });
     if (process.env.NOTCH_SHOTS) await page.screenshot({ path: path.join(process.env.NOTCH_SHOTS, 'notch-long.png') });
-    await page.evaluate(() => Axx.app.closePanel());
+    assert.equal(await page.evaluate(() => document.getElementById('panel').hidden), true, 'an answer in the Notch opens nothing');
+    // It is about now: leaving the panel forgets it
+    await page.click('button.notch-mode-link:has-text("Inicio")');
+    await page.click('button.notch-mode-link:has-text("Acciones")');
+    assert.equal(await page.locator('#notch-intent-results [role=status]').count(), 0, 'an old answer must not come back');
 
     // Collapse back to compact via Escape key and confirm real timer metric stays visible
     await page.locator('#axx-notch-shell').press('Escape');

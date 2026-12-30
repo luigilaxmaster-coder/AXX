@@ -34,7 +34,7 @@
     let portalItems = [];
     let offlineQueue = [];
     let recentIntents = [];
-    let intentQuery = '', intentAnswer = '';  // what AXX answered by itself to the last thing sent from the Notch, until he types again
+    let intentQuery = '', intentAnswer = '';  // what AXX answered by itself to the last thing sent from the Notch, until he types or leaves the panel
     let telemetryCache = null;
     let telemetryPending = false, telemetryError = '', portalReceipt = '';
     let approachPull = 0;
@@ -743,7 +743,7 @@
         portalItems,
         offlineQueue,
         intentQuery,
-        intentAnswer,
+        intentAnswer: state.content === 'intent' && state.size === 'expanded' ? intentAnswer : (intentAnswer = ''),
         intentCategory,
         intentResults: buildIntentCandidates(intentQuery, intentCategory),
         pinnedActivityId: state.pinnedActivityId || prefs.pinnedActivityId || null,
@@ -857,6 +857,7 @@
       const Axx = root.Axx;
       const raw = String(text || '').trim();
       if (!raw || !Axx) return;
+      intentAnswer = '';
       recentIntents = [raw, ...recentIntents.filter(r => r !== raw)].slice(0, 8);
       const lower = raw.toLowerCase();
       if (lower === 'media toggle' || lower.startsWith('pausa m') || lower.startsWith('reproduc')) {
@@ -893,18 +894,9 @@
       }
       const c = Axx.companion, parsed = Axx.clockIntent?.(raw) || (typeof Axx.parseIntent === 'function' ? Axx.parseIntent(raw) : null);
       if (parsed && typeof c?.runLocal === 'function') {
-        // Not c.send(): it waits for the chat history, and these work without the backend.
-        let reply, source = 'local';
-        try { reply = c.runLocal(parsed); } catch (e) { reply = c.error(e); source = 'error'; }
-        c.message('user', raw, 'local'); c.message('assistant', reply, source);
-        // The Notch already shows a timer, closed or open, so it opens nothing.
-        const timer = source !== 'error' && ['timer', 'pause', 'resume', 'cancel'].includes(parsed.type), long = !timer && reply.length > 160;
-        intentQuery = ''; intentAnswer = long ? '' : reply;
-        if (long) {
-          dispatch({ type: 'OPEN_STAGE', content: 'chat' }); syncStagePanel(true, 'chat');
-          c.setChatScroll20(true); requestAnimationFrame(() => c.scrollChat());  // it opens on this answer
-        } else if (!timer) dispatch({ type: 'SET_CONTENT_MODE', content: 'intent', size: 'expanded' });
-        c.renderChat(); c.save();
+        // Answered here and not through c.send(): that one waits for the chat history, and this works without the backend.
+        intentQuery = '';
+        try { intentAnswer = c.runLocal(parsed); } catch (e) { intentAnswer = c.error(e); }
         stepProjections();
         return intentAnswer;
       }

@@ -872,6 +872,7 @@ body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric
   border: 1px solid rgba(255, 255, 255, 0.08); background: transparent;
 }
 .notch-intent-results { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 70px; overflow: auto; scrollbar-width: thin; }
+.notch-intent-results > [role="status"] { white-space: pre-wrap; padding: 6px 0; }
 .notch-intent-item {
   position: relative;
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
