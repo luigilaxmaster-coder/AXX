@@ -373,6 +373,78 @@ class SpacesService:
             return {'space': self._get(sid), 'events': events, 'resources': resources,
                     'missions': runs, 'transfers': transfers}
 
+    def screens(self, sid=None):
+        """What each Act has in front of it in its Space's last mission: the file, page or run it recorded, read again from disk."""
+        with self.lock:
+            spaces = [self._get(sid)] if sid else [json.loads(r['data']) for r in self.db.execute('SELECT data FROM spaces_v1 ORDER BY creation_key')]
+            found = []
+            for space in spaces if self.missions is not None else ():
+                if space['lifecycle_state'] == 'ARCHIVED' and not sid:
+                    continue
+                run = self.db.execute('SELECT mission_id, status FROM space_runs_v1 WHERE space_id=? AND mission_id IS NOT NULL ORDER BY rowid DESC LIMIT 1',
+                                      (space['space_id'],)).fetchone()
+                try:
+                    mission = self.missions.get_mission(run['mission_id']) if run else None
+                except (KeyError, ValueError):
+                    mission = None
+                if mission:
+                    found.append((space['space_id'], run['status'], mission))
+        return {'screens': [{'space_id': space_id, 'mission_id': mission['mission_id'], 'status': status, 'at': mission.get('created_at') or 0,
+                             'instruction': str(mission.get('instruction') or '').split('\n')[0][:200],
+                             'acts': self._with_controls(mission, status, self._act_screens(mission, 20000 if sid else 900))} for space_id, status, mission in found]}
+
+    def _with_controls(self, mission, status, acts):
+        read = getattr(self.missions, 'act_controls', None)
+        held, pending = read(mission['mission_id']) if read and status in ('RUNNING', 'PAUSED') else (set(), {})
+        return [act | {'held': act['act_id'] in held, 'pending': pending.get(act['act_id'])} for act in acts]
+
+    @classmethod
+    def _act_screens(cls, mission, limit):
+        order, work = {'running': 0, 'failed': 1, 'blocked': 2, 'waiting': 3, 'done': 4}, {}
+        for node in cls._mission_graph(mission):
+            act = work.setdefault(node['act'], {'act_id': node['act'], 'state': node['state'], 'goal': node['goal'], 'steps': []})
+            if order[node['state']] < order[act['state']]:
+                act.update(state=node['state'], goal=node['goal'])
+        root = Path(mission['workspace_root']) if mission.get('workspace_root') else None
+        files = cls._delivered_files(mission.get('artifacts'), mission.get('workspace_root'))
+        for event in mission.get('events') or []:
+            act, step = work.get(event.get('act_id')), event.get('details') if isinstance(event.get('details'), dict) else {}
+            if act is None:
+                continue
+            if event.get('event_type') == 'act.tool' and step.get('tool') != 'reply':
+                args = step.get('args') if isinstance(step.get('args'), dict) else {}
+                act['steps'].append({'tool': str(step.get('tool'))[:40], 'ok': bool(step.get('ok')), 'at': event.get('ts_utc'),
+                                     'on': str(args.get('command') or args.get('task') or args.get('id') or args.get('path') or args.get('url') or args.get('query') or args.get('act') or args.get('out') or '')[:200],
+                                     'said': str(step.get('result') or '')[:max(600, min(limit, 4000))]})
+            elif event.get('event_type') == 'act.completed' and isinstance(step.get('artifact'), dict):
+                files += cls._delivered_files({act['act_id']: [step['artifact'].get('files') and list(step['artifact']['files']), step['artifact'].get('path')]}, root)
+        for name, act in work.items():
+            steps, act['steps'] = act['steps'], act['steps'][-8:]
+            last = steps[-1] if steps else None
+            own = [f['name'] for f in files if f['act_id'] == name]
+            # A finished Act shows what it left: a picture if there is one, else the last file it wrote.
+            written = [s['on'] for s in steps if s['tool'] == 'write_file' and s['ok']]
+            choice = [f for f in own if f.lower().endswith(('.png', '.jpg', '.jpeg', '.svg'))] + written[-1:] + own if act['state'] == 'done' else \
+                [last['on']] if last and last['tool'] in ('write_file', 'read_file') and last['ok'] else []
+            act['screen'] = next((s for s in (cls._file_screen(root, f, limit) for f in dict.fromkeys(choice)) if s), None) or (
+                {'kind': last['tool'], 'title': last['on'], 'text': last['said'], 'ok': last['ok']} if last else None)
+        return list(work.values())
+
+    @staticmethod
+    def _file_screen(root, name, limit):
+        try:
+            path = (root / name).resolve()
+            if not path.is_relative_to(root.resolve()) or not path.is_file() or path.stat().st_size > PREVIEW_BYTES:
+                return None
+            if path.suffix.lower() == '.svg':
+                return {'kind': 'image', 'title': name, 'mime': 'image/svg+xml', 'base64': base64.b64encode(path.read_bytes()).decode('ascii')}
+            shown = resource_preview(path, digest_file(path))
+        except (OSError, ValueError, TypeError):  # being written right now, or gone
+            return None
+        if shown['kind'] == 'text':
+            return {'kind': 'text', 'title': name, 'text': shown['text'][:limit], 'truncated': shown['truncated'] or len(shown['text']) > limit}
+        return {'title': name, **shown} if shown['kind'] == 'image' else None
+
     @staticmethod
     def _mission_graph(mission):
         """Real TaskGraph nodes, edges and per-node state from act.* events; no node or edge is invented."""
@@ -545,11 +617,12 @@ class SpacesService:
         return list(found.values())
 
     def run(self, sid, body, *, budget_usd=None):
-        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal', 'tools'}
+        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal', 'tools', 'console'}
                 or body.get('provider', 'ollama_cloud') not in ('ollama_cloud', 'axx-connect')
                 or type(body.get('include_browser_context', False)) is not bool
                 or type(body.get('include_desktop_context', False)) is not bool
                 or type(body.get('tools', False)) is not bool
+                or type(body.get('console', False)) is not bool or body.get('console') and not body.get('tools')
                 or type(body['revision']) is not int
                 or not isinstance(body['instruction'], str) or not 1 <= len(body['instruction'].strip()) <= 8000):
             raise ValueError('Invalid space mission request')
@@ -579,6 +652,8 @@ class SpacesService:
             identity.append({'desktop_goal':desktop_goal})
         if with_tools:
             identity.append('tools')
+        if body.get('console'):
+            identity.append('console')
         key = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
         with self.lock:
             self._refresh_runs(sid)
@@ -652,7 +727,7 @@ class SpacesService:
                     workspace_root=str(root), **limits,
                     async_run=True, enforce_reserve=True, auto_learn=False,
                     space_context={k: space[k] for k in ('space_id', 'owner_act_id', 'member_act_ids', 'memory_scope')}
-                    | {'provider': provider} | ({'desktop_goal':desktop_goal} if desktop_goal is not None else {}) | ({'tools': True} if with_tools else {}))
+                    | {'provider': provider} | ({'desktop_goal':desktop_goal} if desktop_goal is not None else {}) | ({'tools': True} if with_tools else {}) | ({'console': True} if body.get('console') else {}))
                 mid = result.get('mission_id')
                 if not isinstance(mid, str) or not mid:
                     raise ValueError('Mission engine did not return an identity')
@@ -689,6 +764,29 @@ class SpacesService:
                                 (body['action'], sid, mid))
                 self._event(sid, 'mission.control_requested', {'mission_id': mid, 'action': body['action']})
             return {'mission_id': mid, 'control_request': body['action'], 'receipt': result}
+
+    def folder(self, sid):
+        with self.lock:
+            return checked_path(self._get(sid)['workspace_root'])
+
+    def direct_run(self, sid, body):
+        """Speak to one Act of a live mission (tell), take its work in hand (take) or give it back (give)."""
+        if (set(body) - {'text'} != {'mission_id', 'act_id', 'action'} or body['action'] not in ('tell', 'take', 'give')
+                or not isinstance(body.get('text', ''), str) or len(body.get('text', '')) > 4000 or body['action'] == 'tell' and not body.get('text', '').strip()):
+            raise ValueError('Invalid Act direction')
+        mid, act = body['mission_id'], body['act_id']
+        with self.lock:
+            self._refresh_runs(sid)
+            row = self.db.execute('SELECT status FROM space_runs_v1 WHERE space_id=? AND mission_id=?', (sid, mid)).fetchone()
+        if not row or row['status'] not in ('RUNNING', 'PAUSED') or self.missions is None:
+            raise ValueError('Esa misión ya terminó. Escríbele una nueva a este Space.')
+        mission = self.missions.get_mission(mid)
+        if not (self.missions._space_policies.get(mid) or {}).get('tools'):
+            raise ValueError('Solo se puede dirigir a los Acts que trabajan con herramientas.')
+        states = {n['state'] for n in self._mission_graph(mission) if n['act'] == act}
+        if not states & {'running', 'waiting'}:
+            raise ValueError(f'{act} ya terminó su parte.' if states else 'Ese Act no está en esta misión.')
+        return self.missions.direct_act(mid, act, body['action'], body.get('text', '').strip())
 
     def correct_run(self, sid, body):
         if set(body) != {'mission_id', 'instruction'} or not isinstance(body.get('instruction'), str) \

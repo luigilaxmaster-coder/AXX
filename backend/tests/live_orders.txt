@@ -89,7 +89,7 @@ cierra la calculadora|close:calculatorapp
 minimiza la ventana|state:notepad:minimize
 minimiza chrome|state:chrome:minimize
 minimízame eso|state:notepad:minimize
-minimiza todo|model
+minimiza todo|minimize_all:
 maximiza la ventana|state:notepad:maximize
 maximiza spotify|state:spotify:maximize
 ponlo en pantalla completa|hotkey:F11
@@ -107,7 +107,7 @@ pásame a chrome|focus:chrome
 vete a chrome|focus:chrome
 enfoca chrome|focus:chrome
 trae spotify al frente|focus:spotify
-muéstrame el escritorio|model
+muéstrame el escritorio|minimize_all:
 ve al escritorio|explorer.folder:C:\Users\demo\escritorio
 #monitors
 mueve la ventana a la otra pantalla|state:notepad:move_resize
@@ -245,7 +245,7 @@ dale ahí|model
 dale al primero|model
 abre el primer video|model
 dale al primer video|model
-ponle play|model
+ponle play|media_key:MediaPlayPause|1
 señala el botón enviar|model
 señálame dónde está enviar|model
 marca la casilla|model
@@ -306,7 +306,7 @@ quita el sonido|volume:True
 mutea|volume:True
 pon música|app.youtube:chrome|música
 pausa la música|media_key:MediaPlayPause|1
-pausa spotify|model
+pausa spotify|media_key:MediaPlayPause|1
 para la música|media_key:MediaPlayPause|1
 quita la música|media_key:MediaPlayPause|1
 siguiente canción|media_key:MediaNext|1
@@ -726,7 +726,7 @@ apaga la computadora en dos horas|explain
 sube el brillo de la foto|model
 pon el volumen de spotify al 30|model
 abre la configuración de whatsapp|model
-cierra todas las pestañas menos la de youtube|ask
+cierra todas las pestañas menos la de youtube|tabs.close:4:dejo youtube
 cierra todas las ventanas|ask
 
 escribe hola mundo en antigravity y envíalo|focus:antigravity;focus:antigravity;type_into:Message input:hola mundo:enviar
@@ -741,7 +741,7 @@ pega esto en word|focus:winword;focus:winword;paste_into:Carta a Discord:
 pega lo que copié en antigravity y envíalo|focus:antigravity;focus:antigravity;paste_into:Message input::enviar
 pega hola en el bloc de notas|type_into:Editor de texto:hola
 escribe hola en spotify|focus:spotify;explain
-escribe hola en discord|explain
+escribe hola en discord|model
 escribe dir en powershell|explain
 escribe hola en la consola|explain
 escribe nos vemos en la playa|type_text:nos vemos en la playa
@@ -813,7 +813,7 @@ escribe 1234 en el campo contraseña|explain
 escribe hunter2 en la contraseña|explain
 escribe 4521 en el pin|explain
 escribe llego en diez minutos y envíalo|model
-escribe hola y envíalo|model
+escribe hola y envíalo|type_into:Editor de texto:hola:enviar
 pégalo en word|focus:winword;focus:winword;paste_into:Carta a Discord:
 pega en word lo que copié|focus:winword;focus:winword;paste_into:Carta a Discord:
 pega en la pared|model
@@ -831,3 +831,48 @@ ponle play a Spotify|spotify.play:
 intenta abrir la mente|model
 me gustaría abrir un negocio|model
 escribe intenta abrir Spotify|type_text:intenta abrir Spotify
+#reviewed_20261230
+escribe hola mi amor|type_text:hola mi amor
+escribe llámame cuando puedas|type_text:llámame cuando puedas
+dicta dile a mami|type_text:dile a mami
+cierra Spotify que ya no lo uso y abre Excel|close:spotify;open:Excel
+abre Word que tengo que escribir una carta y cierra Chrome|open:Word;close:chrome
+cierra todas las pestañas que ya vi|ask
+cierra la pestaña que hay al lado|ask
+minimiza la ventana que hay detrás|model
+apaga la computadora que hay en la oficina|model
+busca regalos para mi primo|search:google|regalos para mi primo
+busca la canción Loco|search:youtube|Loco
+busca qué significa mano|search:google|qué significa mano
+hay que bloquear la pantalla|model
+quieres apagar la computadora mi amor|model
+usted apaga la computadora|model
+vamos a cerrar Spotify|model
+tú buscas problemas|model
+¿me buscas mañana?|model
+necesito buscar a mi mamá|model
+me puedes oír bien|model
+quiero escuchar tu opinión|model
+deja Chrome abierto|model
+dame el reloj|model
+llévame a la terminal|model
+prende la cámara|open:Cámara
+pon la salsa en la nevera|model
+pon bachata más duro|model
+abre mis favoritos|model
+cierra todas las pestañas y déjame trabajar|ask
+cierra todas las pestañas menos la primera|ask
+cierra todas las pestañas menos YouTube y Gmail|ask
+ponme un café con leche|model
+¿me pones la mesa?|model
+ponme algo de comer|model
+pásala que tengo frío|model
+no la apagues que la estoy usando|
+cierra esa puerta que se mete el polvo|model
+cierra esa vaina|close:notepad
+ponme lo de siempre|model
+ponme lo mismo de ahorita|model
+ponme el Word grande|state:winword:maximize
+googléame ahí el precio de una nevera|search:google|el precio de una nevera
+escribe ahí: hazme un resumen en cinco puntos|type_text:hazme un resumen en cinco puntos
+si puedes, abre chrome|open:Google Chrome

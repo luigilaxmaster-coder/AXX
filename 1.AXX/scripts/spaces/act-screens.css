@@ -1,0 +1,64 @@
+/* Built on currentColor, so it takes the ink of whoever holds it: the Notch or the full Spaces view. */
+.axx-screen {
+  --screen-ok: var(--notch-accent, var(--accent, #6ea8fe));
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; aspect-ratio: 16 / 10; min-width: 0; overflow: hidden; text-align: left;
+  border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+}
+.axx-screen[data-state="running"] { box-shadow: inset 0 0 0 2px var(--screen-ok); }
+.axx-screen-bar {
+  display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 8px; font: 600 10px/1.4 var(--interface-font, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  background: color-mix(in srgb, currentColor 7%, transparent); opacity: .86;
+}
+.axx-screen-bar svg { flex: none; width: 11px; height: 11px; }
+.axx-screen-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axx-screen-body {
+  min-height: 0; overflow: hidden; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 7px/1.5 "Cascadia Mono", Consolas, monospace;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent);
+}
+.axx-screen[data-kind="image"] .axx-screen-body { padding: 0; -webkit-mask-image: none; mask-image: none; }
+.axx-screen .axx-screen-body img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.axx-screen-empty { grid-row: 1 / -1; place-self: center; padding: 8px; font-size: 11px; text-align: center; opacity: .72; }
+.axx-screen[data-big="true"] { aspect-ratio: auto; height: clamp(180px, 38vh, 420px); border-radius: 16px; }
+.axx-screen[data-big="true"] .axx-screen-bar { padding: 8px 14px; font-size: 12px; }
+.axx-screen[data-big="true"] .axx-screen-bar svg { width: 14px; height: 14px; }
+.axx-screen[data-big="true"] .axx-screen-body { overflow: auto; padding: 12px 14px; font-size: 12px; line-height: 1.6; user-select: text; -webkit-mask-image: none; mask-image: none; }
+.axx-screen[data-big="true"] .axx-screen-body img { object-fit: contain; }
+.axx-screen[data-big="true"] .axx-screen-empty { font-size: 13px; }
+.axx-screens { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.axx-screen-line { display: flex; align-items: baseline; gap: 8px; margin: 0; min-width: 0; font-size: 12px; }
+.axx-screen-line em { flex: none; font-style: normal; opacity: .72; }
+.axx-screen-line[data-state="running"] em { color: var(--notch-accent, var(--accent, #6ea8fe)); opacity: 1; }
+.axx-screen-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .72; }
+.axx-screen-team { display: flex; gap: 8px; padding: 2px; overflow-x: auto; }
+.axx-screen-pick { flex: 0 0 116px; display: grid; gap: 4px; padding: 4px; border: 0; border-radius: 14px; background: transparent; color: inherit; font: 600 11px/1.3 inherit; font-size: 11px; cursor: pointer; }
+.axx-screen-pick:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+.axx-screen-pick[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); }
+.axx-screen-pick:focus-visible, .axx-screen:focus-visible { outline: 2px solid var(--notch-accent, var(--accent, #6ea8fe)); outline-offset: 1px; }
+.axx-screen-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.axx-screen-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.axx-screen-steps svg { flex: none; opacity: .72; }
+.axx-screen-steps span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axx-screen-steps time { flex: none; font-variant-numeric: tabular-nums; opacity: .6; }
+.axx-screen-steps li[data-ok="false"] span { color: var(--notch-warning, var(--warning, #e0a33e)); }
+@media (forced-colors: active) { .axx-screen, .axx-screen-pick { border: 1px solid ButtonBorder; } }
+.axx-screen-steps details { flex: 1; min-width: 0; }
+.axx-screen-steps summary { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; cursor: pointer; list-style: none; }
+.axx-screen-steps summary::-webkit-details-marker { display: none; }
+.axx-screen-steps details[open] summary span { white-space: normal; overflow-wrap: anywhere; }
+.axx-screen-steps pre { max-height: 220px; margin: 4px 0 8px; padding: 10px 12px; overflow: auto; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); font: 12px/1.5 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.axx-hand { display: grid; gap: 6px; min-width: 0; }
+.axx-hand [hidden] { display: none !important; }
+.axx-hand-form, .axx-hand-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.axx-hand-ask { padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--notch-warning, var(--warning, #e0a33e)) 16%, transparent); font-size: 12px; }
+.axx-hand-ask span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.axx-hand-form input { flex: 1 1 130px; min-width: 0; min-height: 36px; margin: 0; padding: 0 12px; border: 0; border-radius: 11px; background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; font: inherit; font-size: 13px; }
+.axx-hand-form input::placeholder { color: inherit; opacity: .66; }
+.axx-hand-btn { min-height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.axx-hand-btn:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.axx-hand-main, .axx-hand[data-held="true"] .axx-hand-take { background: var(--notch-accent, var(--accent, #6ea8fe)); color: var(--on-accent, #0c0d10); }
+.axx-hand[aria-busy="true"] { opacity: .7; }
+.axx-hand :is(input, button):focus-visible { outline: 2px solid var(--notch-accent, var(--accent, #6ea8fe)); outline-offset: 1px; }
+.axx-hand-say { margin: 0; font-size: 12px; opacity: .84; }
+.axx-grants { display: grid; gap: 2px; font-size: 13px; }
+.axx-grant { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.axx-grant input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--notch-accent, var(--accent, #6ea8fe)); }

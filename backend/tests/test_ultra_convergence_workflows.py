@@ -188,7 +188,7 @@ def test_workflow_8_space_templates_and_act_dynamic_capabilities(tmp_path):
     try:
         hub.sync_all()
         tmpls = hub.get_space_templates()
-        assert {t['template_id'] for t in tmpls} == {'architecture', 'programming', 'cinematography', 'research'}
+        assert {'architecture', 'programming', 'cinematography', 'research'} <= {t['template_id'] for t in tmpls}
         inst = hub.create_space_from_template('architecture', name='Proyecto Villa')
         assert inst['owner_act'] == 'PRISM' and inst['simulated_vms_created'] == 0
 

@@ -110,6 +110,6 @@ with sync_playwright() as p:
     assert [c['body']['path'] for c in page.evaluate('calls') if c['path'].endswith('/resources')] == ['C:/file.txt']
     assert quick.locator('.axx-quick-spaces').count() == 1 and quick.locator('.axx-space-portal').count() == 0
     quick.get_by_role('listitem').filter(has_text='SCOUT').click()
-    assert page.evaluate('opened') == ['focus', 's2']
+    assert page.evaluate('opened') == ['desk', 's2']
     browser.close()
 print('PASS: portal browser contract with fixture backend')

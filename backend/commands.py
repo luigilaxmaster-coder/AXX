@@ -202,8 +202,8 @@ ADAPTERS = {
                                      'expected_title': {'type': 'string', 'required': True, 'maxLength': 2048}}},
     'axx.desktop.spotify.play': {
         'title': 'Reproducir Spotify abierto', 'tool': 'desktop_spotify_play', 'risk': 'local_state', 'requires_approval': False,
-        'description': 'Enfoca la ventana única de Spotify y activa su botón de reproducción observado; comprueba que cambia a Pausar.',
-        'aliases': [], 'parameters': {}},
+        'description': 'Enfoca la ventana única de Spotify y activa su botón de reproducción observado; comprueba que cambia a Pausar. Con liked abre y reproduce las canciones que le gustan al usuario.',
+        'aliases': [], 'parameters': {'liked': {'type': 'boolean', 'required': False}}},
     'axx.desktop.window.set_value': {
         'title': 'Escribir en un control observado', 'tool': 'desktop_set_window_value', 'risk': 'workspace_write',
         'description': 'Escribe texto exacto en un control único con ValuePattern, ligado a HWND, PID y AutomationId observados. Requiere aprobación por operación.',
@@ -1232,7 +1232,7 @@ class CommandService:
                     inputs.get('action') == 'scroll' or source == 'voice' and inputs.get('action') in ('hotkey', 'type_text', 'type_into', 'paste_into') and not inputs.get('send'))
                 if command_id not in READ_ONLY_COMMANDS and command_id not in (
                         'axx.desktop.media_key', 'axx.desktop.open_app', 'axx.desktop.installed_app', 'axx.desktop.brightness',
-                        'axx.desktop.volume', 'axx.desktop.radio', 'axx.desktop.lock', 'axx.desktop.settings'):
+                        'axx.desktop.volume', 'axx.desktop.radio', 'axx.desktop.lock', 'axx.desktop.minimize_all', 'axx.desktop.chrome_profile', 'axx.desktop.settings'):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
                         previous = json.loads(row[0])
                         if (previous.get('evidence') or {}).get('manual_reviewed') is True:
@@ -1249,9 +1249,12 @@ class CommandService:
                             continue
                         identity = ('window_title',) if command_id == 'axx.desktop.notepad.text' else ('window_id', 'pid', 'control_id')
                         if command_id in ('axx.desktop.input', 'axx.desktop.window.state'): identity = ('window_id', 'pid')
-                        if command_id == 'axx.desktop.input' and channel == 'desktop' and source == 'voice' and inputs.get('control_id'):
+                        if command_id == 'axx.desktop.input' and channel == 'desktop' and source == 'voice':
                             # One press without a visible result must not lock the rest of the window; the same press, or sending the same words again, still waits for a review.
                             identity = ('window_id', 'pid', 'control_id', 'action', 'text', 'send')
+                            # Drawn words are read again each time and move a few pixels.
+                            if not inputs.get('control_id') and any(abs((previous['inputs'].get(axis) or 0) - (inputs.get(axis) or 0)) > 40 for axis in ('x', 'y')):
+                                continue
                         if command_id == 'axx.browser.navigate': identity = ('browser_session', 'tab_id')
                         if all(previous['inputs'].get(key) == inputs.get(key) for key in identity):
                             raise ValueError('Hay una escritura incierta en ese destino. Usa Revisar efecto antes de preparar otra.')

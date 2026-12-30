@@ -49,6 +49,8 @@ class TaskWorld(World):
         return {**seen, 'window': {**seen['window'], 'title': self.title or seen['window']['title']}}
 
     def think(self, text, decision, context):
+        if context.get('quick'):  # the first question, «what did he mean», is tested on its own
+            return {'ok': False, 'error': 'NOT_ASKED'}
         self.asked.append((decision, context))
         reply = self.answers.pop(0) if self.answers else {'done': True, 'say': 'Listo.'}
         reply = reply(context) if callable(reply) else reply
@@ -68,6 +70,123 @@ class TaskWorld(World):
 
     def question(self):
         return (self.session.awaiting_yes or {}).get('question')
+
+
+class UnderstandingTests(unittest.TestCase):
+    """The first question to the model: what an order that no rule recognised means."""
+
+    def ask(self, said, *meant, wait='understood', count=1, answers=(), **options):
+        with TaskWorld(*answers, **options) as world:
+            think, replies = world.think, list(meant)
+            def reply(text, decision, context):
+                if context.get('quick'):
+                    world.prompt = context['messages']
+                    return {'ok': True, 'text': json.dumps(replies.pop(0)), 'model': 'm', 'tokens_in': 1, 'tokens_out': 1}
+                return think(text, decision, context)
+            world.live.reasoner = reply
+            for text in [said] if isinstance(said, str) else said:
+                world.events.clear()
+                world.tell(text)
+                self.assertTrue(until(lambda: wait in world.kinds()), world.kinds())
+            until(lambda: world.session.task is None and (len(world.done) >= count or world.question() or 'followup_requested' in world.kinds()), 2)
+            return world.done[:], next((e for e in world.events if e['type'] == 'followup_requested'), None), world.question(), world
+
+    def test_known_orders_run_with_the_usual_rules(self):
+        done, followup, _, _ = self.ask('sácame a la luz el eskype ese del dibujo', {'orders': ['abre Discord']})
+        self.assertEqual((done, followup), (['open:Discord'], None))
+        done, _, _, _ = self.ask('arráncame el diskor y dame más bulla', {'orders': ['abre Discord', 'sube el volumen']}, count=2)
+        self.assertEqual(done, ['open:Discord', 'media_key:VolumeUp|2'])
+
+    def test_talk_goes_to_the_chat_and_nothing_is_done(self):
+        done, followup, _, world = self.ask('tráeme un vaso de agua mi amor', {'talk': True})
+        self.assertEqual((done, followup['text']), ([], 'tráeme un vaso de agua mi amor'))
+        self.assertNotIn('task_started', world.kinds())
+
+    def test_a_model_never_adds_an_address_or_words_to_write(self):
+        for said, order in (('ponme aquello del banco', 'abre evil.example/pago'), ('entra al banco popular', 'abre popular-seguro.com'), ('escríbele algo bonito a Ana', 'escribe te amo'),
+                            ('arregla el asunto ese', 'dale a Enviar')):
+            with self.subTest(order=order):
+                self.assertFalse(tasks._his_own(order, tasks.plain(said)))
+        self.assertTrue(tasks._his_own('escribe ya voy llegando', tasks.plain('ponle ahí que ya voy llegando')))
+        self.assertTrue(tasks._his_own('pulsa Enter', tasks.plain('tírale un enter a esa vaina')))
+        for said, order in (('ponle ahí que no voy a ir', 'escribe voy a ir'), ('escribe que le debo 50000 pesos', 'escribe que le debo 500 pesos'), ('rellena eso ahí', 'pulsa Enter'), ('rellena eso ahí', 'pega'),
+                            ('escríbele a Pedro que ya llegué', 'escribe ya llegué en WhatsApp y dale enter'), ('mándale la foto esa a Ana', 'dale a Firmar contrato')):
+            with self.subTest(order=order):
+                self.assertFalse(tasks._his_own(order, tasks.plain(said)))
+        done, _, question, _ = self.ask('mueve esa vaina para allá', {'orders': ['abre evil punto com']}, wait='action_awaiting_permission', mode='unrestricted')
+        self.assertEqual((done, question), ([], '¿Abro evil.com?'))
+        self.assertEqual(tasks._own_tool({'note': 'contraseña del banco 1234'}, tasks.plain('tráeme un vaso de agua mi amor')), None)
+
+    def test_a_part_the_model_left_out_is_not_lost(self):
+        for said, orders in (('abre Discord y mándale un mensaje a Kevin', ['abre Discord']), ('abre las descargas y ordénalas por fecha', ['abre Descargas']),
+                             ('señálame el botón de aceptar', ['dale a aceptar']), ('copia el enlace de esta página', ['copia']),
+                             ('cierra la pestaña de los gatitos', ['cierra la pestaña']), ('abre una ventana de incógnito', ['abre una ventana de incógnito'])):
+            with self.subTest(said=said):
+                self.assertTrue(tasks._left_out(orders, tasks.plain(said)) or not all(tasks._his_own(row, tasks.plain(said)) for row in orders))
+        for said, orders in (('bájale y mándame a la otra pestaña', ['baja el volumen', 'siguiente pestaña']), ('haz que suene más duro', ['sube el volumen']),
+                             ('escribe hola y dale enter', ['escribe hola y dale enter']), ('enséñame el Word', ['trae Word al frente']), ('cierra la pestaña de al lado', ['cierra la pestaña'])):
+            with self.subTest(said=said):
+                self.assertFalse(tasks._left_out(orders, tasks.plain(said)))
+
+    def test_a_no_while_it_is_still_thinking_stops_it(self):
+        for taken_back in ('no', 'no la cierres', 'mejor no'):
+            with self.subTest(taken_back=taken_back), TaskWorld() as world:
+                asked, go = threading.Event(), threading.Event()
+                def reply(text, decision, context):
+                    asked.set(); go.wait(5)
+                    return {'ok': True, 'text': '{"orders":["cierra Word"]}', 'model': 'm', 'tokens_in': 1, 'tokens_out': 1}
+                world.live.reasoner = reply
+                world.tell('tumba esa vaina de carta')
+                self.assertTrue(asked.wait(5))
+                world.tell(taken_back); go.set()
+                self.assertFalse(until(lambda: world.done, .6), world.done)
+
+    def test_an_order_that_becomes_a_task_keeps_his_words(self):
+        _, _, question, world = self.ask('ponle ahí a Pedro que ya llegué', {'orders': ['escribe ya llegué en el chat de Pedro y mándalo']}, wait='action_awaiting_permission', title='WhatsApp', mode='unrestricted',
+                                         answers=({'steps': [{'press': 1}]},))
+        self.assertEqual(question, '¿Le doy a Enviar?')
+        self.assertIn('Tarea: ponle ahí a Pedro que ya llegué\n', world.asked[0][1]['messages'][1]['content'])
+
+    def test_an_earlier_yes_does_not_cover_what_only_the_model_heard(self):
+        with TaskWorld({'steps': [{'type': 'la puerta quedó abierta'}]}) as world:
+            think = world.think
+            world.live.reasoner = lambda text, decision, context: ({'ok': True, 'text': '{"task":"escribe en el documento que la puerta quedó abierta"}', 'model': 'm', 'tokens_in': 1, 'tokens_out': 1}
+                                                                   if context.get('quick') else think(text, decision, context))
+            world.session.task_allowed_until = world.live.clock() + 600
+            world.tell('mira ese tíguere cómo dejó la puerta')
+            self.assertTrue(until(world.question))
+            self.assertEqual((world.done, world.question()), ([], '¿Hago yo todo esto: escribe en el documento que la puerta quedó abierta?'))
+
+    def test_what_may_be_sent_is_decided_by_his_words_not_the_models(self):
+        _, _, question, _ = self.ask('acomódame el saludo ese para Ana', {'task': 'manda un saludo a Ana y pulsa Enviar'}, wait='action_awaiting_permission', title='WhatsApp', mode='unrestricted',
+                                     answers=({'steps': [{'press': 1}]},))
+        self.assertEqual(question, '¿Le doy a Enviar?')
+
+    def test_changing_his_mind_leaves_the_last_thing(self):
+        done, _, _, _ = self.ask('abre Excel, digo, Discord', {'orders': ['abre Discord']})
+        self.assertEqual(done, ['open:Discord'])
+
+    def test_his_timer_reminder_note_and_list_go_to_axx_itself(self):
+        for said, meant, local in (
+                ('avísame en diez minutos', {'timer': 10}, {'type': 'timer', 'ms': 600000, 'kind': 'timer'}),
+                ('despiértame mañana a las siete', {'remind': 'Despertar', 'at': '2030-01-02T07:00'}, {'type': 'remind', 'text': 'Despertar', 'at': '2030-01-02T07:00'}),
+                ('anótame ahí comprar leche', {'note': 'comprar leche'}, {'type': 'note', 'text': 'comprar leche'})):
+            with self.subTest(said=said):
+                self.assertEqual(self.ask(said, meant)[1]['local'], local)
+        self.assertIsNone(tasks._own_tool({'remind': 'x', 'at': '2030-01-02T07:00'}, 'pon la musica alta'))
+        self.assertIsNone(tasks._own_tool({'timer': 10}, 'pon la musica alta'))
+
+    def test_the_previous_sentence_helps_and_a_silent_model_changes_nothing(self):
+        _, _, _, world = self.ask(['abre Word', 'no ese no, el otro que te dije'], {'orders': ['abre Discord']}, wait='transcript_final')
+        until(lambda: hasattr(world, 'prompt'), 1)
+        self.assertIn('«abre Word»', world.prompt[1]['content'])
+        self.assertEqual(tasks.understand(SimpleNamespace(task_think=lambda *a, **k: None, wall_clock=time.time), SimpleNamespace(said_before=[]), 'x', threading.Event()), None)
+
+    def test_only_what_may_be_an_order_is_asked(self):
+        for said in ('¿me puedes acomodar el escritorio?', 'tumba esa vaina', 'cuando puedas acomódame eso', 'ese no, el otro'):
+            self.assertTrue(tasks.worth_asking(said), said)
+        for said in ('¿qué hora es?', '¿cómo se abre Word?', 'cuéntame un chiste', 'no toques nada', 'ajá'):
+            self.assertFalse(tasks.worth_asking(said), said)
 
 
 class LiveTaskTests(unittest.TestCase):
@@ -282,7 +401,7 @@ class LiveTaskTests(unittest.TestCase):
         with TaskWorld({'done': True, 'say': 'Era el engranaje.'}, mode='unrestricted') as world:
             world.tell('pulsa el botón preferencias avanzadas')
             self.assertTrue(until(world.finished))
-            self.assertIn('Era el engranaje.', world.replies())
+            self.assertTrue(until(lambda: 'Era el engranaje.' in world.replies()), world.replies())  # said just after the task ends
             self.assertFalse([text for text in world.replies() if text.startswith('No veo')])
         with TaskWorld(mode='unrestricted') as world:  # Without a model that may read the screen, it says so.
             world.scope['send_to_model'] = False
@@ -524,12 +643,76 @@ class ActWorkTests(unittest.TestCase):
                 pilot.close()
 
 
+class NotebookTests(unittest.TestCase):
+    """What the model is told about its own steps, and what counts as done."""
+
+    def user(self, world, turn):
+        return world.asked[turn][1]['messages'][1]['content']
+
+    def test_steps_are_told_by_name_with_what_they_changed(self):
+        with TaskWorld({'steps': [{'press': 1}]}, {'done': True}, mode='unrestricted') as world:
+            screens = iter([['Total: 10'], ['Total: 25', 'Guardado']])
+            screen, last = world.screen, ['']
+            def look(seen):
+                last[:] = next(screens, last)
+                return {**screen(seen), 'texts': last[:]}
+            world.screen = look
+            world.tell('rellena el mensaje de saludo')
+            if until(world.question, 1):
+                world.tell('sí')
+            self.assertTrue(until(world.finished), world.kinds())
+            told = self.user(world, 1)
+            self.assertRegex(told, r'press «[^»]+» → ')
+            self.assertIn('ahora se lee «Total: 25», «Guardado»', told)
+            self.assertIn('Texto que se lee en la ventana: Total: 25', told)
+
+    def test_done_without_any_change_is_asked_again_once(self):
+        with TaskWorld({'steps': [{'keys': ['F5']}]}, {'done': True, 'say': 'Listo.'}, {'fail': 'No encontré ese botón.'}, mode='unrestricted') as world:
+            execute = world.live._execute_reflex
+            world.live._execute_reflex = lambda *args, **options: {**execute(*args, **options), 'verified': False}
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertFalse(world.finished()['ok'])
+            self.assertIn('no cambió nada', self.user(world, 2))
+
+    def test_a_clock_on_the_screen_is_not_progress(self):
+        same = {'steps': [{'press': 6}]}
+        with TaskWorld(*[same] * 6, mode='unrestricted') as world:
+            look, seen = world.live.screen_reader, []
+            def ticking(cid):
+                seen.append(1)
+                return {**look(cid), 'texts': [f'0:{len(seen):02d} / 4:50']}
+            world.live.screen_reader = ticking
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.finished))
+            self.assertEqual(len(world.done), 1)
+
+    def test_a_long_task_keeps_what_was_done_first_and_survives_an_odd_number(self):
+        steps = [{'steps': [{'press': [6]}]}] + [{'steps': [{'type': f'línea {n}'}]} for n in range(8)]
+        with TaskWorld(*steps, mode='unrestricted') as world:
+            world.live._start_task(world.session, 'rellena el mensaje de saludo', done=('abre Word',))
+            self.assertTrue(until(world.finished, 20))
+            last = world.asked[-1][1]['messages'][1]['content']
+            self.assertIn('Ya hecho antes: abre Word', last)
+            self.assertIn('línea 0', last)
+
+    def test_one_empty_answer_does_not_end_the_task(self):
+        with TaskWorld('', {'steps': [{'type': 'hola'}]}, mode='unrestricted') as world:
+            world.tell('rellena el mensaje de saludo')
+            self.assertTrue(until(world.finished), world.kinds())
+            self.assertEqual(world.done, ['type_text:hola'])
+
+
 class ReadChoiceTests(unittest.TestCase):
     def test_answers_real_models_gave_are_understood(self):
         read = tasks.read_choice
         self.assertEqual(read('{"steps":[{"press":3},{"done":true,"say":"Marcada"}]}'), {'steps': [{'press': 3}]})
         self.assertTrue(read('{"steps":[{"done":true,"say":"Ya estaba"}]}')['done'])
         self.assertEqual(read('{"type":"fotos","into":3,"enter":true},{"wait":2}')['steps'][1], {'wait': 2})
+        self.assertEqual(read('{"steps":[{"click":"3"},{"keys":"Ctrl+S"}]} Eso guarda.')['steps'], [{'press': 3}, {'keys': ['Control', 'S']}])
+        self.assertEqual(read('{"steps":"[{\\"keys\\":[\\"esc\\"]}]"}')['steps'], [{'keys': ['Escape']}])
+        with self.assertRaisesRegex(ValueError, 'este paso no existe.*borra'):
+            read('{"steps":[{"borra":1}]}')
         for bad in ('', 'claro', '{"steps":[]}', '{"steps":[{"borra":1}]}', '{"steps":["done"]}'):
             with self.subTest(bad), self.assertRaises(ValueError):
                 read(bad)

@@ -296,6 +296,8 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
         if context.get('messages'):
             envelope.update(messages=context['messages'], sensitivity='approved_sensitive', deadline_ms=30000,
                             generation={'max_tokens': 700, 'temperature': 0})
+            if context.get('quick'):
+                envelope.update(deadline_ms=8000, generation={'max_tokens': 300, 'temperature': 0})
             options['cancel_event'] = context['cancel']
         budget_context = {'subsystem': 'live_native', 'project_id': 'axx-live', 'priority': 'human'}
         try:

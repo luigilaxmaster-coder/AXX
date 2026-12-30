@@ -288,6 +288,14 @@ class OneWindow(unittest.TestCase):
         self.rows.append({**BUTTON, 'name': 'Enviar todo', 'control_id': 'd' * 64})
         self.assertIn('varios', self.hands._click({'target': 'enviar'}, 'chat')['error'])
 
+    def test_a_site_is_known_by_its_address_not_by_its_title(self):
+        chrome = {'window_id': 5, 'pid': 8, 'title': 'Recetas - Google Chrome', 'process_name': 'chrome.exe'}
+        address = {**BOX, 'name': 'Barra de direcciones y de búsqueda'}
+        for value, found in (('chatgpt.com/c/123', True), ('https://chatgpt.com/', True), ('chatgpt.com.evil.example/', False), ('busca chatgpt.com', False)):
+            with self.subTest(value), patch.object(auto_window, 'list_candidates', return_value=[self.window, chrome]), \
+                    patch.object(self.hands, '_find', return_value={'controls': [{**address, 'value': value}]}):
+                self.assertEqual(self.hands._site_window('chat gpt') is chrome, found)
+
     def test_box_choice(self):
         box = lambda letter, name, **more: {**BOX, 'control_id': letter * 64, 'name': name, **more}
         chosen = lambda *rows, field='': [row['name'] for row in self.hands._boxes({'controls': list(rows)}, field)]
@@ -298,6 +306,13 @@ class OneWindow(unittest.TestCase):
         self.assertEqual(chosen(editor, box('5', 'otro.py')), ['main.py', 'otro.py'])
         self.assertEqual(chosen(terminal, box('6', 'Contraseña', focused=True), box('7', 'Card number'), box('8', 'Nota', read_only=True), box('9', 'Nota', enabled=False)), [])
         self.assertEqual(chosen(box('5', 'Nombre'), box('6', 'Apellido'), field='nombre'), ['Nombre'])
+        self.assertEqual(chosen(box('5', 'Barra de direcciones y de búsqueda', focused=True)), [])  # what is written there leaves for the search engine
+
+    def test_window_words_never_carry_codes_or_passwords(self):
+        read = self.hands._readable
+        self.assertEqual(read(['Contraseña', 'Tr0ub4dor&3', 'luigi']), [])
+        self.assertEqual(read(['Tu código es 482913', 'G-482913 vence', '482 913', 'Pedido 12']), ['Tu código es …', 'G-… vence', '…', 'Pedido 12'])
+        self.assertEqual(read(['ghp_16C7e42F292c6912E7710c838347Ae17', 'Total 1500']), ['…', 'Total 1500'])
 
 
 class GuardTests(unittest.TestCase):
@@ -316,6 +331,19 @@ class GuardTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'incierta'):
                 press(world.commands, None, '2', source='text')
             self.assertIn(press(world.commands, None, '2')['state'], ('prepared', 'awaiting_approval'))
+
+    def test_an_unconfirmed_key_does_not_lock_the_window_but_the_same_spot_waits(self):
+        def spoken(commands, seen=iter(range(100)), **inputs):
+            run = commands.prepare('axx.desktop.input', {'window_id': 11, 'pid': 1011, 'observation_id': f'obs-{next(seen)}', **inputs}, 'voice', command_mode='auto_safe', channel='desktop')
+            with commands.db:
+                commands.db.execute("UPDATE command_runs SET state='unknown' WHERE operation_id=?", (run['operation_id'],))
+        with fixture.World() as world:
+            spoken(world.commands, action='hotkey', keys=['Enter'])
+            spoken(world.commands, action='click', x=170, y=110, control_id='1' * 64)
+            spoken(world.commands, action='click', x=20, y=30)
+            with self.assertRaisesRegex(ValueError, 'incierta'):
+                spoken(world.commands, action='click', x=26, y=30)  # drawn words move a little between readings
+            spoken(world.commands, action='click', x=200, y=300)
 
     def test_an_unconfirmed_sending_blocks_the_same_words_but_not_other_words(self):
         with fixture.World() as world:

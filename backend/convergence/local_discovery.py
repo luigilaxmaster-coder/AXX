@@ -639,7 +639,7 @@ def build_connections_matrix(
             'voice_services', 'Servicios de voz',
             'INSTALLED_LOCAL' if voice_pkgs.get('faster_whisper') and voice_pkgs.get('sounddevice') else 'NEEDS_AUTH',
             f'faster_whisper={voice_pkgs.get("faster_whisper")}, webrtcvad={voice_pkgs.get("webrtcvad")}, sounddevice={voice_pkgs.get("sounddevice")}, dominican_lexicon=True',
-            ['Canary-180m-flash (208 MB) opcional en Ajustes → Voz', 'Servicios cloud facturables (ElevenLabs/Deepgram/Gemini Live) requieren autorización explícita'],
+            ['Servicios cloud facturables (ElevenLabs/Deepgram/Gemini Live) requieren autorización explícita'],
             {'packages': voice_pkgs, 'dominican_asr_lexicon': True, 'paid_auto_activated': False},
         ),
         _entry(

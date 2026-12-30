@@ -300,6 +300,9 @@ class ActChatHttpTests(unittest.TestCase):
                 patch.object(rt.acts, 'end_execution', wraps=rt.acts.end_execution) as paid, \
                 patch('backend.connect.chat_tools.dispatch_single', return_value=done):
             code, said = self.chat('act-dev', axx_tools=True, conversation_id=chat['connect_id'], memory_scope=chat['memory_scope'])
+            for _ in range(100):  # the answer leaves before its cost is written down
+                if paid.called: break
+                time.sleep(.02)
         connect.close()  # before tearDown deletes its database
         self.assertEqual(code, 200, said)
         self.assertEqual(said['choices'][0]['message']['content'], 'Chrome ya está abierto.')

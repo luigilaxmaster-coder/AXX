@@ -103,11 +103,11 @@ def evaluate_asr_alternatives(data_dir: Path | None = None) -> dict[str, Any]:
             'cpp_binary_present': has_cpp_bin,
             'size_mb': 208,
             'license': 'CC-BY-4.0',
-            'spanish_accent_quality': 'very_good_es_en',
+            'spanish_accent_quality': 'measured_below_whisper_base',
             'cpu_ram_profile': 'light (Q8_0 native C++)',
-            'latency_note': 'Already cataloged in dictation-models.json (better-ear button in Settings → Voz).',
+            'latency_note': 'Measured on 72 short Spanish orders: 32-39 exact against 51 of faster-whisper-base.',
             'paid': False,
-            'recommended_role': 'top_local_upgrade',
+            'recommended_role': 'dictation_only',
         },
         {
             'id': 'faster-whisper-small',
@@ -174,7 +174,7 @@ def evaluate_asr_alternatives(data_dir: Path | None = None) -> dict[str, Any]:
     ]
     return {
         'active_default': 'faster-whisper-base' if _fw_installed('base') else 'unavailable',
-        'recommended_local_upgrade': 'canary-180m-flash',
+        'recommended_local_upgrade': None,  # nothing measured here hears short orders better than the default
         'downloads_triggered': 0,
         'cpp_binary_present': has_cpp_bin,
         'dominican_lexicon_active': True,

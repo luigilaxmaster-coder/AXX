@@ -517,7 +517,7 @@ class DesktopTool(BaseTool):
         from .desktop import open_target
         from .windows_automation import UncertainEffect
         try:
-            requires_control = self.kind in ('focus_window', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'open_app', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play', 'close_tabs')
+            requires_control = self.kind in ('focus_window', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'open_app', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play', 'close_tabs', 'chrome_profile')
             if requires_control or self.kind in ('installed_app', 'settings_page') and input_control is not None:
                 if input_control is None:
                     raise ValueError('El dueño de entrada de Windows no está conectado a este ejecutor.')
@@ -665,7 +665,7 @@ TOOL_REGISTRY: dict[str, BaseTool] = {
     **{('desktop_' + kind): DesktopTool(kind) for kind in (
         'open_url', 'open_app', 'installed_app', 'list_apps', 'search', 'powershell', 'cmd',
         'list_windows', 'close_window', 'inspect_window', 'read_window', 'focus_window', 'move_pointer', 'media_key', 'first_video_pointer', 'spotify_play', 'set_window_value', 'invoke_window_button', 'notepad_text', 'explorer_folder', 'cli_anything_scan',
-        'brightness', 'volume', 'radio', 'lock', 'power', 'settings_page', 'close_tabs')},
+        'brightness', 'volume', 'radio', 'lock', 'minimize_all', 'chrome_profile', 'power', 'settings_page', 'close_tabs')},
 }
 
 from .ifc_inventory import IfcInventoryTool

@@ -31,7 +31,7 @@
   let desktopViewer = null, desktopViewerToken = '', desktopViewerLastFrame = 0, desktopViewerCheck = 0;
   let desktopFiles = [];
   let resourcePath = '', lastResourcePath = '', resourceView = null;
-  let useTools = false, shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
+  let shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
   let delegateDesktop = false, goalKind = 'window_title', goalValue = '';
   let activeTransfer = null;
   let galleryMode = 'grid', gallerySearch = '', galleryType = '', galleryState = '';
@@ -40,6 +40,9 @@
   let viewerWidth = 1024, viewerPollMs = 600;
   let gallerySort = 'state', toolsOpen = false, moreOpen = false, filtersOpen = false, askedActivity = false;
   let direct = false, tried = false, loadedAt = 0;  // direct: the Notch's own Spaces view, always open
+  let inside = false, arriving = false;  // inside: one Space fills the Notch; arriving: he just picked it, on a panel about to be redrawn
+  // A redraw nobody asked for, between his press and his release, would swallow the click.
+  const pressing = () => !!host?.querySelector(':active');
   // Real thumbnails only for bound browser Spaces; cached so the gallery never polls every card.
   const thumbs = new Map(); const THUMB_TTL_MS = 30000;
   const PIN_KEY = 'axx.spaces.pinned';
@@ -191,7 +194,7 @@
     if (!spaces.some(s => s.space_id === selected)) selected = (spaces.find(s => s.owner_act_id === 'FORGE' && s.lifecycle_state === 'READY') || spaces.find(s => s.lifecycle_state === 'READY') || spaces[0])?.space_id || '';
     const resultProfiles = await api('GET', '/axx-api/agents/v1/profiles').catch(() => ({}));
     profiles = resultProfiles.profiles || [];
-    await loadDetail();
+    await Promise.all([loadDetail(), A.actScreens?.refresh(selected)]);
   }
   // What the chosen Space is doing is shown at once; a failure keeps the last known activity.
   async function loadDetail() {
@@ -201,18 +204,22 @@
   }
   function selectSpace(id) {
     if (!spaces?.some(s => s.space_id === id)) throw Error('El Space ya no está disponible.');
-    selected = id; detail = null; askedActivity = false; previewSpace = previewImage = ''; useTools = shareBrowser = false;
+    selected = id; detail = null; askedActivity = false; previewSpace = previewImage = ''; shareBrowser = false;
     resourcePath = ''; resourceView = null; shareDesktop = false;
     desktopSpace = desktopImage = desktopFrame = ''; desktopFiles = [];
     delegateDesktop = false; goalValue = '';
     redraw();
-    void loadDetail().then(redraw);
+    void Promise.all([loadDetail(), A.actScreens?.refresh(id)]).then(redraw);
+  }
+  function enter(id) {
+    createOwner = ''; creating = false; inside = true; selectSpace(id);
+    host?.scrollIntoView?.({block: 'start'}); host?.querySelector('.axx-space-back')?.focus({preventScroll: true});
   }
   async function openSpace(id) {
     if (typeof id !== 'string' || !id) throw Error('Elige un Space.');
     await load();
     if (!spaces.some(s => s.space_id === id)) throw Error('El Space ya no está disponible.');
-    expanded = true;
+    expanded = inside = arriving = true;
     selectSpace(id);
     A.resonance?.cue('space-enter');
     return {space_id: id};
@@ -241,6 +248,7 @@
     || el('span', String(id || 'A').slice(0, 1), 'axx-space-initial');
   const tinted = (node, id) => { const c = A.actAvatar?.tint?.(actOf(id)); if (c) node.style.setProperty('--act', c); return node; };
   const workOf = s => facts()?.workState(s) || '';
+  const atWork = s => workOf(s) === 'active' ? 2 : A.actScreens?.of(s.space_id) ? 1 : 0;
   const stateChip = s => { const work = workOf(s), chip = el('em', facts()?.WORK[work] || STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—', 'axx-space-state'); chip.dataset.work = work; return chip; };
   // A mission's result in words; its raw record stays under «Detalles técnicos».
   const outcome = r => typeof r === 'string' ? r
@@ -251,7 +259,7 @@
     const selectionStart = focusLabel ? active.selectionStart : null;
     const selectionEnd = focusLabel ? active.selectionEnd : null;
     const old = container.querySelector(':scope > .axx-space-portal');
-    if (container !== host) tried = false;
+    if (container !== host) { tried = false; if (standalone && !arriving) inside = false; arriving = false; }
     quick = null; host = container; items = portalItems || []; direct = standalone;
     if (direct) {
       expanded = true;
@@ -296,8 +304,13 @@
       if (direct) titles.append(el('h2', 'Spaces', 'axx-space-title'));
       titles.append(el('p', [plural(ready, 'listo', 'listos'), paused ? plural(paused, 'en pausa', 'en pausa') : '', running ? plural(running, 'misión activa', 'misiones activas') : ''].filter(Boolean).join(' · ') || 'Sin Spaces todavía', 'notch-muted axx-space-summary'));
       toggle.classList.add('axx-space-quiet');
-      head.append(titles, headActions);
-      section.append(head, statusSlot, intakeGroup, createGroup, browse, selectedGroup, activityGroup, tools);
+      const alone = direct && inside && spaces.some(x => x.space_id === selected);
+      if (alone) {
+        const back = button('‹ Todos los Spaces', () => { inside = false; redraw(); host?.scrollIntoView?.({block: 'start'}); host?.querySelector('[data-selected="true"]')?.focus({preventScroll: true}); });
+        back.classList.add('axx-space-back'); titles.replaceChildren(back);
+      }
+      head.append(titles, alone ? '' : headActions);
+      section.append(head, statusSlot, intakeGroup, ...(alone ? [selectedGroup, activityGroup, tools] : direct ? [createGroup, browse] : [createGroup, browse, selectedGroup, activityGroup, tools]));
     } else if (!direct) section.append(toggle);
     if (expanded && !spaces) {
       const loading = el('p', busy || direct && !message ? 'Cargando tus Spaces…' : 'No se pudieron cargar los Spaces.', 'notch-muted');
@@ -332,7 +345,7 @@
           for (const id of team.slice(0, 8)) { const chip = tinted(el('span', '', 'axx-space-member'), id); chip.append(face(id, 'team', 28), el('span', id)); crew.append(chip); }
           copy.append(crew);
         }
-        copy.append(selectedActions); row.append(stage, copy); selectedGroup.append(row, missionGroup);
+        copy.append(selectedActions); row.append(stage, copy); selectedGroup.append(...[row, A.actScreens?.stage(current, redraw), missionGroup].filter(Boolean));
       }
       out = browse;
       const toolbar = el('div', '', 'axx-space-toolbar');
@@ -367,7 +380,7 @@
       }).sort((a, b) => (pins.includes(b.space_id) - pins.includes(a.space_id))
         || (gallerySort === 'name' ? String(a.display_name || '').localeCompare(String(b.display_name || ''))
           : gallerySort === 'recent' ? (b.last_activity || 0) - (a.last_activity || 0)
-          : (stateRank[a.lifecycle_state] ?? 9) - (stateRank[b.lifecycle_state] ?? 9)));
+          : (stateRank[a.lifecycle_state] ?? 9) - (stateRank[b.lifecycle_state] ?? 9) || atWork(b) - atWork(a)));
       const gallery = el('div', '', 'axx-space-gallery'); gallery.dataset.mode = galleryMode;
       gallery.setAttribute('role', 'group'); gallery.setAttribute('aria-label', 'Galería de Spaces');
       for (const s of visible) {
@@ -375,7 +388,7 @@
         card.setAttribute('aria-pressed', String(s.space_id === selected));
         card.dataset.spaceId = s.space_id; card.dataset.type = s.space_type || 'LIGHT';
         card.dataset.state = s.lifecycle_state || ''; card.dataset.pinned = String(pins.includes(s.space_id));
-        const form = el('span', '', 'axx-space-form'); form.append(face(s.owner_act_id, 'card' + s.space_id, 72)); card.append(form);
+        const form = el('span', '', 'axx-space-form'); form.append(...[A.actScreens?.mini(s), face(s.owner_act_id, 'card' + s.space_id, 72)].filter(Boolean)); card.append(form);
         const missions = (s.active_missions || []).length;
         const footer = (missions ? plural(missions, 'misión activa', 'misiones activas') : 'Sin misiones') + ' · ' + ago(s.last_activity);
         card.title = `${s.display_name || s.owner_act_id || 'Space'} · ${TYPE_LABELS[s.space_type] || 'Espacio'} · ${footer}`;
@@ -396,9 +409,7 @@
         const chip = stateChip(s); if (chip.dataset.work === 'error') { chip.title = chip.textContent; chip.textContent = 'Atención'; }
         card.append(el('strong', (pins.includes(s.space_id) ? '★ ' : '') + (s.display_name || s.owner_act_id || 'Space')),
           chip, el('small', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · ' + footer, 'notch-muted'));
-        card.addEventListener('click', () => {
-          createOwner = ''; selectSpace(s.space_id);
-        });
+        card.addEventListener('click', () => { if (direct) enter(s.space_id); else { createOwner = ''; selectSpace(s.space_id); } });
         gallery.append(card);
       }
       if (!visible.length) gallery.append(el('p', spaces.length ? 'No hay Spaces con estos filtros. Cambia la búsqueda o elige todos los tipos y estados.' : 'Todavía no hay Spaces. Crea un espacio para organizar el trabajo de tus Acts.', 'notch-muted axx-space-empty'));
@@ -454,7 +465,7 @@
         add.disabled = !current || current.lifecycle_state !== 'READY';
         const prepare = verb => button(verb, () => {
           const f = files.at(-1); resourcePath = f.path; lastResourcePath = f.path; resourceView = null;
-          instruction = `${verb} el archivo «${f.name}».`; redraw();
+          instruction = `${verb} el archivo «${f.name}».`; inside = true; redraw();
           host?.querySelector('[aria-label="Objetivo de la misión"]')?.focus();
         });
         row.append(add, prepare('Resumir'), prepare('Analizar'), button('Crear Space con esto', () => void perform(async () => { await suggestCreation(); })));
@@ -513,10 +524,10 @@
           const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
           const result = await api('POST', base + '/' + selected + '/run', {
             instruction: goal, revision, provider: selectedProvider, include_browser_context: includeBrowser,
-            ...(useTools && !desktopGoal ? {tools:true} : {}), ...(includeDesktop ? {include_desktop_context:true} : {}), ...(desktopGoal ? {desktop_goal:desktopGoal} : {})
+            ...(desktopGoal ? {} : A.actScreens?.granted() || {}), ...(includeDesktop ? {include_desktop_context:true} : {}), ...(desktopGoal ? {desktop_goal:desktopGoal} : {})
           });
           if (!result.mission?.mission_id) throw Error('No se confirmó la misión.');
-          message = 'Misión · ' + result.mission.mission_id; instruction = ''; useTools = shareBrowser = shareDesktop = delegateDesktop = false; goalValue = '';
+          message = 'Misión · ' + result.mission.mission_id; instruction = ''; shareBrowser = shareDesktop = delegateDesktop = false; goalValue = '';
           await load();
           if (desktopGoal) detail = await api('GET', base + '/' + selected);
         });
@@ -537,10 +548,7 @@
       }
       start.disabled = busy || current?.lifecycle_state !== 'READY'; start.classList.add('axx-space-primary');
       start.title = current?.lifecycle_state === 'READY' ? 'Ctrl + Intro' : 'Reanuda el Space para iniciar misiones';
-      const toolBox = el('label', '', 'axx-space-use-tools'), toolCheck = el('input'); toolCheck.type = 'checkbox'; toolCheck.checked = useTools;
-      toolCheck.addEventListener('change', () => { useTools = toolCheck.checked; });
-      toolBox.append(toolCheck, el('span', 'Usar herramientas: archivos, web, código y vídeo, solo en la carpeta de este Space'));
-      compose.append(start); out.append(compose, toolBox);
+      compose.append(start); out.append(compose, A.actScreens?.grants() || '');
       if (current?.lifecycle_state && current.lifecycle_state !== 'READY') out.append(el('p', 'Este Space está ' + (STATE_LABELS[current.lifecycle_state] || current.lifecycle_state).toLowerCase() + '. Reanúdalo para iniciar misiones.', 'notch-muted axx-space-hint'));
       out = tools;
       if (current && ['DESKTOP','REMOTE','BROWSER'].includes(current.space_type))
@@ -996,16 +1004,22 @@
     if (expanded && host?.isConnected && previewSpace && previewSpace === selected && !busy && !document.hidden) {
       try { await refreshPreview(previewSpace); } catch (_) { previewSpace = previewImage = ''; redraw(); }
     }
-    if (!expanded || !host?.isConnected || document.hidden || busy) return;
-    if (direct && spaces && Date.now() - loadedAt > 15000 && document.activeElement?.tagName !== 'SELECT') {
-      try { await load(); redraw(); } catch (_) { loadedAt = Date.now(); /* keep what was observed; try again later */ }
+    if (!(expanded || quick) || !host?.isConnected || document.hidden || busy || pressing()) return;
+    if (quick) {
+      const due = Date.now() - loadedAt > 15000;
+      try { if (due ? (await load(), true) : spaces?.some(s => workOf(s) === 'active') && await A.actScreens?.refresh()) if (!pressing()) redraw(); } catch (_) { loadedAt = Date.now(); }
       return;
     }
-    if (!detail?.missions?.some(m => m.status === 'RUNNING')) return;
+    if (direct && spaces && Date.now() - loadedAt > 15000 && document.activeElement?.tagName !== 'SELECT') {
+      try { await load(); if (!pressing()) redraw(); } catch (_) { loadedAt = Date.now(); /* keep what was observed; try again later */ }
+      return;
+    }
     const sid = selected;
     try {
+      if (spaces?.some(s => workOf(s) === 'active') && await A.actScreens?.refresh(sid) && !pressing()) redraw();
+      if (!detail?.missions?.some(m => m.status === 'RUNNING')) return;
       const next = await api('GET', base + '/' + sid);
-      if (selected === sid && detail?.space?.space_id === sid) { detail = next; redraw(); }
+      if (selected === sid && detail?.space?.space_id === sid) { detail = next; if (!pressing()) redraw(); }
     } catch (_) { /* Preserve the last observed activity. */ }
   }, 3000);
   /* Level B — Quick Spaces (Notch L3 Peek): fast switcher, activity dots, drop reception + Undo */
@@ -1072,7 +1086,7 @@
 
     const strip = el('div', '', 'axx-quick-strip');
     strip.setAttribute('role', 'list');
-    for (const sp of readyList.slice(0, 8)) {
+    for (const sp of [...readyList].sort((a, b) => atWork(b) - atWork(a)).slice(0, 12)) {
       const chip = el('button', '', 'axx-quick-chip');
       chip.type = 'button';
       chip.setAttribute('role', 'listitem');
@@ -1080,14 +1094,13 @@
       const work = workOf(sp);
       const dot = el('span', '', 'axx-quick-dot');
       dot.dataset.work = work;
-      chip.append(dot, el('span', sp.display_name || sp.owner_act_id, 'axx-quick-name'), el('small', sp.owner_act_id, 'axx-quick-act'));
+      chip.title = (sp.display_name || sp.owner_act_id) + (work ? ' · ' + (facts()?.WORK[work] || work) : '');
+      const view = tinted(el('span', '', 'axx-quick-screen'), sp.owner_act_id), name = el('span', '', 'axx-quick-name');
+      view.append(...[A.actScreens?.mini(sp), face(sp.owner_act_id, 'quick' + sp.space_id, 48)].filter(Boolean));
+      name.append(dot, el('span', sp.display_name || sp.owner_act_id)); chip.append(view, name);
       chip.addEventListener('click', () => {
-        selected = sp.space_id;
-        if (A.spacesStudio?.open) {
-          void A.spacesStudio.open('focus', sp.space_id);
-        } else if (typeof opts.onExpandStage === 'function') {
-          opts.onExpandStage();
-        }
+        if (typeof opts.onExpandStage !== 'function') { selected = sp.space_id; void A.spacesStudio?.open?.('desk', sp.space_id); return; }
+        arriving = true; enter(sp.space_id); opts.onExpandStage();
       });
       strip.append(chip);
     }

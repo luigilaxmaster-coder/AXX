@@ -304,3 +304,38 @@ def test_every_space_event_has_words_for_the_owner_and_live_frames_do_not_bury_t
     for _ in range(120):
         service._event(sid, 'viewer.frame.captured', {})
     assert before and service.detail(sid)['events'] == before
+
+
+def test_the_screen_of_each_act_is_its_real_work(tmp_path):
+    from types import SimpleNamespace
+    leases = ResourceLeaseManager(tmp_path / 'state.db')
+    service = SpacesService(tmp_path / 'state.db', tmp_path / 'spaces', leases)
+    space = service.create(dict(owner_act_id='FORGE', display_name='Luna', idempotency_key='k'))
+    sid, root = space['space_id'], Path(space['workspace_root'])
+    root.mkdir(parents=True, exist_ok=True)
+    (root / 'luna.txt').write_bytes(b'1. La Luna\n' * 400)
+    (root / 'portada.svg').write_text('<svg/>', encoding='utf-8')
+    (tmp_path / 'secreto.txt').write_text('fuera del Space', encoding='utf-8')
+    tool = lambda act, name, ok=True, result='{}', **args: {'act_id': act, 'event_type': 'act.tool', 'ts_utc': 't', 'details': {'tool': name, 'ok': ok, 'args': args, 'result': result}}
+    state = lambda act, kind, task: {'act_id': act, 'event_type': kind, 'details': {'task_id': task}}
+    mission = {'mission_id': 'm1', 'instruction': 'Tres datos\nmás', 'status': 'running', 'workspace_root': str(root), 'artifacts': {'MUSE': {'svg': str(root / 'portada.svg')}},
+               'task_graph': {'nodes': [{'task_id': f'T{n}', 'act': act, 'goal': 'g'} for n, act in enumerate(('FORGE', 'MUSE', 'SCOUT', 'ATLAS', 'PULSE'))]},
+               'events': [state('FORGE', 'act.started', 'T0'), tool('FORGE', 'read_file', path='nada.txt'), tool('FORGE', 'write_file', path='luna.txt'), tool('FORGE', 'reply', False),
+                          state('MUSE', 'act.completed', 'T1'), state('SCOUT', 'act.started', 'T2'), tool('SCOUT', 'web_search', query='luna', result='{"results": []}'),
+                          state('ATLAS', 'act.started', 'T3'), tool('ATLAS', 'read_file', path='../../secreto.txt', result='rechazado')]}
+    service.missions = SimpleNamespace(get_mission=lambda mid: mission)
+    assert service.screens() == {'screens': []}
+    with service.db:
+        service.db.execute("INSERT INTO space_runs_v1(request_key,space_id,mission_id,status,instruction) VALUES('r',?,'m1','RUNNING','x')", (sid,))
+    small, = service.screens()['screens']
+    acts = {a['act_id']: a for a in small['acts']}
+    assert (small['space_id'], small['instruction']) == (sid, 'Tres datos')
+    assert (acts['FORGE']['screen']['title'], acts['FORGE']['state'], len(acts['FORGE']['screen']['text'])) == ('luna.txt', 'running', 900)
+    assert [s['tool'] for s in acts['FORGE']['steps']] == ['read_file', 'write_file']
+    assert acts['MUSE']['screen']['mime'] == 'image/svg+xml'
+    assert acts['SCOUT']['screen'] == {'kind': 'web_search', 'title': 'luna', 'text': '{"results": []}', 'ok': True}
+    assert 'fuera del Space' not in str(small)
+    assert (acts['PULSE']['screen'], acts['PULSE']['state']) == (None, 'waiting')
+    assert len({a['act_id']: a for a in service.screens(sid)['screens'][0]['acts']}['FORGE']['screen']['text']) == 4400
+    service.close()
+    leases.close()

@@ -699,6 +699,7 @@
         { id: 'local:media-toggle', title: 'Pausar / Reanudar reproducción', badge: 'Media', category: 'media', cmd: 'media toggle', available: true },
         { id: 'local:magic-pen', title: 'Abrir Magic Pen (Anotar / Captura)', badge: 'Magic Lens', category: 'system', cmd: 'magic pen', available: true },
         { id: 'local:spaces', title: 'Abrir Spaces · Galería y misiones', badge: 'Spaces', category: 'system', cmd: 'spaces', available: true },
+        { id: 'local:console', title: 'Abrir Consola · CMD y PowerShell', badge: 'Consola', category: 'system', cmd: 'consola', available: true },
         { id: 'local:voice', title: 'Activar Voz / Dictado editable', badge: 'Voice Studio', category: 'voice', cmd: 'voice', available: true },
         { id: 'local:code-studio', title: 'Abrir Axx Code Studio (Agentes)', badge: 'Agentes', category: 'agents', cmd: 'code studio', available: true },
         { id: 'local:telemetry', title: 'Medir recursos de este PC (CPU / RAM / Disco)', badge: 'Sistema', category: 'system', commandId: 'axx.system.telemetry', available: Boolean(root.Axx?.desktop?.ready) },
@@ -873,6 +874,10 @@
       }
       if (lower === 'spaces' || lower === 'abrir spaces') {
         dispatch({ type: 'SET_CONTENT_MODE', content: 'spaces', size: 'expanded' });
+        return;
+      }
+      if (/^(abre |abrir )?(la )?(consola|terminal|cmd|powershell)$/.test(lower)) {
+        dispatch({ type: 'SET_CONTENT_MODE', content: 'console', size: 'expanded' });
         return;
       }
       if (lower === 'voice' || lower === 'voz') {

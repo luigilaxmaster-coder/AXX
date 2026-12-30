@@ -20,6 +20,7 @@
     { id: 'intent', label: 'Acciones', hint: 'Comandos rápidos' },
     { id: 'portal', label: 'Archivos', hint: 'Soltar y compartir' },
     { id: 'spaces', label: 'Spaces', hint: 'Galería, misiones y resultados' },
+    { id: 'console', label: 'Consola', hint: 'CMD y PowerShell' },
     { id: 'media', label: 'Música', hint: 'Reproductor y sesión' },
     { id: 'agents', label: 'Agentes', hint: 'Axx Code Studio' },
     { id: 'voice', label: 'Voz', hint: 'Dictado con control' },
@@ -40,6 +41,7 @@
     intent: ['Acciones rápidas', 'Busca una herramienta o escribe lo que necesitas.'],
     portal: ['Portal de archivos', 'Suelta documentos, imágenes o enlaces para usarlos al instante.'],
     spaces: ['Spaces', 'Entornos de trabajo de tus Acts: misiones, recursos y resultados.'],
+    console: ['Consola', 'CMD o PowerShell en la carpeta que elijas.'],
     media: ['Ahora suena', 'Control multimedia del equipo en una vista panorámica.'],
     agents: ['Trabajo en curso', 'Operaciones, herramientas y aprobaciones de agentes.'],
     voice: ['Estudio de voz', 'Habla cuando estés listo con dictado revisable.'],
@@ -187,7 +189,7 @@
     file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
     image: 'M4 6h16v12H4zM8 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M5 17l4.5-4.5 3.5 3 3-2.5 4 4',
     link: 'M10 13a5 5 0 0 0 7.1.2l2.1-2.1a5 5 0 0 0-7.1-7.1L10.8 5.3M14 11a5 5 0 0 0-7.1-.2L4.8 13a5 5 0 0 0 7.1 7.1l1.2-1.2',
-    terminal: 'm6 8 4 4-4 4M12 16h6',
+    terminal: 'm6 8 4 4-4 4M12 16h6', console: 'M4 5h16v14H4zM8 10l3 2.5L8 15M13 15h4',
     chat: 'M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
     volume: 'M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12',
     shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z',
@@ -914,7 +916,7 @@
     let lastLiveMsg = '';
     let intentInputRef = null;
     let selectedIntentIdx = 0;
-    let chatSurface = null;
+    let chatSurface = null, consoleSurface = null;
     let avatarSignature = '';
     let avatarPortrait = '';
     let avatarCaptureFailures = 0;
@@ -1669,7 +1671,7 @@
       bodyEl.innerHTML = '';
       if (state.size === 'compact' || state.size === 'ambient' || state.size === 'stage') return;
 
-      if (state.size === 'expanded' && !['chat', 'media', 'agents', 'spaces'].includes(state.content)) {
+      if (state.size === 'expanded' && !['chat', 'media', 'agents', 'spaces', 'console'].includes(state.content)) {
         const meta = VIEW_META[state.content] || VIEW_META.orbit;
         const intro = createEl('div', 'notch-view-heading');
         if (state.content === 'orbit' || state.content === 'home') {
@@ -1701,6 +1703,10 @@
         if (!chatSurface && window.Axx?.notchChat) chatSurface = window.Axx.notchChat.createSurface();
         if (chatSurface) chatSurface.show(bodyEl);
         else bodyEl.append(createEl('p', 'notch-muted', { text: 'No se pudo cargar el acceso a tus chats. Vuelve a abrir AXX.' }));
+      } else if (state.content === 'console') {
+        consoleSurface ||= window.Axx?.console?.create();
+        if (ctx.privacyShield || !consoleSurface) bodyEl.append(createEl('p', 'notch-muted', { text: consoleSurface ? 'La consola está oculta mientras compartes pantalla.' : 'No se pudo cargar la consola. Vuelve a abrir AXX.' }));
+        else void consoleSurface.mount(bodyEl);
       } else if (state.content === 'media') {
         const mediaProj = ctx.projections.find(p => p.kind === 'media') || null;
         renderMediaView(mediaProj, ctx);
@@ -1772,6 +1778,7 @@
 
           for (const [id, lbl, subtitle] of [
             ['spaces', 'Spaces', 'Entornos y Acts'],
+            ['console', 'Consola', 'CMD y PowerShell'],
             ['intent', 'Acciones', 'Comandos rápidos'],
             ['portal', 'Archivos', 'Soltar y compartir']
           ]) {
@@ -2101,7 +2108,8 @@
         document.activeElement === intentInputRef;
       const focusedControl = bodyEl.contains(document.activeElement) && document.activeElement?.matches('input, select');
       const sameView = lastRenderedContent === state.content;
-      const chatIsMounted = sameView && state.content === 'chat' && state.size === 'expanded' && chatSurface?.root?.isConnected;
+      const chatIsMounted = sameView && state.content === 'chat' && state.size === 'expanded' && chatSurface?.root?.isConnected
+        || sameView && state.content === 'console' && state.size === 'expanded' && !context.privacyShield && consoleSurface?.root.isConnected;
       if (bodySig !== lastBodySig && !chatIsMounted && !userTyping && !(sameView && focusedControl && context.commandOperation?.state !== 'awaiting_approval')) {
         lastBodySig = bodySig;
         lastRenderedContent = state.content;

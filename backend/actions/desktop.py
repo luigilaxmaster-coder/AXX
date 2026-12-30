@@ -61,8 +61,11 @@ SITES = {'youtube': 'https://www.youtube.com/', 'google': 'https://www.google.co
 # What a program's own name may add to the short name people say.
 GENERIC_WORDS = ('workplace', 'google', 'microsoft', 'desktop', 'app', 'for', 'windows')
 # «ponme en silencio», «pon pausa», «reproduce el error»: settings and talk, never a song to look for.
-NOT_MUSIC = re.compile(r'(?:(?:el|la|los|las|una?|en|al|es[aeo]|mi)\s+)*(?:(?:musica|cancion|tema|video)\s+(?:en\s+)?)?(?:(?:mas|menos|es[ao]|esto|otr[ao]|siguiente|anterior|play|ventana|pestana|programa|'
-                       r'(?:(?:un\s+(?:poco|chin)|muy)\s+)?(?:oscuro|claro|bajit[ao]|alt[ao]|baj[ao]|suave|suavecit[ao]|duro|dur[ao])[.!?\s]*$|(?:otra\s+vez|de\s+nuevo)[.!?\s]*$)(?!\w)|silencio|mudo|volumen|brillo|pausa|pantalla|atencion|dia|tanto|error|fallo|modo|wifi|bluetooth)\b|.*\s(?:mas\s+(?:alto|bajo|fuerte|suave)|al\s+(?:maximo|minimo|frente|lado)|(?:mas\s+)?(?:grande|pequen[ao]))[.!?\s]*$')
+NOT_MUSIC = re.compile(r'(?:(?:el|la|los|las|una?|en|al|es[aeo]|mi)\s+)*(?:(?:musica|cancion|tema|video)\s+(?:en\s+)?)?(?:(?:mas|menos|es[ao]|esto|aquello|grande\s+(?:el|la)|lo\s+(?:de\s+(?:siempre|antes|ahorita|ayer)|mismo|otro|que)|otr[ao]|siguiente|anterior|play|ventana|pestana|programa|'
+                       r'(?:(?:un\s+(?:poco|chin)|muy)\s+)?(?:oscuro|claro|bajit[ao]|alt[ao]|baj[ao]|suave|suavecit[ao]|duro|dur[ao])[.!?\s]*$|(?:otra\s+vez|de\s+nuevo)[.!?\s]*$)(?!\w)|silencio|mudo|volumen|brillo|pausa|pantalla|atencion|dia|tanto|error|fallo|modo|wifi|bluetooth|reloj|hora|calendario|alarma|temporizador|recordatorio|cita|molestar|no\s+molestar|notificaciones|letra|fondo|internet|que\s|a\s+\w+\s+a\s+\w+[aei]r\b|en\s+(?:el|la|mi)\s)|(?:el|la|los|las|un|una|unos|unas|mi|mis|de)[.!?\s]*$|.*\b(?:minutos?|segundos?|horas?)\b.*\b(?:reloj|alarma|temporizador)\b|.*\s(?:mas\s+(?:alto|bajo|fuerte|suave)|al\s+(?:maximo|minimo|frente|lado)|(?:mas\s+)?(?:grande|pequen[ao]))[.!?\s]*$')
+SOUNDS_LIKE_MUSIC = re.compile(r'(?:(?:la|una|el|un|algo|de)\s+)*(?:(?:canci(?:on|ones)|musica|temas?|video|disco|album|playlist)\b|(?:bachata|merengue|salsa|dembow|reggaeton|regueton|tipico|bolero|balada|rock|pop|trap|rap|jazz|reggae|cumbia|vallenato|perico\s+ripiao|lofi|lo-fi|electronica)s?\b(?!\s+(?:en\s+(?!youtube|spotify)|al?\s|del\s|mas\s|que\s)))')
+# «ponme la mesa», «ponme un café», «ponme algo de comer»: a thing, unless the model says it is a song.
+THING = re.compile(r'(?:el|la|los|las|un|una|unos|unas|al|en|mi|tu|su|otr[ao])\s|algo\s+(?:de|para|pa)\s+\w+[aei]r\b')
 WEB_ONLY = ('youtube', 'google', 'gmail', 'github')
 ENGINES = {'youtube': ('https://www.youtube.com/results', 'search_query'),
            'google': ('https://www.google.com/search', 'q'),
@@ -133,8 +136,8 @@ def validate_inputs(kind, inputs):
         if inputs:
             raise ValueError('La lista de ventanas no admite parámetros.')
     elif kind == 'spotify_play':
-        if inputs:
-            raise ValueError('Reproducir Spotify no admite parámetros.')
+        if inputs not in ({}, {'liked': True}):
+            raise ValueError('Reproducir Spotify solo admite «liked».')
     elif kind == 'close_window':
         if not {'window_id', 'pid'} <= set(inputs) <= {'window_id', 'pid', 'expected_title', 'expected_process_started'}:
             raise ValueError('Indica la ventana observada y su proceso.')
@@ -229,7 +232,8 @@ def resolve_desktop(text, source, context=None):
         return {'match':'exact','command_id':'axx.app.browse','inputs':{'application':'chrome','url':validate_url(url)}}
     def music_query(query):
         query = re.sub(r'^(?:(?:una|un|la|el)\s+)?(?:canci[oó]n|cncion|m[uú]sica|tema|v[ií]deo)\s+', '', query.strip(), flags=re.I)
-        return re.sub(r'^(?:la\s+canci[oó]n\s+|de\s+)', '', query, flags=re.I).strip(' .!?')
+        query = re.sub(r'^(?:la\s+(?:canci[oó]n|m[uo]sica)\s+(?:de\s+)?|algo\s+(?:de\s+)?|de\s+)', '', query, flags=re.I)
+        return re.sub(r'(?:[\s,]+(?:ah[ií]|aqu[ií]|porfa|por\s+favor))+[.!?]*$', '', query, flags=re.I).strip(' .!?')
     def play_result(query):
         query = music_query(query or '')
         if not query or plain(query) in ('la cancion','cancion','esa cancion','esa','ese video','el video'):
@@ -370,15 +374,33 @@ def resolve_desktop(text, source, context=None):
     if pointer:
         inputs={'x':int(pointer[1]),'y':int(pointer[2])};validate_inputs('move_pointer',inputs)
         return {'match':'exact','command_id':'axx.desktop.pointer.move','inputs':inputs}
+    profile = (re.fullmatch(r'(?:abre(?:me)?|abrir|entra(?:me)?|metete)\s+(?:(?:el|al?|en)\s+)*(?:google\s+)?(?:chrome|navegador)\s+(?:con|en|de)\s+(?:el\s+|mi\s+)?(?:perfil|cuenta)\s+(?:de\s+|del?\s+)?(.+?)', plain(raw).strip(' .!?'))
+               or re.fullmatch(r'(?:abre(?:me)?|abrir|entra(?:me)?|metete|cambia(?:me)?|usa|pon(?:me)?|ve)\s+(?:(?:al?|en|con)\s+)?(?:el\s+|mi\s+)?perfil\s+(?:de\s+)?(.+?)\s+(?:en|de)\s+(?:el\s+)?(?:google\s+)?(?:chrome|navegador)', plain(raw).strip(' .!?')))
+    if profile:
+        profiles = windows_system.chrome_profiles()
+        # A whole name first; one of its words is enough when only one profile has it.
+        for same in (lambda name: name == profile[1], lambda name: profile[1] in name.split()):
+            found = [directory for directory, names in profiles.items() if any(same(plain(name)) for name in names)]
+            if len(found) == 1:
+                return {'match':'exact','command_id':'axx.desktop.chrome_profile','inputs':{'directory':found[0]}}
+        if profiles:
+            return {'match':'needs_input','message':'En Chrome tienes estos perfiles: ' + ', '.join(names[0] for names in profiles.values() if names) + '. ¿Cuál abro?'}
     spotify_control = re.fullmatch(r'(ponme|pon|reproduce|reproducir|reanuda|pausa|pausar|siguiente|anterior)(?:\s+(?:(?:la|el)\s+)?(?:musica|música|cancion|canción|tema))?(?:\s+(?:de|en))?(?:\s+(?:mi|el))?\s+spotify[.!?]*',raw,re.I)
     if spotify_control:
         if plain(spotify_control[1]) in ('ponme','pon','reproduce','reproducir','reanuda'):
             return {'match':'exact','command_id':'axx.desktop.spotify.play','inputs':{}}
         return {'match':'unsupported','message':'Controla pausa y pistas desde la sesión multimedia de Spotify en Axx.'}
+    # «mis favoritos» alone may be the browser's: it needs the music or Spotify next to it.
+    if (liked := re.fullmatch(r'(?:busca|buscar|buscame|abre|abreme|ponme|pon|reproduce|reproducir)\s+(?:mas\s+)?(?:(?:mis?|la|las|el|los)\s+)*((?:canciones?|musica|lista|playlist)\s+(?:de\s+)?(?:(?:canciones|musica)\s+)?(?:(?:mis?|la|las|que|lo\s+que)\s+)*)?(me\s+gustan?|favorit[oa]s)(\s+(?:en|de)\s+(?:mi\s+)?spotify)?[.!?\s]*', plain(raw))) \
+            and (liked[3] or liked[1] and not liked[1].strip().startswith('lista') or liked[2].startswith('me')):
+        from .windows_apps import listed
+        if listed('spotify', plain) and not plain(raw).startswith('abre'):
+            return {'match':'exact','command_id':'axx.desktop.spotify.play','inputs':{'liked':True}}
+        return {'match':'exact','command_id':'axx.desktop.open_url','inputs':{'url':'https://open.spotify.com/collection/tracks'}}
     spotify_query = (re.fullmatch(r'(?:busca|buscar|buscame|búscame|encuentra|ponme|pon|reproduce|reproducir)\s+(.+?)\s+en\s+spotify[.!?]*',raw,re.I)
                      or re.fullmatch(r'(?:busca|buscar|buscame|búscame|encuentra|ponme|pon|reproduce|reproducir)\s+en\s+spotify\s+(.+?)[.!?]*',raw,re.I))
     if spotify_query:
-        query=spotify_query[1].strip()
+        query=re.sub(r'^a\s+','',spotify_query[1].strip())
         if not 1<=len(query)<=500: return missing
         return {'match':'exact','command_id':'axx.desktop.open_url',
                 'inputs':{'url':validate_url('https://open.spotify.com/search/'+quote(query,safe=''))}}
@@ -405,7 +427,7 @@ def resolve_desktop(text, source, context=None):
                 return resolve_desktop('abre ' + named, source, context)
         if context.get('engine') == 'youtube':
             return play_result(query)
-        if plain(music[1]) in ('reproduce','reproducir','escuchar','ponme') or re.match(r'(?:(?:la|una|el|un)\s+)?(?:canci[oó]n|m[uú]sica|tema|video)\b',query,re.I):
+        if SOUNDS_LIKE_MUSIC.match(plain(query)) or plain(music[1]) in ('reproduce','reproducir','escuchar') or plain(music[1])=='ponme' and not THING.match(plain(query)):
             return play_result(query)
         return None
     music_search = re.fullmatch(r'(?:busca|buscar|buscame|búscame)\s+(?:(?:una|un|la|el)\s+)?(?:musica|música|cancion|canción|tema)\s+(?:de\s+)?(.+)', raw, re.I)
@@ -483,6 +505,8 @@ def resolve_desktop(text, source, context=None):
         search = re.fullmatch(r'(?:busca|buscar|buscame|búscame)\s+(.+?)\s+en\s+(youtube|google|bing|duckduckgo|internet)[.!?]*', raw, re.I)
         if not search:
             bare = re.fullmatch(r'(?:busca|buscar|buscame|búscame)(?:\s+(.+))?',raw,re.I)
+            if bare and re.match(r'(?:al?\s+(?!como\b)|(?:(?:el|la|un|una|mi)\s+)?(?:archivo|documento|programa|carpeta|app|aplicaci[oó]n)\b|(?:un|una|el|la)[.!?\s]*$)', bare[1] or '', re.I):
+                return None  # a file, a program, somebody at home, or half a sentence: not something for Google
             if bare:
                 return search_result(context.get('engine') if context.get('engine') in ENGINES else 'google',bare[1]) if bare[1] else missing
             if raw.startswith(('/search','/buscar')):return missing
@@ -689,8 +713,13 @@ def open_target(kind, inputs, cancelled=None, control=None):
                 'evidence': {'verification': 'input_delivery_only', 'accepted': True, 'effect_uncertain': True}}
     elif kind == 'spotify_play':
         if control is None: raise ValueError('El dueño de entrada de Windows no está conectado.')
-        from .windows_automation import UncertainEffect, focus_window, inspect_controls, invoke_control, list_windows, process_name
-        windows=[row for row in list_windows() if process_name(row['pid']).casefold()=='spotify.exe' and row['title']]
+        from .windows_automation import UncertainEffect, find_named, focus_window, inspect_controls, invoke_control, list_windows, process_name
+        spotify=lambda:[row for row in list_windows() if process_name(row['pid']).casefold()=='spotify.exe' and row['title']]
+        if inputs.get('liked'):
+            os.startfile('spotify:collection:tracks')
+            until=time.monotonic()+12
+            while not spotify() and time.monotonic()<until and not control.is_set(): time.sleep(.3)
+        windows=spotify()
         if len(windows)!=1: raise ValueError('Abre una única ventana de Spotify antes de reproducir.')
         window=windows[0]; hwnd=window['window_id']; pid=window['pid']
         focus_window(hwnd,pid,control=control)
@@ -707,21 +736,31 @@ def open_target(kind, inputs, cancelled=None, control=None):
                         and abs(row['bounds']['y']-left['y']) <= max(20,left['height'])]
             if len(candidates)!=1: raise ValueError('No hay un botón único de reproducción en Spotify.')
             return candidates[0]
+        def liked_button():
+            found=find_named(hwnd,pid,['me gusta','te gustan','liked songs'],limit=40,cancelled=control)
+            rows=[row for row in found['controls'] if row['control_type']=='ControlType.Button' and row['enabled'] and not row['offscreen']
+                  and re.match(r'(?:reproducir|play|pausar|pausa|pause)\b.*(?:me gusta|te gustan|liked songs)',plain(row['name']))]
+            if not rows: raise ValueError('Spotify no expone su barra de reproducción.')
+            return rows[0]
+        # The bar below may be playing another song: the list's own button is what tells.
+        wanted=liked_button if inputs.get('liked') else playback_button
         deadline=time.monotonic()+12
         while True:
             try:
-                button=playback_button()
+                button=wanted()
                 break
             except ValueError as exc:
                 if str(exc)!='Spotify no expone su barra de reproducción.' or time.monotonic()>=deadline or control.is_set():
                     raise
                 time.sleep(.5)
-        if plain(button['name']) in ('pausar','pausa','pause'):
+        if plain(button['name']).split()[0] in ('pausar','pausa','pause'):
             return {'success':True,'output':{'playing':True,'already_playing':True},'evidence':{'verification':'spotify_uia_playback_state','accepted':True}}
         invoke_control(hwnd,pid,button['control_id'],window['title'],button['name'],cancelled=control)
         for _ in range(8):
             time.sleep(.25)
-            if plain(playback_button()['name']) in ('pausar','pausa','pause'):
+            try: name=plain(wanted()['name'])
+            except ValueError: continue
+            if name.split()[0] in ('pausar','pausa','pause'):
                 return {'success':True,'output':{'playing':True,'already_playing':False},'evidence':{'verification':'spotify_uia_playback_state','accepted':True}}
         raise UncertainEffect('Spotify recibió la pulsación, pero no confirmó que esté reproduciendo.')
     elif kind == 'invoke_window_button':

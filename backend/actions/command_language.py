@@ -283,11 +283,22 @@ def spoken_number(text):
 def tabs_wanted(cleaned):
     """«cierra tres pestañas» is 3, «todas menos esta» is 0 (all but the front one); None when it is something else."""
     if re.fullmatch(rf'(?:cierra|cierrame|cerrar|quita|quitame)\s+(?:(?:todas\s+)?las(?:\s+(?:demas|otras))?|todas|(?:las\s+)?(?:demas|otras))\s+{_TABS}'
-                    r'(?:\s+(?:menos|excepto|salvo)\s+(?:esta|la\s+(?:actual|activa|de\s+(?:ahora|delante))|en\s+la\s+que\s+estoy)|\s+abiertas)?', cleaned):
+                    r'(?:\s+(?:menos|excepto|salvo)\s+(?:esta|la\s+(?:actual|activa|de\s+(?:ahora|delante)|que\s+(?:estoy|tengo)(?:\s+(?:viendo|usando|abierta|delante))?)|en\s+la\s+que\s+estoy)|\s+abiertas)?', cleaned):
         return 0
     if (match := re.fullmatch(rf'(?:cierra|cierrame|cerrar|quita|quitame)\s+(?:las\s+|estas\s+)?{_NUM}\s+{_TABS}', cleaned)) and spoken_number(match[1]) > 1:
         return spoken_number(match[1])
     return None
+
+
+def tabs_kept(cleaned):
+    """«cierra todas las pestañas y déjame solo YouTube»: the name of the one that stays, or None."""
+    close, only = r'(?:cierra|cierrame|cerrar|quita|quitame)', r'(?:solo|solamente|nada\s+mas|unicamente)'
+    name = r'(?:(?:la|el|los|las)\s+)?(?:(?:pestana\s+)?(?:de|del|que\s+dice)\s+)?(?!(?:esta|actual|activa)\b)(\w[\w .-]{1,40})'
+    every = rf'(?:todas(?:\s+las)?|las(?:\s+(?:demas|otras))?|todas\s+las\s+demas)\s+{_TABS}(?:\s+abiertas)?'
+    match = re.fullmatch(rf'{close}\s+(?:{every}|todas)[\s,]+(?:(?:y\s+)?(?:deja(?:me)?|dejando)\s+(?:{only}\s+)?|menos\s+|excepto\s+|salvo\s+|que\s+no\s+sean?\s+){name}(?:\s+(?:abiert[oa]|{only}))?', cleaned) \
+        or re.fullmatch(rf'deja(?:me)?\s+{only}\s+(?:abiert[oa]\s+)?(?:la\s+)?pestana\s+(?:de|del)\s+(\w[\w .-]{{1,40}})', cleaned)
+    # «y déjame trabajar», «menos la primera», «menos YouTube y Gmail»: not the name of one tab.
+    return match[1].strip(' .') if match and not re.match(r'(?:\w+[aei]r|que|la\s+que|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|un[oa]?|mi[oa]|eso|tranquil\w+|volumen|sonido|musica|computadora|pc|' + _NUM + r')\b|.*\s[ye]\s', match[1]) else None
 
 
 def resolve_system_intent(cleaned):
@@ -323,6 +334,8 @@ def resolve_system_intent(cleaned):
     # Session and power.
     if re.fullmatch(rf'(?:bloquea|bloquear|bloqueame|tranca)\s+(?:{_PC}|(?:la\s+|mi\s+)?(?:pantalla|sesion)(?:\s+de\s+(?:{_PC}|windows))?|windows){_NOW}', cleaned):
         return order('lock')
+    if re.fullmatch(r'(?:minimiza(?:me|lo)?|minimizar|esconde(?:me)?)\s+(?:todo|todas(?:\s+las\s+ventanas)?|todas\s+las\s+(?:ventanas|aplicaciones))(?:\s+(?:abiertas|del\s+medio))?|(?:muestra(?:me)?|ensena(?:me)?|dejame\s+ver)\s+el\s+escritorio', cleaned):
+        return order('minimize_all')
     if re.fullmatch(r'(?:cancela|cancelar|cancelame|anula|aborta|deten|detener|para|quita)\s+(?:el\s+)?(?:apagado|reinicio)(?:\s+de\s+' + _PC + rf')?{_NOW}', cleaned):
         return order('power', action='cancel')
     if re.fullmatch(rf'(?:(?:suspende|suspender|suspendeme|duerme|dormir)\s+{_PC}|(?:pon|poner|ponme)\s+(?:a\s+dormir\s+{_PC}|{_PC}\s+(?:a\s+dormir|en\s+(?:suspension|reposo)))){_NOW}', cleaned):
@@ -335,6 +348,8 @@ def resolve_system_intent(cleaned):
         return order('power', action='shutdown' if match[1] else 'restart', delay_s=max(30, seconds))
     if (match := _OPEN_PAGE.fullmatch(cleaned)) and (page := _PAGE_NAMES.get(match[1])):
         return order('settings', page=page)
+    if name := tabs_kept(cleaned):
+        return {'intent': 'close_tabs', 'count': 0, 'keep_name': name, 'model_calls': 0}
     if (count := tabs_wanted(cleaned)) is not None:
         return {'intent': 'close_tabs', 'count': count, 'model_calls': 0}
     return None

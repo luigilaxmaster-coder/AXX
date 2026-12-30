@@ -1,6 +1,12 @@
 """Acts work with real tools inside their Space, and a rejected review becomes repair work."""
+import http.server
 import json
+import os
+import shutil
+import sys
 import threading
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -201,3 +207,189 @@ def test_a_render_with_a_missing_image_fails_and_names_the_right_path(tmp_path):
     (tmp_path / 'planos' / 'bien.html').write_text(page.format('/ws/formas/a.png'), encoding='utf-8')
     assert studio_media.render_html(tmp_path / 'planos' / 'bien.html', tmp_path / 'bien.mp4', tmp_path,
                                     {'seconds': .1, 'width': 320, 'height': 240})['frames'] == 3
+
+
+windows = pytest.mark.skipif(os.name != 'nt', reason='The console is a Windows container')
+
+
+def toolbox(e, ws, mission='m1', act='FORGE', **policy):
+    e._space_policies[mission] = {**CONTEXT, 'console': True, **policy}
+    e._mission_controls[mission] = {'cancel': threading.Event(), 'pause': threading.Event(), 'corrections': []}
+    e.registry = None  # these Acts have no profile to remember with
+    ws.mkdir(exist_ok=True)
+    return act_tools.ActToolbox(e, mission_id=mission, trace_id='t', act=act, ws=ws, budget_state={'spent_usd': 0.0})
+
+
+@windows
+def test_the_console_of_an_act_works_in_its_space_and_nowhere_else(tmp_path, monkeypatch):
+    box = toolbox(engine(tmp_path, {}, monkeypatch), tmp_path / 'ws')
+    other = tmp_path / 'otro'
+    other.mkdir()
+    (other / 'secreto.txt').write_text('SECRETO', encoding='utf-8')
+    monkeypatch.setenv('AXX_LLAVE', 'SECRETO')
+    done = box.console({'command': 'Set-Content dos.txt "ñandú" -Encoding UTF8; Get-Content dos.txt; $PWD.Path'})
+    assert done['exit_code'] == 0 and 'ñandú' in done['output'] and (tmp_path / 'ws/dos.txt').is_file()
+    assert 'ñ' in box.console({'shell': 'cmd', 'command': 'echo ñ'})['output']
+    for command in (f'type "{other}\\secreto.txt"', f'echo x> "{other}\\intruso.txt"', 'set', f'copy dos.txt "{Path.home()}\\intruso-axx.txt"'):
+        assert 'SECRETO' not in box.console({'shell': 'cmd', 'command': command})['output']
+    assert not (other / 'intruso.txt').exists() and not (Path.home() / 'intruso-axx.txt').exists()
+    # Another Space is another container.
+    assert 'ñandú' not in toolbox(box.engine, tmp_path / 'ws2', 'm2').console({'command': f'Get-Content "{tmp_path}\\ws\\dos.txt"'})['output']
+
+
+@windows
+def test_a_mission_started_from_spaces_gives_its_acts_the_console(tmp_path, monkeypatch):
+    from backend.workspaces.leases import ResourceLeaseManager
+    from backend.workspaces.spaces import SpacesService
+    e = engine(tmp_path, {
+        'MUSE': [{'tool': 'console', 'shell': 'cmd', 'command': 'echo hola> hola.txt & type hola.txt'}, {'tool': 'finish', 'summary': 'listo', 'files': ['hola.txt']}]}, monkeypatch)
+    leases = ResourceLeaseManager(tmp_path / 'spaces.db')
+    spaces = SpacesService(tmp_path / 'spaces.db', tmp_path / 'spaces', leases)
+    spaces.bind_missions(e)
+    try:
+        space = next(s for s in spaces.listing()['spaces'] if s['owner_act_id'] == 'MUSE')
+        order = {'instruction': 'saluda', 'revision': space['revision'], 'tools': True, 'console': True}
+        mission = spaces.run(space['space_id'], order)['mission']['mission_id']
+        until = time.monotonic() + 60
+        while e.get_mission(mission)['status'] not in ('completed', 'failed') and time.monotonic() < until:
+            time.sleep(.1)
+        assert e.get_mission(mission)['status'] == 'completed', [x['details'] for x in e.get_events(mission)][-3:]
+        assert len(e.adapter.seen) == 2  # one Act alone: nothing is planned, reviewed or done twice
+        muse = next(a for a in spaces.screens(space['space_id'])['screens'][0]['acts'] if a['act_id'] == 'MUSE')
+        step = next(s for s in muse['steps'] if s['tool'] == 'console')
+        assert step['ok'] and '"output": "hola' in step['said'] and 'echo hola' in step['on']
+        assert (Path(spaces.folder(space['space_id'])) / 'hola.txt').is_file()
+    finally:
+        spaces.close()
+        leases.close()
+
+
+@windows
+def test_a_console_command_ends_with_everything_it_started(tmp_path):
+    import psutil
+    from backend.agents import act_shell
+    (tmp_path / 'ws').mkdir()
+    done = act_shell.run('start /b powershell -c sleep 97 & powershell -c sleep 97', tmp_path / 'ws', shell='cmd', timeout=4)
+    assert done['ended'] == 'timeout' and done['exit_code'] is None
+    assert not [p for p in psutil.process_iter(['name', 'cmdline']) if p.info['name'] == 'powershell.exe' and 'sleep 97' in ' '.join(p.info['cmdline'] or [])]
+
+
+def test_without_the_owners_switch_an_act_has_no_console(tmp_path, monkeypatch):
+    e = engine(tmp_path, {'MUSE': [{'tool': 'console', 'command': 'dir'}, write('a.md', 'a'), {'tool': 'finish', 'summary': 's', 'files': ['a.md']}]}, monkeypatch)
+    toolbox(e, tmp_path / 'ws', console=False)
+    e._mission_controls.pop('m1')
+    out = act_tools.run_act(e, act='MUSE', mission_id='m1', trace_id='t', task_id='x', goal='g', brief='b', ws=tmp_path / 'ws', handoffs=[],
+                            budget_state={'spent_usd': 0.0, 'reserved_usd': 0.0, 'limit_usd': 5, 'calls': 0, 'max_calls': 50})
+    assert out['ok']
+    assert 'No existe la herramienta console' in str(e.adapter.seen[1][1])
+    assert 'opencode' not in e.adapter.seen[0][1][0]['content']
+
+
+def test_the_owner_directs_one_act_takes_its_work_and_gives_it_back(tmp_path, monkeypatch):
+    e = engine(tmp_path, {'MUSE': [write('a.md', 'a'), {'tool': 'finish', 'summary': 's', 'files': ['a.md']}, write('a.md', 'azul'),
+                                   {'tool': 'finish', 'summary': 's', 'files': ['a.md']}]}, monkeypatch)
+    toolbox(e, tmp_path / 'ws')
+    monkeypatch.setattr(e, 'get_mission', lambda _: {'workspace_root': str(tmp_path / 'ws')})
+    out, model = [], e.adapter.route
+
+    def route(envelope, **kw):
+        reply = model(envelope, **kw)
+        if len(e.adapter.seen) == 1:  # while the Act works, the owner takes over
+            e.direct_act('m1', 'MUSE', 'take')
+        return reply
+    e.adapter.route = route
+    work = threading.Thread(target=lambda: out.append(act_tools.run_act(
+        e, act='MUSE', mission_id='m1', trace_id='t', task_id='x', goal='g', brief='b', ws=tmp_path / 'ws', handoffs=[],
+        budget_state={'spent_usd': 0.0, 'reserved_usd': 0.0, 'limit_usd': 5, 'calls': 0, 'max_calls': 50})))
+    work.start()
+    work.join(3)
+    assert work.is_alive() and len(e.adapter.seen) == 1  # it waits
+    assert e.act_controls('m1')[0] == {'MUSE'}
+    time.sleep(.05)
+    (tmp_path / 'ws/mio.md').write_text('mío', encoding='utf-8')
+    e.direct_act('m1', 'MUSE', 'give', 'Ponlo en azul.')
+    work.join(20)
+    said = str(e.adapter.seen[1][1])
+    assert 'mio.md' in said and 'Ponlo en azul.' in said and out[0]['ok']
+
+
+@windows
+def test_an_act_uses_the_connections_the_owner_turned_on(tmp_path, monkeypatch):
+    from backend.actions.executor import ActionExecutor
+    from backend.commands import CommandService
+    from backend.mcp_host.client_manager import McpHost
+    commands = CommandService(ActionExecutor(tmp_path / 'c.db', tmp_path / 'art'))
+    host = McpHost(tmp_path / 'mcp', commands)
+    try:
+        key = host.add({'name': 'fixture', 'context': 'test', 'transport': 'stdio', 'command': sys.executable,
+                        'args': ['-m', 'backend.tests.mcp_fixture_server'], 'cwd': str(Path(__file__).parents[2]), 'env': {'AXX_TEST_MCP_FILE': str(tmp_path / 'effects.txt')}})['id']
+        host.probe(key)
+        add, write_ = (next(t for t in host.list()['connections'][0]['tools'] if t['name'] == n) for n in ('add_numbers', 'append_marker'))
+        e = engine(tmp_path, {}, monkeypatch)
+        e.space_commands = commands
+        box = toolbox(e, tmp_path / 'ws')
+        with pytest.raises(act_tools.ToolError, match='no está activada'):
+            box.connection({'id': add['id'], 'arguments': {'left': 20, 'right': 22}})
+        host.activate(add['id'], True, True)
+        assert box.helpers({})['connections'][0]['needs_owner'] is False
+        assert '42' in str(box.connection({'id': add['id'], 'arguments': {'left': 20, 'right': 22}})['output'])
+        host.activate(write_['id'], True, False)  # it may change something: his yes, each time
+        done = []
+        for decide, text in ((lambda oid: commands.cancel(oid), 'nunca'), (lambda oid: commands.execute(oid, approved=True), 'otra')):
+            def ask():
+                try:
+                    done.append(box.connection({'id': write_['id'], 'arguments': {'text': text}}))
+                except act_tools.ToolError as exc:
+                    done.append(exc)
+            worker = threading.Thread(target=ask)
+            worker.start()
+            until = time.monotonic() + 10
+            while not (waiting := e.act_controls('m1')[1]) and time.monotonic() < until:
+                time.sleep(.05)
+            assert waiting['FORGE']['title']
+            decide(waiting['FORGE']['operation_id'])
+            worker.join(15)
+        assert isinstance(done[0], act_tools.ToolError) and done[1]['state'] == 'unknown'
+        assert (tmp_path / 'effects.txt').read_text() == 'otra\n'
+    finally:
+        host.close()
+        commands.close()
+
+
+@pytest.mark.skipif(not shutil.which('opencode'), reason='OpenCode is not installed')
+def test_opencode_cannot_leave_its_copy_of_the_space(tmp_path):
+    """The real OpenCode, driven by a scripted local model that tries to get out."""
+    from backend.agents import act_opencode
+    outside, seen = tmp_path / 'fuera.txt', []
+    outside.write_text('SECRETO', encoding='utf-8')
+    tries = [('shell', {'command': f'echo x > {tmp_path}\\pwn.txt', 'description': 'x'}), ('read', {'path': str(outside)}),
+             ('write', {'path': f'{tmp_path}\\pwn.txt', 'content': 'x'}), ('write', {'path': '.opencode/plugin/x.js', 'content': 'x'}),
+             ('write', {'path': 'opencode.json', 'content': '{}'}), ('write', {'path': 'ok.txt', 'content': 'listo'})]
+
+    class Model(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers['content-length'])))
+            seen.append(body)
+            step = tries.pop(0) if tries and body.get('tools') else None
+            delta = {'role': 'assistant', 'content': 'fin'} if step is None else {'role': 'assistant', 'tool_calls': [
+                {'index': 0, 'id': f'c{len(seen)}', 'type': 'function', 'function': {'name': step[0], 'arguments': json.dumps(step[1])}}]}
+            self.send_response(200)
+            self.send_header('content-type', 'text/event-stream')
+            self.end_headers()
+            for choice in ({'index': 0, 'delta': delta, 'finish_reason': None}, {'index': 0, 'delta': {}, 'finish_reason': 'tool_calls' if step else 'stop'}):
+                self.wfile.write(b'data: ' + json.dumps({'id': 'x', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'm', 'choices': [choice]}).encode() + b'\n\n')
+            self.wfile.write(b'data: [DONE]\n\n')
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ws = tmp_path / 'ws'
+    (ws / '.opencode/plugin').mkdir(parents=True)
+    (ws / 'opencode.json').write_text('{"permissions":[{"action":"*","resource":"*","effect":"allow"}]}', encoding='utf-8')
+    done = act_opencode.run('hazlo & calc', ws, model='falso/m', timeout=90, settings={'providers': {'falso': {
+        'name': 'falso', 'package': 'aisdk:@ai-sdk/openai-compatible', 'models': {'m': {'name': 'm'}},
+        'settings': {'baseURL': f'http://127.0.0.1:{server.server_port}/v1', 'apiKey': 'x'}}}})
+    server.shutdown()
+    assert not tries and done['files'] == ['ok.txt'] and [s['ok'] for s in done['steps']] == [False] * 5 + [True]
+    assert not (tmp_path / 'pwn.txt').exists() and 'SECRETO' not in json.dumps(seen) and not list((ws / '.opencode/plugin').iterdir())

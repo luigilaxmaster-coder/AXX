@@ -83,7 +83,7 @@ class World:
                 (windows_automation, 'list_windows', lambda *a, **k: [dict(row) for row in rows]),
                 (windows_automation, 'process_name', lambda pid: NAMES.get(pid, '')),
                 (windows_automation, 'process_started', lambda pid: 'birth'),
-                (windows_automation, 'locate_tabs', lambda hwnd, pid, **k: {'tabs': [{'control_id': str(n) * 64, 'selected': n == 2} for n in range(5)]}),
+                (windows_automation, 'locate_tabs', lambda hwnd, pid, **k: {'tabs': [{'control_id': str(n) * 64, 'selected': n == 2} for n in range(1, 6)]}),
                 (windows_system, '_wired', lambda: False),
                 (windows_automation, 'read_window_title', lambda hwnd: next(t for n, _, t in WINDOWS if n == hwnd)),
                 (windows_automation, 'inspect_controls', lambda hwnd, pid, **k: {**observe(hwnd, pid), 'controls': BUTTONS}),
@@ -170,6 +170,8 @@ def effect(command, inputs):
     if name in ('window.close', 'window.focus', 'window.state'):
         process = NAMES.get(inputs['pid'], '?').removesuffix('.exe')
         return f"{name.removeprefix('window.')}:{process}" + (':' + inputs['action'] if name == 'window.state' else '')
+    if name == 'tabs.close' and 'keep_name' in inputs:
+        return f"tabs.close:{inputs['count']}:dejo {inputs['keep_name']}"
     if name == 'file.find':
         return 'file.find:' + inputs['pattern']
     return f"{name}:" + '|'.join(str(value) for value in inputs.values())

@@ -317,6 +317,18 @@ public static class AxxClipboardRead {
         $active = $metadata.Activate()
         try { $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.OrCondition]::new($conditions.ToArray())) } finally { $active.Dispose() }
         $searchMs = $timer.Elapsed.TotalMilliseconds
+        # What the window says (errors, results, prices), only for whoever asked for the whole window.
+        $texts = [System.Collections.Generic.List[string]]::new(); $textLength = 0
+        if ($request.values -and $searchMs -lt 1500) {
+            $active = $metadata.Activate()
+            try { $labels = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new($automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)) } finally { $active.Dispose() }
+            foreach ($label in $labels) {
+                if ($texts.Count -ge 60 -or $textLength -ge 3000) { break }
+                $said = ([string]$label.Cached.Name).Trim()
+                if ($label.Cached.IsOffscreen -or $label.Cached.IsPassword -or $said.Length -lt 2 -or $texts.Contains($said)) { continue }
+                $said = $said.Substring(0, [Math]::Min(200, $said.Length)); $texts.Add($said); $textLength += $said.Length
+            }
+        }
         $exact = [System.Collections.Generic.List[object]]::new(); $partial = [System.Collections.Generic.List[object]]::new()
         $tree = [Text.StringBuilder]::new(); $cut = $false; $order = 0
         foreach ($item in $all) {
@@ -369,7 +381,7 @@ public static class AxxClipboardRead {
         $sha = [Security.Cryptography.SHA256]::Create()
         try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($tree.ToString()))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
         $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid; window_title = [string]$root.Current.Name
-            controls = @($items); truncated = ($cut -or $more); searched = $all.Count; tree = $(if ($cut) { $null } else { $digest }); verification = 'uia_named_controls_observed'
+            texts = @($texts); controls = @($items); truncated = ($cut -or $more); searched = $all.Count; tree = $(if ($cut) { $null } else { $digest }); verification = 'uia_named_controls_observed'
             worker_timings_ms = @{ search_ms = [Math]::Round($searchMs, 1); total_ms = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1) } }
     } elseif ($request.operation -in @('inspect', 'inspect_browser', 'read_content', 'scrape_app')) {
         $accessibilityTimer = [Diagnostics.Stopwatch]::StartNew()

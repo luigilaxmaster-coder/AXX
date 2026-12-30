@@ -526,15 +526,23 @@ def _names_known_app(name: str) -> bool:
                for key, aliases in auto_window.APP_ALIASES.items())
 
 
-def _tabs_to_close(commands: Any, count: int, conversation_id: str) -> dict[str, Any]:
+def _tabs_to_close(commands: Any, count: int, conversation_id: str, keep_name: str | None = None) -> dict[str, Any]:
     """Bind «cierra tres pestañas» (0: all but the front one) to the browser window in front, counted now."""
-    from backend.actions.windows_automation import locate_tabs
+    from backend.actions.windows_automation import find_named, locate_tabs
     from backend.workspaces import auto_window
     window = next((row for row in auto_window.list_candidates() if str(row.get('process_name') or '').casefold() in _BROWSERS), None)
     if window is None:
         return {'match': 'needs_input', 'message': 'No veo ningún navegador abierto.'}
     try:
-        total = len(locate_tabs(window['window_id'], window['pid'])['tabs'])
+        tabs = locate_tabs(window['window_id'], window['pid'])['tabs']
+        total, keep = len(tabs), None
+        if keep_name:
+            own = {row['control_id'] for row in tabs}
+            named = [row for row in find_named(window['window_id'], window['pid'], [keep_name], limit=80).get('controls', []) if row['control_id'] in own]
+            if len(named) != 1:
+                return {'match': 'needs_input', 'message': f'Veo {len(named)} pestañas de {keep_name}. Ponte en la que quieres dejar y dime «cierra todas las pestañas menos esta».'
+                        if named else f'No veo ninguna pestaña de {keep_name}; no cerré nada.'}
+            keep = named[0]['control_id']
     except (OSError, ValueError):
         total = 0
     if total < 2:
@@ -543,7 +551,8 @@ def _tabs_to_close(commands: Any, count: int, conversation_id: str) -> dict[str,
         return {'match': 'needs_input', 'message': f'Veo {total} pestañas y siempre dejo una abierta: puedo cerrar hasta {total - 1}.'}
     return {'match': 'exact', 'command_id': 'axx.desktop.tabs.close', 'target_window': _window_identity_payload(window),
             'inputs': {**{key: value for key, value in _window_command_inputs(window).items() if key in ('window_id', 'pid')},
-                       'keep_active': not count, 'count': count or total - 1, 'total': total},
+                       'keep_active': not count, 'count': count or total - 1, 'total': total,
+                       **({'keep': keep, 'keep_name': keep_name} if keep_name else {})},
             'parameters': commands.commands['axx.desktop.tabs.close'].get('parameters', {})}
 
 
@@ -564,7 +573,7 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
     except Exception:
         intent = None
     if isinstance(intent, dict) and intent.get('intent') == 'close_tabs':
-        return _tabs_to_close(commands, intent['count'], conversation_id)
+        return _tabs_to_close(commands, intent['count'], conversation_id, intent.get('keep_name'))
     if isinstance(intent, dict) and intent.get('intent') in ('file_find', 'media_key', 'system', 'unsupported'):
         fast = resolve_fast_path(text, source, followup_state=getattr(commands, 'followup_state', None),
                                  workspace_root=str(getattr(getattr(commands, 'executor', None), 'workspace_root', '')),

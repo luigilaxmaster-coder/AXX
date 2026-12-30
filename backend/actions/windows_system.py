@@ -4,8 +4,10 @@ from __future__ import annotations
 from contextlib import contextmanager, suppress
 import ctypes
 from ctypes import wintypes
+import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import threading
 import time
@@ -44,6 +46,11 @@ ADAPTERS = {
             'on': {'type': 'boolean', 'required': True}}),
     'axx.desktop.lock': _adapter('Bloquear la sesión', 'lock',
         'Bloquea la sesión de Windows. No existe una orden para desbloquearla.', {}),
+    'axx.desktop.minimize_all': _adapter('Minimizar todas las ventanas', 'minimize_all',
+        'Minimiza todas las ventanas y deja ver el escritorio. No cierra nada.', {}),
+    'axx.desktop.chrome_profile': _adapter('Abrir Chrome con un perfil', 'chrome_profile',
+        'Abre una ventana de Chrome con uno de los perfiles que ya existen en este equipo. No crea perfiles ni lee sus datos.',
+        {'directory': {'type': 'string', 'required': True, 'maxLength': 20}}),
     'axx.desktop.power': _adapter('Apagar, reiniciar o suspender la computadora', 'power',
         'Pide a Windows apagar o reiniciar con cuenta atrás visible, suspender ahora, o cancelar la cuenta atrás. Siempre se le pregunta al usuario, menos cancelar.', {
             'action': {'type': 'string', 'required': True, 'enum': [*_POWER, 'sleep', 'cancel']},
@@ -57,7 +64,9 @@ ADAPTERS = {
             'pid': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 4294967295},
             'keep_active': {'type': 'boolean', 'required': True},
             'count': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 199},
-            'total': {'type': 'integer', 'required': True, 'minimum': 2, 'maximum': 200}}, requires_approval=True)}
+            'total': {'type': 'integer', 'required': True, 'minimum': 2, 'maximum': 200},
+            'keep': {'type': 'string', 'required': False, 'maxLength': 64},
+            'keep_name': {'type': 'string', 'required': False, 'maxLength': 60}}, requires_approval=True)}
 KINDS = frozenset(row['tool'].removeprefix('desktop_') for row in ADAPTERS.values())
 
 
@@ -71,6 +80,8 @@ def validate(kind, inputs):
         if (type(value) is not wanted or 'enum' in rule and value not in rule['enum']
                 or wanted is int and not rule['minimum'] <= value <= rule['maximum']):
             raise ValueError(f'{key} no tiene un valor permitido.')
+    if kind == 'chrome_profile' and not re.fullmatch(r'Default|Profile \d{1,3}', inputs['directory']):
+        raise ValueError('Ese perfil de Chrome no es válido.')
     if kind in ('brightness', 'volume') and len(inputs) != 1:
         raise ValueError('Indica un solo cambio.')
     if kind == 'power' and 'delay_s' in inputs and inputs['action'] not in _POWER:
@@ -115,12 +126,17 @@ def owner_question(command_id, inputs):
         return (f'¿{_POWER[inputs["action"]][0].capitalize()} la computadora? Tendrás {_span(inputs.get("delay_s", SHUTDOWN_DELAY[2]))} '
                 'para guardar o decir «cancela el apagado».')
     if command_id == 'axx.desktop.tabs.close':
+        stays = f' y dejo la de {inputs["keep_name"]}' if inputs.get('keep_name') else ' y dejo la que está delante' if inputs['keep_active'] else ''
         many = 'una pestaña' if inputs['count'] == 1 else f'{inputs["count"]} pestañas'
-        return f'¿Cierro {many}{" y dejo la que está delante" if inputs["keep_active"] else ""}?'
+        return f'¿Cierro {many}{stays}?'
     if command_id == 'axx.desktop.brightness':
         return f'¿Pongo el brillo al {inputs["percent"]} %?' if 'percent' in inputs else f'¿{"Subo" if inputs["delta"] > 0 else "Bajo"} el brillo?'
     if command_id == 'axx.desktop.lock':
         return '¿Bloqueo la sesión?'
+    if command_id == 'axx.desktop.chrome_profile':
+        return '¿Abro Chrome con ese perfil?'
+    if command_id == 'axx.desktop.minimize_all':
+        return '¿Minimizo todas las ventanas?'
     if command_id == 'axx.desktop.settings':
         page = {'energia': 'energía', 'microfono': 'micrófono', 'camara': 'cámara'}.get(inputs['page'], inputs['page'])
         return f'¿Abro la configuración de {page}?'
@@ -336,6 +352,62 @@ def _lock():
     return _done('Bloqueé la sesión.', 'session_locked_readback')
 
 
+def _minimize_all():
+    from .windows_automation import UncertainEffect, list_windows
+    from backend.workspaces.auto_window import SYSTEM_CLASSES
+    user32 = ctypes.WinDLL('user32', use_last_error=True)
+    user32.FindWindowW.restype = ctypes.c_void_p
+    tray = user32.FindWindowW('Shell_TrayWnd', None)
+    # 419 is the taskbar's own «minimize all windows».
+    if not tray or not user32.PostMessageW(ctypes.c_void_p(tray), 0x0111, ctypes.c_size_t(419), ctypes.c_ssize_t(0)):
+        raise ValueError('Windows no aceptó minimizar las ventanas.')
+    deadline = time.monotonic() + 3
+    while left := [row for row in list_windows() if row['foreground'] and row.get('title') and row.get('class_name') not in SYSTEM_CLASSES]:
+        if time.monotonic() >= deadline:
+            raise UncertainEffect(f'Pedí minimizar todo, pero «{left[0]["title"][:60]}» sigue delante.')
+        time.sleep(.1)
+    return _done('Minimicé todas las ventanas.', 'no_foreground_window_readback')
+
+
+def chrome_profiles():
+    """Chrome's own list as {directory: names he may call it by}; the e-mail addresses in that file never leave this function."""
+    path = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local') / 'Google/Chrome/User Data/Local State'
+    try:
+        rows = json.loads(path.read_text('utf-8'))['profile']['info_cache']
+        return {directory: [name for key in ('name', 'gaia_given_name', 'shortcut_name') if (name := str(row.get(key) or '').strip()) and '@' not in name]
+                for directory, row in rows.items() if re.fullmatch(r'Default|Profile \d{1,3}', directory)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def _chrome_path():
+    import winreg
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        with suppress(OSError):
+            path = winreg.QueryValue(root, r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe').strip('"')
+            if Path(path).is_file():
+                return path
+    raise ValueError('Chrome no está instalado en este equipo.')
+
+
+def _chrome_profile(inputs, control):
+    from .windows_automation import UncertainEffect, focus_window, list_windows, process_name
+    if inputs['directory'] not in chrome_profiles():
+        raise ValueError('Ese perfil de Chrome ya no existe.')
+    chrome = lambda: {row['window_id']: row for row in list_windows() if row.get('title') and process_name(row['pid']).casefold() == 'chrome.exe'}
+    before = set(chrome())
+    subprocess.Popen([_chrome_path(), '--profile-directory=' + inputs['directory']], close_fds=True)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not (control is not None and control.is_set()):
+        if fresh := next((row for key, row in chrome().items() if key not in before), None):
+            if not fresh['foreground'] and control is not None:
+                with suppress(ValueError):
+                    focus_window(fresh['window_id'], fresh['pid'], control=control)
+            return _done('Abrí Chrome con ese perfil.', 'new_chrome_window_readback', directory=inputs['directory'])
+        time.sleep(.2)
+    raise UncertainEffect('Pedí a Chrome ese perfil, pero no vi abrirse su ventana.')
+
+
 def _allow_shutdown():
     """Switch on the shutdown right every signed-in owner already has; never administrator rights."""
     import win32api
@@ -434,8 +506,9 @@ def _close_tabs(inputs, control):
         return active
 
     closed, why = 0, ''
-    active = keep = look(inputs['total'])
-    if not active:
+    active = look(inputs['total'])
+    keep = inputs.get('keep') or active
+    if not active or keep not in {row['control_id'] for row in locate_tabs(window_id, pid)['tabs']}:
         raise ValueError('Cambiaron las pestañas desde que te pregunté; no cerré ninguna.')
     try:
         while closed < count:
@@ -458,6 +531,10 @@ def _close_tabs(inputs, control):
 def run(kind, inputs, control=None):
     if kind == 'close_tabs':
         return _close_tabs(inputs, control)
+    if kind == 'minimize_all':
+        return _minimize_all()
+    if kind == 'chrome_profile':
+        return _chrome_profile(inputs, control)
     if kind in ('lock', 'power'):
         return _lock() if kind == 'lock' else _power(inputs)
     return {'brightness': _brightness, 'volume': _volume, 'radio': _radio}[kind](inputs)

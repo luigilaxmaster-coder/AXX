@@ -624,7 +624,7 @@ body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric
 
 /* Home / Orbit — Pure Tonal Minimalist Deck */
 .notch-home { display: flex; flex-direction: column; gap: 12px; }
-.notch-quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.notch-quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .notch-quick-action {
   position: relative;
   display: flex;
@@ -1995,7 +1995,7 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 #axx-notch-root .axx-space-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 #axx-notch-root .axx-space-toolbar .notch-field { flex: 1 1 130px; width: auto; min-width: 0; margin: 0; }
 #axx-notch-root .axx-space-toolbar input[type=search] { flex: 1 1 calc(100% - 140px); }
-#axx-notch-root .axx-space-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; width: 100%; min-width: 0; }
+#axx-notch-root .axx-space-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; width: 100%; min-width: 0; }
 #axx-notch-root .axx-space-card { display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; width: 100%; padding: 8px 4px 9px; border: 0; border-radius: 18px; background: transparent; color: var(--notch-text); font: inherit; text-align: center; cursor: pointer; overflow: hidden; }
 #axx-notch-root .axx-space-card:hover { background: var(--notch-bg-hover); }
 #axx-notch-root .axx-space-card[data-selected="true"] { background: color-mix(in srgb, var(--notch-text) 8%, transparent); outline: 2px solid var(--notch-accent); outline-offset: -2px; }
@@ -2049,8 +2049,6 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 #axx-notch-root .axx-space-compose { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #axx-notch-root .axx-space-compose select { flex: 1 1 130px; width: auto; min-width: 0; margin: 0; }
 
-#axx-notch-root .axx-space-use-tools { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--notch-text-muted); cursor: pointer; }
-#axx-notch-root .axx-space-use-tools input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--notch-accent); }
 #axx-notch-root .axx-space-mission-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--notch-text) 4%, transparent); }
 #axx-notch-root .axx-space-mission-card > strong { flex: 1 1 60%; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
 #axx-notch-root .axx-space-outcome { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--notch-text-muted); }
@@ -2095,12 +2093,18 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 #axx-notch-root .axx-quick-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #axx-notch-root .axx-quick-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; scroll-snap-type: x proximity; }
 #axx-notch-root .axx-quick-chip {
-  flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 4px 14px;
-  border: 0; border-radius: 999px; background: color-mix(in srgb, var(--notch-text) 7%, transparent); color: var(--notch-text); font: inherit; font-size: 12px; font-weight: 580; cursor: pointer;
+  flex: 0 0 132px; scroll-snap-align: start; display: grid; gap: 5px; min-width: 0; padding: 4px 4px 6px;
+  border: 0; border-radius: 16px; background: transparent; color: var(--notch-text); font: inherit; font-size: 12px; font-weight: 580; cursor: pointer;
 }
+#axx-notch-root .axx-quick-screen { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 12px; background: color-mix(in srgb, var(--act, var(--notch-text)) 10%, transparent); }
+#axx-notch-root .axx-quick-screen > .axx-space-face { width: 48px; height: 48px; }
+#axx-notch-root :is(.axx-quick-screen, .axx-space-form) > .axx-screen ~ :is(.axx-space-face, .axx-space-initial) { position: absolute; z-index: 1; right: 4px; bottom: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--notch-bg-elevated, #1b1e24); }
+#axx-notch-root .axx-space-form:has(> .axx-screen) { height: auto; }
+#axx-notch-root .axx-screen[data-big="true"] { height: clamp(150px, 24vh, 300px); }
+#axx-notch-root .axx-quick-name { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 4px; }
+#axx-notch-root .axx-quick-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #axx-notch-root .axx-quick-chip:hover { background: color-mix(in srgb, var(--notch-text) 12%, transparent); }
 #axx-notch-root .axx-quick-chip[data-selected="true"] { outline: 2px solid var(--notch-accent); outline-offset: -2px; }
-#axx-notch-root .axx-quick-act { font-size: 11px; color: var(--notch-text-muted); }
 #axx-notch-root .axx-quick-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--notch-text-muted); }
 #axx-notch-root .axx-quick-dot[data-work="active"] { background: var(--notch-accent); }
 #axx-notch-root .axx-quick-dot:is([data-work="ready"], [data-work="done"]) { background: var(--notch-success); }
@@ -2110,7 +2114,16 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 #axx-notch-root .axx-drop-label { font-size: 12px; font-weight: 600; color: var(--notch-text); }
 #axx-notch-root .axx-undo-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @container (min-width: 560px) {
-  #axx-notch-root .axx-space-gallery:not([data-mode="list"]) { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+  #axx-notch-root .axx-space-gallery:not([data-mode="list"]) { grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); }
+}
+@container (min-width: 720px) {
+  /* Wide Notch: who and what to ask on the left, what each Act has on screen on the right. */
+  #axx-notch-root .axx-space-selected:has(> .axx-screens) { grid-template: "who screens" auto "ask screens" 1fr / minmax(0, 5fr) minmax(0, 7fr); gap: 12px 20px; }
+  #axx-notch-root .axx-space-selected:has(> .axx-screens) > .axx-space-mission { grid-area: ask; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  #axx-notch-root .axx-space-selected > .axx-screens { grid-area: screens; align-content: start; }
+  #axx-notch-root .axx-space-selected:has(> .axx-screens) > .axx-space-hero { grid-area: who; grid-template-columns: 76px minmax(0, 1fr); }
+  #axx-notch-root .axx-space-selected:has(> .axx-screens) .axx-space-stage { width: 76px; height: 76px; }
+  #axx-notch-root .axx-screen[data-big="true"] { height: clamp(200px, 34vh, 420px); }
 }
 @container (max-width: 430px) {
   #axx-notch-root .axx-space-group { padding: 12px; border-radius: 18px; }

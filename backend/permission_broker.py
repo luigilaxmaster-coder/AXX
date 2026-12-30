@@ -857,8 +857,10 @@ class UnifiedPermissionBroker:
             identity['process'] = process
         if command_id == 'axx.desktop.media_key':
             identity['resource'] = 'desktop.media'
-        elif command_id in ('axx.desktop.volume', 'axx.desktop.brightness', 'axx.desktop.radio', 'axx.desktop.lock', 'axx.desktop.power', 'axx.desktop.settings'):
+        elif command_id in ('axx.desktop.volume', 'axx.desktop.brightness', 'axx.desktop.radio', 'axx.desktop.lock', 'axx.desktop.minimize_all', 'axx.desktop.power', 'axx.desktop.settings'):
             identity['resource'] = 'desktop.system'
+        elif command_id == 'axx.desktop.chrome_profile':
+            identity['app'] = 'chrome'
         elif command_id == 'axx.desktop.spotify.play':
             identity['app'] = 'spotify'
         elif command_id == 'axx.app.youtube':

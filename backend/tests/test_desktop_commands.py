@@ -7,6 +7,7 @@ import time
 import unittest
 from unittest.mock import ANY, patch
 from contextlib import nullcontext
+from itertools import chain, repeat
 from types import SimpleNamespace
 import hashlib
 
@@ -126,6 +127,43 @@ class DesktopCommandTests(unittest.TestCase):
         self.assertEqual(receipt['state'],'succeeded',receipt)
         self.assertTrue(receipt['postconditions_passed'])
         invoke.assert_called_once()
+
+    def test_liked_songs_open_and_their_own_button_is_pressed(self):
+        button=lambda name,x,letter='a',y=100: {'control_type':'ControlType.Button','enabled':True,'offscreen':False,'name':name,'control_id':letter*64,'bounds':{'x':x,'y':y,'width':40,'height':40}}
+        bar={'controls':[button('Anterior',100),button('Pausar',150),button('Siguiente',200)]}
+        page={'controls':[button('Canciones que te gustan',10,'c'),button('Reproducir Canciones que te gustan',300,'b',20)]}
+        control=SimpleNamespace(is_set=lambda:False)
+        self.executor.input_control=SimpleNamespace(automation=lambda cancelled:nullcontext(control))
+        with patch('backend.actions.windows_automation.list_windows',side_effect=chain([[]],repeat([{'window_id':18,'pid':45,'title':'Spotify'}]))), \
+             patch('backend.actions.windows_automation.process_name',return_value='spotify.exe'), \
+             patch('backend.actions.windows_automation.focus_window'), patch('backend.actions.windows_automation.find_named',return_value=page) as find, \
+             patch('backend.actions.windows_automation.inspect_controls',return_value=bar), \
+             patch('backend.actions.windows_automation.invoke_control') as invoke, \
+             patch('backend.actions.desktop.os.startfile') as start, patch('backend.actions.desktop.time.sleep'):
+            # Another song was already playing: the bar proves nothing about the list.
+            receipt=self.service.execute(self.service.prepare('axx.desktop.spotify.play',{'liked':True},source='voice')['operation_id'])
+            self.assertEqual(receipt['state'],'unknown',receipt)
+            self.service.db.execute('DELETE FROM command_runs'); invoke.reset_mock(); start.reset_mock()
+            find.side_effect=chain([page],repeat({'controls':[button('Pausar Canciones que te gustan',300,'b',20)]}))
+            receipt=self.service.execute(self.service.prepare('axx.desktop.spotify.play',{'liked':True},source='voice')['operation_id'])
+        self.assertEqual(receipt['state'],'succeeded',receipt)
+        start.assert_called_once_with('spotify:collection:tracks')
+        self.assertEqual(invoke.call_args[0][2],'b'*64)
+
+    def test_chrome_opens_only_a_profile_that_exists_and_needs_its_new_window(self):
+        from backend.actions import desktop, windows_system
+        old,new=({'window_id':n,'pid':45,'title':'Google Chrome','foreground':n==2} for n in (1,2))
+        profiles={'Default':['Persona 1'],'Profile 2':['Trabajo']}
+        with patch.object(windows_system,'chrome_profiles',return_value=profiles), patch.object(windows_system,'_chrome_path',return_value='chrome.exe'), \
+             patch.object(windows_system.subprocess,'Popen') as launch, patch.object(windows_system.time,'sleep'), \
+             patch('backend.actions.windows_automation.process_name',return_value='chrome.exe'), \
+             patch('backend.actions.windows_automation.list_windows',side_effect=[[old],[old],[old,new]]):
+            self.assertEqual(desktop.resolve_desktop('abre chrome con el perfil de trabajo','voice')['inputs'],{'directory':'Profile 2'})
+            self.assertIn('Persona 1, Trabajo',desktop.resolve_desktop('abre el perfil de ana en chrome','voice')['message'])
+            self.assertTrue(windows_system.run('chrome_profile',{'directory':'Profile 2'})['success'])
+            self.assertEqual(launch.call_args[0][0],['chrome.exe','--profile-directory=Profile 2'])
+            with self.assertRaises(ValueError): windows_system.run('chrome_profile',{'directory':'Profile 9'})
+        with self.assertRaises(ValueError): windows_system.validate('chrome_profile',{'directory':'../x'})
 
     def test_spotify_play_waits_for_a_new_window_to_expose_its_controls(self):
         empty={'truncated':False,'controls':[]}

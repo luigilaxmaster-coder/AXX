@@ -1864,7 +1864,7 @@
     const prefs = Axx.companion.data?.prefs;
     const manualConnect = prefs?.provider === 'chatgpt' && prefs.selection_mode === 'manual'
       && typeof prefs.model === 'string' && prefs.model.trim().length > 0;
-    if (!manualConnect && event.routing && event.routing.available !== true) {
+    if (!event.local && !manualConnect && event.routing && event.routing.available !== true) {
       const why = String(event.routing.reason || '').slice(0, 140);
       sayUnanswered(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
       return;
@@ -1888,7 +1888,7 @@
       if (busy()) { sayUnanswered('Todavía estoy terminando lo anterior. Repítemelo en un momento.'); return; }
       Axx.companion._forceVoiceReplyOnce = key;
       if (Axx.companion.pending) { S.actAside = Axx.companion.pending; Axx.companion.pending = null; }
-      await Axx.companion.send(text, { source: 'voice', ...(manualConnect ? {} : { liveRoute: event.routing }) });
+      await Axx.companion.send(text, { source: 'voice', ...(event.local ? { local: event.local } : {}), ...(manualConnect ? {} : { liveRoute: event.routing }) });
     } catch (error) {
       sayUnanswered(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {

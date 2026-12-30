@@ -49,10 +49,11 @@
   const FAILED = {'act.tool': 'Una herramienta falló', 'act.model_called': 'Falló al pensar el siguiente paso'};
   const FINISHED = {COMPLETED: 'Misión completada', FAILED: 'La misión falló', CANCELLED: 'Misión cancelada', BLOCKED: 'La misión quedó bloqueada', BLOCKED_PROVIDER_QUOTA: 'La misión paró: sin cuota del proveedor', INTERRUPTED: 'La misión se interrumpió'};
   const eventText = (kind, status) => (kind === 'mission.finished' && FINISHED[status]) || (status === 'CONTRADICTED' && FAILED[kind]) || EVENT[kind] || (kind || '').replace(/[._]/g, ' ');
-  const VIEWS = [['overview', 'Resumen'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
+  const VIEWS = [['overview', 'Resumen'], ['desk', 'Escritorio'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
   const SVG_PATHS = {
     spaces: 'M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z',
     overview: 'M3 4h7v7H3zM14 4h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    desk: 'M3 5h10v8H3zM11 11h10v8H11z',
     live: 'M4 6h16v12H4zM8 20h8M12 18v2',
     flow: 'M5 5h4v4H5zM15 5h4v4h-4zM15 15h4v4h-4zM9 7h6M17 9v6',
     focus: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12h.01',
@@ -90,7 +91,7 @@
     paletteOpen: false, paletteQuery: '',
     windows: [], windowsLoaded: false,
     spaces: [], acts: [], selected: '', detail: null, busy: false, message: '',
-    thumbs: new Map(), frame: null, timer: 0, instruction: '', tools: false, loadedAt: 0, error: '',
+    thumbs: new Map(), frame: null, timer: 0, instruction: '', loadedAt: 0, error: '',
     lifecycle: 0, loadRevision: 0, detailRevision: 0, cursors: [], cursorSeq: 0, note: '', talk: new Map(), loadMs: 0
   };
   let root = null, lastFocus = null, previewing = false;
@@ -117,7 +118,7 @@
   const stored = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const order = () => stored(ORDER_KEY), pins = () => stored(PIN_KEY);
   const sorted = () => {
-    const o = order(), p = pins(), rank = s => (p.includes(s.space_id) ? 0 : 1e9) + (o.indexOf(s.space_id) + 1 || 1e8);
+    const o = order(), p = pins(), rank = s => (p.includes(s.space_id) ? 0 : 1e9) + (o.indexOf(s.space_id) + 1 || 1e8 - (workState(s) === 'active' ? 2 : A.actScreens?.of(s.space_id) ? 1 : 0));
     return [...S.spaces].sort((a, b) => rank(a) - rank(b));
   };
   function togglePin(id) {
@@ -200,7 +201,7 @@
     }
     if (S.selected) {
       const id = S.selected, detailRevision = ++S.detailRevision;
-      const detail = await api('GET', base + '/' + id).catch(() => null);
+      const [detail] = await Promise.all([api('GET', base + '/' + id).catch(() => null), A.actScreens?.refresh(id)]);
       if (isCurrent(epoch) && revision === S.loadRevision && detailRevision === S.detailRevision && id === S.selected)
         S.detail = detailFor(detail, id);
       if (S.view === 'live') await pollCursors(epoch, id);
@@ -257,7 +258,7 @@
     const epoch = S.lifecycle, revision = ++S.detailRevision;
     if (id !== S.selected) { S.cursors = []; S.cursorSeq = 0; S.note = ''; }
     S.selected = id; S.detail = null; if (view) S.view = view; render();
-    const detail = await api('GET', base + '/' + id).catch(() => null);
+    const [detail] = await Promise.all([api('GET', base + '/' + id).catch(() => null), A.actScreens?.refresh(id)]);
     if (!isCurrent(epoch) || revision !== S.detailRevision || id !== S.selected) return;
     S.detail = detailFor(detail, id); render();
   }
@@ -337,7 +338,7 @@
       });
       if (!r?.space?.space_id) throw Error('No se pudo crear el Space desde la plantilla.');
       S.creatorOpen = false; S.newSpaceName = '';
-      await load(); await select(r.space.space_id, 'focus');
+      await load(); await select(r.space.space_id, 'desk');
     }, 'Space creado.'), 'ss-primary');
 
     return el('section', {class: 'ss-creator', 'aria-label': 'Crear Space desde plantilla'},
@@ -388,12 +389,13 @@
       pin.addEventListener('click', ev => { ev.stopPropagation(); togglePin(s.space_id); });
       pin.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });
       const enter = el('button', {type: 'button', class: 'ss-open', 'aria-label': 'Entrar en ' + (s.display_name || s.owner_act_id), title: 'Entrar'}, svgIcon('open', 18));
-      enter.addEventListener('click', ev => { ev.stopPropagation(); void select(s.space_id, 'focus'); });
+      enter.addEventListener('click', ev => { ev.stopPropagation(); void select(s.space_id, 'desk'); });
       enter.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });
       const team = (s.member_act_ids || []).filter(m => m !== s.owner_act_id);
       const shotContent = src
         ? [el('img', {src, alt: 'Vista actual de ' + (s.display_name || 'este Space'), onerror: e => { e.target.parentNode.querySelector('.ss-act-dot,.ss-face')?.remove(); e.target.replaceWith(glyph(s, act)); }}),
           face(s.owner_act_id, 'badge' + s.space_id, 44) || actBadge(s.owner_act_id)]
+        : A.actScreens?.mini(s) ? [A.actScreens.mini(s), face(s.owner_act_id, 'badge' + s.space_id, 44) || actBadge(s.owner_act_id)]
         : [glyph(s, act, s.space_id === S.selected)];
       const tile = el('article', {class: 'ss-tile', role: 'listitem', tabindex: '0', draggable: 'true', 'aria-label': (s.display_name || s.owner_act_id) + ' · ' + WORK[work], title: [s.owner_act_id, roleOf(act), TYPE[s.space_type]].filter(Boolean).join(' · '),
         dataset: {spaceId: s.space_id, state: s.lifecycle_state || '', work, pinned: String(pinned), selected: String(s.space_id === S.selected)}}, pin,
@@ -405,9 +407,8 @@
             el('span', {class: 'ss-sub', text: (running ? plural(running, 'misión', 'misiones') + ' · ' : '') + ago(s.last_activity)}))),
         enter);
       tinted(tile, s.owner_act_id);
-      tile.addEventListener('click', () => void select(s.space_id));
-      tile.addEventListener('dblclick', () => void select(s.space_id, 'focus'));
-      tile.addEventListener('keydown', ev => { if (ev.key === 'Enter') void select(s.space_id, 'focus'); else if (ev.key === ' ') { ev.preventDefault(); void select(s.space_id); } });
+      tile.addEventListener('click', () => void select(s.space_id, 'desk'));
+      tile.addEventListener('keydown', ev => { if (ev.key === 'Enter') void select(s.space_id, 'desk'); else if (ev.key === ' ') { ev.preventDefault(); void select(s.space_id); } });
       tile.addEventListener('dragstart', ev => { dragId = s.space_id; ev.dataTransfer.setData('text/x-axx-space', s.space_id); ev.dataTransfer.effectAllowed = 'move'; });
       tile.addEventListener('dragover', ev => { ev.preventDefault(); tile.dataset.drop = 'true'; });
       tile.addEventListener('dragleave', () => { delete tile.dataset.drop; });
@@ -449,6 +450,10 @@
       el('time', {text: l.at ? new Date(l.at).toLocaleTimeString() : '—'}), el('span', {text: (l.who ? l.who + ' · ' : '') + l.text}))) : el('li', {class: 'ss-sub', text: 'Sin actividad registrada todavía.'}));
   }
 
+  function screens(s) {
+    const stage = A.actScreens?.stage(s, render);
+    return stage && el('section', {class: 'ss-panel'}, stage);
+  }
   function live() {
     const s = current();
     if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Resumen para ver su actividad en vivo.'}));
@@ -483,7 +488,7 @@
 
     return el('section', {class: 'ss-view ss-live'},
       stageRail('live'),
-      el('div', {class: 'ss-live-main'}, stage,
+      el('div', {class: 'ss-live-main'}, !src && screens(s) || stage,
         el('div', {class: 'ss-underbar'}, facts, btn('Abrir entorno', () => void perform(() => openEnvironment(s)), 'ss-primary')),
         winPanel),
       el('aside', {class: 'ss-live-side'}, el('h3', {class: 'ss-h', text: 'Cursores de los Acts'}), cursors(), el('h3', {class: 'ss-h', text: 'Actividad reciente'}), activity(S.detail)));
@@ -536,17 +541,7 @@
     if (!s) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: 'Elige un Space en Resumen.'}));
     const members = el('div', {class: 'ss-members ss-members-edit'}, (s.member_act_ids || []).map(m => tinted(el('span', {class: 'ss-chip ss-chip-wide'}, named(m, 'edit', 26),
       m !== s.owner_act_id && s.lifecycle_state !== 'ARCHIVED' ? el('button', {type: 'button', class: 'ss-x', 'aria-label': 'Quitar a ' + m, onclick: () => void unassign(s, m)}, '×') : null), m)));
-    const input = el('textarea', {class: 'ss-field', rows: '3', 'aria-label': 'Objetivo de la misión', placeholder: 'Describe lo que debe hacer ' + s.owner_act_id + ' en este Space…'});
-    input.value = S.instruction; input.addEventListener('input', () => { S.instruction = input.value; });
-    const start = btn('Iniciar misión', () => void perform(async () => {
-      if (!S.instruction.trim()) throw Error('Escribe el objetivo de la misión.');
-      const r = await api('POST', base + '/' + s.space_id + '/run', {instruction: S.instruction.trim(), revision: s.revision, provider: 'ollama_cloud', include_browser_context: false, ...(S.tools ? {tools: true} : {})});
-      if (!r.mission?.mission_id) throw Error('No se confirmó la misión.');
-      S.instruction = ''; S.tools = false; await load();
-    }, 'Misión iniciada.'), 'ss-primary');
-    start.disabled = s.lifecycle_state !== 'READY';
-    const tools = el('input', {type: 'checkbox'}); tools.checked = S.tools; tools.addEventListener('change', () => { S.tools = tools.checked; });
-    input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start.click(); } });
+    const {input, start, grants} = missionForm(s);
     const setState = (state, done) => () => void perform(async () => {
       await api('POST', base + '/' + s.space_id + '/lifecycle', {state, revision: s.revision}); S.armed = ''; await load();
     }, done);
@@ -558,7 +553,7 @@
       const r = await api('POST', base, {owner_act_id: s.owner_act_id, member_act_ids: s.member_act_ids || [s.owner_act_id], space_type: s.space_type,
         display_name: String((s.display_name || s.owner_act_id) + ' · copia').slice(0, 120), idempotency_key: 'dup-' + s.space_id + '-' + s.revision});
       if (!r?.space?.space_id) throw Error('No se confirmó la copia.');
-      await load(); await select(r.space.space_id, 'focus');
+      await load(); await select(r.space.space_id, 'desk');
     }, 'Copia creada con el mismo equipo; sin archivos ni misiones.'));
     const archive = archived ? null : S.armed === s.space_id
       ? btn('Confirmar archivo', setState('ARCHIVED', 'Space archivado.'), 'ss-danger')
@@ -602,7 +597,7 @@
       el('h3', {class: 'ss-h', text: 'Nueva misión'}),
       input,
       el('div', {class: 'ss-row'}, start, el('span', {class: 'ss-sub', text: s.lifecycle_state === 'READY' ? 'Atajo: Ctrl + Intro' : 'Reanuda el Space para iniciar misiones.'})),
-      el('label', {class: 'ss-check ss-sub'}, tools, 'Usar herramientas: archivos, web, código y vídeo, solo en la carpeta de este Space'));
+      grants);
 
     const teamResCard = el('section', {class: 'ss-panel'},
       el('h3', {class: 'ss-h', text: 'Equipo'}), members,
@@ -610,8 +605,44 @@
 
     return el('section', {class: 'ss-view ss-focus'},
       stageRail('focus'),
-      el('div', {class: 'ss-focus-main'}, heroCard, missionCard, talk(s), teamResCard),
+      el('div', {class: 'ss-focus-main'}, heroCard, screens(s), missionCard, talk(s), teamResCard),
       el('aside', {class: 'ss-live-side'}, el('h3', {class: 'ss-h', text: 'Actividad reciente'}), activity(S.detail)));
+  }
+
+  function missionForm(s) {
+    const input = el('textarea', {class: 'ss-field', rows: '3', 'aria-label': 'Objetivo de la misión', placeholder: 'Describe lo que debe hacer ' + s.owner_act_id + ' en este Space…'});
+    input.value = S.instruction; input.addEventListener('input', () => { S.instruction = input.value; });
+    const start = btn('Iniciar misión', () => void perform(async () => {
+      if (!S.instruction.trim()) throw Error('Escribe el objetivo de la misión.');
+      const r = await api('POST', base + '/' + s.space_id + '/run', {instruction: S.instruction.trim(), revision: s.revision, provider: 'ollama_cloud', include_browser_context: false, ...(A.actScreens?.granted() || {})});
+      if (!r.mission?.mission_id) throw Error('No se confirmó la misión.');
+      S.instruction = ''; await load();
+    }, 'Misión iniciada.'), 'ss-primary');
+    start.disabled = s.lifecycle_state !== 'READY';
+    const grants = A.actScreens?.grants() || '';
+    input.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); start.click(); } });
+    return {input, start, grants};
+  }
+
+  let desktop = null, deskView = null;
+  function desk() {
+    const s = current();
+    if (!s || !A.actDesktop || previewing) return el('section', {class: 'ss-view'}, el('p', {class: 'ss-empty', text: previewing ? 'Aquí se abren las ventanas de los Acts.' : 'Elige un Space en Resumen para abrir su escritorio.'}));
+    if (!deskView) { desktop = A.actDesktop.create(); deskView = el('section', {class: 'ss-view ss-desk'}, el('div'), desktop.root); }
+    const running = (S.detail?.missions || []).find(m => ['RUNNING', 'PAUSED', 'STARTING'].includes(m.status)), control = action => () => void perform(async () => {
+      await api('POST', base + '/' + s.space_id + '/run-control', {mission_id: running.mission_id, action}); await load(); });
+    const paused = running && (running.status === 'PAUSED' || running.control_request === 'pause');
+    const name = el('div', {class: 'ss-desk-name'}, el('strong', {text: s.display_name || s.owner_act_id}), stateLine(s, running ? String(running.instruction || '').split('\n')[0].slice(0, 160) : ''));
+    let strip;
+    if (running) strip = el('div', {class: 'ss-desk-strip'}, name, el('div', {class: 'ss-row'}, btn(paused ? 'Reanudar' : 'Pausar', control(paused ? 'resume' : 'pause')), btn('Cancelar misión', control('cancel'), 'ss-danger')));
+    else {
+      const f = missionForm(s); f.input.rows = 1;
+      strip = el('div', {class: 'ss-desk-strip'}, name, el('div', {class: 'ss-desk-new'}, f.input, f.start),
+        el('details', {class: 'ss-desk-grants', open: S.showGrants, ontoggle: e => { S.showGrants = e.target.open; }}, el('summary', {class: 'ss-sub', text: 'Lo que pueden usar'}), f.grants));
+    }
+    deskView.firstChild.replaceWith(strip);
+    desktop.update(s, id => face(id, 'desk', 24) || actBadge(id, true));
+    return deskView;
   }
 
   function talk(s) {
@@ -665,7 +696,7 @@
     input.value = S.paletteQuery;
     input.addEventListener('input', () => { S.paletteQuery = input.value; render(); });
     input.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter' && matches[0]) { ev.preventDefault(); S.paletteOpen = false; S.paletteQuery = ''; void select(matches[0].space_id, 'focus'); }
+      if (ev.key === 'Enter' && matches[0]) { ev.preventDefault(); S.paletteOpen = false; S.paletteQuery = ''; void select(matches[0].space_id, 'desk'); }
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); S.paletteOpen = false; render(); }
     });
     return el('div', {class: 'ss-palette-backdrop', onclick: ev => { if (ev.target === ev.currentTarget) { S.paletteOpen = false; render(); } }},
@@ -673,7 +704,7 @@
         input,
         el('div', {class: 'ss-palette-list'}, matches.slice(0, 10).map(sp => btn(
           (sp.display_name || sp.owner_act_id) + ' · ' + WORK[workState(sp)],
-          () => { S.paletteOpen = false; S.paletteQuery = ''; void select(sp.space_id, 'focus'); },
+          () => { S.paletteOpen = false; S.paletteQuery = ''; void select(sp.space_id, 'desk'); },
           'ss-palette-item')))));
   }
 
@@ -690,7 +721,8 @@
   }
   let lastViewRendered = '';
   // A refresh nobody asked for must not close a list the owner has open.
-  const picking = () => !!root && CSS.supports('selector(select:open)') && !!root.querySelector('select:open');
+  // Nor, between his press and his release, replace what he is pressing: the click would be lost.
+  const picking = () => !!root && (!!root.querySelector(':active') || CSS.supports('selector(select:open)') && !!root.querySelector('select:open'));
   let noteTimer = 0, lastNote = '';
   function render() {
     if (!root || (!S.open && !previewing)) return;
@@ -720,10 +752,12 @@
     const head = el('header', {class: 'ss-head'},
       el('div', {class: 'ss-title'}, el('h1', {text: 'Spaces'}), el('span', {class: 'ss-sub', text: summary()})),
       el('div', {class: 'ss-head-actions'}, previewing ? null : [icon('Ir a un Space · Ctrl+K', 'search', openPalette, 'ss-jump'), newBtn], icon('Cerrar', 'close', close, 'ss-close')));
-    const body = {overview, live, flow, focus}[S.view]();
+    const body = {overview, desk, live, flow, focus}[S.view]();
     const status = el('p', {class: 'ss-status', role: 'status', 'aria-live': 'polite', title: S.error || S.message || '', text: S.error || S.message || ''});
     const pal = quickPalette();
-    root.replaceChildren(...[head, tabs, status, body, pal].filter(Boolean));
+    // The desktop keeps its place in the page: taking it out would lose his scroll, his windows and what he is typing.
+    if (body === before) { for (const n of [...root.children]) if (n !== body) n.remove(); body.before(head, tabs, status); if (pal) body.after(pal); }
+    else root.replaceChildren(...[head, tabs, status, body, pal].filter(Boolean));
     if (lastViewRendered !== S.view) { lastViewRendered = S.view; animateEntry(body); }
     root.setAttribute('aria-busy', String(S.busy));
     const stageHost = previewing ? null : root.querySelector('[data-live-act]'), look = stageHost && actOf(stageHost.dataset.liveAct)?.appearance;
@@ -762,7 +796,7 @@
   }
   function refreshDelay() {
     const s = current(), busy = !!(s?.occupancy?.active_runs || S.cursors.length);
-    const baseMs = S.view === 'live' ? (busy ? 2000 : 4000) : 6000;
+    const baseMs = S.view === 'live' || S.view === 'desk' ? (busy ? 2000 : 4000) : 6000;
     return Math.min(15000, Math.max(baseMs, (S.loadMs || 0) * 3));
   }
   function ensureStylesheet() {

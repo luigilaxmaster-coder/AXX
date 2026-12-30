@@ -278,8 +278,8 @@ class Browser:
         return {'window_id': window_id, 'pid': pid, 'process_started': self.started,
                 'tabs': [{'control_id': f'tab{tab}', 'selected': index == self.active} for index, tab in enumerate(self.tabs)]}
 
-    def close(self, count, total, keep_active, process_starts=None):
-        inputs = {'window_id': 'c', 'pid': 5, 'keep_active': keep_active, 'count': count, 'total': total}
+    def close(self, count, total, keep_active, process_starts=None, **more):
+        inputs = {'window_id': 'c', 'pid': 5, 'keep_active': keep_active, 'count': count, 'total': total, **more}
         starts = iter(process_starts or ())
         next_start = lambda _pid: next(starts, self.started)
         with patch.object(windows_automation, 'focus_window') as focus, patch.object(windows_automation, 'locate_tabs', self.locate), \
@@ -323,6 +323,15 @@ class TabsTests(unittest.TestCase):
             with self.subTest(active=active):
                 result = browser.close(4, 5, True)
                 self.assertEqual((result['success'], browser.tabs, result['output']['message']), (True, [active], 'Cerré 4 pestañas.'))
+
+    def test_the_one_he_names_stays_wherever_it_is(self):
+        for active in range(5):
+            for keep in range(5):
+                browser = Browser(5, active)
+                with self.subTest(active=active, keep=keep):
+                    self.assertTrue(browser.close(4, 5, True, keep=f'tab{keep}', keep_name='youtube')['success'])
+                    self.assertEqual(browser.tabs, [keep])
+        self.assertFalse(Browser(5, 0).close(4, 5, True, keep='gone', keep_name='youtube')['success'])
 
     def test_a_number_closes_the_front_one_first(self):
         browser = Browser(5, 1)

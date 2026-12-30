@@ -51,7 +51,7 @@ body[data-ui-theme="light"] #axx-spaces-studio {
   align-self: start; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: 72px; padding: 0 28px; box-shadow: 0 1px 0 var(--ss-hair);
 }
-#axx-spaces-studio .ss-title { display: grid; gap: 1px; min-width: 0; max-width: calc(50cqw - 270px); }  /* the tabs float in the middle */
+#axx-spaces-studio .ss-title { display: grid; gap: 1px; min-width: 0; max-width: calc(50cqw - 330px); }  /* the tabs float in the middle */
 #axx-spaces-studio .ss-title h1 { margin: 0; font-size: 22px; line-height: 1.15; font-weight: 680; letter-spacing: -.02em; }
 #axx-spaces-studio .ss-title .ss-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #axx-spaces-studio .ss-head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -76,6 +76,15 @@ body[data-ui-theme="light"] #axx-spaces-studio {
 
 /* ---- Content ---- */
 #axx-spaces-studio .ss-view { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 96px 28px 28px; scroll-padding: 96px 0 140px; }
+#axx-spaces-studio .ss-desk { display: flex; flex-direction: column; gap: 12px; overflow: hidden; padding-bottom: 16px; }
+#axx-spaces-studio .ss-desk-strip { position: relative; z-index: 1; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+#axx-spaces-studio .ss-desk-name { flex: 1 1 220px; display: grid; min-width: 0; }
+#axx-spaces-studio .ss-desk-name strong { font-size: 16px; }
+#axx-spaces-studio .ss-desk-new { flex: 3 1 320px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+#axx-spaces-studio .ss-desk-new .ss-field { min-height: 44px; height: 44px; padding: 11px 16px; resize: none; }
+#axx-spaces-studio .ss-desk-new .ss-btn { white-space: nowrap; }
+#axx-spaces-studio .ss-desk-grants summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+#axx-spaces-studio .ss-desk-grants .axx-grants { position: absolute; right: 0; top: 100%; width: min(420px, 100%); padding: 12px 16px; border-radius: 18px; background: var(--ss-card); box-shadow: 0 0 0 1px var(--ss-hair), 0 24px 50px -22px rgb(0 0 0 / 75%); }
 #axx-spaces-studio .ss-status:not(:empty) ~ .ss-view { padding-top: 148px; }
 #axx-spaces-studio .ss-sub { color: var(--ss-muted); font-size: 13px; }
 #axx-spaces-studio .ss-h { margin: 0; font-size: 14px; font-weight: 640; letter-spacing: -.005em; color: var(--ink, #f3f4f6); }
@@ -155,6 +164,7 @@ body[data-ui-theme="light"] #axx-spaces-studio .ss-face { filter: drop-shadow(0 
   display: grid; place-items: center; background: color-mix(in srgb, var(--ink, #f3f4f6) 5%, transparent);
 }
 #axx-spaces-studio .ss-shot > img:not(.ss-face) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#axx-spaces-studio .ss-shot > .axx-screen { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-radius: inherit; }
 #axx-spaces-studio .ss-shot > :is(.ss-face, .ss-act-dot) { position: absolute; left: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; background: var(--ss-card); }
 #axx-spaces-studio .ss-meta { grid-area: meta; display: grid; gap: 3px; min-width: 0; padding: 13px 4px 16px 18px; align-self: start; }
 #axx-spaces-studio .ss-meta strong { font-size: 15px; font-weight: 640; letter-spacing: -.01em; overflow-wrap: anywhere; }
@@ -163,7 +173,7 @@ body[data-ui-theme="light"] #axx-spaces-studio .ss-face { filter: drop-shadow(0 
 #axx-spaces-studio .ss-pin { position: absolute; top: 12px; right: 12px; z-index: 2; border: 0; border-radius: 50%; background: transparent; color: var(--ss-muted); font-size: 17px; line-height: 1; cursor: pointer; }
 #axx-spaces-studio .ss-pin:hover { background: var(--ss-inset); }
 #axx-spaces-studio .ss-pin[aria-pressed="true"] { color: var(--warning, #f2c968); }
-#axx-spaces-studio .ss-tile:has(.ss-shot > img:not(.ss-face)) .ss-pin { background: color-mix(in srgb, var(--surface, #111318) 82%, transparent); }
+#axx-spaces-studio .ss-tile:has(.ss-shot > :is(.axx-screen, img:not(.ss-face))) .ss-pin { background: color-mix(in srgb, var(--surface, #111318) 82%, transparent); }
 
 /* Team on a card: overlapped faces; the names stay for assistive tech and the tooltip. */
 #axx-spaces-studio .ss-members { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -327,10 +337,11 @@ body[data-ui-theme="light"] #axx-spaces-studio .ss-face { filter: drop-shadow(0 
   #axx-spaces-studio .ss-head { padding-inline: max(28px, calc((100cqw - 1560px) / 2)); }
 }
 /* Narrow: the tabs become a bar at the bottom, under the thumb. */
-@container spaces-studio (max-width: 1079px) {
+@container spaces-studio (max-width: 1179px) {
+  #axx-spaces-studio .ss-desk { padding-bottom: 92px; }
   #axx-spaces-studio .ss-head { height: 64px; padding: 0 16px; }
   #axx-spaces-studio .ss-title { max-width: none; }
-  #axx-spaces-studio .ss-tabs { align-self: end; margin: 0 12px 12px; width: min(440px, calc(100% - 24px)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 26px; box-shadow: var(--ss-edge), var(--ss-lift); }
+  #axx-spaces-studio .ss-tabs { align-self: end; margin: 0 12px 12px; width: min(520px, calc(100% - 24px)); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-radius: 26px; box-shadow: var(--ss-edge), var(--ss-lift); }
   #axx-spaces-studio .ss-tab { flex-direction: column; gap: 2px; padding: 6px 2px; border-radius: 22px; font-size: 12px; line-height: 1.2; min-height: 52px; }
   #axx-spaces-studio .ss-status { margin-top: 74px; }
   #axx-spaces-studio .ss-view { padding: 80px 16px 96px; scroll-padding: 80px 0 96px; }

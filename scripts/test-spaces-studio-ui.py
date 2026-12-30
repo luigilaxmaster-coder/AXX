@@ -103,8 +103,10 @@ def check_manage(page, out):
     page.screenshot(path=str(out / 'overview-states-pinned-1366.png'))
     page.locator('.ss-tile[data-space-id="sp-prism"] .ss-pin').click()
     assert page.evaluate('() => JSON.parse(localStorage.getItem("axx.spaces.pinned"))') == []
-    page.locator('.ss-tile[data-space-id="sp-prism"]').click()
-    page.locator('.ss-tab[data-view=focus]').click()
+    page.locator('.ss-tile[data-space-id="sp-prism"]').click()  # one tap on a Space goes into it
+    assert page.evaluate('() => Axx.spacesStudio.state.view') == 'desk'
+    page.locator('#axx-spaces-studio .axx-win[aria-label="Ventana de PRISM"]').wait_for()
+    page.locator('#axx-spaces-studio .ss-tab[data-view=focus]').click()
     manage = page.locator('#axx-spaces-studio .ss-manage')
     r = page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-prism").revision')
     manage.get_by_role('button', name='Hibernar').click()
@@ -193,6 +195,7 @@ def check_lifecycle(page):
     page.wait_for_selector('#axx-spaces-studio .ss-tile')
     page.locator('.ss-tile[data-space-id="sp-forge"]').click()
     page.wait_for_function('() => typeof __ssRace.resolveA === "function"')
+    page.locator('.ss-tab[data-view=overview]').click()
     page.locator('.ss-tile[data-space-id="sp-scout"]').click()
     page.wait_for_function('() => Axx.spacesStudio.state.detail?.space?.space_id === "sp-scout"')
     page.evaluate('''async () => {
@@ -202,6 +205,7 @@ def check_lifecycle(page):
     }''')
     assert page.evaluate('() => Axx.spacesStudio.state.detail.space.space_id') == 'sp-scout'
     assert page.evaluate('() => Axx.spacesStudio.state.detail.resources[0].path') == 'Space-B-only'
+    page.locator('.ss-tab[data-view=overview]').click()
     page.evaluate('''() => {
       Axx.spacesStudio.state.spaces.find(s=>s.space_id==='sp-scout').occupancy.browser_bound=true;
       Axx.spacesStudio.render();
@@ -336,8 +340,10 @@ def main() -> int:
                     post = page.evaluate("() => __ss.posts.find(p => p.path.endsWith('/sp-prism/members')).body")
                     assert post == {'member_act_ids': ['PRISM', 'SENTINEL'], 'revision': 2}, post
                     page.wait_for_function("() => document.querySelector('.ss-tile[data-space-id=\"sp-prism\"] .ss-members').textContent.includes('SENTINEL')")
-                    # Keyboard: arrows move between the four views; each renders real data.
+                    # Keyboard: arrows move between the five views; each renders real data.
                     page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').focus()
+                    page.keyboard.press('ArrowRight')
+                    assert page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').inner_text() == 'Escritorio'
                     page.keyboard.press('ArrowRight')
                     assert page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').inner_text() == 'En vivo'
                     page.wait_for_selector('#axx-spaces-studio .ss-activity li')

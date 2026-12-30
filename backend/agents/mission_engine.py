@@ -763,6 +763,34 @@ class AutonomousMissionEngine:
         self.ambient.update(mission_id=mission_id, state='idle', current_action='Misión cancelada', active_acts=[])
         return {'mission_id': mission_id, 'cancelled': True}
 
+    def direct_act(self, mission_id: str, act: str, action: str, text: str = '') -> dict[str, Any]:
+        """The owner speaks to one Act, or takes its work in hand and gives it back. The rest of the team goes on."""
+        ctrl = self._mission_controls.get(mission_id)
+        if ctrl is None:
+            raise ValueError('Esa misión ya no está en marcha.')
+        ws = Path(self.get_mission(mission_id)['workspace_root'])
+        with self.lock:
+            held, notes = ctrl.setdefault('held', {}), ctrl.setdefault('notes', {}).setdefault(act, [])
+            if action == 'take':
+                held.setdefault(act, time.time())
+            elif action == 'give' and act in held:
+                since = held.pop(act)
+                touched = []
+                for folder, inner, names in os.walk(ws):
+                    inner[:] = [d for d in inner if not d.startswith('.') and not (Path(folder) / d).is_junction()]
+                    touched += [(Path(folder) / n).relative_to(ws).as_posix() for n in names if not n.startswith('.') and os.path.getmtime(Path(folder) / n) > since]
+                touched = touched[:40]
+                notes.append('Tomé el control un momento y te lo devuelvo. ' + ('Archivos que cambiaron entretanto: ' + ', '.join(touched) if touched else 'No cambié archivos.'))
+            if text:
+                notes.append(text[:4000])
+        self._log_event(mission_id=mission_id, trace_id=f'direct-{mission_id[-8:]}', act_id=act, event_type='act.directed',
+                        provenance='human_correction', verification_status='CONFIRMED', details={'action': action, 'said': text[:300]})
+        return {'mission_id': mission_id, 'act_id': act, 'held': act in held}
+
+    def act_controls(self, mission_id: str) -> tuple[set[str], dict[str, Any]]:
+        ctrl = self._mission_controls.get(mission_id) or {}
+        return set(ctrl.get('held', {})), dict(ctrl.get('pending', {}))
+
     def correct_mission(self, mission_id: str, correction: str) -> dict[str, Any]:
         ctrl = self._mission_controls.setdefault(mission_id, {'cancel': threading.Event(), 'pause': threading.Event(), 'intent_revision': 1, 'corrections': []})
         ctrl['intent_revision'] += 1
@@ -797,7 +825,7 @@ class AutonomousMissionEngine:
             raise ValueError('Invalid mission model call limit')
         if space_context is not None:
             if (not isinstance(space_context, dict)
-                    or set(space_context) - {'desktop_goal', 'tools'} != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
+                    or set(space_context) - {'desktop_goal', 'tools', 'console'} != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
                     or not isinstance(space_context['space_id'], str)
                     or not re.fullmatch(r'[0-9a-f]{32}', space_context['space_id'])
                     or not isinstance(space_context['owner_act_id'], str) or space_context['owner_act_id'] not in PACKS
@@ -808,7 +836,8 @@ class AutonomousMissionEngine:
                     or space_context['owner_act_id'] not in space_context['member_act_ids']
                     or space_context['memory_scope'] != 'space:' + space_context['space_id']
                     or space_context['provider'] not in ('ollama_cloud', 'axx-connect')
-                    or space_context.get('tools', True) is not True):
+                    or space_context.get('tools', True) is not True
+                    or space_context.get('console', True) is not True or 'console' in space_context and not with_tools):
                 raise ValueError('Invalid Space mission context')
             if 'desktop_goal' in space_context:
                 from backend.workspaces.desktop_mission import validate_goal
@@ -1187,7 +1216,8 @@ class AutonomousMissionEngine:
                     if with_tools and not pending and rounds < TOOL_MISSION_ROUNDS and not mctrl['cancel'].is_set():
                         review = next((node_results[t] for t in reversed(node_results) if node_results[t].get('verdict')), {})
                         open_failures = failed_ids - superseded
-                        if open_failures or review.get('verdict') != 'approved':
+                        # One Act alone has nobody to review it: work that ended well is not paid for twice.
+                        if open_failures or review.get('verdict') != 'approved' and not (p_res.get('direct') and not review):
                             rounds += 1
                             fixes = self._plan_repairs(mission_id, trace_id, instruction + corr_suffix, space_context, nodes,
                                                        node_results, open_failures, review, budget_state, rounds)

@@ -152,6 +152,7 @@ class SkillContextTests(unittest.TestCase):
         self.record(success, revalidation=True)
         self.assertTrue(self.memory.get('skill.hash')['quarantined'], 'Old receipt replay cannot revalidate after a later failure')
         self.file.write_text('new real trial', encoding='utf-8')
+        time.sleep(.03)  # the Windows clock moves in 15 ms steps, and a tie stays in quarantine
         self.record(self.hash(), revalidation=True)
         self.assertEqual(self.memory.get('skill.hash')['status'], 'verified')
         self.db.close()

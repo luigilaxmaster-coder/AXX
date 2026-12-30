@@ -328,6 +328,8 @@ class EvolutionHttpRuntime:
         from backend.convergence import UniversalConvergenceHub
         self.omnis_db_path = omnis_db
         self.convergence = UniversalConvergenceHub(self)
+        from .console import ConsoleService
+        self.consoles = ConsoleService()
         for wid, svc in (
             ('live_guide', self.live_guide),
             ('intelligence', self.intelligence),
@@ -348,6 +350,7 @@ class EvolutionHttpRuntime:
             ('proactive', self.proactive),
             ('everos', self.everos),
             ('routines', self.routines),
+            ('consoles', self.consoles),
         ):
             close_cb = getattr(svc, 'close', None)
             self.lifecycle.register_worker(wid, kind='runtime_service', stop_fn=close_cb if callable(close_cb) else None)
@@ -854,6 +857,20 @@ class EvolutionHTTP:
                 raise ValueError('Spaces does not accept query parameters')
             self.handler._send_json(200, self.rt.spaces.listing())
             return True
+        if path.startswith('/axx-api/workspaces/v1/consoles'):
+            query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.handler.path).query))
+            key = path.removeprefix('/axx-api/workspaces/v1/consoles').removeprefix('/')
+            if key == 'folders':
+                from .console import folders
+                self.handler._send_json(200, folders(query.get('path', '')))
+            elif key:
+                self.handler._send_json(200, self.rt.consoles.get(key).read(int(query.get('since') or 0)))
+            else:
+                self.handler._send_json(200, self.rt.consoles.listing())
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/screens':
+            self.handler._send_json(200, self.rt.spaces.screens())
+            return True
         if path == '/axx-api/workspaces/v1/spaces/templates':
             from backend.convergence.space_workstations import list_templates_with_status
             self.handler._send_json(200, {'templates': list_templates_with_status(getattr(self.rt, 'convergence', None))})
@@ -874,6 +891,8 @@ class EvolutionHTTP:
                 self.handler._send_json(200, self.rt.space_desktops.preview_frame(sid))
             elif parts[1:] == ['desktop-files']:
                 self.handler._send_json(200, self.rt.space_desktops.files(sid))
+            elif parts[1:] == ['screen']:
+                self.handler._send_json(200, self.rt.spaces.screens(sid))
             elif parts[1:] == ['transfers']:
                 self.handler._send_json(200, {'transfers': self.rt.spaces.list_transfers(sid)})
             elif parts[1:] == ['viewer']:
@@ -2304,6 +2323,22 @@ class EvolutionHTTP:
         if path == '/axx-api/workspaces/v1/spaces':
             self.handler._send_json(200, {'space': self.rt.spaces.create(body)})
             return True
+        if path == '/axx-api/workspaces/v1/consoles':
+            where = self.rt.spaces.folder(body['space_id']) if body.get('space_id') else body.get('path')
+            self.handler._send_json(200, self.rt.consoles.open(body.get('shell'), str(where or '')))
+            return True
+        if path.startswith('/axx-api/workspaces/v1/consoles/'):
+            key, _, action = path.removeprefix('/axx-api/workspaces/v1/consoles/').partition('/')
+            if action not in ('input', 'stop', 'close', 'window'):
+                raise ValueError('Acción de consola desconocida')
+            console = self.rt.consoles.get(key)
+            if action in ('input', 'stop'):
+                console.send(body.get('text')) if action == 'input' else console.stop()
+                result = {'id': key}
+            else:
+                result = getattr(self.rt.consoles, 'end' if action == 'close' else 'window')(key)
+            self.handler._send_json(200, result)
+            return True
         if path == '/axx-api/workspaces/v1/spaces/suggest':
             self.handler._send_json(200, {'suggestion': self.rt.spaces.suggest(body)})
             return True
@@ -2354,6 +2389,8 @@ class EvolutionHTTP:
                 result = self.rt.spaces.run(sid, body)
             elif operation == 'run-control':
                 result = self.rt.spaces.control_run(sid, body)
+            elif operation == 'run-direct':
+                result = self.rt.spaces.direct_run(sid, body)
             elif operation == 'run-correct':
                 result = self.rt.spaces.correct_run(sid, body)
             elif operation == 'prepare-resource':

@@ -59,7 +59,7 @@ def test_alternatives_matrix_is_honest_and_zero_download(tmp_path: Path):
     res = evaluate_asr_alternatives(data_dir=tmp_path)
     assert res['downloads_triggered'] == 0
     assert res['dominican_lexicon_active'] is True
-    assert res['recommended_local_upgrade'] == 'canary-180m-flash'
+    assert res['recommended_local_upgrade'] is None
     ids = {a['id'] for a in res['alternatives']}
     assert {'faster-whisper-base', 'canary-180m-flash', 'faster-whisper-small', 'parakeet-tdt-0.6b-v3', 'deepgram-nova-3'} <= ids
     dg = next(a for a in res['alternatives'] if a['id'] == 'deepgram-nova-3')

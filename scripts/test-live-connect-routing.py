@@ -54,6 +54,11 @@ def main():
                 page.wait_for_function("() => document.getElementById('ffl-detail').textContent.includes('No hay un modelo listo para LIVE')")
                 assert page.evaluate('() => __connectVoiceCalls.length') == 2
                 checks.append('automatic_selection_does_not_silently_switch_to_connect')
+                page.evaluate('''() => __ot.socket.emit({type:'followup_requested',text:'avísame en diez minutos',intent_revision:4,source:'own_tool',
+                  local:{type:'timer',ms:600000,kind:'timer'},routing:{available:false,route:'R1',provider_name:null,model:'unavailable'}})''')
+                page.wait_for_function('() => __connectVoiceCalls.length === 3')
+                assert page.evaluate('() => __connectVoiceCalls[2].options.local') == {'type': 'timer', 'ms': 600000, 'kind': 'timer'}
+                checks.append('own_timer_needs_no_model')
                 before = page.evaluate('() => JSON.stringify(Axx.freefallLive.getProfile())')
                 page.evaluate("() => { Axx.freefallLive._state.native.effectiveMode='native'; __ot.socket.emit({type:'native.blocked',reason:'NATIVE_DISABLED',fallback:'hybrid'}); }")
                 assert page.evaluate('() => Axx.freefallLive.effectiveMode') == 'hybrid'

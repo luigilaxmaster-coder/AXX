@@ -655,28 +655,10 @@ def _detect_local_piper_voices(data_dir: Path | None = None) -> list[str]:
         return []
 
 
-def _detect_active_local_asr(data_dir: Path | None = None) -> dict[str, Any]:
-    """Detect whether owner already downloaded Canary (via 0.40.0 'Mejorar lo que oye') or uses faster-whisper-base."""
-    base = data_dir
-    if base is None:
-        local = os.environ.get('LOCALAPPDATA') or ''
-        base = Path(local) / 'Axx' if local else None
-    canary_present = False
-    if base is not None:
-        for candidate in (base / 'speech' / 'asr', base / 'speech' / 'dictation'):
-            if candidate.is_dir():
-                for p in candidate.iterdir():
-                    if 'canary' in p.name.lower():
-                        canary_present = True
-                        break
+def _detect_active_local_asr() -> dict[str, Any]:
+    """The recognizer LIVE listens with by default; Canary is only used when he chooses it for dictation."""
     has_fw = bool(importlib.util.find_spec('faster_whisper'))
-    return {
-        'engine': 'canary' if canary_present else ('faster_whisper' if has_fw else 'unavailable'),
-        'canary_installed': canary_present,
-        'faster_whisper_installed': has_fw,
-        'upgrade_available': not canary_present,
-        'upgrade_note': 'Botón opcional «Mejorar lo que oye AXX · 208 MB» en Ajustes de LIVE → Voz (sin descarga automática).',
-    }
+    return {'engine': 'faster_whisper' if has_fw else 'unavailable', 'faster_whisper_installed': has_fw}
 
 
 def evaluate_dive_stack(
@@ -698,7 +680,7 @@ def evaluate_dive_stack(
         'piper:es_MX-ald-medium' if 'piper:es_MX-ald-medium' in piper_voices
         else next((v for v in piper_voices if 'es' in v.lower()), None)
     )
-    asr_info = _detect_active_local_asr(piper_data_dir)
+    asr_info = _detect_active_local_asr()
 
     # Voice catalogs from UniversalVoiceEngine (honest non-billable default)
     try:

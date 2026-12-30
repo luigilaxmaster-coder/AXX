@@ -287,7 +287,7 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(result.get('kind'), kind)
                 self.assertEqual(result.get('action'), action)
         for text in ('¿Abres Chrome?', '¿Qué hora es?', 'Dijo que abras Chrome', '«Abre Chrome»',
-                     'Abre Chrome pero no abras Chrome todavía', 'Si puedes, abre Chrome'):
+                     'Abre Chrome pero no abras Chrome todavía', 'Si llueve, abre Chrome'):
             with self.subTest(blocked=text):
                 result = proto.resolve_reflex(text, ctx)
                 self.assertEqual(result['kind'], 'blocked')

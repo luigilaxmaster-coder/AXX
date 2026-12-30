@@ -63,9 +63,16 @@ class ReflexNaturalSpanishTests(unittest.TestCase):
                 if inputs is not None:
                     self.assertEqual(result.get('inputs'), inputs, result)
 
+    def test_a_polite_question_is_an_order(self):
+        # The recognizer writes the question marks, not him.
+        for text, application in (('¿Puedes abrir Spotify?', 'spotify'), ('Si puedes, abre Chrome', 'chrome'), ('¿Me abres el Word?', 'winword')):
+            with self.subTest(text=text):
+                result = proto.resolve_reflex(text)
+                self.assertEqual((result.get('action'), result['inputs']['application']), ('open_app', application), result)
+
     def test_questions_and_negations_are_not_executed(self):
-        for text in ('¿Puedes abrir Spotify?', 'Abre Chrome pero no abras Chrome todavía',
-                     'Si puedes, abre Chrome'):
+        for text in ('¿Cómo puedo abrir Spotify?', 'Abre Chrome pero no abras Chrome todavía',
+                     'Si Spotify se cierra, abre Chrome'):
             with self.subTest(text=text):
                 result = proto.resolve_reflex(text)
                 self.assertIn(result.get('kind'), ('blocked',), result)

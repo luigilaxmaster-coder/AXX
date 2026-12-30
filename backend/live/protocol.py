@@ -16,7 +16,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.actions.command_language import tabs_wanted
+from backend.actions.command_language import tabs_kept, tabs_wanted
 
 SAMPLE_RATE = 16000
 FRAME_MS = 20
@@ -587,10 +587,166 @@ def money_word(text: Any) -> bool:
     return bool(_MONEY.search(plain(text)))
 
 
+# ---------- how people ask: «¿me abres…?», «quiero que cierres…», «tumba el…» are «abre…» and «cierra…» ----------
+_IRREGULAR = {
+    'pon': 'poner pones pongas pusieras', 'haz': 'hacer haces hagas hicieras', 've': 'ir vas vayas fueras', 'sal': 'salir sales salgas salieras',
+    'trae': 'traer traes traigas trajeras', 'cierra': 'cerrar cierras cierres cerraras', 'enciende': 'encender enciendes enciendas encendieras',
+    'mueve': 'mover mueves muevas movieras', 'devuelve': 'devolver devuelves devuelvas devolvieras', 'vuelve': 'volver vuelves vuelvas volvieras',
+    'reproduce': 'reproducir reproduces reproduzcas reprodujeras', 'encuentra': 'encontrar encuentras encuentres encontraras',
+    'muestra': 'mostrar muestras muestres mostraras', 'envia': 'enviar envias envies enviaras', 'conecta': 'conectar conectas conectes conectaras'}
+
+
+def _forms() -> dict[str, tuple[str, str]]:
+    """Every form of the orders AXX knows → (imperative, kind of form)."""
+    kinds, table = ('infinitive', 'present', 'wish', 'wish'), {}
+    for word in ('buscar bajar minimizar maximizar restaurar silenciar pausar apagar activar desactivar desconectar bloquear reiniciar cancelar quitar recargar refrescar '
+                 'actualizar copiar pegar cortar guardar cambiar entrar llevar mandar borrar eliminar crear pasar regresar adelantar marcar desmarcar seleccionar presionar '
+                 'pulsar tocar dejar agrandar achicar tomar grabar anotar apuntar organizar renombrar descargar instalar lanzar iniciar ajustar aumentar imprimir abrir subir '
+                 'escribir prender suspender sacar echar tirar').split():
+        stem, ending = word[:-2], word[-2:]
+        soft = {'c': stem[:-1] + 'qu', 'g': stem + 'u', 'z': stem[:-1] + 'c'}.get(stem[-1], stem) if ending == 'ar' else stem
+        order = stem + ('a' if ending == 'ar' else 'e')
+        for form, kind in zip((word, order + 's', soft + ('es' if ending == 'ar' else 'as'), stem + ('aras' if ending == 'ar' else 'ieras')), kinds):
+            table[form] = (order, kind)
+        table[order] = (order, 'order')
+    for order, forms in _IRREGULAR.items():
+        table.update({form: (order, kind) for form, kind in zip(forms.split(), kinds)})
+        table[order] = (order, 'order')
+    return table
+
+
+_FORMS = _forms()
+_NAME_CALL = r'(?:oye|mira|mano|manito|loco|loca|bro|broder|compai|vale|wey|diablo|co[nñ]o|men|dimelo|epa|vamo\s+a\s+ver|t[uú]\s+sabes?)'
+# «mi hermano abre YouTube» tells about his brother; with a comma he is calling somebody.
+_KIN = r'(?:(?:mi\s+)?(?:hermano|pana|amor|primo)|compadre|jefe|tigre|papi|mami|muchacho)'
+_CALLS = re.compile(rf'^[\s¿¡]*(?:{_NAME_CALL}[\s,.!]+|{_KIN}\s*,\s*)+(?=\w)', re.I)
+_CALLS_END = re.compile(rf'(?:(?:\s*,\s*|\s+)(?:{_NAME_CALL}|{_KIN}|por\s+fa|porfis|porfavor|un\s+moment(?:o|ico|ito)|rapidito|si\s+puedes|cuando\s+puedas|si\s+me\s+haces\s+el\s+favor|te\s+lo\s+agradezco))+(?=[\s.!?]*$)', re.I)
+# Where what follows is his own text, a search or a song, its last words belong to it: «escribe hola mi amor», «busca la canción Loco».
+_FREE_TEXT = re.compile(r'\b(?:busc|googl|encuentr|pon|repro|escuch|escrib|tecle|dict|mand|envi|dile|dig|anot|apunt|record|recuerd)\w*')
+_FRAME = re.compile(r'(?:si(?=\s+me\s+\w+s\s)|(?:(?:yo\s+)?(?:quiero|necesito|quisiera|me\s+gustar[ií]a|te\s+pido|te\s+agradecer[ií]a|ser[ií]a\s+bueno)\s+que|(?:a\s+)?ver\s+si|(?:ser[aá]|es\s+posible)\s+que|'
+                    r'si\s+(?:t[uú]\s+)?(?:me\s+)?puedes,?|cuando\s+(?:t[uú]\s+)?puedas,?|(?:me\s+)?ha(?:z|ces)(?:me)?\s+el\s+favor\s*,?\s*(?:y|de|e)?|por\s+favor,?|(?:t[uú]|usted)(?=\s+(?:me|puedes)\s))\s+)', re.I)
+_CAN_YOU = re.compile(r'(?:t[uú]\s+)?((?:me|nos|l[eoa]s?)\s+)?(?:l[oa]s?\s+)?(?:puedes|podr[ií]as|pudieras)\s+(?=\w)', re.I)
+# «hay que apagar…», «vamos a cerrar…», «¿quieres abrir…?» may be said to anybody: the model decides.
+_WANT_TO = re.compile(r'(?:yo\s+)?(?:quiero|necesito|quisiera|me\s+gustar[ií]a)\s+(?=\w)', re.I)
+_WHY = re.compile(r'[\s,]+que\s+(?:(?:yo\s+)?(?:voy|vamos)\s+a|estoy|ya|yo|no\s+l[oa]s?|no\s+quiero|eso|es[ae]|me\s+(?:duelen?|molestan?|dan?|tienen?|pone|tengo)|tengo\s+que)\s(?:(?!\s+(?:y|e)\s+' + _CLAUSE_VERB + r'\b).)*', re.I)
+# «cierra las pestañas que ya vi»: there the words say which ones.
+_WHICH = re.compile(r'\b(?:l[aeo]s?|el)\s+que\s|\b(?:ventanas?|pestan\w+|tabs?|programas?|paginas?|app|aplicacion(?:es)?|videos?|archivos?|carpetas?|documentos?|computadora|pc)[\s,]+que\s')
+_CLITICS = re.compile(r'(?:(?:me|nos|te|se)?(?:l[eoa]s?)?)$')
+_KNOWN_AFTER = re.compile(r'(?P<verb>\w+)(?:\s+(?:de|a|al|en|para|pa|pal|por|ver))*\s+(?:ah[ií]\s+)?(?:(?:el|la|los|las|mi|del|al)\s+)?(?P<name>\S.*?)(?:\s+(?:ah[ií]|aqu[ií]|ese|esa|ya|abiert[oa]|otra\s+vez|al\s+frente|alante|adelante))*')
+_OPENS = frozenset('corre corras correr prende prendeme prenderme tira tirame saca sacame echa echame jala jalame monta montame quiero necesito vamonos vamos devuelveme '
+                   'regresame llevame metete entra pon ponme trae traeme ponte dame habilita abreme abre'.split())
+_CLOSES = frozenset('tumba tumbame mata matame quita quitame cierra cierrame cierrate apaga apagame saca'.split())
+# Programs whose names are also things in a house or places in town: only words said to a computer count.
+_HOUSE_THINGS = frozenset('camara reloj fotos correo terminal calculadora'.split())
+_FOR_A_PC = frozenset('abre abreme prende prendeme pon ponme habilita corre cierra cierrame cierrate apaga apagame'.split())
+_MUSIC = r'(?:(?:la|el|esa|ese|esta|este|una|otra)\s+)?(?:cancion|musica|tema|pista|video|disco)'
+# Short everyday ways of saying one order that AXX already has. The whole sentence, never a part of it.
+_SAID_AS = [(re.compile(pattern), order) for pattern, order in (
+    (rf'(?:(?:dale|pon|ponme|ponle|pasa(?:me|la|le)?|brinca(?:me|la|le|te)?|salta(?:me|la|te)?|cambia(?:me|la|le)?|quita(?:me|la)?)\s+(?:a\s+)?)?(?:next|skip|la\s+que\s+sigue|(?:la|el)?\s*(?:proxim[ao]|siguiente)(?:\s+(?:cancion|tema|pista))?)', 'siguiente canción'),
+    (rf'(?:brinca|salta|pasa|cambiame|pasame|brincame|saltame)(?:te)?\s+(?:de\s+)?{_MUSIC}|cambia\s+(?:de\s+)?(?:la\s+|esa\s+|esta\s+)?cancion|(?:pasa|brinca|salta)l[ao](?:\s+que\s+(?:es[ae]\s+)?(?:no(?:\s+(?:me\s+)?(?:gusta|sirve|es))?|ya\s+la\s+(?:oi|escuche)))?', 'siguiente canción'),
+    (rf'(?:devuelve|devuelveme|regresa|regresame|vuelve\s+a|pon|ponme|dale\s+a)\s+(?:{_MUSIC}(?:\s+(?:anterior|de\s+antes|pasada))|(?:la|el)\s+(?:anterior|de\s+antes))|devuelve(?:me)?\s+{_MUSIC}', 'canción anterior'),
+    (rf'(?:para(?:me)?|pausa(?:me)?|deten(?:me)?|frena)\s+(?:{_MUSIC}|spotify)(?:\s+(?:ahi|un\s+moment\w+|un\s+chin))*|(?:dale|ponle|pon)\s+(?:a\s+)?pausa(?:\s+(?:a\s+)?(?:{_MUSIC}|eso|ahi))?', 'pausa la música'),
+    (rf'(?:quita(?:le)?\s+la\s+pausa|(?:dale|ponle)\s+play(?:\s+(?:a\s+)?(?:{_MUSIC}|eso|ahi))?|(?:sigue|continua|reanuda|resume)\s+(?:con\s+)?{_MUSIC})', 'reanuda la música'),
+    (r'sube(?:me|le|lo)\s+(?:un\s+(?:chin(?:chin|ito)?|poc(?:o|ito))|poc(?:o|ito))(?:\s+a\s+(?:eso|la\s+musica|esa\s+vaina))?|sube(?:me|le)\s+(?:un\s+(?:chin|poco|poquito)\s+)?(?:el|al)\s+volumen(?:\s+un\s+(?:chin|poco|poquito))', 'sube un poco el volumen'),
+    (r'baja(?:me|le|lo)\s+(?:un\s+(?:chin(?:chin|ito)?|poc(?:o|ito))|poc(?:o|ito))(?:\s+a\s+(?:eso|la\s+musica|esa\s+vaina))?|baja(?:me|le)\s+(?:un\s+(?:chin|poco|poquito)\s+)?(?:el|al)\s+volumen(?:\s+un\s+(?:chin|poco|poquito))', 'baja un poco el volumen'),
+    (rf'sube(?:me|le|lo)?(?:\s+mas)?(?:\s+a)?\s+(?:(?:el|al)\s+)?(?:volumen|sonido|audio|bocina)(?:\s+mas)?(?:\s+duro)?|subele(?:\s+mas)?(?:\s+a\s+(?:eso|la\s+musica|esa\s+vaina))?|(?:pon(?:me|lo|la)?|ponme\s+eso)(?:\s+eso)?\s+mas\s+(?:duro|alto|fuerte)|no\s+(?:se\s+)?oig?[eo]\s+(?:nada|bien)(?:\s+(?:sube(?:le|lo)|ponlo\s+mas\s+alto))?|mas\s+(?:duro|volumen)', 'sube el volumen'),
+    (rf'baja(?:me|le|lo)?(?:\s+mas)?(?:\s+a)?\s+(?:(?:el|al)\s+)?(?:volumen|sonido|audio|bocina)(?:\s+mas)?|bajale(?:\s+mas)?(?:\s+(?:a\s+(?:eso|la\s+musica|esa\s+vaina)|dos|la\s+bulla))?|baja(?:me|le)?\s+(?:la\s+bulla|esa\s+(?:bulla|musica))|pon(?:me|lo|la)?(?:\s+eso)?\s+mas\s+(?:bajo|bajito|suave)|eso\s+esta\s+(?:muy|demasiado)\s+(?:alto|duro)(?:\s+baja(?:lo|le))?', 'baja el volumen'),
+    (r'(?:pon(?:me|lo|la|le)?|deja(?:me|lo|la)?|sube(?:me|le|lo)?|baja(?:me|le|lo)?)\s+(?:el\s+)?(volumen|brillo|sonido)\s+(?:al?|en|hasta)\s+(?!un\b)(?:el\s+)?(\w+(?:\s+y\s+\w+)?)(?:\s+(?:por\s*ciento|%))?', r'pon el \1 al \2'),
+    (r'(?:sube(?:le|lo)|pon(?:lo|la)|sube\s+el\s+volumen)\s+(?:al\s+maximo|a\s+todo(?:\s+lo\s+que\s+da)?|al\s+tope|al\s+full)', 'pon el volumen al 100'),
+    (r'(?:pon(?:lo|la|me|le)?|deja(?:lo|la)?)\s+en\s+(?:mudo|mute|silencio)|quita(?:le|me)?\s+el\s+(?:volumen|audio|sonido)|(?:dale|ponle)\s+mute|calla\s+eso|silencia\s+eso', 'quita el sonido'),
+    (r'(?:dale|hazle|haz|pega(?:le)?)\s+(?:un\s+)?(?:refresh|refrescar|f5)|(?:refresca|recarga|actualiza)(?:me|la|lo)?(?:\s+(?:la\s+|esa\s+|esta\s+)?(?:pagina|pestana|web|vaina)?(?:\s+(?:esa|esta))?)?(?:\s+otra\s+vez)?', 'actualiza la página'),
+    (r'(?:echa(?:la|lo|te)?|vuelve(?:te)?|regresa(?:te)?|devuelvete|dale|tira)\s+(?:para\s+|pa\s*|hacia\s+)?a?tras|(?:regresa(?:te)?|vuelve(?:te)?|devuelvete)\s+a\s+la\s+(?:pagina\s+)?(?:de\s+antes|anterior)(?:\s+pagina)?', 'vuelve atrás'),
+    (r'(?:devuelveme|recupera(?:me)?|abre(?:me)?(?:\s+otra\s+vez)?|reabre)\s+la\s+pestana\s+(?:que\s+(?:se\s+me\s+|se\s+|me\s+)?cerr\w+.*|cerrada|de\s+ahorita)|se\s+me\s+cerro\s+la\s+pestana.*', 'reabre la pestaña'),
+    (r'(?:dale|pega(?:le)?|tira(?:le)?|mete(?:le)?|pon(?:le)?)\s+(?:un\s+|al\s+|a\s+)?enter(?:\s+ahi)?', 'pulsa enter'),
+    (r'(?:dale|pon(?:le)?|mete(?:le)?)\s+(?:un\s+)?espacio', 'pulsa espacio'),
+    (r'(?:pega|pegalo|pegamelo|pegame\s+eso)\s+(?:aqui|ahi)(?:\s+mismo)?', 'pega eso'),
+    (r'(?:copiame|copia)\s+(?:eso|esto)\s+(?:ahi|aqui)', 'copia eso'),
+    (r'(?:sigue|quedate|continua)\s+bajando(?:\s+ahi)?|(?:mas|dale|echale|tira(?:le)?|desliza)\s+(?:para\s+|pa\s*)?abajo|baja(?:me)?\s+(?:ahi|despacito|un\s+chin\s+(?:la\s+pagina|ahi))|baja(?:me)?\s+(?:un\s+(?:chin|poco|poquito)\s+)?(?:la\s+)?pagina(?:\s+un\s+(?:chin|poco|poquito))?', 'baja la página'),
+    (r'(?:sigue|quedate|continua)\s+subiendo(?:\s+ahi)?|(?:mas|dale|echale|desliza)\s+(?:para\s+|pa\s*)?arriba|sube(?:me)?\s+(?:un\s+(?:chin|poco|poquito)\s+)?(?:la\s+)?pagina(?:\s+un\s+(?:chin|poco|poquito))?', 'sube la página'),
+    (r'no\s+la\s+apagues|cancela\s+(?:el\s+apagado|lo\s+de\s+apagar).*', 'cancela el apagado'),
+    (r'(?:prende|activa|enciende|conecta)(?:me)?\s+el\s+(?:guay\s*fay|guifi|wai\s*fai|wi\s*fi)(?:\s+ahi)?', 'activa el wifi'),
+    (r'(?:apaga|desactiva|quita|desconecta)(?:me)?\s+el\s+(?:guay\s*fay|guifi|wai\s*fai|wi\s*fi)(?:\s+(?:ese|ahi))?', 'desactiva el wifi'),
+    (r'(?:apaga|desactiva|quita|desconecta)(?:me)?\s+el\s+(?:blutu|blutut|bluetooth|blue\s*tooth)(?:\s+(?:ese|ahi))?', 'desactiva el bluetooth'),
+)]
+
+
+def _known_program(name: str) -> bool:
+    from backend.actions.desktop import known_names
+    from backend.actions.windows_apps import listed
+    return bool(name) and (name in APP_ALIASES or name in known_names() or listed(name, plain, exact=True))
+
+
+def as_order(text: str) -> str:
+    """The plain order inside a natural request, or the same text. Questions about how, what or why, stories and dictation stay as they are."""
+    from backend.actions.desktop import SOUNDS_LIKE_MUSIC
+    raw = text.strip()
+    said = _CALLS.sub('', raw)
+    if not _FREE_TEXT.search(plain(said)):
+        said = _CALLS_END.sub('', said)
+    said = said.strip(' ¿¡')
+    asked = '?' in raw or '¿' in raw
+    body, want = said, False
+    for _ in range(3):
+        if frame := _FRAME.match(body):
+            body, want = body[frame.end():], True
+        else:
+            break
+    him = to = ''
+    if can := _CAN_YOU.match(body):
+        body, to, him = body[can.end():], 'infinitive', plain(can[1] or '').strip()
+    elif wish := _WANT_TO.match(body):
+        body, to = body[wish.end():], 'infinitive'
+    elif lead := re.match(r'(me|nos|l[eoa]s?)\s+(?=\w)', body, re.I):
+        him, body = plain(lead[1]), body[lead.end():]
+    first = re.match(r'[^\W\d_]+', body)
+    if not first or re.match(r'(?:escribe|teclea|dicta)', plain(first[0])):
+        return said if first and said != raw.strip(' ¿¡') and not asked else raw
+    word = plain(first[0]); known = _FORMS.get(word); tail = ''
+    if not known and (tail := _CLITICS.search(word)[0]) and word != tail:
+        known = _FORMS.get(word[:-len(tail)])
+    order = None
+    if known:
+        verb, kind = known
+        # «abres» alone can be about him; it is a request with «me», with question marks or after «quiero que».
+        # «¿me buscas mañana?», «me buscas en la escuela»: himself, not something to look for. «necesito buscar…» may be at home.
+        if verb == 'busca' and (to and not can or him and re.match(r'\s*(?:manana|hoy|luego|temprano|ahorita|en|al?|donde|cuando|despues|el\s+(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b', plain(body[first.end():]))):
+            return raw
+        if (kind == 'order' and not him and not asked or kind == 'infinitive' and to and not (verb == 've' and not can) or kind == 'wish' and want or kind == 'present' and (him or want)) and not (to and kind != 'infinitive'):
+            who = tail or (him if him in ('le', 'les', 'lo', 'la', 'los', 'las') else '')
+            who = who if who not in ('me', 'nos', 'te', 'se') or kind == 'order' else 'me' if verb == 'pon' else ''
+            who = who or ('me' if him == 'me' and verb == 'pon' else '')
+            order = (first[0] if kind == 'order' and not him else verb + who) + body[first.end():]
+    elif to and not can and word in ('escuchar', 'oir') and SOUNDS_LIKE_MUSIC.match(plain(body[first.end():]).strip()):
+        order = 'ponme ' + re.sub(r'^\s*a\s+', '', body[first.end():])
+    whole = (order or body if order or want or to or not asked else said).strip().rstrip('?').strip()
+    low = re.sub(r'\s+', ' ', re.sub(r'[,.;:!?¡¿]+', ' ', plain(whole))).strip()
+    if asked and order is None and not want:
+        return raw
+    for pattern, meant in _SAID_AS:
+        if match := pattern.fullmatch(low):
+            return match.expand(meant)
+    if (named := _KNOWN_AFTER.fullmatch(low)) and not (plain(raw).strip(' .!') == low in (f"abre {named['name']}", f"cierra {named['name']}")) and _known_program(named['name']) and not (named['verb'] in ('pon', 'ponme') and 'spotify' in named['name']) \
+            and not (named['name'] in _HOUSE_THINGS and named['verb'] not in _FOR_A_PC):
+        verb = named['verb']
+        if verb in _CLOSES and not (verb == 'saca' and ' de ' not in low):
+            return 'cierra ' + named['name']
+        if verb == 'sacame':
+            return ('cierra ' if re.match(r'sacame\s+del?\b', low) else 'abre ') + named['name']
+        if verb in _OPENS and not re.search(r'\b(?:al\s+frente|alante|adelante)$', low):
+            return 'abre ' + named['name']
+        if verb in _OPENS:
+            return f"pon {named['name']} al frente"
+    if order is None and not want:
+        return said if said != raw.strip(' ¿¡') and not asked else raw
+    if order is None:
+        return raw
+    return whole
+
+
 def bare_order(text: Any) -> str:
     """The order without «oye AXX», «mira,», «por favor» or the recognizer's full stop; dictated words are left alone."""
     raw = _clean_text(text)
-    opened = _OPENER_RE.sub('', raw).strip() or raw
+    opened = as_order(_OPENER_RE.sub('', raw).strip() or raw)
     if re.match(r'(?:escribe|escr[ií]beme|teclea|dicta)\b', opened, re.I):
         return opened[:-1] if opened.endswith('.') and opened.count('.') == 1 else opened
     if _DICTATES.search(opened):
@@ -599,7 +755,9 @@ def bare_order(text: Any) -> str:
         # «busca Gracias a la vida», «busca cómo se dice por favor»: those words are what he is looking for.
         closed = opened if re.search(r'\b(?:decir|dice|palabra|significa)\b', opened, re.I) else re.sub(r'(?:[\s,.]+(?:por\s+favor|porfa|ahora(?:\s+mismo)?))+[\s.!]*$', '', opened, flags=re.I)
         return re.sub(r'(?<=\w)[.!\s]+$', '', closed) or raw
-    return re.sub(r'(?<=\w)[.!\s]+$', '', _CLOSER_RE.sub('', opened)) or raw
+    closed = re.sub(r'(?<=\w)[.!\s]+$', '', _CLOSER_RE.sub('', opened)) or raw
+    # «cierra Word que ya no lo uso»: the reason is not part of the name.
+    return _WHY.sub('', closed) if not _WHICH.search(plain(closed)) and re.match(r'(?:abre|cierra|sube|baja|minimiza|maximiza|quita|apaga|prende|ponme)', plain(closed)) else closed
 
 
 # What the local recognizer writes for «abre la…» and «cierra la…» through a laptop microphone; only as a whole step naming a program.
@@ -728,9 +886,10 @@ _CORRECTION_COMMAND_RE = re.compile(
 # What somebody else is asked to do: a closed list, so «dile a Forge que ya terminé» or «que Atlas cree eso» never starts paid work.
 _ASKED_OF = (r'(?:(?:me|nos|l[aeo]s?)\s+)?(?:revise|prepare|busque|haga|investigue|escriba|organice|ordene|analice|resuma|compare|redacte|corrija|arregle|'
              r'traduzca|calcule|verifique|compruebe|termine|empiece|planifique|dise[nñ]e|arme|junte|recopile|lea|encuentre|aver[ií]g[uü]e|programe|pruebe|mejore|actualice|estudie)\b.*')
-_WISH_FOR_ACT = re.compile(r'que\s+(?P<wished>\w{2,40})\s+(?P<wish>' + _ASKED_OF + ')', re.I | re.S)
-_ACT_ORDER = re.compile(r'cr[eé]a(?:me)?\s+una\s+(?:nueva\s+)?misi[oó]n\s+para\s+(?P<goal>.+)|di(?:le|la|lla)\s+(?:a\s+)?(?P<told>[^,.]{2,40}?)\s+que\s+(?P<asked>' + _ASKED_OF +
-                        r')|pon\s+a\s+(?P<put>[^,.]{2,40}?)\s+a\s+(?P<doing>\w+[aei]r(?:l[aeo]s?|me|nos)?\b.*)|' + _WISH_FOR_ACT.pattern, re.I | re.S)
+_WISH_FOR_ACT = re.compile(r'(?:(?:quiero|necesito|quisiera)\s+)?que\s+(?P<wished>\w{2,40})\s+(?P<wish>' + _ASKED_OF + ')', re.I | re.S)
+_ACT_ORDER = re.compile(r'cr[eé]a(?:me)?\s+una\s+(?:nueva\s+)?misi[oó]n\s+para\s+(?P<goal>.+)|(?:di(?:le|la|lla)|p[ií]de(?:le|la)|m[aá]nda(?:le|la)|enc[aá]rga(?:le|la)|p[oó]n(?:le|la)|ordena(?:le)?|m[aá]nda)\s+(?:a\s+)?(?P<told>[^,.]{2,40}?)\s+que\s+(?P<asked>' + _ASKED_OF +
+                        r')|pon\s+a\s+(?P<put>[^,.]{2,40}?)\s+a\s+(?P<doing>\w+[aei]r(?:l[aeo]s?|me|nos)?\b.*)|' + _WISH_FOR_ACT.pattern +
+                        r'|(?P<called>\w{3,20}),\s+(?P<calls>(?:h[aá]z|prep[aá]ra|busca|b[uú]sca|investiga|escribe|escr[ií]be|organiza|analiza|resume|res[uú]me|compara|redacta|corrige|arregla|calcula|revisa|dise[nñ]a|planifica)(?:me|nos)?\s.+)', re.I | re.S)
 
 
 def name_sound(name: Any) -> str:
@@ -747,11 +906,11 @@ def act_order(text: Any) -> tuple[str, str] | None:
     if not match or takes_back(raw) or not classify_speech(raw)['executable']:
         return None
     # «…y abre Chrome» is another order for AXX, not part of that work.
-    if any(not re.match(r'\w+[aei]r(?:l[aeo]s?|me|nos)?\b', clause) for clause in split_clauses(raw)[1:]):
+    if any(not re.match(r'\w+[aei]r(?:l[aeo]s?|me|nos)?\b', clause) for clause in split_clauses(match['calls'] or raw)[1:]):
         return None
     said = {key: value for key, value in match.groupdict().items() if value}
-    work = next(said[key] for key in ('goal', 'asked', 'doing', 'wish') if key in said).strip()
-    return (next((said[key] for key in ('told', 'put', 'wished') if key in said), ''), work) if len(work.split()) > 1 else None
+    work = next(said[key] for key in ('goal', 'asked', 'doing', 'wish', 'calls') if key in said).strip()
+    return (next((said[key] for key in ('told', 'put', 'wished', 'called') if key in said), ''), work) if len(work.split()) > 1 else None
 
 
 def classify_speech(text: Any) -> dict[str, Any]:
@@ -818,6 +977,15 @@ def resolve_reflex(text: Any, context: dict[str, Any] | None = None) -> dict[str
 _TAKES_BACK = re.compile(r'\b(?:no|espera(?:te)?|mejor|cancela(?:lo)?|olvidalo|olvida|perdon|pero|si|cuando|dejalo|nada|digo)\b')
 
 
+_MIND = re.compile(r'\w+\s+\w.*(?:[,.;…]\s*|\s)(?:(?:ay\s+)?no,?\s+(?:no|mejor|perdon|espera\w*|mentira|digo)|mentira,?|perdon,?|digo,?|(?:no,?\s+)?esperate,?|mejor(?=\s+(?:pon|abre|busca|cierra)))\s+\w|\w[,.;]\s*no\s*[,.;]\s*\w', re.S)
+
+
+def changes_his_mind(text: Any) -> bool:
+    """«abre Excel, digo, Word»: a rule would do the first thing; the model keeps the last."""
+    raw = plain(text)
+    return not _DICTATES.search(raw) and bool(_MIND.search(raw))
+
+
 def takes_back(text: Any) -> bool:
     return bool(_TAKES_BACK.search(plain(text)))
 
@@ -843,6 +1011,9 @@ _PRESS = r'(?:(?:presiona|pulsa|aprieta|oprime|dale(?:\s+a)?|toca|teclea)\s+(?:(
 _PRESS_KEY = r'(?:(?:presiona|pulsa|aprieta|oprime)\s+(?:(?:la\s+)?tecla\s+(?:de\s+)?)?(?:el\s+|la\s+)?|(?:dale\s+a|toca)\s+la\s+tecla\s+(?:de\s+)?)'
 # Closed list of spoken keys: (sentence, keys, safe for a model to ask for, what LIVE says).
 _KEY_ORDERS = tuple((re.compile(pattern), keys, safe, speech) for pattern, keys, safe, speech in (
+    (r'(?:abre(?:me)?|pon(?:me)?|dame)\s+(?:una\s+)?(?:nueva\s+)?(?:ventana|pestana)\s+(?:nueva\s+)?(?:de\s+|en\s+)?(?:incognito|privada)', ['Control', 'Shift', 'N'], True, 'Abro una ventana de incógnito.'),
+    (r'(?:acerca|agranda|amplia|aumenta)(?:me)?\s+(?:la\s+)?(?:pagina|letra|letras)|(?:hazme|haz|pon|ponme)\s+la\s+letra\s+mas\s+grande|(?:haz|dale|mete)\s+zoom', ['Control', 'Plus'], True, 'La acerco.'),
+    (r'(?:aleja|achica|reduce)(?:me)?\s+(?:la\s+)?(?:pagina|letra|letras)|(?:hazme|haz|pon|ponme)\s+la\s+letra\s+mas\s+(?:chiquita|pequena)|quita(?:le)?\s+(?:el\s+)?zoom', ['Control', 'Minus'], True, 'La alejo.'),
     (rf'(?:abre(?:me)?|abrir|crea|haz|pon(?:me)?|dame)\s+(?:una?\s+|otra\s+)?(?:nueva\s+)?{_TAB}(?:\s+nueva)?(?:\s+mas)?|(?:nueva\s+{_TAB}|{_TAB}\s+nueva)', ['Control', 'T'], True, 'Abro una pestaña.'),
     (rf'(?:abre|reabre|recupera|restaura|vuelve\s+a\s+abrir|abre\s+de\s+nuevo)\s+{_THE}(?:ultima\s+)?{_TAB}(?:\s+(?:cerrada|que\s+cerre|que\s+se\s+cerro))?', ['Control', 'Shift', 'T'], True, 'Recupero la pestaña.'),
     (rf'(?:cierra(?:me)?|cerrar|quita(?:me)?)\s+{_THE}{_TAB}(?:\s+(?:actual|activa|de\s+ahora|abierta))?', ['Control', 'W'], True, 'Cierro la pestaña.'),
@@ -894,7 +1065,8 @@ _NEXT_SONG = re.compile(r'dale\s+(?:a\s+)?(?:la\s+|el\s+)?(?:siguiente|proxim[ao
 # «marca la casilla recordarme», «desactiva la opción de sonido».
 _CHECK_RE = re.compile(r'(marca|marcame|tilda|activa|activame|desmarca|desmarcame|destilda|desactiva|desactivame|quitale\s+la\s+marca\s+a)\s+(?:en\s+)?(?:la\s+|el\s+)?'
                        r'(?:casilla|casillita|cajita|opcion|interruptor|cuadrito)\s+(?:(?:que\s+dice|donde\s+dice|llamad[ao]|de\s+la|del|de)\s+)?(.{2,60})')
-_SEND_TOO = re.compile(r'[\s,]+(?:y|e)\s+(?:luego\s+|despu[eé]s\s+)?(?:(?:me\s+)?(?:lo|la)\s+(?:env[ií]as|mandas)|env[ií]al[oa]|m[aá]ndal[oa]|(?:dale|presiona|pulsa)\s+(?:a\s+)?(?:enter|intro|enviar))'
+_SEND_TOO = re.compile(r'(?:\s*,\s*|\s+)(?:(?:y|e)\s+)(?:luego\s+|despu[eé]s\s+)?(?:(?:me\s+)?(?:lo|la)\s+(?:env[ií]as|mandas)|env[ií]a(?:se)?l[oa]|m[aá]nda(?:se)?l[oa]|(?:env[ií]a|manda)\s+el\s+mensaje|(?:(?:le\s+)?das|dale|presiona|pulsa|toca)\s+(?:al?\s+)?(?:el\s+)?(?:la\s+tecla\s+)?(?:enter|intro|enviar))'
+                       r'(?:[\s,]+(?:por\s+favor|porfa|gracias|ahora(?:\s+mismo)?|ya))*[.!\s]*$|\s*,\s*(?:dale|presiona|pulsa)\s+(?:al?\s+)?(?:enter|intro|enviar)'
                        r'(?:[\s,]+(?:por\s+favor|porfa|gracias|ahora(?:\s+mismo)?|ya))*[.!\s]*$', re.I)
 _COURTESY = re.compile(r'(?:[\s,]+(?:por\s+favor|porfa|gracias|ahora(?:\s+mismo)?|ya))+[.!\s]*$', re.I)
 # The last «en …» of what he dictates may name where it goes; the adapter knows if such a program or box is there.
@@ -924,7 +1096,7 @@ _ORDER_WORDS = frozenset((
     'meteme navega accede ir cierra cerrar cierrame sal salir en activa mas menos tira cambiale ensename muestrame muestra '
     'apaga apagar apagame prende prender prendeme enciende encender enciendeme activar activame desactiva desactivar conecta conectar conectame desconecta desconectar desconectame habilita deshabilita '
     'bloquea bloquear bloqueame tranca reinicia reiniciar reiniciame suspende suspender duerme dormir cancela cancelar cancelame anula aborta detener brillo volumen deja ajusta '
-    'silenciar mutear reactiva devuelve devuelveme vuelve subeme bajame aumentar reducir quitar quitame quitale dame '
+    'silenciar mutear reactiva devuelve devuelveme dejame vuelve subeme bajame aumentar reducir quitar quitame quitale dame '
     'ponlos ponlas ponmelo ponmela traeme traelo traela meteme navega accede ir cierra cerrar cierrame sal salir en activa mas menos tira cambiale ensename muestrame muestra').split())
 
 def _keys(keys: list[str], safe: bool, speech: str) -> dict[str, Any]:
@@ -948,14 +1120,14 @@ def _write_in(verb: str, said: str) -> dict[str, Any] | None:
         return {**order, 'place': first[1].strip(), 'place_first': True, 'inputs': {'text': '', 'send': send}}
     if not (match := _WHERE.fullmatch(_COURTESY.sub('', body))):
         return None
-    text, place = match[1].strip(' ,').strip('«»"“”'), re.sub(r'\s+', ' ', plain(match[3])).strip(' .')
+    text, place = re.sub(r'^(?:ah[ií]|aqu[ií])(?:\s+que\s+|\s*[:,]\s*)', '', match[1].strip(' ,'), flags=re.I).strip('«»"“”'), re.sub(r'\s+', ' ', plain(match[3])).strip(' .')
     copied = paste and _COPIED.fullmatch(plain(text))
     if not text or len(text) > 2000 or _SOME_PLACE.fullmatch(place) or not copied and _ASKED_TO_WRITE.match(plain(text)):
         return None
     field = _FIELD.fullmatch(place)
     return {**order, 'place': place, 'inputs': {'send': send, **({} if copied else {'text': text})},
             # Not a program nor a box: then «en la playa» was part of what he dictated; «en el chat de Pedro» never was.
-            **({'whole': said[:-1] if said.endswith('.') and said.count('.') == 1 else said} if not paste and not match[2] and len(said) <= 480 else {}),
+            **({'whole': re.sub(r'^(?:ah[ií]|aqu[ií])(?:\s+que\s+|\s*[:,]\s*)', '', said[:-1] if said.endswith('.') and said.count('.') == 1 else said, flags=re.I)} if not paste and not match[2] and len(said) <= 480 else {}),
             **({'field': '' if field[1] in ('texto', 'escribir') else field[1]} if field else {})}
 
 
@@ -1006,6 +1178,11 @@ def _spoken_order(raw: str, low: str) -> dict[str, Any] | None:
                     'risk': 'local_state', 'local_only': True, 'requires_observation': True, 'speech': 'Escrito.'}
     if (match := re.match(r'^[\s¡]*(escribe|escr[ií]beme|teclea|dicta|pega(?:me|lo|la)?|p[eé]ga(?:me|lo|la))[\s:,]+(.+)$', raw, re.I | re.S)) and (written := _write_in(match[1], match[2].strip())):
         return written
+    # «escribe continúa y dale enter»: no place named, so the box of the window in front.
+    if (match := re.match(r'^[\s¡]*(?:escribe|teclea|dicta)[\s:,]+(?:(?:ah[ií]|aqu[ií])[\s:,]+)?(.+)$', raw, re.I | re.S)) and _SEND_TOO.search(match[1]) \
+            and (text := _SEND_TOO.sub('', match[1]).strip().strip('«»"“”')) and len(text) <= 480 and not _ASKED_TO_WRITE.match(plain(text)):
+        return {'kind': 'reflex', 'action': 'type_into', 'semantic': 'type_into', 'model_safe': False, 'command_id': 'axx.desktop.input', 'effect_class': 'input', 'risk': 'local_state',
+                'local_only': True, 'requires_observation': True, 'speech': 'Enviado.', 'place': 'ese cuadro', 'field': '', 'inputs': {'text': text, 'send': True}}
     if low.split(' ', 1)[0] in _ORDER_WORDS and ' ' in low or low in (
             'silencia', 'mutea', 'mutealo', 'desmutea', 'desmutealo', 'subele', 'bajale', 'minimizala', 'minimizalo', 'maximizala', 'maximizalo'):
         return {'kind': 'reflex', 'action': 'order', 'semantic': 'order', 'command_id': None, 'inputs': {}, 'order': low,
@@ -1043,7 +1220,12 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
     low = re.sub(r'^(?:vuelve\s+a\s+abrir|reabre)\s+(?!.*\b(?:pestana|tab)\b)', 'abre ', low)
     low = _PLAYS.sub('reproduce ', low, count=1) if _PLAYS.match(low) else low
     low = re.sub(r'^dale\s+(?:a|para)\s+la\s+(cancion|pista)\s+(anterior|siguiente)$', r'\1 \2', low)
-    low = re.sub(r'^(?:googlea|googleame|busca\s+en\s+internet)\s+', 'busca ', low)
+    low = re.sub(r'^(?:googlea|googleame|busca\s+en\s+internet)\s+(?:(?:ahi|aqui)\s+)?', 'busca ', low)
+    # «ponme grande el Paint, que casi no veo»: a window, never a song.
+    if big := re.match(r'(?:pon|haz)(?:me)?\s+(?:(?:bien|mas)\s+)?(?:grande\s+(?:el\s+|la\s+)?(.+?)|(?:el\s+|la\s+)?(.+?)\s+(?:(?:bien|mas)\s+)?grande)(?:\s+que\s.*)?$', low):
+        from backend.simplicity import _names_known_app
+        if _names_known_app(big[1] or big[2]):
+            low = 'maximiza ' + (big[1] or big[2])
     if low == 'cierra ahi':
         low = 'cierra eso'
     if re.match(r'(?:abre|abreme|abrir|cierra|cierrame|cerrar|lanza|entra)\b', low):
@@ -1099,7 +1281,7 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'executable_on_partial': True, 'needs_catalog_validation': True,
                 'speech': f'Preparo abrir {match.group(1).strip()}.'}
     # Close.
-    if tabs_wanted(low) is not None:
+    if tabs_wanted(low) is not None or tabs_kept(low):
         return spoken
     if re.match(r'(?:cierra|cierrame|cerrar|quita)\s+(?:(?:toda|todas|todo|todos|las|los|la|el)\s+)*'
                 r'(?:pestanas?|tabs?|todo|todos|todas|demas|ventanas|programas|aplicaciones)\b', low):
@@ -1124,7 +1306,12 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
             from backend.simplicity import _names_known_app
             if not _names_known_app(target):
                 return spoken
-        if target == 'eso' or target.startswith(('esa ', 'esta ')):
+        if re.match(r'(?:es[ae]|est[ae]|la|una)\s+pestana\b', plain(target)):
+            return None  # a tab is never a whole window
+        that = re.match(r'es[ae]\s+|est[ae]\s+', target)
+        if that and not re.match(r'(?:(?:otr[ao]|maldit[ao]|bendit[ao])\s+)?(?:ventana|vaina|cosa|app|aplicacion|pagina|pantalla|programa)\b', target[that.end():]):
+            target, talk = target[that.end():], True  # «cierra esa puerta» names a thing in the room, or a program
+        elif target == 'eso' or that:
             return {'kind': 'reflex', 'action': 'close_active', 'semantic': 'close_active',
                     'command_id': 'axx.desktop.window.close', 'inputs': {}, 'requires_observation': True,
                     'effect_class': 'local_state', 'risk': 'local_state', 'local_only': True,

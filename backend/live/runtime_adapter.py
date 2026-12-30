@@ -15,6 +15,7 @@ import tempfile
 import time
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 from backend.actions.windows_system import ADAPTERS as SYSTEM_ADAPTERS, owner_question
 
@@ -39,6 +40,10 @@ from backend.live.protocol import _ASKS, WRITE_FOR_ME, money_word, name_sound
 SECRET = re.compile(r'contrasen|passw|\b(?:passcode|passphrase|(?<!palabra )clave|pin|cvv|cvc|token\w*|secret\w*|api ?key|otp|2fa|(?:codigo|code|numero|number)\s+(?:de\s+)?(?:seguridad|security|verificacion|verification|tarjeta|cuenta)|'
                     r'(?:card|account|routing|security|verification)\s*(?:number|code)|tarjeta|private key|one time code|seed phrase|recovery (?:key|phrase|code)|frase (?:semilla|de recuperacion)|iban|cedula|pasaporte|ssn)\b')
 TERMINAL = re.compile(r'\b(?:terminal|consola|console|powershell|pwsh|cmd|bash|simbolo del sistema|command prompt)\b|xterm')
+# The browser's own bar: words written there leave for the search engine, whatever page he named.
+_ADDRESS_BAR = re.compile(r'\bdirecciones\b|address and search|address bar|omnibox')
+# Next to these words a number on the screen is a code, a card or an account.
+_NUMBERED = re.compile(r'\b(?:codigo|code|verific\w*|tarjeta|card|cuenta|iban|cedula)\b')
 _MESSAGE_BOX = re.compile(r'\b(?:mensaje|message|prompt|chat|pregunta\w*|ask|reply|responde\w*|respuesta|escribe\w*|type a|compose\w*|prosemirror)\b')
 _SEARCH_BOX = re.compile(r'\b(?:busca\w*|busqueda|search|direccion\w*|address|url|find|filtr\w*|filter)\b|omnibox')
 _STATES = {'Toggle': {'On': 'activado', 'Off': 'desactivado', 'Indeterminate': 'a medias'}, 'SelectionItem': {True: 'seleccionado'},
@@ -298,7 +303,8 @@ class LiveActionRuntime:
 
     def _place_to_write(self, semantic: dict[str, Any], conversation_id: str) -> dict[str, Any]:
         """«escribe X en Y»: Y is an open program or a box of this window; if it is neither, those words were part of the text."""
-        from backend.actions.desktop import known_names
+        from backend.actions.command_language import target_name
+        from backend.actions.desktop import SITES, known_names
         from backend.actions.windows_apps import listed
         from backend.workspaces import auto_window
         given, place, field = semantic['inputs'], semantic['place'], semantic.get('field')
@@ -318,14 +324,23 @@ class LiveActionRuntime:
                 if not TERMINAL.search(plain(name)) and (found := auto_window.app_windows(name)):
                     window, place, text = found[0], name, ' '.join(words[size:])
                     break
+            if window is not None and re.match(r'(?:del?|al?)\s', plain(text)):
+                # «escribe en el WhatsApp de Pedro que ya llegué»: a chat inside it, which first has to be found.
+                return {'command_id': None, 'inputs': {}, 'unmatched': True}
             if window is None or WRITE_FOR_ME.match(plain(text)):
                 return {'command_id': None, 'inputs': {}, 'unmatched': True}
         elif not TERMINAL.search(place) and (found := auto_window.app_windows(place)):
             window = found[0]
         if window is None:
-            if field is None and known(place):
+            # «escribe hola en ChatGPT»: with no program of that name, its page in the browser.
+            if field is None and (window := self._site_window(place)):
+                semantic = {**semantic, 'place': place}
+            elif field is None and target_name(plain(place), 'voice') in SITES:
+                return {'command_id': None, 'inputs': {}, 'unmatched': True}  # not open yet: the task opens it and then writes
+            elif field is None and known(place):
                 return {'command_id': 'axx.desktop.input', 'inputs': {}, 'needs_observation': True,
                         'error': f'No veo ninguna ventana de {place} abierta donde pueda escribir.'}
+        if window is None:
             words = place.split()
             # «en WhatsApp y mándaselo a Pedro», «en Word y abre Chrome»: more than a place, and not something to type either.
             if given.get('send') or not semantic.get('whole') or field is None and any(
@@ -345,12 +360,29 @@ class LiveActionRuntime:
                 'inputs': {'window_id': int(obs['window_id']), 'pid': int(obs['pid']), 'observation_id': str(obs['observation_id']), 'send': given['send'],
                            **({'action': 'paste_into'} if text is None else {'action': 'type_into', 'text': text})}}
 
+    def _site_window(self, place: str) -> dict[str, Any] | None:
+        """The browser window whose front tab is that site: told by its address, since a chat's title is the chat's name."""
+        from backend.actions.command_language import target_name
+        from backend.actions.desktop import SITES
+        from backend.actions.windows_system import _BROWSER_PROCESS_NAMES
+        from backend.workspaces import auto_window
+        site = urlsplit(SITES.get(target_name(plain(place), 'voice'), '')).netloc.removeprefix('www.')
+        for window in auto_window.list_candidates() if site else ():
+            if str(window.get('process_name') or '').casefold() not in _BROWSER_PROCESS_NAMES:
+                continue
+            for row in (self._find(window, editable=True, values=True) or {}).get('controls', []):
+                address = str(row.get('value') or '').strip()
+                if _SEARCH_BOX.search(self._words(row)) and not re.search(r'\s', address) \
+                        and urlsplit(address if '://' in address else '//' + address).netloc.removeprefix('www.') == site:
+                    return window
+        return None
+
     @staticmethod
     def _boxes(found: dict[str, Any] | None, field: str = '') -> list[dict[str, Any]]:
         """Boxes a person could write in, best first; never a password, a card number or a terminal."""
         words = LiveActionRuntime._words
         rows = [row for row in (found or {}).get('controls', []) if row.get('enabled') is not False and not row.get('offscreen') and row.get('read_only') is False
-                and row['control_type'] in ('ControlType.Edit', 'ControlType.Document', 'ControlType.ComboBox') and not SECRET.search(words(row)) and not TERMINAL.search(words(row))]
+                and row['control_type'] in ('ControlType.Edit', 'ControlType.Document', 'ControlType.ComboBox') and not SECRET.search(words(row)) and not TERMINAL.search(words(row)) and not _ADDRESS_BAR.search(words(row))]
         if field:
             return [row for row in rows if re.search(rf'\b{re.escape(field)}\b', words(row))]
         for choose in (lambda row: row.get('focused'), lambda row: _MESSAGE_BOX.search(words(row)) and not _SEARCH_BOX.search(words(row)),
@@ -360,12 +392,27 @@ class LiveActionRuntime:
         return []
 
     def _box_fields(self, window: dict[str, Any], semantic: dict[str, Any]) -> dict[str, Any]:
-        found = self._find(window, editable=True)
-        boxes = self._boxes(found, semantic.get('field') or '')
+        until = time.monotonic() + 4
+        while True:  # a page opened a moment ago shows its box a little later
+            found = self._find(window, editable=True)
+            boxes = self._boxes(found, semantic.get('field') or '')
+            if boxes or time.monotonic() > until:
+                break
+            time.sleep(.3)
         if len(boxes) != 1 or found.get('truncated') and not boxes[0].get('focused'):
             raise ValueError('Veo varios cuadros de texto ahí. Pon el cursor en el que quieres y dímelo otra vez.' if boxes
                              else 'No veo un cuadro de texto donde pueda escribir en esa ventana.')
         return {**{key: value for key, value in semantic['inputs'].items() if key in ('action', 'text', 'send')}, **self._bound(found, boxes[0])}
+
+    @staticmethod
+    def _readable(texts: list[str]) -> list[str]:
+        """Static words of a page without what must not leave this PC: a label and its value are separate texts, so one secret hides them all."""
+        everything = [plain(text) for text in texts]
+        if any(SECRET.search(text) for text in everything):
+            return []
+        if any(_NUMBERED.search(text) for text in everything):
+            texts = [re.sub(r'\d(?:[\s-]?\d){3,}', '…', text) for text in texts]
+        return [re.sub(r'(?=\S*\d)(?=\S*[A-Za-z])[\w-]{20,}', '…', text)[:160] for text in texts][:40]
 
     def look(self, conversation_id: str) -> dict[str, Any]:
         """What the owner has in front, for reading only: up to 80 usable controls, and the open windows."""
@@ -384,7 +431,10 @@ class LiveActionRuntime:
         self._looked[conversation_id] = {'window': window, 'controls': {row['control_id']: (row['name'], row['control_type']) for row in rows}}
         while len(self._looked) > 16:
             del self._looked[next(iter(self._looked))]
-        return {'window': {'title': str(window.get('title') or '')[:200], 'program': window.get('process_name') or '',
+        focused = next((row for row in rows if row.get('focused')), None)
+        texts = [] if TERMINAL.search(plain(words)) else self._readable([str(text) for text in (found or {}).get('texts') or []])
+        return {'focus': f"«{focused['name'][:60]}»" if focused and focused['name'].strip() else '', 'texts': texts,
+                'window': {'title': str(window.get('title') or '')[:200], 'program': window.get('process_name') or '',
                            'window_id': window['window_id'], 'pid': window['pid']} if window else {},
                 'controls': [{'n': number, 'control_id': row['control_id'], 'type': row['control_type'].removeprefix('ControlType.'), 'name': row['name'],
                               'automation_id': row.get('automation_id') or '', 'place': place(row.get('bounds'), around),
