@@ -833,10 +833,11 @@ def keep_what_was_built(source, validate):
             return validate(source), source, notes
         except UnbuiltConnection as exc:
             holder = source['scene'] if 'scene' in source else source
-            kept = [c for c in holder['connections'] if c.get('id') != exc.connection_id]
+            kept = list(holder['connections'])
+            kept.pop(next(i for i, c in enumerate(kept) if isinstance(c, dict) and c.get('id') == exc.connection_id))
             holder = {**{k: v for k, v in holder.items() if k != 'connections'}, **({'connections': kept} if kept else {})}
             source = {**source, 'scene': holder} if 'scene' in source else holder
-            notes.append(f'Falta la conexión «{exc.connection_id[:40]}»: el modelo no dibujó la pieza {exc.part_id[:20]}. Pídele que la añada.')
+            notes.append(f'Falta la conexión «{exc.connection_id[:40]}»: su pieza {exc.part_id[:20]} no estaba dibujada al trazarla. Pídele que la añada.')
 
 
 def _fit_part(part):

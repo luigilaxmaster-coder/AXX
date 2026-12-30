@@ -1582,6 +1582,7 @@ class MagicPenService:
                     from backend.spatial.part_factory import collect_feature_calls
                     accepted_feature_calls.extend(collect_feature_calls({'scene': raw}))
                     reused = True
+                    job.setdefault('unbuilt_connections', []).extend(cached.get('unbuilt', {}).get(str(index), []))
                     receipts.append({'stage': f'part{index+1}', 'cached': True, 'cache_key': cache_key,
                                      'provider': chosen['name'], 'model': chosen['model']})
                 except (ValueError, TypeError, KeyError):
@@ -1599,11 +1600,9 @@ class MagicPenService:
                     def check(source):
                         return validate_subsystem(source, design, subsystem_spec, i, part_budget, require_bindings=True,
                                                   previous=[o for scene in built for o in scene['objects']])
-                    if last_try['now']:
-                        validated, raw, unbuilt = keep_what_was_built(raw, check)
-                        job.setdefault('unbuilt_connections', []).extend(unbuilt)
-                    else:
-                        validated = check(raw)
+                    validated, raw, unbuilt = keep_what_was_built(raw, check) if last_try['now'] else (check(raw), raw, [])
+                    job.setdefault('unbuilt_connections', []).extend(unbuilt)
+                    cached.setdefault('unbuilt', {})[str(i)] = unbuilt  # a retry reuses this part, so it must report it too
                     validated_source['raw'] = copy.deepcopy(raw)
                     return validated
                 built.append(stage(f'part{index+1}', subsystem_contract(index, part_budget, skill_contract), context,

@@ -46,25 +46,31 @@
         // Some models say «ya lo guardé» in spite of that note, and LIVE read it aloud with nothing done.
         // Only what he asked to be DONE is checked: a story or an explanation may say «abrí» or «ya quedó» freely.
         asksForEffect(text) {
-            const said = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-                .replace(/^(?:(?:oye|hey|hola|mira|axx|ok|okey|bueno|entonces|ahora|por favor|quiero que|necesito que|(?:me )?(?:puedes|podrias)) )+/, '');
-            if (/^(?:que (?:es|son|significa|hiciste|paso|hora|dia)|como|cuando|quien|quienes|por que|donde|cual|cuales|cuanto|cuantos|cuanta|cuantas|cuenta(?:me|nos)|dime|explica\w*|habla\w*|describe\w*|recita\w*|canta\w*|traduce\w*|define\w*|resume\w*|compara\w*|recomienda\w*|ya)\b/.test(said)) return false;
-            if (/\b(?:di(?:le|la|lla|les)|mision|que \w+ (?:escriba|haga|prepare|revise|busque|investigue|organice))\b/.test(said)) return true;
-            const done = /\b(?:guard|abr|cierr|cerr|mand|envi|borr|elimin|muev|mov|instal|desinstal|descarg|apag|enciend|encend|prend|configur|agend|anot|apunt|program|activ|desactiv|copi|peg|agreg|anad|quit|cancel|conect|desconect|reinici|renombr|actualiz|organiz|grab|bloque|reproduc|paus|silenci|sub|baj|cambi|cre|pon|pong)(?:a|e|o|as|es|ar|er|ir|la|le|me|ga|gas|an|en|emos)?(?:me|te|se|nos)?(?:l[aeo]s?)?\b/;
-            const thing = /\b(?:archivo|carpeta|documento|escritorio|recordatorio|alarma|correo|nota|lista|temporizador|volumen|brillo|ventana|pestana|aplicacion|programa|mensaje|tarea|evento|cita)s?\b/;
-            return done.test(said) || thing.test(said) && /\b(?:escrib|haz|hag|hac|prepar|arm|dej|met|tir|llev|pas)\w*/.test(said);
+            const said = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300\u0302-\u036f]/g, '');
+            const opener = /^(?:(?:oye|hey|hola|mira|axx|ok|okey|bueno|entonces|ahora|ya|dale|por favor|manito|mi loco|cuando puedas|quiero que|necesito que|(?:me |te )?(?:puedes|podrias)|me|le|lo|la) )+/;
+            const verb = /^(?!ponte\b|\w+[ai]ste\b)(?:guard|abr|cierr|cerr|mand|envi|reenvi|borr|elimin|muev|mov|instal|desinstal|descarg|apag|enciend|encend|prend|configur|agend|anot|apunt|program|activ|desactiv|copi|peg|agreg|anad|quit|cancel|conect|desconect|reinici|renombr|actualiz|organiz|grab|bloque|reproduc|paus|silenci|sub|baj|cambi|cre|pon|pong|recuerd|minimi[zc]|maximi[zc]|restaur|imprim|compart|seleccion|vaci|limpi|llev|entr|met|tir|pas|sac|saqu|organi[zc])(?:a|e|o|as|es|ar|er|ir|la|le|me|ga|gas|an|en|emos)?(?:me|te|se|nos)?(?:l[aeo]s?)?\b/;
+            const place = /\b(?:archivo|carpeta|documento|escritorio|recordatorio|alarma|temporizador|word|excel|powerpoint|bloc|clic|click|captura|foto|pausa|play)s?\b/;
+            return said.split(/[,;.:!?¿¡]+|\s(?:y|e|luego|despues)\s/).some(part => {
+                const clause = part.replace(/[^\p{L}\p{N}\u0301]+/gu, ' ').trim();
+                // «cambié el aceite» tells what he did; «cambia el aceite» asks for it.
+                if (/^(?:\p{L}|\u0301)+[ei]\u0301(?: |$)/u.test(clause)) return false;
+                const order = clause.replace(/\u0301/g, '').replace(opener, '');
+                if (/^\w+ (?:un|una|el|la|otro|otra) (?:final|historia|cuento|chiste|poema|ejemplo|frase|titulo|idea)\b/.test(order)) return false;
+                return /^(?:di(?:le|la|lla|les)|que \w+ (?:escriba|haga|prepare|revise|busque|investigue|organice)|\w+ una (?:nueva )?mision)\b/.test(order)
+                    || verb.test(order) || place.test(order) && /^(?:escrib|haz|hag|hac|prepar|arm|dej|dal|llev)\w*/.test(order);
+            });
         },
         claimsDone(text) {
-            const part = '(?:hech|list|guardad|abiert|cerrad|cread|enviad|mandad|puest|escrit|borrad|eliminad|movid|instalad|desinstalad|descargad|apagad|encendid|prendid|configurad|agendad|anotad|apuntad|programad|activad|desactivad|copiad|pegad|agregad|añadid|quitad|cancelad|conectad|desconectad|reiniciad|renombrad|actualizad|organizad|grabad|bloquead|pausad|silenciad|subid|bajad|cambiad|preparad|terminad|completad)[ao]s?';
+            const part = '(?:hech|list|guardad|abiert|cerrad|cread|enviad|reenviad|mandad|puest|escrit|borrad|eliminad|movid|instalad|desinstalad|descargad|apagad|encendid|prendid|configurad|agendad|anotad|apuntad|programad|activad|desactivad|copiad|pegad|agregad|añadid|quitad|cancelad|conectad|desconectad|reiniciad|iniciad|renombrad|actualizad|organizad|grabad|bloquead|pausad|silenciad|subid|bajad|cambiad|preparad|terminad|completad|minimizad|maximizad|restaurad|impres|compartid|seleccionad|vaciad|tomad)[ao]s?';
             // Accents tell «guardé» from «guarde», so the acute one stays, as its own character.
-            const first = '(?:abri|cerre|guarde|cree|envie|mande|borre|elimine|movi|instale|desinstale|descargue|apague|encendi|prendi|configure|agende|anote|apunte|programe|active|desactive|copie|pegue|agregue|añadi|quite|cancele|conecte|desconecte|reinicie|renombre|actualice|organice|grabe|bloquee|pause|silencie|subi|baje|cambie|escribi|solte|meti|deje|tire|prepare|arme|termine|complete|encargue|avise|pedi)\\u0301|hice|puse|dije|reproduje';
-            const claim = new RegExp('(?<![\\p{L}\\u0301])(?:' + first + '|(?:he|hemos|se ha|se han) (?:\\p{L}+[ai]do|\\p{L}+(?:erto|esto|cho|rito))|acab(?:o|amos) de|se \\p{L}+o\\u0301|(?:quedo\\u0301|quedaron|esta\\u0301n?|ta\\u0301?n?) (?:ya |todo )?' + part + '|ya (?:te |se )?l[aeo]s? tengo|ya (?:esta\\u0301|anda) \\p{L}+ndo|ya empezo\\u0301|mision en marcha)(?![\\p{L}\\u0301])', 'u');
-            const bare = new RegExp('^(?:(?:ya|dale|bueno|ok|eso|todo) )*(?:(?:\\p{L}+ )?' + part + '(?: (?:para|en|a) .*)?|ya (?:esta\\u0301|ta\\u0301?|quedo\\u0301))$', 'u');
+            const first = '(?:abri|cerre|guarde|cree|envie|reenvie|mande|borre|elimine|movi|instale|desinstale|descargue|apague|encendi|prendi|configure|agende|anote|apunte|programe|active|desactive|copie|pegue|agregue|añadi|quite|cancele|conecte|desconecte|reinicie|renombre|actualice|organice|grabe|bloquee|pause|silencie|subi|baje|cambie|escribi|solte|meti|deje|tire|prepare|arme|termine|complete|encargue|avise|pedi|minimice|maximice|restaure|imprimi|comparti|seleccione|vacie|limpie|lleve|pase|tome|recordare|avisare)\\u0301|hice|puse|dije|reproduje|te (?:lo )?(?:recuerdo|aviso)';
+            const claim = new RegExp('(?<![\\p{L}\\u0301])(?:' + first + '|(?:he|hemos|se ha|se han) (?:[\\p{L}\\u0301]+[ai]do|[\\p{L}\\u0301]+(?:erto|esto|cho|rito))|acab(?:o|amos) de|se [\\p{L}\\u0301]+(?:o\\u0301|aron|ieron)|(?:quedo\\u0301|quedaron|esta\\u0301n?|ta\\u0301?n?) (?:ya |todo )?' + part + '|(?:quedo\\u0301|quedaron) para|ya (?:te |se )?l[aeo]s? tengo|ya (?:esta\\u0301n?|tienes) (?:[\\p{L}\\u0301]+ )*en (?:tu|el|la|tus)|(?:ya |esta\\u0301 )*(?:esta\\u0301|anda) [\\p{L}\\u0301]+ndo|ya empezo\\u0301|mision en marcha|aqui\\u0301 tienes .* ' + part + ')(?![\\p{L}\\u0301])', 'u');
+            const bare = new RegExp('^(?:(?:ya|dale|bueno|ok|eso|todo) )*(?:(?!(?:mira|busca|revisa|en|con|hay|los|las|unos|unas|tus|mis|esos) )(?:[\\p{L}\\u0301]+ ){0,3}' + part + '(?: .*)?|(?:[\\p{L}\\u0301]+ )?[\\p{L}\\u0301]+ndo(?: .*)?|(?:volumen|brillo) (?:al|en) .*|(?:[\\p{L}\\u0301]+ )?en pausa|ya (?:esta\\u0301|ta\\u0301?|quedo\\u0301))$', 'u');
             for (const [sentence] of String(text || '').toLowerCase().normalize('NFD').replace(/n\u0303/g, 'ñ').replace(/[\u0300\u0302-\u036f]/g, '').matchAll(/[^.!?…\n]+[.!?…]*/g)) {
                 if (sentence.endsWith('?')) continue;
                 for (const piece of sentence.split(/[,;:¡()«»"]+|\s(?:pero|porque|aunque)\s/)) {
                     const clause = piece.replace(/[.!…*_`]+/g, ' ').replace(/\s+/g, ' ').trim();
-                    if (/(?<!\p{L})(?:no|nunca|tampoco|nada|si|cuando|quieres|puedo|puedes|podria|tienes que|voy a|vas a|falta)(?!\p{L})/u.test(clause.replace(/\u0301/g, '')) && !/^si\u0301 /.test(clause)) continue;
+                    if (/(?<!\p{L})(?:no|nunca|tampoco|nada|si|cuando|quieres|quieras|puedo|puedes|podria|tienes que|voy a|vas a|falta)(?!\p{L})/u.test(clause.replace(/\u0301/g, '')) && !/^si\u0301 /.test(clause)) continue;
                     if (claim.test(clause) || bare.test(clause)) return true;
                 }
             }
