@@ -610,7 +610,9 @@ def open_target(kind, inputs, cancelled=None, control=None):
                              'accepted': False, 'effect_executed': False}}
     if os.name != 'nt':
         raise ValueError('Esta acción requiere Axx para Windows.')
-    if cancelled is not None and cancelled.is_set(): raise ValueError('Acción cancelada antes de abrir.')
+    # The owner moving the mouse takes the input lease back; that stops clicks and keys, not opening an app.
+    stop = getattr(control, 'cancelled', cancelled) if kind in ('installed_app', 'open_app', 'settings_page') else cancelled
+    if stop is not None and stop.is_set(): raise ValueError('Acción cancelada antes de abrir.')
     if kind in windows_system.KINDS and kind != 'settings_page':
         return windows_system.run(kind, inputs, control)
     if kind in ('notepad_text', 'explorer_folder'):
@@ -797,7 +799,7 @@ def open_target(kind, inputs, cancelled=None, control=None):
     if kind in ('installed_app', 'open_app', 'settings_page'):
         from .windows_automation import list_windows
         before = list_windows()
-        if cancelled is not None and cancelled.is_set():
+        if stop is not None and stop.is_set():
             raise ValueError('Acción cancelada antes de abrir.')
     launcher = 'os.startfile'
     try:

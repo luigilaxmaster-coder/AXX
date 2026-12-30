@@ -88,6 +88,25 @@ class DesktopCommandTests(unittest.TestCase):
         self.assertTrue(result['evidence']['ready_for_action'])
         self.assertIs(observe.call_args.kwargs['control'],control)
 
+    def test_the_owner_moving_the_mouse_does_not_stop_an_opening_but_a_cancellation_does(self):
+        import threading
+        from backend.actions import desktop
+        seen = {'window_observed': True, 'foreground_verified': True, 'ready_for_action': True,
+                'verification': 'foreground_window_observation', 'window': {'window_id': 18, 'pid': 45}}
+        def look(label, cancelled=None, passive=False, **_):
+            if cancelled.is_set(): raise ValueError('control')
+            return seen
+        with patch('backend.actions.windows_automation.list_windows', return_value=[]), \
+             patch('backend.actions.windows_automation.observe_foreground', side_effect=look) as observe, \
+             patch('backend.actions.desktop.os.startfile', create=True) as start:
+            lease = SimpleNamespace(is_set=lambda: True, cancelled=threading.Event())
+            self.assertTrue(desktop.open_target('open_app', {'app': 'calculator'}, cancelled=lease, control=lease)['success'])
+            self.assertTrue(observe.call_args.kwargs['passive'])
+            start.assert_called_once()
+            lease.cancelled.set()
+            with self.assertRaises(ValueError): desktop.open_target('open_app', {'app': 'calculator'}, cancelled=lease, control=lease)
+            start.assert_called_once()
+
     def test_spotify_play_invokes_observed_button_and_checks_pause_readback(self):
         def controls(name):
             return {'truncated': True, 'controls': [
