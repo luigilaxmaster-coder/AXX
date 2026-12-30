@@ -6,12 +6,12 @@ Fuente integrada en `claude/axx-vertex` y `codex/axx-skyline-final`. Niveles de 
 
 | Elemento | Valor |
 |---|---|
-| Fuente | `757889caf8b6a0aa1ed4956eb4d216c62ca861bf` |
-| Instalador | `030F85489BECE3F37E5E0977BF4AD4EAA2D514D71C2ECCB67E5A9867D5CBADBC` |
-| `Axx.exe` instalado | `1b9cdaabf95721dfdcdbe1cf59c014baff11912bf13abec22c4dfcd6033b1417` |
-| `axx-backend.exe` instalado | `e5f4926d9807ae7d7858aa974750c2bf503adc7759990f2426cc688e7205ff44` |
+| Fuente | `80adb5e888b89f49b8d7d364791030cc7ffd42a9` |
+| Instalador | `DB1B9E2DE1775DC990111B8142712DA733F077C68720D0AECAF8AA82BB742DA0` |
+| `Axx.exe` instalado | `2cf608737c974450c0e4d9296a4bf063ff4112b28b908bea051da4d7332b28e8` |
+| `axx-backend.exe` instalado | `890e9f3fdddae02afd07acda6b77d4c62c25e0490c328b80b63d6cc553028d5b` |
 | Archivos instalados = compilados | PASS |
-| Defender | activo, tiempo real, firmas 1.469.20.0, sin amenazas en el instalador |
+| Defender | activo, tiempo real, firmas 1.469.44.0, sin amenazas nuevas en el instalador |
 | Companion | `validate_companion.py` PASS sobre esta fuente |
 
 ## Latencia de LIVE instalado
@@ -30,6 +30,8 @@ Desde el texto reconocido hasta el efecto comprobado: abrir Calculadora 1,5 y 2,
 
 ## Matriz
 
+En `80adb5e8` se repitieron en la app instalada solo las filas de Spaces y la consola del Notch. Las demás filas PASS_REAL vienen de `99c5f595` y `757889ca` y no se han repetido.
+
 | Función | Estado | Evidencia |
 |---|---|---|
 | Botón AXX LIVE con los ajustes del propietario | PASS_REAL | escucha a los 1,2 s; avisa de que Gemini está bloqueado y sigue en Hybrid; 3/3 frases; se apaga con el mismo botón |
@@ -39,7 +41,10 @@ Desde el texto reconocido hasta el efecto comprobado: abrir Calculadora 1,5 y 2,
 | Interrumpir con otra pregunta | PASS_REAL | «No, mejor dime cuál es la capital de Francia» |
 | Cancelar | PASS_REAL | tres seguidas, 25–30 ms; la pregunta siguiente contestó en 3,4 s |
 | Ajustes tras reiniciar | PASS_REAL | modo, perfil PERSONAL y conexiones conservados |
-| Spaces | PASS_REAL | cuatro vistas a 1536×816 sin desbordes, tapados ni errores |
+| Spaces: abrir con un toque, escritorio de los Acts, sumar un especialista arrastrando, soltar un archivo de Windows, elegir archivos, abrir un archivo y su carpeta, consola | PASS_REAL | ratón real en la app instalada; cada efecto leído después en el servicio o en el disco |
+| Spaces: crear, ordenar, fijar, misión, pausar, tomar control, corregir, cancelar, repetir, duplicar, archivar | PASS_FIXTURE | `scripts/test-spaces-real.py`, 48/48; servicio real, respuestas del modelo escritas de antemano |
+| Consola del Notch, PowerShell y CMD | PASS_REAL | acceso directo a la vista; las dos contestaron |
+| Consola propia de los Acts, OpenCode, otros modelos y MCP en una misión | NOT_TESTED | sin probar con un modelo real; el propietario activa el permiso |
 | AX Connect | PARTIAL | sesión iniciada, catálogo vigente con 9 modelos; inferencia no probada para no gastar la reserva |
 | Gemini Native | BLOCKED | `METER_UNAVAILABLE`: retención de gasto que cierra el propietario |
 | Micrófono y altavoces reales | PARTIAL | 17/18 frases en silencio; 5–6/12 hablando encima de AXX |

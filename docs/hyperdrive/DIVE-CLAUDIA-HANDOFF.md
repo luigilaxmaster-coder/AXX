@@ -2,10 +2,10 @@
 
 **Vigente (2026-12-30): AXX 0.40.0.** Rama `claude/axx-vertex` = `codex/axx-skyline-final`. Estado, hashes, latencias y límites: [PROJECT_INFINITY](PROJECT_INFINITY.md).
 
-- Instalado y comprobado: `757889ca`. El botón AXX LIVE responde con los ajustes del propietario.
+- Instalado: `80adb5e8`. Spaces y la consola del Notch comprobados con ratón real. El botón AXX LIVE se comprobó en `757889ca`.
 - Integrado de Antigravity: configuración de DIVE, frases puente y pruebas de apoyo. No se integró `takeover_guard.py`: el control existente en `backend/mobile/windows_input.py` es más estricto.
 - Integrado de `feat/spaces-reborn`: diseño y actividad. No se integró «Modo Fluido P6».
-- Pendiente del propietario: cerrar la retención de Gemini, reconectar `axxx3` y decidir la descarga del reconocedor `canary-180m-flash`.
+- Pendiente del propietario: cerrar la retención de Gemini, reconectar `axxx3`. Un reconocedor mejor (`parakeet-tdt-0.6b-v3`, 705 MB) necesita su permiso; `canary-180m-flash` se probó y entiende peor que el actual.
 - Pendiente de prueba: véanse las filas `PARTIAL` y `NOT_TESTED` de la matriz.
 
 ## Registro del checkpoint 0.39.1 — conservado
