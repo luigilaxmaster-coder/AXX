@@ -216,6 +216,11 @@ def check_main(page, base):
     assert frame['magic'] == 'AXL1' and frame['version'] == 1 and frame['header'] == 24
     assert frame['rate'] == 16000 and frame['samples'] == 320 and frame['bytes'] == 664, frame
     # Server events update compact states and stable/provisional transcript.
+    # A question the service dropped takes its buttons with it.
+    asked = page.evaluate("""() => { const ws = window.__fflTest.socket, S = Axx.freefallLive._state;
+      ws.emit({type:'action_awaiting_permission', plan_id:'q1', say_yes:true, question:'¿Le doy a Cinco?'}); const before = !!S.ask;
+      ws.emit({type:'permission_answered', approved:false, dropped:true, plan_id:'q1'}); return [before, !!S.ask]; }""")
+    assert asked == [True, False], asked
     noise = page.evaluate("""() => { const ws = window.__fflTest.socket, local = Axx.freefallLive._state.local, before = local.noise;
       const at = floor => { ws.emit({type:'vad.ready', threshold: floor * 2, noise_floor: floor}); return local.noise; };
       const out = [at(.04), at(.3)]; local.noise = before; return out; }""")

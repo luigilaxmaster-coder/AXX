@@ -243,6 +243,30 @@ class SpeedAndSafetyTests(unittest.TestCase):
                 self.assertFalse(world.live._answer_to_ask(session, {'id': 'u', 'first_voice_at': world.live.clock() - 1}, 'dale'))
             self.assertTrue(session.awaiting_yes)
 
+    def test_a_question_is_asked_again_after_go_on_and_leaves_the_screen_when_it_is_dropped(self):
+        with World() as world:
+            sid = world.start()
+            session, seen = world.live.session(sid), []
+            emit = world.live._emit
+
+            def spy(target, kind, data=None, **more):
+                seen.append((kind, data or {}))
+                return emit(target, kind, data, **more)
+            with patch.object(world.live, '_emit', spy):
+                world.live.handle_text(sid, 'cierra la pestaña')
+                session.tts_active = False
+                world.live.handle_text(sid, 'Sigue. Dale.')
+                self.assertEqual((world.done, session.awaiting_yes['question']), ([], '¿Cierro la pestaña?'))
+                session.tts_active = False
+                world.live.handle_text(sid, 'Sí. Dale.')
+                self.assertEqual(world.done, ['hotkey:Control+W'])
+                world.live.handle_text(sid, 'cierra la pestaña')
+                asked = session.awaiting_yes['plan_id']
+                world.live.handle_text(sid, 'abre word')
+            self.assertEqual(world.done, ['hotkey:Control+W', 'open:Word'])
+            gone = [data for kind, data in seen if kind == 'permission_answered' and data.get('dropped')]
+            self.assertEqual([data['plan_id'] for data in gone], [asked])
+
     def test_model_questions_come_one_at_a_time_and_survive_the_late_transcript(self):
         with World() as world:
             session = world.live.session(world.start())

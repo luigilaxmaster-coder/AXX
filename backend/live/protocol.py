@@ -553,6 +553,10 @@ def stop_lead(text: Any) -> dict[str, Any] | None:
     return {'rest': rest, 'hold': not rest and bool(re.match(r'(?:ya\s+)?(?:para|det|stop|basta)|no\s+sigas', plain(match[1])))}
 
 
+# «Sigue. Dale.» is how a short «sí, dale» can be heard: after a question it is asked again, never taken as a yes.
+GO_ON = re.compile(r'[\s,.!]*(?:(?:sigue|continua|dale|adelante)[\s,.!]*)+')
+
+
 def yes_or_no(text: Any, clause: str = '', label: str = '') -> bool | None:
     """The answer to «¿Cierro la pestaña?»: also «sí, ciérrala», «sí, ciérrame esa» or «sí, cierra la pestaña»."""
     low = plain(_clean_text(text))

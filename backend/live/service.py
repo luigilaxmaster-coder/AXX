@@ -4142,6 +4142,12 @@ class LiveService:
         ask = session.awaiting_yes
         return bool(ask) and not proto.stop_lead(text) and proto.yes_or_no(text, ask['clause'], ask['label']) is False
 
+    def _drop_ask(self, session: LiveSession, *, expired: bool = False) -> None:
+        """A question nobody can answer any more also leaves the screen: its «Sí, hazlo» would do nothing."""
+        ask, session.awaiting_yes = session.awaiting_yes, None
+        if ask:
+            self._emit(session, 'permission_answered', {'approved': False, 'dropped': True, 'expired': expired, 'plan_id': ask['plan_id']})
+
     def _answer_to_ask(self, session: LiveSession, utterance: dict[str, Any], text: str) -> bool:
         """«sí» does the one thing AXX just asked about, «no» drops it, and any other order leaves it behind."""
         ask = session.awaiting_yes
@@ -4160,16 +4166,17 @@ class LiveService:
         more = proto.yes_and(text)
         answer = True if more else proto.yes_or_no(text, ask['clause'], ask['label'])
         if answer is None:
-            if proto.classify_speech(text)['reason'] != 'backchannel':
-                session.awaiting_yes = None
+            if not proto.GO_ON.fullmatch(proto.plain(text)) and proto.classify_speech(text)['reason'] != 'backchannel':
+                self._drop_ask(session)
             elif not native and not session.tts_active:
                 self._speak(session, '¿Sí o no?', kind='permission')
                 self._resume_listening(session, 'waiting_for_yes')
                 return True
             return False
-        session.awaiting_yes = None
         if now > ask['until']:
+            self._drop_ask(session, expired=True)
             return False
+        session.awaiting_yes = None
         ask['answer'] = answer
         if answer and ask.get('task') and not ask['once']:
             if session.task:
@@ -5199,7 +5206,7 @@ class LiveService:
             needs_permission = bool(receipt.get('needs_permission'))
             if from_model and not in_task and not needs_permission and session.awaiting_yes is asked:
                 # The conversation moved on to something else: a later «sí» is not about the old question.
-                session.awaiting_yes = None
+                self._drop_ask(session)
             if needs_permission and receipt.get('approvable') and not error_text and session.order_epoch == epoch and not (
                     session.closed or session.paused or session.emergency_stopped or session.manual_mode):
                 if from_model and not utterance.get('in_words'):
@@ -5746,7 +5753,7 @@ class LiveService:
     def _cancel_active_work(self, session: LiveSession, *, reason: str,
                             previous: dict[str, Any] | None = None) -> list[str]:
         session.order_epoch += 1
-        session.awaiting_yes = None
+        self._drop_ask(session)
         if session.task and reason not in ('task_paused', 'session_paused', 'barge_in_correction', 'barge_in_change_target',
                                            'text_correction', 'voice_interrupt'):
             session.task.cancel.set()
