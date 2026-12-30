@@ -5,6 +5,10 @@
 > las seis órdenes de voz de Spaces (sus `axx.spaces.*` no existen en `CommandService`, así que anunciaban efectos que no ocurrían), los límites de clic
 > declarados por quien hace clic (`surface_width/height` en `validate_operation`) y `scripts/verify_spaces_reborn_qa.py`, que comprobaba lo anterior.
 > Corregido: el filtro de gestores de contraseñas no filtraba (la lista de ventanas no trae el programa) y las confirmaciones en dos pulsaciones muestran la operación completa.
+>
+> **Segunda entrega (`54c73cef`), integrada con cambios.** Volvía a quitar los tres diálogos de confirmación (pasar un recurso al escritorio, copiar un archivo
+> del escritorio y soltar la sesión del navegador): se conservan. Sus degradados, bordes de colores, indicadores y puntos de ventana se sustituyeron por
+> el diseño de `GRAPHICS-STANDARD.md` § Spaces. Prueba: `scripts/test-spaces-studio-ui.py` (320–1920 px, dos temas) y `test-spaces-acts-ui.cjs`, nivel `BROWSER_FIXTURE`.
 
 ## 1. Resumen Ejecutivo
 
@@ -21,7 +25,7 @@ Reconstrucción integral de **Spaces** (cuatro niveles integrados al Notch + Wor
 |---|---|
 | `spaces-studio.css` producía cajas planas grises con >60% de espacio vacío, sin Stage Manager, sin buscador ni cambio de vista | Sistema visual **Obsidian Spatial** con CSS Grid + `@container` queries, 4 modos de vista (`Cuadrícula`, `Horizontal`, `Compacta`, `Actividad`), rail **Stage Manager** en pantallas anchas, galería de 12 plantillas y paleta rápida `Ctrl+K` |
 | `notch-layout.js` fijaba `spaces: [640, 668]` sin nivel `L3` Quick Spaces ni adaptación real al work area | **4 niveles completos**: `L1/L2` Compact Notch, `L3` `spaces-quick` (Quick Spaces + bandeja de soltar + Undo), `L4` `spaces-stage` adaptativo (1366×768 hasta 3840×2160, 100–200% DPI), `L5`/Studio desacoplable |
-| `spaces-portal.js` bloqueaba el hilo con 3 `window.confirm()` nativos | Reemplazados por confirmación inline de 2 pasos sin diálogos bloqueantes |
+| `spaces-portal.js` bloqueaba el hilo con 3 `window.confirm()` nativos | La rama los reemplazaba por 2 pulsaciones; en 0.40.0 se conservan los diálogos |
 | `desktop_spaces.py` validaba clics con bounds fijos `1024×768` | `validate_operation(..., surface_width, surface_height)` soporta frames verificados hasta 4K/8K manteniendo obligatoria la validación `frame_sha256` |
 | `space_workstations.py` solo tenía 4 plantillas sin estado real de apps locales | 12 plantillas completas con sonda honesta (`Configurado`, `Detectado`, `Conectado`, `Recomendado`, `No disponible`) e instanciación directa en `SpacesService` (0 VMs) |
 | Sin enumeración segura de ventanas Win32 ni acciones rápidas desde Studio | `window_spaces.py`: `list_eligible_windows()` (excluye gestores de contraseñas) + `window_action()` (`focus`, `minimize`, `restore`, `resize`) verificando identidad compuesta HWND+PID+fencing |

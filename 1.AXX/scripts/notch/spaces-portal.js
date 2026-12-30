@@ -14,6 +14,13 @@
     b.type = 'button'; b.addEventListener('click', fn); return b;
   };
   const TYPE_LABELS = {LIGHT: 'Espacio ligero', BROWSER: 'Navegador aislado', WINDOW: 'Ventana de aplicación', DESKTOP: 'Escritorio local', REMOTE: 'Escritorio remoto', TEAM: 'Equipo de Acts'};
+  const QUICK_TEMPLATES = [
+    { id: 'programming', label: 'Programación', act: 'FORGE', desc: 'Código, Git y pruebas' },
+    { id: 'architecture', label: 'Arquitectura', act: 'PRISM', desc: 'CAD, 3D y Magic Pen' },
+    { id: 'research', label: 'Investigación', act: 'SCOUT', desc: 'Web, fuentes y notas' },
+    { id: 'cinematography', label: 'Cine y vídeo', act: 'MUSE', desc: 'Guion, renders y edición' },
+    { id: 'automation', label: 'Automatización', act: 'FLOW', desc: 'Flujos y tareas' }
+  ];
   // Shared with the full Spaces view, so both say the same about the same Space.
   const facts = () => A.spacesStudio?.facts;
   const STATE_LABELS = {READY: 'Listo', PAUSED: 'En pausa', SUSPENDED: 'Suspendido', ARCHIVED: 'Archivado'};
@@ -899,12 +906,27 @@
         if (tech.children.length > 1) out.append(tech);
       }
       out = headActions;
-      const createToggle = button(creating ? 'Cancelar creación' : 'Nuevo Space', () => { creating = !creating; redraw(); });
+      const createToggle = button(creating ? 'Cancelar' : 'Nuevo Space', () => { creating = !creating; redraw(); });
       if (!creating) createToggle.classList.add('axx-space-primary');
       if (A.spacesStudio) out.append(button('Vista completa', () => { void A.spacesStudio.open(); }));
       out.append(createToggle, ...(direct ? [] : [toggle]));
       out = createGroup;
       if (creating) {
+        const chips = el('div', '', 'axx-quick-tpl-chips');
+        for (const tpl of QUICK_TEMPLATES) {
+          const b = el('button', '', 'axx-tpl-pill');
+          b.type = 'button';
+          b.append(el('strong', tpl.label), el('small', tpl.desc));
+          b.addEventListener('click', () => void perform(async () => {
+            const r = await api('POST', base + '/from-template', {template_id: tpl.id});
+            if (!r?.space?.space_id) throw Error('No se pudo crear el Space.');
+            selected = r.space.space_id; detail = null; creating = false;
+            message = 'Space «' + (r.space.display_name || tpl.label) + '» creado con ' + tpl.act + '.';
+            await load();
+          }));
+          chips.append(b);
+        }
+        out.append(chips, el('span', 'O hazlo a tu manera:', 'notch-muted'));
         if (suggestion) out.append(el('span', `Sugerencia: ${suggestion.type_label || TYPE_LABELS[suggestion.space_type] || suggestion.space_type} · ${suggestion.owner_act_id} · ${suggestion.reason || ''} (${suggestion.confidence || 'MEDIA'})`, 'notch-muted'));
         if (createReason) out.append(el('span', 'Selección automática: ' + createReason, 'notch-muted'));
         const field = el('input', '', 'notch-field'); field.placeholder = 'Nombre del espacio'; field.value = name;
@@ -997,7 +1019,7 @@
       void load().then(redraw).catch(e => { message = 'No se pudieron cargar los Spaces: ' + (e.message || e); redraw(); });
     }
     const wrap = el('section', '', 'axx-quick-spaces');
-    wrap.setAttribute('aria-label', 'Quick Spaces');
+    wrap.setAttribute('aria-label', 'Spaces');
     const readyList = (spaces || []).filter(s => s.lifecycle_state !== 'ARCHIVED');
     const head = el('div', '', 'axx-quick-head');
     head.append(
@@ -1010,11 +1032,11 @@
           else render(container, items, true);
         });
         btnNew.classList.add('axx-space-primary');
-        const btnStage = button('Stage', () => {
+        const btnStage = button('Ver todos', () => {
           if (typeof opts.onExpandStage === 'function') opts.onExpandStage();
           else render(container, items, true);
         });
-        const btnStudio = button('Studio', () => {
+        const btnStudio = button('Vista completa', () => {
           if (typeof opts.onOpenStudio === 'function') opts.onOpenStudio();
           else A.spacesStudio?.open?.('overview');
         });

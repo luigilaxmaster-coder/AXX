@@ -122,3 +122,12 @@ The 24 styles in the four collections come from Axx.liveUiBridge.getRecipes(). R
 4. Use Axx.performance for frame policy and Axx.graphics for resource ownership. Respect visibility, reduced motion and recovery before quality. The quality keys eco, balanced and high remain stable. Release handles, observers, listeners and animation callbacks with their owner. Compare equivalent warm intervals without forced collection.
 5. Verify with scripts/verify-universal-appearance.py, scripts/verify-preset-surfaces.py and scripts/verify-design-lab-stress.py. Record renderer and native results separately. Count connected nodes and active resources alongside heap samples. A browser heap is only one part of process memory.
 6. Compare computed text color on the visible child, not just the edited container. Match the panel geometry, font, light and material on the canvas, after Apply, after navigation and after reload. Resolve window properties with Axx.contextualProfiles.windowStyle. Resolve element paths with componentTarget and exclude transient QuickLiquid layers from new selectors. Run python scripts/verify-design-lab-parity.py and repeat against installed WebView2.
+
+## Spaces (Studio and Notch section)
+
+- Glass is for what floats over content: header, tabs, specialist dock, status message and Ctrl+K. Cards, panels and forms stay solid. Reduced transparency, high contrast and browsers without `backdrop-filter` get an opaque surface.
+- One accent, for the selected item and the single primary button of each view. An Act's colour belongs to its own 3D form; it never tints a card, border or background.
+- State is a dot plus its word, never the dot alone. A card shows form, name, state and time; everything else lives in Focus.
+- Layout answers to its container: below 1080 px the tabs become a bottom bar and the dock joins the content; at 1180 px the list of Spaces appears beside the work; above 1600 px the content is centred.
+- Actions that move files or release a session keep the native confirmation dialog.
+- Background refreshes must not close an open list, move the focus to another card or lose typed text.

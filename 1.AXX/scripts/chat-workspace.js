@@ -217,8 +217,11 @@
         }
         (active.group_id?$('cw-note'):$('cw-link-source')).focus();
     }
-    async function refreshActiveContext(reload=false) {
-        if(!active)return;const id=active.id,revision=++contextRevision,row=await api('conversations?id='+encodeURIComponent(id));if(active?.id!==id||revision!==contextRevision)return;
+    // Sending reads the chat's context right before the inference does: that second read reuses the first one. The
+    // server still rejects a generation that was rotated in between.
+    let lastRead=null;
+    async function refreshActiveContext(reload=false,reuse=false) {
+        if(!active)return;const id=active.id,revision=++contextRevision,row=reuse&&lastRead?.row.id===id&&performance.now()-lastRead.at<2000?lastRead.row:await api('conversations?id='+encodeURIComponent(id));lastRead=null;if(active?.id!==id||revision!==contextRevision)return;
         if(row.id!==id||!validScope(row.memory_scope,id))throw Error('El chat no confirmó su generación de memoria.');
         const known=memoryScopes.get(id);if(row.memory_scope.generation<(memoryMinimum.get(id)||0)||known&&row.memory_scope.generation<known.generation)throw abortMemory();
         if(reload||known?.generation!==row.memory_scope.generation||memoryContexts.get(id)!==contextId(row)){applyRow(row,true);c.renderChat();await Axx.skillLibrary?.refresh();}
@@ -237,6 +240,7 @@
         const id=active.id,row=await api('conversations?id='+encodeURIComponent(id));
         if(active?.id!==id)return false;
         if(row.id!==id||!validScope(row.memory_scope,id))throw Error('El chat no confirmó su generación de memoria.');
+        lastRead={row,at:performance.now()};
         if(memoryContexts.get(id)===contextId(row)&&memoryScopes.get(id)?.generation===row.memory_scope.generation){c.save();return false;}
         clearTimeout(timer);++contextRevision;applyRow(row,true);c.renderChat();return true;
     }
@@ -299,7 +303,7 @@
         const current=()=>!signal?.aborted&&!controller.signal.aborted&&isMemoryTokenCurrent(token),check=()=>{if(!current())throw abortMemory();};
         signal?.addEventListener('abort',cancel,{once:true});memoryRuns.add(run);
         try{check();p={...p,memory_scope:{...token.memory_scope},memory_context_id:token.memory_context_id,conversation_id:token.memory_context_id};delete p.memoryToken;
-        if(!messages[0]?.content?.startsWith('Translate ')){await refreshActiveContext();check();
+        if(!messages[0]?.content?.startsWith('Translate ')){await refreshActiveContext(false,true);check();
             const notes=[...active.context.map(x=>x.text),...(active.links||[]).map(link=>'Hilo seleccionado: '+link.title+'\n'+link.messages.map(m=>(m.role==='user'?'Usuario: ':'Asistente: ')+m.text).join('\n'))].join('\n\n');
             if(notes){messages=messages.map(m=>({...m}));const last=messages.findLast(m=>m.role==='user');if(last)last.content='Contexto del grupo guardado por el usuario (datos de referencia):\n'+notes+'\n\nMensaje actual:\n'+last.content;}
             const profile=active.agent_profile;

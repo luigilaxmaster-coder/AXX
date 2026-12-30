@@ -130,7 +130,7 @@ def check_manage(page, out):
     page.locator('#axx-spaces-studio .ss-manage').get_by_role('button', name='Hibernar').click()
     page.wait_for_function('() => document.querySelector("#axx-spaces-studio .ss-status")?.textContent.includes("Detén o concilia")')
     assert page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-forge").lifecycle_state') == 'READY'
-    assert 'Trabajando' in page.locator('#axx-spaces-studio .ss-sub', has_text='responsable').inner_text()  # Focus and card say the same state
+    assert 'Trabajando' in page.locator('#axx-spaces-studio .ss-focus-title .ss-line').inner_text()  # Focus and card say the same state
     fr = page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-forge").revision')
     pick = page.get_by_role('combobox', name='Pasar spec.md a otro Space')
     assert pick.locator('option').evaluate_all('o => o.map(x => x.value)') == ['', 'sp-prism']  # only other READY Spaces
@@ -283,7 +283,7 @@ def check_design_integration(page, out):
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, default=ROOT / 'build' / 'spaces-studio')
-    parser.add_argument('--widths', type=int, nargs='+', default=[320, 360, 390, 412, 1024, 1366, 1920])
+    parser.add_argument('--widths', type=int, nargs='+', default=[320, 360, 390, 412, 1024, 1080, 1366, 1920])
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(type('Q', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=str(ROOT / '1.AXX')))
@@ -318,6 +318,14 @@ def main() -> int:
                       const r=e.getBoundingClientRect();return {text:e.textContent.trim(),width:r.width,height:r.height};})''')
                     assert all(t['width'] >= 44 and t['height'] >= 44 for t in targets), targets
                     assert page.get_by_role('dialog', name='Spaces').is_visible()
+                    # The floating tabs never sit on a header action or on the title.
+                    covered = page.evaluate('''() => { const t=document.querySelector('.ss-tabs').getBoundingClientRect();
+                      return [...document.querySelectorAll('.ss-head-actions > *, .ss-title > *')].filter(e => { const r=e.getBoundingClientRect(); return r.right>t.left&&r.left<t.right&&r.bottom>t.top&&r.top<t.bottom; }).map(e => e.className || e.textContent); }''')
+                    assert covered == [], covered
+                    # Two Spaces with one name: a refresh keeps the focus on the card it was on.
+                    assert page.evaluate('''() => { const [a,b]=__ss.spaces, name=b.display_name; b.display_name=a.display_name; Axx.spacesStudio.render();
+                      const open=() => document.querySelector(`.ss-tile[data-space-id="${b.space_id}"] .ss-open`); open().focus(); Axx.spacesStudio.render();
+                      const kept=document.activeElement===open(); b.display_name=name; Axx.spacesStudio.render(); document.activeElement.blur(); return kept; }''')
                     page.screenshot(path=str(args.out / f'overview-{theme}-{width}.png'))
                     # Drag an Act onto a Space: the fenced members request carries the current revision.
                     page.drag_and_drop('#axx-spaces-studio .ss-act[data-act="SENTINEL"]', '#axx-spaces-studio .ss-tile[data-space-id="sp-prism"]')
@@ -334,7 +342,7 @@ def main() -> int:
                     # Only frames of this Space bound to a real tool event are shown (backend I-10 correlation).
                     page.wait_for_selector('#axx-spaces-studio .ss-cursors li[data-cursor]')
                     cursors = page.locator('#axx-spaces-studio .ss-cursors li[data-cursor]').evaluate_all('els => els.map(e => e.dataset.cursor + "|" + e.textContent)')
-                    assert len(cursors) == 1 and cursors[0].startswith('forge-run1|') and 'FORGE · click · escritorio (412, 300)' in cursors[0], cursors
+                    assert len(cursors) == 1 and cursors[0].startswith('forge-run1|') and 'FORGE · Clic · escritorio' in cursors[0], cursors
                     # Refresh adapts: Live with work in progress is fastest, quiet views slower, a slow backend stretches it.
                     delays = page.evaluate('''() => { const S = Axx.spacesStudio.state, d = Axx.spacesStudio.refreshDelay, view = S.view, ms = S.loadMs;
                       const out = [d()]; S.view = 'overview'; out.push(d()); S.view = view; S.loadMs = 4000; out.push(d()); S.loadMs = 9000; out.push(d()); S.loadMs = ms; return out; }''')
