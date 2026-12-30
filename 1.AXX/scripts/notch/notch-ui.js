@@ -1660,6 +1660,34 @@
       }
       syncHomeMediaShortcutVisibility();
     }
+    // One row of shortcuts. Something is nearly always going on, so with activities it also has to lead to Consola.
+    function buildQuickStrip(busy = false) {
+      const quickStrip = createEl('div', 'notch-mini-strip', busy ? { 'data-busy': '' } : {});
+      // Live first: the same entry point as the chat's AXX LIVE button, labelled from the real session state.
+      const liveApi = window.Axx?.freefallLive;
+      const liveChip = createEl('button', 'notch-mini-pill notch-live-pill', { type: 'button', 'data-mod': 'live' });
+      liveChip.append(icon('live', 14), createEl('span', '', { text: liveApi?.active ? 'Detener Live' : 'Live' }));
+      liveChip.setAttribute('aria-pressed', String(Boolean(liveApi?.active)));
+      if (!liveApi?.toggle) { liveChip.disabled = true; liveChip.title = 'Live no está disponible en esta ventana'; }
+      liveChip.addEventListener('click', () => { playTactileChime('click'); void liveApi?.toggle?.(); });
+      quickStrip.append(liveChip);
+      // Dive is LIVE's desktop mode, so it sits next to Live and follows the same session.
+      const diveApi = window.Axx?.dive;
+      if (diveApi && diveApi.state?.enabled !== false) {
+        const diveChip = createEl('button', 'notch-mini-pill notch-dive-pill', { type: 'button', 'data-mod': 'dive' });
+        diveChip.append(icon('dive', 14), createEl('span', '', { text: diveApi.state?.open ? 'Salir de Dive' : 'Dive' }));
+        diveChip.setAttribute('aria-pressed', String(Boolean(diveApi.state?.open)));
+        diveChip.addEventListener('click', () => { playTactileChime('click'); if (diveApi.state?.open) diveApi.exit(); else void diveApi.enter(); });
+        quickStrip.append(diveChip);
+      }
+      for (const [id, label] of [...(busy ? [['console', 'Consola']] : []), ['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
+        const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
+        chip.append(icon(id, 14), createEl('span', '', { text: label }));
+        chip.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.(id); });
+        quickStrip.append(chip);
+      }
+      return quickStrip;
+    }
     function renderBody(state, ctx) {
       if (state.content !== 'agents' || state.size !== 'expanded') subscriptionSurface?.hide();
       if (state.content !== 'chat' || state.size !== 'expanded') chatSurface?.hide();
@@ -1750,6 +1778,7 @@
       } else {
         if (ctx.projections.length > 0) {
           if (state.size === 'expanded') {
+            bodyEl.append(buildQuickStrip(true));
             bodyEl.append(buildOrbitRail(ctx.projections, state.selectedActivityId || ctx.projections[0].id, ctx.pinnedActivityId, ctx.privacyShield));
           }
           const active = ctx.projections.find(p => p.id === state.selectedActivityId) || ctx.projections[0];
@@ -1793,33 +1822,7 @@
           }
           minimal.append(row);
 
-          if (state.size === 'expanded') {
-            const quickStrip = createEl('div', 'notch-mini-strip');
-            // Live first: the same entry point as the chat's AXX LIVE button, labelled from the real session state.
-            const liveApi = window.Axx?.freefallLive;
-            const liveChip = createEl('button', 'notch-mini-pill notch-live-pill', { type: 'button', 'data-mod': 'live' });
-            liveChip.append(icon('live', 14), createEl('span', '', { text: liveApi?.active ? 'Detener Live' : 'Live' }));
-            liveChip.setAttribute('aria-pressed', String(Boolean(liveApi?.active)));
-            if (!liveApi?.toggle) { liveChip.disabled = true; liveChip.title = 'Live no está disponible en esta ventana'; }
-            liveChip.addEventListener('click', () => { playTactileChime('click'); void liveApi?.toggle?.(); });
-            quickStrip.append(liveChip);
-            // Dive is LIVE's desktop mode, so it sits next to Live and follows the same session.
-            const diveApi = window.Axx?.dive;
-            if (diveApi && diveApi.state?.enabled !== false) {
-              const diveChip = createEl('button', 'notch-mini-pill notch-dive-pill', { type: 'button', 'data-mod': 'dive' });
-              diveChip.append(icon('dive', 14), createEl('span', '', { text: diveApi.state?.open ? 'Salir de Dive' : 'Dive' }));
-              diveChip.setAttribute('aria-pressed', String(Boolean(diveApi.state?.open)));
-              diveChip.addEventListener('click', () => { playTactileChime('click'); if (diveApi.state?.open) diveApi.exit(); else void diveApi.enter(); });
-              quickStrip.append(diveChip);
-            }
-            for (const [id, label] of [['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
-              const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
-              chip.append(icon(id, 14), createEl('span', '', { text: label }));
-              chip.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.(id); });
-              quickStrip.append(chip);
-            }
-            minimal.append(quickStrip);
-          }
+          if (state.size === 'expanded') minimal.append(buildQuickStrip());
           bodyEl.append(minimal);
         }
       }

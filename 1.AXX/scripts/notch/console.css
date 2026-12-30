@@ -11,7 +11,7 @@
 .axx-con-tabs button[data-busy="true"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--con-accent); }
 .axx-con-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 38px; min-height: 38px; padding: 0 10px; border-radius: 11px; background: transparent; flex: none; }
 .axx-con-btn:hover, .axx-con-kinds button:hover, .axx-con-tabs button:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
-.axx-con-where { flex: 1 1 130px; min-width: 0; max-width: 100%; justify-content: flex-start; }
+.axx-con-where { flex: 1 1 60px; min-width: 0; max-width: 100%; justify-content: flex-start; }
 .axx-con-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .axx-con-log { flex: 1 1 0; min-height: 120px; overflow: auto; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, currentColor 5%, transparent); font: 13.5px/1.5 Consolas, "Cascadia Mono", monospace; user-select: text; cursor: text; }
 .axx-con-line { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

@@ -183,7 +183,7 @@
   async function perform(fn) {
     if (busy) return;
     busy = true; message = ''; redraw();
-    try { await fn(); } catch (e) { message = e.message || String(e); }
+    try { await fn(); } catch (e) { message = facts()?.said?.(e) || e.message || String(e); }
     finally { busy = false; redraw(); }
   }
   async function load() {
@@ -896,10 +896,7 @@
             if (said) line.append(el('p', said.slice(0, 600), 'axx-space-outcome'));
             else tech.append(el('span', 'Resultado: ' + JSON.stringify(mission.result).slice(0, 400), 'notch-muted'));
           }
-          for (const artifact of (mission.artifacts || []).slice(0, 6)) {
-            const title = artifact && typeof artifact === 'object' ? (artifact.title || artifact.name || artifact.path || artifact.kind || 'artefacto') : String(artifact);
-            out.append(el('span', 'Entregable: ' + String(title).slice(0, 180), 'notch-muted'));
-          }
+          const delivered = A.actScreens?.files(selected, mission.artifacts); if (delivered) out.append(delivered);
           for (const event of (mission.activity || []).slice(-6)) {
             tech.append(el('span', [event.act_id, event.event_type, event.verification_status].filter(Boolean).join(' · '), 'notch-muted'));
           }

@@ -1517,7 +1517,7 @@
       if (typeof tauriListen === 'function') {
         const overNotch = position => {
           const rect = document.getElementById('axx-notch-shell')?.getBoundingClientRect();
-          if (!rect || !position) return false;
+          if (!rect || !position || root.Axx?.spacesStudio?.state?.open) return false;  // Spaces covers the Notch and takes its own files
           const scale = window.devicePixelRatio || 1;
           const x = position.x / scale, y = position.y / scale;
           return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;

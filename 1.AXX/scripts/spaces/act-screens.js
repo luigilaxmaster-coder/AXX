@@ -29,7 +29,7 @@
     if (kind === 'web_search') return every('title', text).map(t => '• ' + t).join('\n');
     if (kind === 'web_read') return [every('title', text)[0], every('content', text)[0]].filter(Boolean).join('\n\n');
     if (kind === 'run_python') return [every('stdout', text)[0], every('stderr', text)[0]].filter(Boolean).join('\n') || 'Terminó sin escribir nada.';
-    if (kind === 'list_files') return (String(text).match(/"files": \[(.*?)(\]|$)/s)?.[1].match(/"[^"]+"/g) || []).map(f => f.slice(1, -1)).join('\n');
+    if (kind === 'list_files') return (String(text).match(/"files": \[(.*?)(\]|$)/s)?.[1].match(/"[^"]+"/g) || []).map(f => plain(f.slice(1, -1))).join('\n');
     if (kind === 'ask_act') return every('answer', text)[0] || '';
     if (kind === 'console') return every('output', text)[0] || 'Terminó sin escribir nada.';
     if (kind === 'opencode' || kind === 'ask_model') return every('answer', text)[0] || '';
@@ -38,14 +38,16 @@
     return every('text', text)[0] || '';
   }
   const stateOf = (row, act) => act.state === 'running' && !/^(RUNNING|STARTING|UNCERTAIN)$/.test(row.status) ? 'stopped' : act.state;
-  const file = name => String(name || '').split(/[\\/]/).pop();
+  // The copy of an owner's file carries an identity in front of its name, so that it never replaces another.
+  const plain = name => String(name || '').replace(/(^|[\\/])[0-9a-f]{32}-/g, '$1');
+  const file = name => plain(name).split(/[\\/]/).pop();
 
   function screen(row, act, big = false) {
     const s = act.screen, state = stateOf(row, act), node = el('span', 'axx-screen');
     Object.assign(node.dataset, {state, kind: s?.kind || 'none', big: String(big)});
     if (!s) { node.append(el('span', 'axx-screen-empty', EMPTY[state])); return node; }
     const bar = el('span', 'axx-screen-bar'), body = el('span', 'axx-screen-body');
-    bar.append(icon(s.kind), el('span', '', (big ? s.title : file(s.title)) || DID[s.kind] || 'Paso')); node.append(bar, body);
+    bar.append(icon(s.kind), el('span', '', (big ? plain(s.title) : file(s.title)) || DID[s.kind] || 'Paso')); node.append(bar, body);
     if (s.kind === 'image') { const img = el('img'); img.alt = big ? 'Imagen ' + file(s.title) + ', hecha por ' + act.act_id : ''; img.src = 'data:' + s.mime + ';base64,' + s.base64; body.append(img); }
     else body.textContent = (s.kind === 'console' ? '> ' + s.title + '\n' : '') + ((s.kind === 'text' ? s.text + (s.truncated && big ? '\n…' : '') : words(s.kind, s.text)) || (s.ok === false ? 'Este paso falló.' : 'Sin texto que mostrar.'));
     return node;
@@ -84,7 +86,7 @@
     if (act.steps.length) box.append(steps(act, 5));
     return box;
   }
-  const did = s => (DID[s.tool] || 'Usó ' + s.tool) + (s.on && s.tool !== 'list_files' ? ' ' + s.on : '') + (s.ok ? '' : ' · no salió');
+  const did = s => (DID[s.tool] || 'Usó ' + s.tool) + (s.on && s.tool !== 'list_files' ? ' ' + plain(s.on) : '') + (s.ok ? '' : ' · no salió');
   /** What the Act did, newest first. With `open`, each step unfolds what came out of it. */
   function steps(act, count, open = null) {
     const list = el('ol', 'axx-screen-steps'); list.setAttribute('aria-label', 'Últimos pasos de ' + act.act_id);
@@ -135,6 +137,36 @@
     return {root, field, update(now) { if (busy) return; const h = now.held === true, p = now.pending || null; if (h === held && p?.operation_id === pending?.operation_id) return; if (h !== held || p) note = ''; held = h; pending = p; paint(); }};
   }
 
+  /* A file of a Space, opened: what an Act delivered or what the owner put in. */
+  let sheet = null;
+  async function openFile(sid, name) {
+    if (!sheet) {
+      sheet = el('dialog', 'axx-file'); sheet.append(el('header'), el('div', 'axx-file-body')); document.body.append(sheet);
+      sheet.addEventListener('click', ev => { if (ev.target === sheet) sheet.close(); });
+      sheet.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Escape') { ev.preventDefault(); sheet.close(); } });
+    }
+    const [head, body] = sheet.children, title = el('strong', '', 'Abriendo…'), say = el('p', 'axx-file-say'), push = (text, fn) => { const b = el('button', 'axx-hand-btn', text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    say.setAttribute('role', 'status');
+    const reveal = push('Ver en su carpeta', () => A.backendRequest('POST', base + '/' + sid + '/reveal', {name}).then(() => sheet.close(), e => { say.textContent = String(e?.message || e); }));
+    head.replaceChildren(title, reveal, push('Cerrar', () => sheet.close())); body.replaceChildren(say); if (!sheet.open) sheet.showModal();
+    try {
+      const f = await A.backendRequest('GET', base + '/' + sid + '/file?name=' + encodeURIComponent(name));
+      title.textContent = f.name; sheet.setAttribute('aria-label', f.name);
+      if (f.kind === 'image') { const img = el('img'); img.alt = f.name; img.src = 'data:' + f.mime + ';base64,' + f.base64; body.replaceChildren(img); }
+      else if (f.kind === 'text') body.replaceChildren(el('pre', '', f.text || 'El archivo está vacío.'));
+      else if (f.kind === 'directory') body.replaceChildren(el('pre', '', f.entries.join('\n') + (f.total > f.entries.length ? '\n… y ' + (f.total - f.entries.length) + ' más' : '')));
+      else say.textContent = 'AXX no puede mostrar este tipo de archivo aquí (' + Math.max(1, Math.round(f.size / 1024)).toLocaleString('es') + ' KB). Ábrelo desde su carpeta.';
+    } catch (e) { title.textContent = file(name); say.textContent = String(e?.message || e); }
+  }
+  function fileButton(sid, path, name = file(path)) {
+    const b = el('button', 'axx-file-link', name); b.type = 'button'; b.title = 'Abrir ' + name; b.setAttribute('aria-label', 'Abrir ' + name); b.prepend(icon(/\.(png|jpe?g|webp|gif|svg)$/i.test(name) ? 'image' : 'text'));
+    b.addEventListener('click', ev => { ev.stopPropagation(); void openFile(sid, path); }); return b;
+  }
+  function files(sid, artifacts) {
+    const paths = (artifacts || []).map(a => typeof a === 'string' ? a : a?.path || a?.name).filter(Boolean); if (!paths.length) return null;
+    const box = el('div', 'axx-files'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Entregables'); box.append(...paths.map(p => fileButton(sid, p))); return box;
+  }
+
   /* What the owner lets his Acts use. Off until he turns it on; then it is remembered. */
   const GRANT_KEY = 'axx.spaces.grants';
   const granted = () => { try { const g = JSON.parse(localStorage.getItem(GRANT_KEY) || '{}'); return g.tools === true ? {tools: true, ...(g.console === true ? {console: true} : {})} : {}; } catch { return {}; } };
@@ -167,5 +199,5 @@
   document.head?.append(Object.assign(el('link'), {rel: 'stylesheet', href: 'scripts/spaces/act-screens.css'}));
   /** The mission of a Space as its desktop shows it: every Act, whole. */
   const team = space => { const brief = rowFor(space), own = full.get(space.space_id); return brief && !brief.elsewhere && own?.mission_id === brief.mission_id ? {...own, status: brief.status} : brief; };
-  A.actScreens = {of, mini, stage, refresh, words, team, screen, steps, controls, stateOf, STATE, granted, grants};
+  A.actScreens = {of, mini, stage, refresh, words, team, screen, steps, controls, stateOf, STATE, granted, grants, fileButton, files};
 })();

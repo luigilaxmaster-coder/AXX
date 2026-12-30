@@ -893,6 +893,9 @@ class EvolutionHTTP:
                 self.handler._send_json(200, self.rt.space_desktops.files(sid))
             elif parts[1:] == ['screen']:
                 self.handler._send_json(200, self.rt.spaces.screens(sid))
+            elif parts[1:] == ['file']:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query)
+                self.handler._send_json(200, self.rt.spaces.open_file(sid, query.get('name', [''])[0]))
             elif parts[1:] == ['transfers']:
                 self.handler._send_json(200, {'transfers': self.rt.spaces.list_transfers(sid)})
             elif parts[1:] == ['viewer']:
@@ -2385,6 +2388,8 @@ class EvolutionHTTP:
             if operation == 'resources' and set(body) == {'path'}:
                 space, resource = self.rt.spaces.intake(sid, body['path'])
                 result = {'space': space, 'resource': resource}
+            elif operation == 'reveal' and set(body) <= {'name'}:
+                result = self.rt.spaces.reveal_file(sid, body.get('name', ''))
             elif operation == 'run':
                 result = self.rt.spaces.run(sid, body)
             elif operation == 'run-control':

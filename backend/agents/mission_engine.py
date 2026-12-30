@@ -1242,6 +1242,8 @@ class AutonomousMissionEngine:
                             overlap_ms = ov
             overlap_ms = round(max(0.0, overlap_ms * 1000.0), 2)
 
+            # Stopped in the middle of its last part, that part ends as failed: it was the owner's order all the same.
+            cancelled = cancelled or bool(failed_ids) and mctrl['cancel'].is_set()
             mission_ok = (not cancelled and len(failed_ids) == 0 and len(completed_ids) > 0)
             final_status = 'cancelled' if cancelled else ('completed' if mission_ok else 'failed')
             self.ambient.update(
@@ -1548,7 +1550,10 @@ class AutonomousMissionEngine:
             return []
         root = Path(ws).resolve()
         found: list[tuple[str, str]] = []
-        for name in dict.fromkeys(re.findall(r'[\w./\\-]+\.(?:txt|md|csv|json|log|ya?ml|py|js|ts|html|css)\b', goal, re.I)):
+        named = re.findall(r'[\w./\\-]+\.(?:txt|md|csv|json|log|ya?ml|py|js|ts|html|css)\b', goal, re.I)
+        # A name with spaces cannot be told apart in a sentence, but it can be recognised.
+        named += [p.name for p in sorted(root.iterdir()) if ' ' in p.name and p.name in goal and re.search(r'\.(?:txt|md|csv|json|log|ya?ml|py|js|ts|html|css)$', p.name, re.I)]
+        for name in dict.fromkeys(named):
             candidate = root / name
             try:
                 resolved = candidate.resolve()

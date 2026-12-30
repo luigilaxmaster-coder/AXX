@@ -163,7 +163,12 @@
     if (last === 'COMPLETED' || last === 'SUCCEEDED') return 'done';
     return 'ready';
   }
-  const SAY = {'Control or reconcile active missions before suspending the space': 'Detén o concilia las misiones activas antes de hibernar o archivar.',
+  const SAY = {'Space revision or lifecycle conflict': 'El Space cambió o no está activo. Reactívalo y vuelve a intentarlo.', 'Space archived': 'Este Space está archivado: no admite cambios.',
+    'Previous mission requires reconciliation': 'La misión anterior de este Space quedó a medias: ciérrala en «Misiones» con «Dar por terminada».',
+    'Mission is not live in this space': 'Esa misión ya terminó.', 'Mission engine unavailable': 'El motor de misiones no está listo todavía.', 'Resource exceeds file limit': 'Ese archivo pasa del límite de 512 MB.',
+    'Resource changed since intake': 'Ese archivo cambió desde que lo añadiste: desvincúlalo y añádelo otra vez.', 'Prepared resource changed': 'La copia de este Space cambió: desvincula el archivo y añádelo otra vez.',
+    'Linked or noncanonical resource paths are not supported': 'Ese archivo es un acceso directo o un enlace: elige el archivo original.', 'Space type NOT_SUPPORTED': 'Ese tipo de Space no está disponible en este equipo.',
+    'Control or reconcile active missions before suspending the space': 'Detén o concilia las misiones activas antes de hibernar o archivar.',
     'Stop and release the browser before suspending the space': 'Libera el navegador del Space antes de hibernarlo.',
     'Space revision conflict': 'El Space cambió mientras tanto; vuelve a intentarlo.', 'Archived space cannot be resumed': 'Un Space archivado no se puede reanudar.'};
   const said = e => SAY[e?.message] || e?.message || String(e);
@@ -285,13 +290,79 @@
     close();
     A.notch.openSpaces();
   }
-  async function intake(spaceId, files) {
-    const paths = [...files].map(f => f.path).filter(Boolean);
-    if (!paths.length) { S.message = 'Arrastra archivos desde el Explorador para añadirlos con huella verificada.'; render(); return; }
+  /** Copies them into the Space's own folder: a link to the original is something its Acts cannot read. */
+  async function intake(spaceId, paths) {
+    if (!paths.length) return;
+    const name = S.spaces.find(s => s.space_id === spaceId)?.display_name || 'el Space';
     await perform(async () => {
-      for (const path of paths) await api('POST', base + '/' + spaceId + '/resources', {path});
-      await load();
-    }, plural(paths.length, 'archivo añadido', 'archivos añadidos') + '.');
+      try {
+        for (const path of paths) {
+          const {space, resource} = await api('POST', base + '/' + spaceId + '/resources', {path});
+          if (!resource.prepared) await api('POST', base + '/' + spaceId + '/prepare-resource', {resource_id: resource.resource_id, revision: space.revision});
+        }
+      } finally { await load(); }
+    }, plural(paths.length, 'archivo copiado', 'archivos copiados') + ' en ' + name + '.');
+  }
+  async function pick(spaceId, folder = false) {
+    if (S.busy || previewing || A.designLabPreview) return;
+    try {
+      if (!A.isNative?.()) throw Error('Los archivos se eligen desde AXX en Windows.');
+      await intake(spaceId, await A.nativeInvoke('pick_files', {folder}));
+    } catch (e) { S.message = said(e); render(); }
+  }
+
+  /* AXX's window keeps every Windows drag for its own files (native_drop.rs), so what moves inside the page follows the pointer instead. */
+  let drag = null;
+  function spot(x, y) {
+    const hit = document.elementFromPoint(x, y), node = root?.contains(hit) ? hit : null, tile = node?.closest('.ss-tile');
+    if (tile) return {node: tile, id: tile.dataset.spaceId};
+    const own = S.selected && node?.closest('.ss-desk, .ss-focus');
+    return own ? {node: own.querySelector('.ss-drop') || own, id: S.selected} : null;
+  }
+  function mark(node) {
+    for (const n of root?.querySelectorAll('[data-drop]') || []) if (n !== node) delete n.dataset.drop;
+    if (node) node.dataset.drop = 'true';
+  }
+  function dragStart(ev) {
+    const from = ev.button === 0 && ev.pointerType !== 'touch' && !previewing && !ev.target.closest('.ss-pin, .ss-open') && ev.target.closest('.ss-act, .ss-tile');
+    drag = from ? {from, x: ev.clientX, y: ev.clientY, act: from.dataset.act, space: from.dataset.spaceId, ghost: null} : null;
+  }
+  function dragMove(ev) {
+    if (!drag) return;
+    if (!drag.ghost) {
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return;
+      drag.ghost = el('div', {class: 'ss-ghost', 'aria-hidden': 'true'}, drag.from.querySelector('.ss-face, .ss-act-dot')?.cloneNode(true), el('span', {text: drag.act || drag.from.querySelector('.ss-meta strong')?.textContent || ''}));
+      root.append(drag.ghost); root.dataset.dragging = 'true'; getSelection()?.removeAllRanges();
+    }
+    drag.ghost.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 12}px)`;
+    const view = root.querySelector('.ss-view'), box = view?.getBoundingClientRect();
+    if (box) view.scrollTop += ev.clientY < box.top + 90 ? -14 : ev.clientY > box.bottom - 40 ? 14 : 0;  // the Space he wants may be out of sight
+    const to = spot(ev.clientX, ev.clientY);
+    mark(to?.id !== drag.space && to?.node.matches('.ss-tile') ? to.node : null);
+  }
+  function dragEnd(ev) {
+    const d = drag; drag = null;
+    if (!d?.ghost) return;
+    d.ghost.remove(); delete root.dataset.dragging; mark();
+    // The release of a drag is not a tap on what lies under it.
+    const swallow = e => { e.stopPropagation(); e.preventDefault(); };
+    window.addEventListener('click', swallow, {capture: true, once: true}); setTimeout(() => window.removeEventListener('click', swallow, true));
+    const to = ev.type === 'pointerup' && spot(ev.clientX, ev.clientY);
+    if (!to?.node.matches('.ss-tile') || to.id === d.space) return;
+    if (d.act) return void assign(to.id, d.act);
+    const all = sorted().map(s => s.space_id), ids = all.filter(id => id !== d.space);
+    // Going forward it takes the place after, going back the place before: where he let go.
+    ids.splice(ids.indexOf(to.id) + (all.indexOf(d.space) < all.indexOf(to.id) ? 1 : 0), 0, d.space);
+    try { localStorage.setItem(ORDER_KEY, JSON.stringify(ids)); } catch { S.message = 'No se pudo guardar el orden.'; }
+    render();
+  }
+  window.addEventListener('pointermove', dragMove); window.addEventListener('pointerup', dragEnd); window.addEventListener('pointercancel', dragEnd);
+  const listen = window.__TAURI__?.event?.listen;
+  if (typeof listen === 'function') {
+    const over = ev => S.open && !previewing && ev.payload?.position ? spot(ev.payload.position.x / devicePixelRatio, ev.payload.position.y / devicePixelRatio) : null;
+    for (const name of ['tauri://drag-enter', 'tauri://drag-over']) listen(name, ev => mark(over(ev)?.node)).catch(() => {});
+    listen('tauri://drag-leave', () => mark()).catch(() => {});
+    listen('tauri://drag-drop', ev => { const to = over(ev); mark(); if (to) void intake(to.id, ev.payload.paths || []); }).catch(() => {});
   }
 
   /* Apple Stage Manager Left Rail */
@@ -381,7 +452,6 @@
 
     const grid = el('div', {class: 'ss-grid', role: 'list', 'aria-label': 'Todos los Spaces', dataset: {layout: S.viewMode}});
     const shelf = el('div', {class: 'ss-grid', role: 'list', 'aria-label': 'Spaces archivados'});
-    let dragId = '';
     for (const s of list) {
       const act = actOf(s.owner_act_id), src = thumb(s), running = (s.active_missions || []).length, work = workState(s), pinned = pins().includes(s.space_id);
       const pin = el('button', {type: 'button', class: 'ss-pin', 'aria-pressed': String(pinned), 'aria-label': (pinned ? 'Dejar de fijar ' : 'Fijar ') + (s.display_name || s.owner_act_id),
@@ -397,7 +467,7 @@
           face(s.owner_act_id, 'badge' + s.space_id, 44) || actBadge(s.owner_act_id)]
         : A.actScreens?.mini(s) ? [A.actScreens.mini(s), face(s.owner_act_id, 'badge' + s.space_id, 44) || actBadge(s.owner_act_id)]
         : [glyph(s, act, s.space_id === S.selected)];
-      const tile = el('article', {class: 'ss-tile', role: 'listitem', tabindex: '0', draggable: 'true', 'aria-label': (s.display_name || s.owner_act_id) + ' · ' + WORK[work], title: [s.owner_act_id, roleOf(act), TYPE[s.space_type]].filter(Boolean).join(' · '),
+      const tile = el('article', {class: 'ss-tile', role: 'listitem', tabindex: '0', 'aria-label': (s.display_name || s.owner_act_id) + ' · ' + WORK[work], title: [s.owner_act_id, roleOf(act), TYPE[s.space_type]].filter(Boolean).join(' · '),
         dataset: {spaceId: s.space_id, state: s.lifecycle_state || '', work, pinned: String(pinned), selected: String(s.space_id === S.selected)}}, pin,
         el('div', {class: 'ss-shot'}, shotContent,
           team.length ? el('div', {class: 'ss-members', 'aria-label': 'Equipo'}, team.slice(0, 5).map(m => tinted(el('span', {class: 'ss-chip', title: m}, named(m, 'team' + s.space_id, 22)), m))) : null),
@@ -409,29 +479,13 @@
       tinted(tile, s.owner_act_id);
       tile.addEventListener('click', () => void select(s.space_id, 'desk'));
       tile.addEventListener('keydown', ev => { if (ev.key === 'Enter') void select(s.space_id, 'desk'); else if (ev.key === ' ') { ev.preventDefault(); void select(s.space_id); } });
-      tile.addEventListener('dragstart', ev => { dragId = s.space_id; ev.dataTransfer.setData('text/x-axx-space', s.space_id); ev.dataTransfer.effectAllowed = 'move'; });
-      tile.addEventListener('dragover', ev => { ev.preventDefault(); tile.dataset.drop = 'true'; });
-      tile.addEventListener('dragleave', () => { delete tile.dataset.drop; });
-      tile.addEventListener('drop', ev => {
-        ev.preventDefault(); delete tile.dataset.drop;
-        const actId = ev.dataTransfer.getData('text/x-axx-act'), moved = ev.dataTransfer.getData('text/x-axx-space') || dragId;
-        if (actId) return void assign(s.space_id, actId);
-        if (ev.dataTransfer.files?.length) return void intake(s.space_id, ev.dataTransfer.files);
-        if (moved && moved !== s.space_id) {
-          const ids = sorted().map(x => x.space_id).filter(id => id !== moved);
-          ids.splice(ids.indexOf(s.space_id), 0, moved);
-          try { localStorage.setItem(ORDER_KEY, JSON.stringify(ids)); } catch { S.message = 'No se pudo guardar el orden.'; }
-          render();
-        }
-      });
       (s.lifecycle_state === 'ARCHIVED' ? shelf : grid).append(tile);
     }
     if (!list.length) grid.append(el('p', {class: 'ss-empty', text: q ? 'Ningún Space coincide con tu búsqueda.' : 'Todavía no hay Spaces. Pulsa «Nuevo Space» para empezar.'}));
     const dock = el('div', {class: 'ss-dock', role: 'list', 'aria-label': 'Especialistas: arrástralos a un Space'},
       S.acts.map(a => {
         const id = String(a.agent_id).toUpperCase().replace(/^SYNDICATE-/, '');
-        const chip = tinted(el('button', {type: 'button', class: 'ss-act', role: 'listitem', draggable: 'true', title: roleOf(a) + ' · arrastra a un Space o pulsa para añadir al seleccionado', dataset: {act: id}}, face(id, 'dock', 40) || actBadge(id), el('span', {text: a.name || id})), id);
-        chip.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/x-axx-act', id); ev.dataTransfer.effectAllowed = 'copy'; });
+        const chip = tinted(el('button', {type: 'button', class: 'ss-act', role: 'listitem', title: roleOf(a) + ' · arrastra a un Space o pulsa para añadir al seleccionado', dataset: {act: id}}, face(id, 'dock', 40) || actBadge(id), el('span', {text: a.name || id})), id);
         chip.addEventListener('click', () => { if (S.selected) void assign(S.selected, id); });
         return chip;
       }));
@@ -521,17 +575,34 @@
         el('b', {}, named(n.act, 'node' + n.task_id, 22)), el('span', {text: NODE[n.state] || n.state}),
         n.depends_on.length ? el('small', {text: n.depends_on.map(d => (byId.get(d)?.state === 'done' ? 'tras ' : 'espera a ') + who(d)).join(' · ')}) : null), n.act)))));
   }
+  /** Why it stopped, in the Acts' own words, and the way on. */
+  function again(m) {
+    const s = current(), failed = Object.entries(m.result?.node_results || {}).filter(([, r]) => r?.ok === false && r.error && r.error !== 'cancelled');
+    const act = id => (m.graph || []).find(n => n.task_id === id)?.act, granted = A.actScreens?.granted() || {}, needsTools = failed.some(([, r]) => /Usar herramientas/.test(r.error)) && !granted.tools;
+    const run = extra => () => void perform(async () => {
+      const r = await api('POST', base + '/' + s.space_id + '/run', {instruction: m.instruction, revision: s.revision, provider: 'ollama_cloud', include_browser_context: false, ...granted, ...extra});
+      if (!r.mission?.mission_id) throw Error('No se confirmó la misión.');
+      await load();
+    }, 'Misión iniciada de nuevo.');
+    return [failed.length ? el('p', {class: 'ss-sub', text: failed.slice(0, 3).map(([id, r]) => (act(id) && !String(r.error).startsWith(act(id)) ? act(id) + ': ' : '') + String(WHY[r.error] || r.error).slice(0, 240)).join(' · ')}) : null,
+      s?.lifecycle_state === 'READY' && m.instruction && !s.active_missions?.length ? el('div', {class: 'ss-row'}, btn('Repetir', run({})), needsTools ? btn('Repetir con herramientas', run({tools: true}), 'ss-primary') : null) : null];
+  }
+  const WHY = {DAILY_LIMIT: 'se alcanzó el tope diario de tu conexión', BUSY: 'el modelo estaba ocupado', UPSTREAM_TEMPORARY: 'el proveedor no respondió', NO_PROVIDER_AVAILABLE: 'ningún proveedor disponible: revisa tus conexiones',
+    DEADLINE_EXCEEDED: 'el modelo tardó demasiado', OUTPUT_TRUNCATED: 'la respuesta era demasiado larga', empty_content: 'el modelo respondió vacío', BUDGET_EXCEEDED: 'se agotó el presupuesto de la misión'};
   function flow() {
-    const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED', 'INTERRUPTED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status}));
+    const missions = (S.detail?.missions || []).map(m => ({...m, lane: ['COMPLETED', 'SUCCEEDED'].includes(m.status) ? 'DONE' : ['FAILED', 'CANCELLED', 'INTERRUPTED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA'].includes(m.status) ? 'FAILED' : m.status === 'STARTING' ? 'RUNNING' : m.status})).reverse();  // the newest on top
     const board = el('div', {class: 'ss-board'}, FLOW.map(([lane, title]) => {
       const cards = missions.filter(m => m.lane === lane);
       return el('section', {class: 'ss-lane', 'aria-label': title, dataset: {lane}}, el('h3', {class: 'ss-h', text: title + ' · ' + cards.length}),
         cards.map(m => el('article', {class: 'ss-card', dataset: {status: m.status}},
           el('strong', {text: String(m.instruction || 'Misión').split('\n')[0].slice(0, 120)}),
           el('span', {class: 'ss-sub', text: (m.status === 'RUNNING' && m.control_request === 'pause' ? 'Pausa solicitada' : MISSION[m.status] || m.status) + (m.team_ids?.length ? ' · ' + m.team_ids.join(', ') : '') + (m.artifacts?.length ? ' · ' + plural(m.artifacts.length, 'entregable', 'entregables') : '')}),
-          plan(m.graph),
+          plan(m.graph), A.actScreens?.files(S.selected, m.artifacts),
           m.status === 'RUNNING' ? el('div', {class: 'ss-row'}, [m.control_request === 'pause' ? 'resume' : 'pause', 'cancel'].map(action => btn({pause: 'Pausar', resume: 'Reanudar', cancel: 'Cancelar'}[action],
-            () => void perform(async () => { await api('POST', base + '/' + S.selected + '/run-control', {mission_id: m.mission_id, action}); S.detail = await api('GET', base + '/' + S.selected); })))) : null)));
+            () => void perform(async () => { await api('POST', base + '/' + S.selected + '/run-control', {mission_id: m.mission_id, action}); S.detail = await api('GET', base + '/' + S.selected); })))) : null,
+          m.lane === 'FAILED' ? again(m) : null,
+          m.status === 'UNCERTAIN' ? el('div', {class: 'ss-row'}, btn('Dar por terminada', () => void perform(async () => {
+            await api('POST', base + '/' + S.selected + '/run-control', {request_key: m.request_key, action: 'close'}); await load(); }, 'Cerrada: el Space queda libre y no se repite nada.'))) : null)));
     }));
     return el('section', {class: 'ss-view ss-flow'}, missions.length ? board : el('p', {class: 'ss-empty', text: current() ? 'Este Space aún no tiene misiones. Asigna la primera desde la pestaña «Enfoque».' : 'Elige un Space en Resumen.'}));
   }
@@ -559,13 +630,12 @@
       ? btn('Confirmar archivo', setState('ARCHIVED', 'Space archivado.'), 'ss-danger')
       : btn('Archivar', () => { S.armed = s.space_id; S.message = 'Archivar no se puede deshacer. Pulsa «Confirmar archivo».'; render(); });
     const owner = actOf(s.owner_act_id);
-    const drop = el('div', {class: 'ss-drop', tabindex: '0', text: 'Suelta archivos aquí. Tus originales no se tocan.'});
-    drop.addEventListener('dragover', ev => { ev.preventDefault(); drop.dataset.drop = 'true'; });
-    drop.addEventListener('dragleave', () => { delete drop.dataset.drop; });
-    drop.addEventListener('drop', ev => { ev.preventDefault(); delete drop.dataset.drop; void intake(s.space_id, ev.dataTransfer.files); });
+    const drop = el('div', {class: 'ss-drop'}, el('p', {text: archived ? 'Este Space está archivado.' : 'Suelta archivos aquí o elígelos. Se copian a la carpeta de este Space y sus Acts los leen en las misiones; tus originales no se tocan.'}),
+      el('div', {class: 'ss-row'}, archived ? null : [btn('Elegir archivos…', () => void pick(s.space_id)), btn('Elegir carpeta…', () => void pick(s.space_id, true))],
+        btn('Abrir su carpeta', () => void perform(() => api('POST', base + '/' + s.space_id + '/reveal', {})))));
     const targets = S.spaces.filter(x => x.space_id !== s.space_id && x.lifecycle_state === 'READY');
     const resources = el('ul', {class: 'ss-facts'}, (S.detail?.resources || []).slice(0, 12).map(r => {
-      const name = String(r.path || '').split(/[\\/]/).pop();
+      const name = String(r.original_path || r.path || '').split(/[\\/]/).pop().replace(/^[0-9a-f]{32}-/, '');
       const pick = targets.length && r.resource_id ? el('select', {class: 'ss-pick', 'aria-label': 'Pasar ' + name + ' a otro Space'},
         el('option', {value: '', text: 'Pasar a…'}), targets.map(t => el('option', {value: t.space_id, text: t.display_name || t.owner_act_id}))) : null;
       pick?.addEventListener('change', () => { if (pick.value) void perform(async () => {
@@ -579,7 +649,7 @@
         await api('POST', base + '/' + s.space_id + '/resource-unlink', {resource_id: r.resource_id});
         await load();
       }, name + ' desvinculado (archivo original intacto).')) : null;
-      return el('li', {}, el('span', {text: name, title: 'Huella verificada ' + String(r.sha256 || '').slice(0, 10)}), el('div', {class: 'ss-row'}, pick, unlinkBtn));
+      return el('li', {}, A.actScreens.fileButton(s.space_id, r.path, name), el('div', {class: 'ss-row'}, pick, unlinkBtn));
     }));
 
     const heroCard = el('section', {class: 'ss-panel', dataset: {work: workState(s)}},
@@ -637,7 +707,7 @@
     if (running) strip = el('div', {class: 'ss-desk-strip'}, name, el('div', {class: 'ss-row'}, btn(paused ? 'Reanudar' : 'Pausar', control(paused ? 'resume' : 'pause')), btn('Cancelar misión', control('cancel'), 'ss-danger')));
     else {
       const f = missionForm(s); f.input.rows = 1;
-      strip = el('div', {class: 'ss-desk-strip'}, name, el('div', {class: 'ss-desk-new'}, f.input, f.start),
+      strip = el('div', {class: 'ss-desk-strip'}, name, el('div', {class: 'ss-desk-new'}, f.input, f.start, s.lifecycle_state === 'ARCHIVED' ? null : btn('Añadir archivos…', () => void pick(s.space_id))),
         el('details', {class: 'ss-desk-grants', open: S.showGrants, ontoggle: e => { S.showGrants = e.target.open; }}, el('summary', {class: 'ss-sub', text: 'Lo que pueden usar'}), f.grants));
     }
     deskView.firstChild.replaceWith(strip);
@@ -722,7 +792,7 @@
   let lastViewRendered = '';
   // A refresh nobody asked for must not close a list the owner has open.
   // Nor, between his press and his release, replace what he is pressing: the click would be lost.
-  const picking = () => !!root && (!!root.querySelector(':active') || CSS.supports('selector(select:open)') && !!root.querySelector('select:open'));
+  const picking = () => !!root && (!!drag?.ghost || !!root.querySelector(':active') || CSS.supports('selector(select:open)') && !!root.querySelector('select:open'));
   let noteTimer = 0, lastNote = '';
   function render() {
     if (!root || (!S.open && !previewing)) return;
@@ -809,7 +879,10 @@
     ensureStylesheet();
     if (!root) {
       root = el('div', {id: 'axx-spaces-studio', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Spaces', hidden: true});
+      root.addEventListener('pointerdown', dragStart);
+      root.addEventListener('dragstart', ev => ev.preventDefault());  // a picture dragged by Windows would end the pointer's own drag
       root.addEventListener('keydown', ev => {
+        if (ev.key === 'Escape' && drag?.ghost) { ev.stopPropagation(); dragEnd(ev); return; }
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
           ev.preventDefault(); ev.stopPropagation();
           openPalette(); return;
@@ -872,7 +945,7 @@
       else root.replaceChildren();
     };
   }
-  A.spacesStudio = {facts: {WORK, MOOD, workState, roleOf}, open, focusByQuery, close, preview, get state() { return S; }, render, refreshDelay};
+  A.spacesStudio = {facts: {WORK, MOOD, workState, roleOf, said}, open, focusByQuery, close, preview, get state() { return S; }, render, refreshDelay};
   if (Array.isArray(A.FEATURES) && !A.FEATURES.some(feature => feature.id === 'spaces')) {
     A.FEATURES.push({id: 'spaces', family: 'actions', title: 'Spaces', view: 'spaces',
       description: 'Entornos de trabajo, equipos y misiones. Resumen, actividad y controles del entorno real.',

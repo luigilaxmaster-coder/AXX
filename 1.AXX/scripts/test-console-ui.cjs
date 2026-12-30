@@ -47,6 +47,8 @@ async function desktop(page,width,theme){
  await win('FORGE').getByRole('button',{name:'Tomar control'}).click();const con=win('Consola');await con.getByRole('textbox',{name:'Comando'}).fill('echo hecho a mano');await con.getByRole('textbox',{name:'Comando'}).press('Enter');
  await con.getByText('hecho a mano',{exact:true}).last().waitFor();assert.match(await con.locator('.axx-con-where').getAttribute('title'),/Mis cosas ñ$/);
  await page.screenshot({path:path.join(out,`desk-held-${theme}-${width}.png`)});
+ // Also on his laptop screen the line to type in is whole inside its window.
+ if(width>=720){await page.setViewportSize({width:1536,height:816});await page.waitForTimeout(300);const w=await con.boundingBox(),f=await con.locator('.axx-con-form').boundingBox();await page.screenshot({path:path.join(out,`desk-laptop-${theme}.png`)});assert.ok(f.y+f.height<=w.y+w.height,`the command line is cut: ${f.y+f.height} > ${w.y+w.height}`);const v=await win('FORGE').boundingBox(),g=await win('FORGE').getByRole('button',{name:'Devolver a FORGE'}).boundingBox();assert.ok(g.y+g.height<=v.y+v.height,'the button to give the work back is cut');await page.setViewportSize({width,height:900});}
  if(width>=720)await page.getByRole('button',{name:'Minimizar la ventana de Consola'}).click();
  await say.fill('Sigue tú');await win('FORGE').getByRole('button',{name:'Devolver a FORGE'}).click();await win('FORGE').getByRole('button',{name:'Tomar control'}).waitFor();
  assert.deepEqual((await posts()).filter(x=>x[0]==='run-direct').at(-1),['run-direct',{mission_id:'m1',act_id:'FORGE',action:'give',text:'Sigue tú'}]);
@@ -118,6 +120,11 @@ async function desktop(page,width,theme){
   // Leaving and coming back finds the same consoles, with what they said.
   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'orbit',size:'expanded'}));await tile.waitFor();await tile.click();await log.getByText('fila 3').waitFor();
   await con.getByRole('button',{name:'Cerrar esta consola'}).click();await log.getByText('ñandú y café').first().waitFor();await con.getByRole('button',{name:'Cerrar esta consola'}).click();
+  // With something going on (on his PC there always is) the home still leads to it, in sight without scrolling.
+  await page.evaluate(()=>{Axx.sentinel.snapshot=()=>({grant_id:'g1',state:'READY',observation_count:1});return Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'orbit',size:'expanded'});});
+  await page.locator('.notch-body').getByText('Esperando primera observación').waitFor();const pill=page.locator('.notch-mini-pill[data-mod="console"]');await pill.waitFor();await page.waitForTimeout(400);await page.screenshot({path:path.join(out,`home-busy-${theme}-${width}.png`)});
+  assert.equal(await page.locator('.notch-body').evaluate((b,p)=>{const x=b.getBoundingClientRect(),y=b.querySelector(p).getBoundingClientRect();return y.top>=x.top&&y.bottom<=x.bottom&&b.querySelector('.notch-mini-strip').scrollWidth<=b.clientWidth;},'.notch-mini-pill[data-mod="console"]'),true);
+  await pill.click();await con.waitFor();
   await desktop(page,width,theme);
   assert.deepEqual(errors,[]);await page.close();
  }console.log('PASS console ui');}

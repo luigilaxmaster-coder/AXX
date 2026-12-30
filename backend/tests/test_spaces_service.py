@@ -339,3 +339,84 @@ def test_the_screen_of_each_act_is_its_real_work(tmp_path):
     assert len({a['act_id']: a for a in service.screens(sid)['screens'][0]['acts']}['FORGE']['screen']['text']) == 4400
     service.close()
     leases.close()
+
+
+def _space(tmp_path, missions=None):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    if missions:
+        service.bind_missions(missions)
+    return service, leases, service.listing()['spaces'][0]
+
+
+def test_a_file_of_the_space_opens_and_nothing_else_does(tmp_path, monkeypatch):
+    service, leases, space = _space(tmp_path)
+    sid, root = space['space_id'], Path(space['workspace_root'])
+    (root / 'artifacts').mkdir(); (root / 'artifacts' / 'nota.md').write_text('# Hola', encoding='utf-8')
+    (root / 'foto.png').write_bytes(b'\x89PNG' + b'0' * 300_000)  # larger than the small preview of an intake
+    (root / 'peli.mp4').write_bytes(b'\0' * 50)
+    (tmp_path / 'secreto.txt').write_text('privado')
+    assert service.open_file(sid, 'artifacts/nota.md')['text'] == '# Hola'
+    assert service.open_file(sid, 'foto.png')['mime'] == 'image/png'
+    assert service.open_file(sid, 'peli.mp4')['kind'] == 'metadata'
+    own = tmp_path / 'mis notas.txt'; own.write_text('mango')
+    space, resource = service.intake(sid, str(own))
+    assert service.open_file(sid, str(own))['text'] == 'mango'  # linked by the owner
+    _, prepared = service.prepare_resource(sid, dict(resource_id=resource['resource_id'], revision=space['revision']))
+    assert service.open_file(sid, prepared['path'])['name'] == 'mis notas.txt'
+    for name in ('../../secreto.txt', str(tmp_path / 'secreto.txt'), 'falta.md', '', None):
+        with pytest.raises(ValueError):
+            service.open_file(sid, name)
+    ran = []
+    monkeypatch.setattr('backend.workspaces.spaces.subprocess.Popen', ran.append)
+    service.reveal_file(sid, 'artifacts/nota.md'); service.reveal_file(sid)
+    assert ran == [f'explorer.exe /select,"{root / "artifacts" / "nota.md"}"', ['explorer.exe', str(root)]]
+    with pytest.raises(ValueError):
+        service.reveal_file(sid, str(tmp_path / 'secreto.txt'))
+    service.close(); leases.close()
+
+
+def test_a_mission_is_told_the_owners_files_and_shows_only_what_he_wrote(tmp_path):
+    class Missions:
+        _space_policies = {'m': {'tools': True}}
+        _mission_controls = {}
+        said = []
+        def start_mission(self, **kwargs):
+            self.instruction = kwargs['instruction']; return {'mission_id': 'm'}
+        def get_mission(self, mid):
+            return {'mission_id': 'm', 'status': 'running', 'instruction': self.instruction, 'artifacts': {}, 'events': [],
+                    'task_graph': {'nodes': [{'task_id': 'a', 'act': 'ATLAS', 'goal': 'x', 'depends_on': []}]}}
+        def correct_mission(self, mid, text): return {}
+        def direct_act(self, mid, act, action, text=''): self.said.append((act, action, text))
+    missions = Missions()
+    service, leases, space = _space(tmp_path, missions)
+    service._mission_graph = lambda mission: [{'task_id': 'a', 'act': 'ATLAS', 'state': 'running'}, {'task_id': 'b', 'act': 'MUSE', 'state': 'waiting'}]
+    sid = space['space_id']; own = tmp_path / 'mis notas.txt'; own.write_text('mango')
+    space, resource = service.intake(sid, str(own))
+    space, prepared = service.prepare_resource(sid, dict(resource_id=resource['resource_id'], revision=space['revision']))
+    service.run(sid, {'instruction': 'Resume\nmis notas', 'revision': space['revision']})
+    assert missions.instruction.endswith(Path(prepared['path']).name) and str(tmp_path) not in missions.instruction
+    assert service.detail(sid)['missions'][0]['instruction'] == 'Resume\nmis notas'
+    service.correct_run(sid, {'mission_id': 'm', 'instruction': 'en verso'})
+    assert missions.said == [('ATLAS', 'tell', 'en verso')]  # who works now hears it now
+    service.close(); leases.close()
+
+
+def test_the_owner_frees_a_space_from_a_mission_nobody_can_confirm(tmp_path):
+    class Missions:
+        _mission_controls = {}
+        def start_mission(self, **_): raise RuntimeError('cortado')
+    service, leases, space = _space(tmp_path, Missions())
+    sid = space['space_id']
+    with pytest.raises(RuntimeError):
+        service.run(sid, {'instruction': 'a', 'revision': space['revision']})
+    run = service.detail(sid)['missions'][0]; assert run['status'] == 'UNCERTAIN'
+    with pytest.raises(ValueError, match='reconciliation'):
+        service.run(sid, {'instruction': 'b', 'revision': service._get(sid)['revision']})
+    service.control_run(sid, {'request_key': run['request_key'], 'action': 'close'})
+    assert service.detail(sid)['missions'][0]['status'] == 'INTERRUPTED'
+    assert service.lifecycle(sid, {'state': 'SUSPENDED', 'revision': service._get(sid)['revision']})['lifecycle_state'] == 'SUSPENDED'
+    with pytest.raises(ValueError):
+        service.control_run(sid, {'request_key': run['request_key'], 'action': 'close'})
+    service.close(); leases.close()

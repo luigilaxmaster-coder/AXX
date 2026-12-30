@@ -18,13 +18,16 @@
 :is(.axx-win-state, .axx-desk-task)[data-state="failed"]::before, .axx-desk-task[data-ask="true"]::before { background: var(--warning, #e0a33e); }
 .axx-win-head button { display: grid; place-items: center; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
 .axx-win-head button:hover, .axx-desk-task:hover { background: color-mix(in srgb, var(--ink, #f3f4f6) 10%, transparent); }
-.axx-win-body { min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+.axx-win-body { min-height: 0; overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
 .axx-win-goal { flex: none; margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ss-muted); font-size: 12px; }
 .axx-win-rest { margin: auto; max-width: 30ch; text-align: center; color: var(--ss-muted); font-size: 13px; }
 .axx-win .axx-screen[data-big="true"] { flex: 3 1 90px; height: auto; min-height: 70px; border-radius: 12px; }
 .axx-win .axx-screen[data-big="true"] .axx-screen-bar { padding: 5px 10px; }
 .axx-win-steps { flex: 1 2 72px; min-height: 34px; overflow: auto; scrollbar-width: thin; }
 .axx-win .axx-hand { flex: none; }
+.axx-win .axx-hand-form input { flex-basis: 90px; }
+/* On a small screen the window is short: the output gives way, never the line where he types. */
+.axx-win :is(.axx-con-log, .axx-con-pick) { min-height: 40px; }
 .axx-win-grip { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, color-mix(in srgb, var(--ink, #f3f4f6) 34%, transparent) 55% 62%, transparent 62% 74%, color-mix(in srgb, var(--ink, #f3f4f6) 34%, transparent) 74% 81%, transparent 81%); }
 .axx-win[data-max="true"] .axx-win-grip { display: none; }
 .axx-desk-bar { display: flex; align-items: center; gap: 4px; padding: 5px; overflow-x: auto; scrollbar-width: none; border-radius: 16px; background: var(--ss-card); box-shadow: 0 0 0 1px var(--ss-hair); }

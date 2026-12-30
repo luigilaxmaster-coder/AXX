@@ -29,6 +29,7 @@ mod dictation;
 mod dictation_audio;
 #[cfg(windows)]
 mod native_drop;
+mod file_picker;
 mod dictation_shortcut;
 
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
@@ -1612,6 +1613,7 @@ pub fn run() {
             dictation::dictation_control,
             dictation_shortcut::dictation_shortcut,
             native_status,
+            file_picker::pick_files,
             system_media::system_media_status,
             system_media::system_media_control,
             capture::capture_select,

@@ -13,6 +13,8 @@ def test_named_files_are_read_only_inside_the_workspace(tmp_path):
     goal = 'Resume notas.txt, ../secreto.txt, grande.txt y falta.md'
     assert AutonomousMissionEngine._named_workspace_files(goal, ws) == [('notas.txt', 'recuperar Chat y Magic Pen')]
     assert AutonomousMissionEngine._named_workspace_files(goal, None) == []
+    (ws / 'lista larga.txt').write_text('mango', encoding='utf-8')
+    assert AutonomousMissionEngine._named_workspace_files('Archivos: lista larga.txt', ws) == [('lista larga.txt', 'mango')]
 
 
 def test_archive_without_upstream_work_answers_the_task(tmp_path):

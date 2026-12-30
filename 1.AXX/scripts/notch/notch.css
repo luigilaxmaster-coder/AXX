@@ -532,8 +532,9 @@ body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric
 .notch-hero-pedestal {
   position: absolute;
   right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0;
+  bottom: 0;
+  margin-block: auto;  /* not a transform: reduced motion clears those */
   width: 60px;
   height: 60px;
   border-radius: 16px;
@@ -698,6 +699,7 @@ body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric
   padding: 6px 0 0; border-top: 1px solid var(--notch-divider);
   background: transparent; border-radius: 0;
 }
+.notch-mini-strip[data-busy] { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px; padding: 0; border: 0; flex: none; }
 .notch-mini-pill {
   min-width: 0;
   display: inline-flex;
