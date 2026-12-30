@@ -1702,6 +1702,7 @@
         } else setState('preparing', 'Necesito tu autorización. No hice nada todavía.');
         break;
       case 'permission_answered':
+        if (event.plan_id && S.ask && event.plan_id !== S.ask.plan_id) break;  // about an older question
         S.ask = null;
         setDetail(event.expired ? 'Esa pregunta ya no está abierta. Dímelo otra vez.' : '');
         break;

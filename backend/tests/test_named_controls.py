@@ -91,6 +91,11 @@ class PressTests(unittest.TestCase):
         _, lease = self.press({**BUTTON, 'patterns': []}, observed(BUTTON, tree='after'))
         self.assertEqual([kind for kind, _ in lease.sent], ['check', 'move_absolute', 'events', 'events'])
 
+    def test_a_button_beyond_the_edge_of_the_screen_is_told_in_plain_words_and_nothing_is_sent(self):
+        seen = observed(BUTTON); seen['observation']['monitors'] = [{'x': 0, 'y': 0, 'width': 800, 'height': 15}]
+        with self.assertRaisesRegex(ValueError, 'fuera de la pantalla'):
+            self.press(BUTTON, seen, before=seen)
+
     def test_each_kind_of_control_uses_its_own_pattern(self):
         everything = ['Invoke', 'Toggle', 'ExpandCollapse', 'SelectionItem', 'Value']
         for kind, pattern in (('Button', 'Invoke'), ('Hyperlink', 'Invoke'), ('CheckBox', 'Toggle'), ('TabItem', 'SelectionItem'), ('ListItem', 'SelectionItem'), ('Edit', None)):

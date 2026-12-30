@@ -313,9 +313,10 @@ def execute_action(inputs, control):
     action = inputs['action']
     points = [(inputs['x'], inputs['y'])] if 'x' in inputs else []
     if action == 'drag': points.append((inputs['to_x'], inputs['to_y']))
-    if any(not _inside(point, target['observation']['window_bounds']) or
-           not any(_inside(point, monitor) for monitor in target['observation']['monitors']) for point in points):
+    if any(not _inside(point, target['observation']['window_bounds']) for point in points):
         raise ValueError('El gesto sale del destino observado; requiere otra tarea con ambos destinos')
+    if any(not any(_inside(point, monitor) for monitor in target['observation']['monitors']) for point in points):
+        raise ValueError('Eso queda fuera de la pantalla. Mueve la ventana hasta que se vea y te lo pulso.')
     row = None
     if 'control_id' in inputs:
         row = next((c for c in target.get('controls') or [] if c.get('control_id') == inputs['control_id']), None)

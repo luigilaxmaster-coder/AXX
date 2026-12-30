@@ -4157,6 +4157,10 @@ class LiveService:
         if (utterance.get('first_voice_at') or now) < ask['at']:
             # He was already talking when AXX asked: these words are not the answer.
             return False
+        if now > ask['until']:
+            # A question from a while ago answers nothing, and «sigue» is again about what was going on.
+            self._drop_ask(session, expired=bool(proto.yes_and(text)) or proto.yes_or_no(text, ask['clause'], ask['label']) is not None)
+            return False
         native = str(utterance['id']).startswith('native-')
         if native and ask['from_model'] and not ask.get('heard') and not proto.stop_lead(text) and now - ask['at'] < 4 and (
                 now - ask['at'] < 1 or proto.yes_or_no(text) is None):
@@ -4166,15 +4170,13 @@ class LiveService:
         more = proto.yes_and(text)
         answer = True if more else proto.yes_or_no(text, ask['clause'], ask['label'])
         if answer is None:
-            if not proto.GO_ON.fullmatch(proto.plain(text)) and proto.classify_speech(text)['reason'] != 'backchannel':
+            if now > ask['at'] + 34 or not proto.GO_ON.fullmatch(proto.plain(text)) and proto.classify_speech(text)['reason'] != 'backchannel':
                 self._drop_ask(session)
             elif not native and not session.tts_active:
+                ask['until'] = min(now + 30, ask['at'] + 40)  # asked again: time to answer, but less than a task waits (45 s)
                 self._speak(session, '¿Sí o no?', kind='permission')
                 self._resume_listening(session, 'waiting_for_yes')
                 return True
-            return False
-        if now > ask['until']:
-            self._drop_ask(session, expired=True)
             return False
         session.awaiting_yes = None
         ask['answer'] = answer

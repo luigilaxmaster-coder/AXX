@@ -266,6 +266,40 @@ class SpeedAndSafetyTests(unittest.TestCase):
             self.assertEqual(world.done, ['hotkey:Control+W', 'open:Word'])
             gone = [data for kind, data in seen if kind == 'permission_answered' and data.get('dropped')]
             self.assertEqual([data['plan_id'] for data in gone], [asked])
+            # Nobody answered in time: «sigue» is about the conversation again, and a late «sí» does nothing.
+            world.done.clear()
+            for late in ('sigue', 'sí'):
+                world.live.handle_text(sid, 'cierra la pestaña')
+                world.live.clock.t += 31
+                with patch.object(world.live, '_speak') as spoken:
+                    world.live.handle_text(sid, late)
+                self.assertNotIn('¿Sí o no?', str(spoken.call_args_list))
+                self.assertIsNone(session.awaiting_yes)
+            self.assertEqual(world.done, [])
+            # Asked again near the end: there is still time to answer.
+            world.live.handle_text(sid, 'cierra la pestaña')
+            world.live.clock.t += 28
+            session.tts_active = False
+            world.live.handle_text(sid, 'Sí. Sigue.')
+            world.live.clock.t += 5
+            session.tts_active = False
+            world.live.handle_text(sid, '¡Sí!')
+            self.assertEqual(world.done, ['hotkey:Control+W'])
+            # No time left to answer a second «¿Sí o no?»: it is dropped instead of asked.
+            world.done.clear()
+            for wait, text in ((0, 'cierra la pestaña'), (28, 'sigue'), (9, 'sigue')):
+                world.live.clock.t += wait
+                session.tts_active = False
+                world.live.handle_text(sid, text)
+            self.assertIsNone(session.awaiting_yes)
+            world.live.handle_text(sid, 'cierra la pestaña')
+            session.tts_active = False
+            world.live.handle_text(sid, '¡Sí, y abre Word!')
+            self.assertEqual(world.done, ['hotkey:Control+W', 'open:Word'])
+        for text, answer in (('Sí, eso.', True), ('Sí, hazlo.', True), ('Eso.', None), ('Sí, eso no.', None), ('No, eso no.', False),
+                             ('Si eso...', None), ('Si eso', None), ('Ya, si eso.', None), ('Sí, eso...', None), ('Sí eso', None)):
+            with self.subTest(text=text):
+                self.assertIs(proto.yes_or_no(text, 'pulsa el cinco', 'Cinco'), answer)
 
     def test_model_questions_come_one_at_a_time_and_survive_the_late_transcript(self):
         with World() as world:

@@ -529,6 +529,8 @@ _STOP = r'(?:(?:ya\s+)?(?:para(?:te)?|p[aá]rate|det[eé]nte|det[eé]n|stop|bast
 _STOP_LEAD = re.compile(rf'[\s¡]*(?:(?:no|axx|oye)[\s,]+)*({_STOP})(?:\s+ya)?(?:[\s,.!]+(?:{_STOP}|ya)\b)*(?:\s*[,.;!]+\s*(?:y\s+)?|\s+y\s+|\s*$)', re.I)
 _YES_WORD = r'(?:si|sip|dale|ok|okey|okay|haz(?:lo|la)|hagal[oa]|claro(?:\s+que\s+si)?|adelante|confirmo|correcto|exacto|vale|por\s+supuesto|de\s+una|(?:es)?ta\s+bien|(?:asi|eso)\s+mismo)'
 _YES_RE = re.compile(rf'(?:(?:por\s+favor|porfa|ya|axx|pues)[\s,.!]+)*{_YES_WORD}(?:[\s,.!]+(?:{_YES_WORD}|por\s+favor|porfa|ya|axx|gracias|pues|senor(?:a|ita)?))*[\s,.!]*')
+# «Sí, hazlo» is often heard as «Sí, eso». Only so written: «si eso…» and «ya, si eso» put it off.
+_YES_THAT = re.compile(r'¡?\s*sí[,.]\s*eso\s*[.!]?', re.I)
 _YES_LEAD = re.compile(rf'{_YES_WORD}(?:[\s,.!]+{_YES_WORD})*[\s,.!]+')
 _NO_RE = re.compile(r'(?:no|nop|mejor\s+no|dejalo|cancela(?:lo)?|nada)(?:[\s,.!]+(?:no|gracias|lo\s+hagas|asi|dejalo|nada|eso|mejor|axx))*[\s,.!]*')
 _TOOK_BACK = re.compile(r'(?:,\s*|(?<=\w)\s+)(?:(?:ay|ah|oh)\s+)?(?:no|perd[oó]n|digo|mentira|me\s+equivoqu[eé])(?:[\s,]+(?:no|perd[oó]n|digo|mejor|espera(?:te)?|mentira))*[\s,.]*$', re.I)
@@ -554,13 +556,13 @@ def stop_lead(text: Any) -> dict[str, Any] | None:
 
 
 # «Sigue. Dale.» is how a short «sí, dale» can be heard: after a question it is asked again, never taken as a yes.
-GO_ON = re.compile(r'[\s,.!]*(?:(?:sigue|continua|dale|adelante)[\s,.!]*)+')
+GO_ON = re.compile(r'[\s,.!¡]*(?:(?:si|ok|okey|okay|vale)[\s,.!¡]+)*(?:(?:sigue|continua|dale|adelante)[\s,.!¡]*)+')
 
 
 def yes_or_no(text: Any, clause: str = '', label: str = '') -> bool | None:
     """The answer to «¿Cierro la pestaña?»: also «sí, ciérrala», «sí, ciérrame esa» or «sí, cierra la pestaña»."""
-    low = plain(_clean_text(text))
-    if _YES_RE.fullmatch(low):
+    low = plain(_clean_text(text)).replace('¡', '').strip()
+    if _YES_RE.fullmatch(low) or _YES_THAT.fullmatch(_clean_text(text)):
         return True
     if _NO_RE.fullmatch(low):
         return False
@@ -575,7 +577,7 @@ def yes_or_no(text: Any, clause: str = '', label: str = '') -> bool | None:
 
 def yes_and(text: Any) -> str:
     """«sí y abre Word»: the yes, and what comes after it."""
-    raw = _clean_text(text)
+    raw = _clean_text(text).lstrip('¡ ')
     lead = _YES_LEAD.match(plain(raw))
     rest = re.match(r'(?:y|e)\s+(?:luego\s+|despu[eé]s\s+|tambi[eé]n\s+)*(?=' + _CLAUSE_VERB + r'\b)', raw[lead.end():], re.I) if lead else None
     return raw[lead.end() + rest.end():] if rest else ''

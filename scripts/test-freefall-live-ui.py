@@ -219,6 +219,7 @@ def check_main(page, base):
     # A question the service dropped takes its buttons with it.
     asked = page.evaluate("""() => { const ws = window.__fflTest.socket, S = Axx.freefallLive._state;
       ws.emit({type:'action_awaiting_permission', plan_id:'q1', say_yes:true, question:'¿Le doy a Cinco?'}); const before = !!S.ask;
+      ws.emit({type:'permission_answered', approved:false, expired:true, plan_id:'q0'}); if (!S.ask) return ['older'];
       ws.emit({type:'permission_answered', approved:false, dropped:true, plan_id:'q1'}); return [before, !!S.ask]; }""")
     assert asked == [True, False], asked
     noise = page.evaluate("""() => { const ws = window.__fflTest.socket, local = Axx.freefallLive._state.local, before = local.noise;
