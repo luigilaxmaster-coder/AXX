@@ -439,10 +439,11 @@ class ActWorkTests(unittest.TestCase):
     def test_only_clear_sentences_give_work_to_an_act(self):
         for said, asked in (('crea una misión para organizar mis fotos y escribir un resumen', ('', 'organizar mis fotos y escribir un resumen')),
                             ('dile a Forge que revise el informe de ventas', ('Forge', 'revise el informe de ventas')),
+                            ('Dilla forje que escriba tres datos de la luna en un archivo.', ('forje', 'escriba tres datos de la luna en un archivo')),
                             ('pon a Forge a revisar el informe', ('Forge', 'revisar el informe')),
                             ('que Forge prepare la presentación', ('Forge', 'prepare la presentación'))):
             with self.subTest(said=said):
-                world = self.world()
+                world = self.world(active=('Forge', 'forje'))  # the real starter matches by sound: see start_act('forje') below
                 world.tell(said)
                 self.assertEqual(self.started, [asked])
                 self.assertTrue(world.replies()[0].startswith('Misión en marcha'), world.replies())
@@ -513,7 +514,7 @@ class ActWorkTests(unittest.TestCase):
                 self.assertIsNone(hands.start_act('Inventado', 'revise todo'))
                 self.assertIsNone(hands.start_act('Atlas', 'revise todo'))
                 self.assertEqual(pilot.list_missions(), [])
-                started = hands.start_act('forge', 'revise el informe')
+                started = hands.start_act('forje', 'revise el informe')
                 mission = pilot.list_missions()[0]
                 self.assertEqual((mission['objective'], mission['budget_usd'], started['act'], started['state']()), ('Forge: revise el informe', 1.5, 'Forge', 'pending'))
                 pilot.cancel_mission(mission['mission_id'])

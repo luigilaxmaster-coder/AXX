@@ -43,6 +43,15 @@
         instructions: 'MODO VOZ: Conversa con naturalidad como una persona cercana y fluida en el idioma del usuario. Empieza por una respuesta útil y directa, usando de una a tres frases bien conectadas y fáciles de escuchar; amplía solo si la petición lo necesita. Usa ritmo conversacional humano, conectores hablados naturales y matices expresivos en el vocabulario, la cadencia y los remates sin alterar los hechos. No escribas emojis, listas, viñetas, asteriscos, comillas decorativas, Markdown, URLs, código ni identificadores técnicos salvo que te los pidan. Evita frases mecánicas sobre tu inactividad entre mensajes, saludos repetidos, coletillas, anunciar que estás pensando y preguntas de cierre automáticas. No afirmes emociones reales ni acciones sin un recibo del ejecutor. Si te corrigen, incorpora la corrección sin repetir la equivocación. ',
         // Last thing the model reads on a LIVE turn: without it a misheard order got «ya lo hice» 5 times out of 24; with it, none.
         nothingDone: '(Aviso de AXX, no lo menciones: hasta ahora no se ha ejecutado ninguna acción en este turno. La frase viene de un micrófono y puede estar mal oída. Si es una pregunta o charla, contéstala normal. Si es una orden clara, hazla con tus herramientas y no repitas la que ya hiciste en esta conversación. Solo di que algo está hecho, abierto o cambiado si una herramienta de este turno lo confirmó. Si no la entiendes bien o no tienes herramienta para ella, di en pocas palabras qué entendiste y pide que te la repita.)',
+        // Some models say «ya lo guardé» in spite of that note, and LIVE read it aloud with nothing done. Without a tool receipt it is not said.
+        claimsDone(text) {
+            const said = String(text || '').toLowerCase().normalize('NFD').replace(/n\u0303/g, 'ñ').replace(/[\u0300\u0302-\u036f]/g, '');
+            return /(?<![\p{L}\u0301])(?:(?:ya )?(?:te |se )?l[aeo]s? (?:hice|tengo listo|tengo hecho)|ya (?:te )?l[aeo]s? tengo|ya quedo\u0301|(?:ya|todo) (?:quedo\u0301 |esta\u0301 )(?:(?:hech|list|guardad|abiert|cerrad|cread|enviad|puest)[ao]s?)|(?:abri\u0301|cerre\u0301|guarde\u0301|cree\u0301|envie\u0301|mande\u0301|borre\u0301|elimine\u0301|movi\u0301|instale\u0301|descargue\u0301|apague\u0301|encendi\u0301|prendi\u0301|subi\u0301|baje\u0301|configure\u0301|agende\u0301|anote\u0301|programe\u0301|active\u0301|desactive\u0301|copie\u0301|pegue\u0301|reproduje|pause\u0301|escribi\u0301)(?![\p{L}\u0301])|(?:solte\u0301|meti\u0301|deje\u0301|puse|tire\u0301|prepare\u0301|arme\u0301|hice)(?![\p{L}\u0301])[^.!?]{0,60}\b(?:archivo|carpeta|documento|escritorio|nota|recordatorio|alarma|correo))/u.test(said);
+        },
+        nothingDoneReply(heard) {
+            const said = String(heard || '').replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, '');
+            return 'Todavía no he hecho nada.' + (said && said.length <= 90 ? ' Entendí: «' + said + '».' : '') + ' Dímelo otra vez, con otras palabras.';
+        },
         phraseLength(text, final = false, first = false) {
             const limit = 180;
             for (const match of text.matchAll(/[.!?:](?=\s|$)/g)) {

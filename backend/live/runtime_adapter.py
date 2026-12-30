@@ -32,7 +32,7 @@ _PLACE = re.compile(r'(?:pon|ponme|mueve|pasa|manda|lleva|tira|coloca|deja)\s+(?
 
 from backend import simplicity
 from backend.actions.desktop import APPS, plain
-from backend.live.protocol import _ASKS, WRITE_FOR_ME, money_word
+from backend.live.protocol import _ASKS, WRITE_FOR_ME, money_word, name_sound
 
 
 # Names of boxes and buttons that hold secrets: their values are never read out and AXX never writes there.
@@ -403,7 +403,7 @@ class LiveActionRuntime:
             return None
         # Only an Act whose name the team picker knows ends up in the mission's team.
         name = act and next((row['name'] for row in runtime.registry.list_profiles(include_disabled=False)
-                             if plain(row['name']) == plain(act) and row['name'].upper() in ACTS and not row.get('draining')), None)
+                             if name_sound(row['name']) == name_sound(act) and row['name'].upper() in ACTS and not row.get('draining')), None)
         if name is None:
             return None
         mission_id = 'mission-' + uuid.uuid4().hex[:12]

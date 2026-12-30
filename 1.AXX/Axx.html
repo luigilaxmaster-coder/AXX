@@ -7929,9 +7929,12 @@ var Axx;
                     reader.play();
                 } else reader.prefetchNativeNext?.();
             };
+            // A question («¿ya lo guardaste?») is answered as it comes; an order said to be done waits for its receipt.
+            const unproven = value => Boolean(liveRoute) && !/[¿?]/.test(raw) && Axx.voiceConversation.claimsDone(value);
             const receiveSpeech = (value, final = false) => {
                 if (value && Axx.stopLoadingAudio) Axx.stopLoadingAudio();
                 if (!liveSpeech.enabled || typeof value !== 'string') return;
+                if (!final && unproven(value)) return;
                 // He started talking again: the voice does not begin over him; the next piece of text tries once more.
                 if (!final && !liveSpeech.started && Axx.freefallLive?.ownerSpeaking) return;
                 // A tool result replaces what was written before it: say the new text, never the old one twice.
@@ -7991,6 +7994,7 @@ var Axx;
                     this.streamElement.textContent = response.text; receiveSpeech(text); this.sayStatus('Recibiendo respuesta de ' + effectiveModel + '…'); this.scrollChat(); });
                 if (ctrl.signal.aborted)
                     throw new DOMException('Solicitud cancelada', 'AbortError');
+                if (!result.toolReceipt && unproven(result.text)) result.text = Axx.voiceConversation.nothingDoneReply(raw);
                 response.text = result.text;
                 if (result.toolReceipt?.operation_id && Axx.commandLibrary
                         && result.toolReceipt.conversation_id === Axx.chatWorkspace?.active?.id) {

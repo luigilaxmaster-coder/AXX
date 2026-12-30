@@ -729,8 +729,15 @@ _CORRECTION_COMMAND_RE = re.compile(
 _ASKED_OF = (r'(?:(?:me|nos|l[aeo]s?)\s+)?(?:revise|prepare|busque|haga|investigue|escriba|organice|ordene|analice|resuma|compare|redacte|corrija|arregle|'
              r'traduzca|calcule|verifique|compruebe|termine|empiece|planifique|dise[nñ]e|arme|junte|recopile|lea|encuentre|aver[ií]g[uü]e|programe|pruebe|mejore|actualice|estudie)\b.*')
 _WISH_FOR_ACT = re.compile(r'que\s+(?P<wished>\w{2,40})\s+(?P<wish>' + _ASKED_OF + ')', re.I | re.S)
-_ACT_ORDER = re.compile(r'cr[eé]a(?:me)?\s+una\s+(?:nueva\s+)?misi[oó]n\s+para\s+(?P<goal>.+)|dile\s+a\s+(?P<told>[^,.]{2,40}?)\s+que\s+(?P<asked>' + _ASKED_OF +
+_ACT_ORDER = re.compile(r'cr[eé]a(?:me)?\s+una\s+(?:nueva\s+)?misi[oó]n\s+para\s+(?P<goal>.+)|di(?:le|la|lla)\s+(?:a\s+)?(?P<told>[^,.]{2,40}?)\s+que\s+(?P<asked>' + _ASKED_OF +
                         r')|pon\s+a\s+(?P<put>[^,.]{2,40}?)\s+a\s+(?P<doing>\w+[aei]r(?:l[aeo]s?|me|nos)?\b.*)|' + _WISH_FOR_ACT.pattern, re.I | re.S)
+
+
+def name_sound(name: Any) -> str:
+    """How a name sounds in Spanish: the recognizer writes «forje» for Forge and «jenesis» for Genesis."""
+    heard = re.sub(r'g(?=[ei])', 'j', plain(name).replace('qu', 'k').replace('h', ''))
+    heard = re.sub(r'c(?=[ei])|z', 's', heard).replace('c', 'k').replace('v', 'b').replace('ll', 'y')
+    return re.sub(r'[^a-z0-9ñ]|(.)(?=\1)', '', heard)
 
 
 def act_order(text: Any) -> tuple[str, str] | None:

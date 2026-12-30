@@ -39,3 +39,10 @@ for(const [text,context] of [['¿Por qué el cielo es azul?','why_lead'],['Expl�
 assert(Axx.voicePhrases.filter(item=>item.context==='still_lead').every(item=>!/casi|falta poco|un segundo|cerrando/i.test(item.text)));
 for(const item of Axx.voicePhrases.filter(item=>['quick_lead',...voice.liveLeads.map(([context])=>context)].includes(item.context))) assert(item.text.length<=28&&!/entendido|hecho|listo/i.test(item.text),item.text);
 console.log('PASS: natural phrasing, decimals and titles, bounded chunks, final flush, once-only stream completion and silent waiting');
+// LIVE never says something is done without a receipt; ordinary talk is left alone.
+for (const lie of ['Ya lo tengo, mi loco. Le solté esos tres datos de la luna en un archivo.','Ya quedó, manito.','Listo, abrí Spotify.','Guardé el archivo en tu escritorio.','Ya está hecho.','Te lo hice ahora mismo.','Creé la carpeta.','Todo quedó guardado.'])
+    assert.equal(voice.claimsDone(lie),true,lie);
+for (const talk of ['La capital de Japón es Tokio.','La Luna está a 384.400 kilómetros.','Puedo abrir Spotify si quieres.','Eso quedó en la historia.','Abre la ventana y respira.','Baje despacio la escalera.','Escribí es pasado de escribir.'.slice(8),'Listo, dime qué necesitas.','No tengo esa información.','El archivo se guarda solo.','Ya te lo explico.','Todo quedó claro en ese libro.'])
+    assert.equal(voice.claimsDone(talk),false,talk);
+assert.equal(voice.nothingDoneReply('Dilla forje que escriba.'),'Todavía no he hecho nada. Entendí: «Dilla forje que escriba». Dímelo otra vez, con otras palabras.');
+assert(source.includes('if (!result.toolReceipt && unproven(result.text))'));
