@@ -28,8 +28,8 @@ FIXTURE = r"""() => {
     {space_id:'sp-scout', display_name:'SCOUT · Fuentes', owner_act_id:'SCOUT', member_act_ids:['SCOUT'], space_type:'BROWSER', lifecycle_state:'PAUSED', revision:1, active_missions:[], last_activity:0, occupancy:{browser_bound:false,desktop_bound:false,active_runs:0}},
     {space_id:'sp-prism', display_name:'PRISM · Interfaz', owner_act_id:'PRISM', member_act_ids:['PRISM'], space_type:'TEAM', lifecycle_state:'READY', revision:2, active_missions:[], last_activity:Date.now()-3600000, occupancy:{browser_bound:false,desktop_bound:false,active_runs:0,last_run_status:'FAILED'}}];
   window.__ss.spaces = spaces;
-  const detail = {space: spaces[0], events:[{seq:2,kind:'space.lifecycle',at_ms:Date.now()-60000,data:{}}], resources:[{resource_id:'res-1',path:'C:/ensayo/spec.md',sha256:'ab12cd34ef'}],
-    missions:[{mission_id:'m1',status:'RUNNING',instruction:'Implementa el cobro recurrente',team_ids:['FORGE','SENTINEL'],graph:[{task_id:'spec',act:'ATLAS',goal:'Define',depends_on:[],state:'done'},{task_id:'build',act:'FORGE',goal:'Construye',depends_on:['spec'],state:'running'},{task_id:'review',act:'SENTINEL',goal:'Revisa',depends_on:['build'],state:'waiting'},{task_id:'docs',act:'MUSE',goal:'Documenta',depends_on:['spec'],state:'running'}],artifacts:[{title:'diff'}],activity:[{act_id:'FORGE',event_type:'task.started',ts_utc:new Date().toISOString()}]},
+  const detail = {space: spaces[0], events:[{seq:2,kind:'space.lifecycle',at_ms:Date.now()-60000,data:{}},{seq:3,kind:'mission.dispatched',at_ms:Date.now()-50000,data:{}}], resources:[{resource_id:'res-1',path:'C:/ensayo/spec.md',sha256:'ab12cd34ef'}],
+    missions:[{mission_id:'m1',status:'RUNNING',instruction:'Implementa el cobro recurrente',team_ids:['FORGE','SENTINEL'],graph:[{task_id:'spec',act:'ATLAS',goal:'Define',depends_on:[],state:'done'},{task_id:'build',act:'FORGE',goal:'Construye',depends_on:['spec'],state:'running'},{task_id:'review',act:'SENTINEL',goal:'Revisa',depends_on:['build'],state:'waiting'},{task_id:'docs',act:'MUSE',goal:'Documenta',depends_on:['spec'],state:'running'}],artifacts:[{title:'diff'}],activity:[{act_id:'FORGE',event_type:'task.started',ts_utc:new Date().toISOString()},{act_id:'FORGE',event_type:'act.tool',verification_status:'CONFIRMED',ts_utc:new Date().toISOString()},{act_id:'FORGE',event_type:'act.completed',verification_status:'NOT_VERIFIED',ts_utc:new Date().toISOString()}]},
       {mission_id:'m0',status:'COMPLETED',instruction:'Revisa el contrato',team_ids:['FORGE'],artifacts:[],activity:[]}], transfers:[]};
   Axx.backendRequest = async (method, path, body) => {
     if (method === 'POST') { window.__ss.posts.push({path, body: structuredClone(body)}); }
@@ -338,6 +338,8 @@ def main() -> int:
                     page.keyboard.press('ArrowRight')
                     assert page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').inner_text() == 'En vivo'
                     page.wait_for_selector('#axx-spaces-studio .ss-activity li')
+                    said = page.wait_for_function('''() => document.querySelector('#axx-spaces-studio [aria-label="Actividad real"]')?.textContent''').json_value()
+                    assert all(t in said for t in ('Misión enviada al equipo', 'FORGE · Usó una herramienta', 'Terminó su parte · sin comprobar')) and 'CONFIRMED' not in said and 'dispatched' not in said, said
                     assert 'Aislamiento: lógico' in page.locator('#axx-spaces-studio .ss-facts').inner_text()
                     # Only frames of this Space bound to a real tool event are shown (backend I-10 correlation).
                     page.wait_for_selector('#axx-spaces-studio .ss-cursors li[data-cursor]')

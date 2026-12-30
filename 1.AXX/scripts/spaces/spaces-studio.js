@@ -36,7 +36,14 @@
     'run.started': 'Empezó la misión', 'run.completed': 'Misión completada', 'run.failed': 'La misión falló', 'run.cancelled': 'Misión cancelada', 'run.unknown': 'Resultado por verificar',
     'act.started': 'Empezó a trabajar', 'act.completed': 'Terminó su parte', 'act.model_called': 'Está pensando', 'task.started': 'Empezó una tarea', 'task.progress': 'Avanza en su tarea', 'task.completed': 'Terminó una tarea',
     'tool.prepared': 'Prepara una acción', 'tool.dispatched': 'Usa una herramienta', 'tool.progress': 'La herramienta avanza', 'tool.verified': 'Acción comprobada', 'approval.requested': 'Pide tu permiso', 'approval.resolved': 'Permiso respondido',
-    'handoff.completed': 'Pasó el trabajo a otro Act', 'task_graph.generated': 'Plan del equipo listo', 'provider.quota_blocked': 'Sin cuota del proveedor'};
+    'handoff.completed': 'Pasó el trabajo a otro Act', 'task_graph.generated': 'Plan del equipo listo', 'provider.quota_blocked': 'Sin cuota del proveedor',
+    'act.tool': 'Usó una herramienta', 'act.failed': 'No pudo terminar su parte', 'task.failed': 'Una tarea falló', 'task.cancelled': 'Tarea cancelada', 'task.unknown': 'Tarea por verificar', 'tool.completed': 'Terminó una acción', 'run.queued': 'Misión en cola',
+    'task_graph.extended': 'Amplió el plan del equipo', 'task_graph.failed': 'No se pudo preparar el plan', 'operator.verified': 'Resultado comprobado', 'operator.notepad_verified': 'Resultado comprobado', 'magic_pen.anchor': 'Señaló en la pantalla',
+    'reflex.zero': 'Lo resolvió sin usar IA', 'skill.auto_promoted': 'Guardó algo que aprendió', 'skill.recovered': 'Recuperó algo que ya sabía', 'resource.prepared': 'Recurso preparado', 'resource.intake': 'Recibió un archivo', 'resource.handoff': 'Entregó un archivo',
+    'mission.dispatch_reserved': 'Preparó la misión', 'mission.dispatched': 'Misión enviada al equipo', 'mission.finished': 'Misión terminada', 'mission.corrected': 'Recibió tu corrección', 'mission.control_requested': 'Pediste un cambio en la misión', 'mission.error': 'La misión tuvo un error',
+    'mission.preparation_failed': 'No se pudo preparar la misión', 'mission.dispatch_uncertain': 'Envío por verificar', 'mission.dispatch_interrupted': 'Se interrumpió el envío', 'mission.handoff_ack': 'Otro Act recibió el trabajo', 'mission.audit': 'Revisión de la misión'};
+  // Only what the owner should doubt is said; a checked event needs no label.
+  const DOUBT = {CONTRADICTED: ' · no coincide con lo comprobado', NOT_VERIFIED: ' · sin comprobar'};
   const VIEWS = [['overview', 'Resumen'], ['live', 'En vivo'], ['flow', 'Misiones'], ['focus', 'Enfoque']];
   const SVG_PATHS = {
     spaces: 'M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z',
@@ -431,7 +438,7 @@
   function activity(detail) {
     const lines = [];
     for (const e of (detail?.events || []).slice(0, 12)) lines.push({at: e.at_ms, text: EVENT[e.kind] || e.kind.replace(/^space\./, '').replace(/[._]/g, ' '), who: ''});
-    for (const m of detail?.missions || []) for (const a of (m.activity || []).slice(-6)) lines.push({at: Date.parse(a.ts_utc) || 0, text: (EVENT[a.event_type] || (a.event_type || '').replace(/[._]/g, ' ')) + (a.verification_status ? ' · ' + a.verification_status : ''), who: a.act_id || ''});
+    for (const m of detail?.missions || []) for (const a of (m.activity || []).slice(-6)) lines.push({at: Date.parse(a.ts_utc) || 0, text: (EVENT[a.event_type] || (a.event_type || '').replace(/[._]/g, ' ')) + (DOUBT[a.verification_status] || ''), who: a.act_id || ''});
     lines.sort((a, b) => b.at - a.at);
     return el('ol', {class: 'ss-activity', 'aria-label': 'Actividad real'}, lines.length ? lines.slice(0, 16).map(l => el('li', {},
       el('time', {text: l.at ? new Date(l.at).toLocaleTimeString() : '—'}), el('span', {text: (l.who ? l.who + ' · ' : '') + l.text}))) : el('li', {class: 'ss-sub', text: 'Sin actividad registrada todavía.'}));
