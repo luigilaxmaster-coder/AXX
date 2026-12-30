@@ -110,6 +110,10 @@ def go(page,demo):
     page.evaluate("s=>Axx.spacesStudio.open('focus',s)",sid); page.wait_for_timeout(900); btn('Duplicar').click(); check('duplicar',until(lambda:'Taller · copia' in names()),note()); page.wait_for_timeout(900)
     cid=next(s['space_id'] for s in api('GET')['spaces'] if s['display_name']=='Taller · copia'); page.evaluate("s=>Axx.spacesStudio.open('focus',s)",cid); page.wait_for_timeout(900); btn('Archivar').click(); page.wait_for_timeout(300); btn('Confirmar archivo').click(); check('archivar',until(lambda:det(cid)['space']['lifecycle_state']=='ARCHIVED'),note())
     page.evaluate("s=>Axx.spacesStudio.open('live',s)",sid); page.wait_for_timeout(1200); page.screenshot(path=str(OUT/'live.png'))
+    # a Space shows its own work, never that of another one with the same Act
+    new=api('POST','',dict(owner_act_id='FORGE',display_name='Vacío')); new=(new.get('space') or new)['space_id']; page.evaluate("()=>Axx.spacesStudio.close()"); page.evaluate("()=>Axx.spacesStudio.open('overview')"); t=R.locator(f'.ss-tile[data-space-id="{new}"]'); t.wait_for(); page.wait_for_timeout(1500)
+    check('un Space nuevo no enseña el trabajo de otro',t.locator('.axx-screen').count()==0 and R.locator(f'.ss-tile[data-space-id="{sid}"] .axx-screen').count()==1)
+    home=R.locator('.ss-tile').filter(has=page.get_by_text('FORGE',exact=True)).locator('.axx-screen-bar'); check('   el Space propio del Act dice que fue en equipo',home.first.inner_text().startswith('En equipo'),home.count())
 with m.DemoBackend() as demo, sync_playwright() as pw:
     browser, page = m._browser(pw, 1536, 816); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
     m._open_axx(page, m.product_root(S.parent), demo); page.set_default_timeout(8000); errors.clear()

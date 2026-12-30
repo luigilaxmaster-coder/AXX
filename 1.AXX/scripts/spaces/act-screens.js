@@ -47,7 +47,7 @@
     Object.assign(node.dataset, {state, kind: s?.kind || 'none', big: String(big)});
     if (!s) { node.append(el('span', 'axx-screen-empty', EMPTY[state])); return node; }
     const bar = el('span', 'axx-screen-bar'), body = el('span', 'axx-screen-body');
-    bar.append(icon(s.kind), el('span', '', (big ? plain(s.title) : file(s.title)) || DID[s.kind] || 'Paso')); node.append(bar, body);
+    bar.append(icon(s.kind), el('span', '', (row.elsewhere && !big ? 'En equipo · ' : '') + ((big ? plain(s.title) : file(s.title)) || DID[s.kind] || 'Paso'))); node.append(bar, body);
     if (s.kind === 'image') { const img = el('img'); img.alt = big ? 'Imagen ' + file(s.title) + ', hecha por ' + act.act_id : ''; img.src = 'data:' + s.mime + ';base64,' + s.base64; body.append(img); }
     else body.textContent = (s.kind === 'console' ? '> ' + s.title + '\n' : '') + ((s.kind === 'text' ? s.text + (s.truncated && big ? '\n…' : '') : words(s.kind, s.text)) || (s.ok === false ? 'Este paso falló.' : 'Sin texto que mostrar.'));
     return node;
@@ -57,9 +57,9 @@
     || row.acts.find(a => a.screen && !['ATLAS', 'SENTINEL'].includes(a.act_id)) || row.acts.find(a => a.screen) || null;
 
   const of = id => rows.get(id) || null;
-  /** A Space without missions shows the last thing its own Act did in a team, and says where. */
+  /** The own Space of an Act, without missions, shows the last thing that Act did in a team, and says so. Any other Space shows only its own work. */
   function rowFor(space) {
-    const own = of(space.space_id); if (own) return own;
+    const own = of(space.space_id); if (own || (space.display_name || space.owner_act_id) !== space.owner_act_id) return own;
     const [last] = [...rows.values()].filter(r => r.acts.some(a => a.act_id === space.owner_act_id && a.screen)).sort((a, b) => b.at - a.at);
     return last ? {...last, elsewhere: last.instruction, acts: last.acts.filter(a => a.act_id === space.owner_act_id)} : null;
   }
