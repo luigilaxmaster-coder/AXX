@@ -116,5 +116,15 @@ let browser;
   await page.locator('.organic-satellite [data-remove]').click();await page.waitForTimeout(300);
   assert.equal(await page.locator('.organic-satellite').count(),0);
  });
+ await check('What is typed in the Notch is answered there, sums included, as people say them',async()=>{
+  const sums={'125 por 4':500,'100 entre 8':12.5,'el 15 por ciento de 200':30,'2 más 3 menos 1':4,'5x4':20,'9 dividido entre 3':3,'10 multiplicado por 2':20,'3 al cuadrado':9,'2 elevado a 5':32,'(1,5 + 2) × 2':7,'10%':.1};
+  assert.deepEqual(await page.evaluate(s=>s.map(x=>Axx.safeCalculate(x)),Object.keys(sums)),Object.values(sums));
+  for(const bad of ['fetch(1)','2 por','casa por 3','constructor'])assert(await page.evaluate(x=>{try{Axx.safeCalculate(x);return false}catch{return true}},bad),bad);
+  for(const [q,want] of [['cuánto es 125 por 4','= 500'],['qué hora es','Son las']]){
+   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'intent',size:'expanded'}));await page.waitForTimeout(400);
+   const field=page.locator('#axx-notch-shell input').first();await field.fill(q);await field.press('Enter');await page.waitForTimeout(400);
+   assert((await page.locator('#axx-notch-shell .notch-title-md[role=status]').textContent()).includes(want),q);
+  }
+ });
  receipt.result='PASS';
 }catch(e){receipt.error=String(e.stack||e);throw e;}finally{fs.writeFileSync(path.join(out,'acceptance.json'),JSON.stringify(receipt,null,2));await browser?.close();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});

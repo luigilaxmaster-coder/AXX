@@ -172,7 +172,9 @@ class SupervisedTestRunner:
             executable = shutil.which(exe_base)
             if exe_base in ('python','python.exe',Path(sys.executable).name.lower()):
                 from backend.code_studio.toolchain import installed_python
-                executable=installed_python()
+                executable=installed_python('pytest' if command[1:3]==['-m','pytest'] else None)
+                if not executable and command[1:3]==['-m','pytest']:
+                    raise UnauthorizedToolchainError('No hay pruebas unittest y pytest no está instalado en Python.')
             if not executable or (Path(exe).is_absolute() and Path(exe).resolve()!=Path(executable).resolve()):
                 raise UnauthorizedToolchainError('Select the installed supervised executable, not a project-supplied lookalike')
             args=command[1:]
@@ -201,6 +203,8 @@ class SupervisedTestRunner:
             shell=False,
             check=False,
             )
+        if proc.returncode == 0 and 'Ran 0 tests in' in proc.stderr:
+            proc.returncode = 5  # before Python 3.12 unittest called an empty run a success; nothing was tested
         duration_ms = max(1, int((time.perf_counter() - t0) * 1000))
         try:
             workspace_unchanged = unchanged()

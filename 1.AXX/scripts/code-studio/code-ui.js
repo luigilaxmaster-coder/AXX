@@ -592,21 +592,23 @@
     renderHunkDrawer();
     status(`ChangeSet propuesto (${res.changeset.changeset_id}). Marca la casilla de confirmación para poder aplicar.`);
   });
+  // unittest first; exit 5 means it found no tests, which is how a project written for pytest looks from here.
+  async function runTests(body) {
+    const run = command => api('POST','tests/run',{...body,report_id:'test-' + crypto.randomUUID(),command});
+    const first = await run(['python','-m','unittest','discover','-v']);
+    return first.receipt.exit_code === 5 ? run(['python','-m','pytest','-q','-p','no:cacheprovider']) : first;
+  }
+  const testsText = (r, good) => r.passed ? good : r.exit_code === 5 ? 'No hay pruebas Python en esta carpeta.' : 'Las pruebas detectaron errores.';
   ui('hunk-run-tests').onclick = () => attempt(async () => {
     if (!hunkSession) return;
     const st = hunkSession.getState();
     await allowTests();
     status('Ejecutando pruebas para el ChangeSet…');
-    const res = await api('POST', 'tests/run', {
-      project_id: st.project_id,
-      workspace_id: actWork?.workspace_id || st.project_id,
-      report_id: 'test-' + crypto.randomUUID(),
-      command: ['python', '-m', 'unittest', 'discover', '-v'],
-    });
+    const res = await runTests({ project_id: st.project_id, workspace_id: actWork?.workspace_id || st.project_id });
     hunkSession.setTestReceipt(res.receipt);
     renderHunkDrawer();
     output('Salida: ' + res.receipt.exit_code + '\n' + (res.receipt.stdout_preview || '') + '\n' + (res.receipt.stderr_preview || ''));
-    status(res.receipt.passed ? 'Pruebas del ChangeSet superadas.' : 'Las pruebas detectaron errores.');
+    status(testsText(res.receipt, 'Pruebas del ChangeSet superadas.'));
   });
   ui('hunk-qa-review').onclick = () => attempt(async () => {
     if (!hunkSession) return;
@@ -884,10 +886,9 @@
     if (!confirm('¿Ejecutar las pruebas Python de esta carpeta? El código del proyecto se ejecutará con su cuenta.')) return;
     await allowTests();
     status('Ejecutando pruebas…');
-    const result = await api('POST','tests/run',{project_id:project.project_id,workspace_id:project.project_id,
-      report_id:'test-' + crypto.randomUUID(),command:['python','-m','unittest','discover','-v']});
+    const result = await runTests({project_id:project.project_id,workspace_id:project.project_id});
     output('Salida: ' + result.receipt.exit_code + '\n' + result.receipt.stdout_preview + '\n' + result.receipt.stderr_preview);
-    status(result.receipt.passed ? 'Pruebas terminadas correctamente.' : 'Las pruebas detectaron errores.');
+    status(testsText(result.receipt, 'Pruebas terminadas correctamente.'));
   });
   // ---- Act work: its own worktree and grant; its model writes the file, AXX applies, tests and integrates (CODE-04..10) ----
   let actWork = null;
@@ -1042,10 +1043,8 @@
     if (!actWork) return;
     if (!confirm('¿Ejecutar las pruebas Python en el worktree de ' + actWork.act.name + '? Incluye el código que escribió el Act y se ejecuta con su cuenta.')) return;
     await allowTests(); status('Ejecutando pruebas en el worktree del Act…');
-    const report = 'test-' + crypto.randomUUID();
-    const result = await api('POST','tests/run',{act_id:actWork.act.agent_id,project_id:actWork.tab.project_id,workspace_id:actWork.workspace_id,
-      report_id:report,command:['python','-m','unittest','discover','-v']});
-    actWork.report_id = result.receipt.passed ? report : null; actWork.approved = false;
+    const result = await runTests({act_id:actWork.act.agent_id,project_id:actWork.tab.project_id,workspace_id:actWork.workspace_id});
+    actWork.report_id = result.receipt.passed ? result.receipt.report_id : null; actWork.approved = false;
     flow(result.receipt.passed ? ['worktree','patch','test'] : ['worktree','patch'],
       result.receipt.passed ? (actWork.act.collaboration?.review_required ? 'review' : 'integrate') : 'test');
     output('Salida: ' + result.receipt.exit_code + '\n' + result.receipt.stdout_preview + '\n' + result.receipt.stderr_preview);

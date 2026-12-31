@@ -605,7 +605,10 @@ var Axx;
     function safeCalculate(input) {
         if (input.length > 512)
             throw new Error('Expresión demasiado larga.');
-        const s = input.replace(/,/g, '.').replace(/[×]/g, '*').replace(/[÷]/g, '/').replace(/[−]/g, '-').replace(/\s+/g, '');
+        // As people say it: «125 por 4», «100 entre 8», «el 15 por ciento de 200».
+        const said = input.toLowerCase().replace(/\b(?:el|la)\s+(?=\d)/g, '').replace(/\bpor ciento\b/g, '%').replace(/%\s*de\b/g, '%*').replace(/\b(?:dividid[oa]s?\s+)?entre\b|\bdividid[oa]s?\s+por\b/g, '/')
+            .replace(/\b(?:multiplicad[oa]s?\s+)?por\b|(?<=[\d)\s])x(?=[\d(\s])/g, '*').replace(/(^|\s)m[aá]s(?=\s)/g, '$1+').replace(/\bmenos\b/g, '-').replace(/\s+al cuadrado\b/g, '^2').replace(/\belevad[oa] a(?: la)?\b/g, '^');
+        const s = said.replace(/,/g, '.').replace(/[×]/g, '*').replace(/[÷]/g, '/').replace(/[−]/g, '-').replace(/\s+/g, '');
         const tokens = s.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[()+\-*/^%]/gi) || [];
         if (!s || tokens.join('') !== s || tokens.length > 128)
             throw new Error('Solo se admiten números, paréntesis, + − × ÷ ^ y % (por ciento).');

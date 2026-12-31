@@ -211,6 +211,17 @@ class CodeStudioCoreTests(unittest.TestCase):
                     command=[sys.executable, '-c', 'print(1)'],
                 )
 
+            # Nothing tested is not a pass; the same folder with a pytest-style test is run by pytest
+            discover = lambda report, *args: runner.run_test_command(
+                report_id=report, project_id='proj-calc', workspace_id='wt-main', command=['python', '-m', *args])
+            empty = discover('rep-empty', 'unittest', 'discover', '-v')
+            self.assertEqual((empty['exit_code'], empty['passed']), (5, False))
+            from backend.code_studio.toolchain import installed_python
+            if installed_python('pytest'):
+                (root / 'test_style.py').write_text('def test_one():\n    assert 1 + 1 == 2\n', encoding='utf-8')
+                self.assertTrue(discover('rep-pytest', 'pytest', '-q', '-p', 'no:cacheprovider')['passed'])
+                (root / 'test_style.py').unlink()
+
             # Run a real test script file and verify cryptographic receipt
             (root / 'test_calc.py').write_text(
                 'import unittest, calc\n'
