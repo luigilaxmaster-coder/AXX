@@ -107,6 +107,7 @@ class PiperSpeechService:
         self._last_used_mono = 0.0
         self._prepared = set()
         self._preparing = None
+        self._prepare_callbacks = []
         self._last_error = None
         self._cancelled = threading.Event()
         self._audio_cache = {}
@@ -292,27 +293,49 @@ class PiperSpeechService:
             raise SpeechError('CANCELLED' if cancelled else 'PROCESS_FAILURE',
                               'Piper fue interrumpido' if cancelled else 'Piper no pudo generar la voz seleccionada') from None
 
-    def prepare(self, body):
+    def prepare(self, body, *, on_ready=None):
         if not isinstance(body, dict) or set(body) != {'voice'} or not isinstance(body['voice'], str) or body['voice'] not in self._models():
             raise SpeechError('INVALID_REQUEST', 'Selecciona una voz Piper instalada')
         uri = body['voice']
+        already_ready = False
         with self._lock:
-            if uri in self._prepared or self._preparing:
+            if uri in self._prepared and self._worker and self._worker[0].poll() is None and self._preparing is None:
+                already_ready = True
+            elif self._preparing:
+                if callable(on_ready):
+                    self._prepare_callbacks.append(on_ready)
                 return self.status()
-            self._preparing = uri
-            self._last_error = None
+            else:
+                self._preparing = uri
+                self._last_error = None
+                if callable(on_ready):
+                    self._prepare_callbacks.append(on_ready)
+        if already_ready:
+            if callable(on_ready):
+                try:
+                    on_ready()
+                except Exception:
+                    pass
+            return self.status()
         def load():
             try:
                 with self._busy:
                     self._cancelled.clear()
                     self._request(uri)
-                    # The first phrase also loads the phonemizer and the sound filters: pay for that now, not when he waits.
-                    self._process_expressive_piper(uri, 'Hola, ¿qué tal?', 0, 100)
+                    # The first phrase also loads the phonemizer and the sound filters: pay for that now with one short clause.
+                    self._process_expressive_piper(uri, 'Hola.', 0, 100)
             except SpeechError as error:
                 with self._lock: self._last_error = str(error)
             finally:
-                with self._lock: self._preparing = None
+                with self._lock:
+                    self._preparing = None
+                    callbacks, self._prepare_callbacks = self._prepare_callbacks, []
                 self._arm_idle_timer()
+                for cb in callbacks:
+                    try:
+                        cb()
+                    except Exception:
+                        pass
         threading.Thread(target=load, name='axx-piper-prepare', daemon=True).start()
         return self.status()
 

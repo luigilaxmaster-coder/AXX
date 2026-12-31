@@ -243,14 +243,20 @@ class SkyDiveRestoreTests(unittest.TestCase):
                 def __init__(self):
                     self.available = True
                     self.ready = False
+                    self.prepared_voices: list[str] = []
+                    self.preparing_voice: str | None = None
 
                 def status(self):
-                    return {'available': True, 'ready': self.ready, 'worker_alive': self.ready, 'state': 'READY' if self.ready else 'AVAILABLE'}
+                    return {'available': True, 'ready': self.ready, 'worker_alive': self.ready,
+                            'preparing_voice': self.preparing_voice,
+                            'prepared_voices': list(self.prepared_voices),
+                            'state': 'READY' if self.ready else 'AVAILABLE'}
 
                 def voices(self):
-                    return [{'name': 'piper:axx-morcito-es', 'label': 'Morcito', 'language': 'es-DO'}]
+                    return [{'name': 'piper:axx-morcito-es', 'label': 'Morcito', 'language': 'es-DO'},
+                            {'name': 'piper:es_MX-ald-medium', 'label': 'Ald', 'language': 'es-MX'}]
 
-                def prepare(self, _body):
+                def prepare(self, _body, *, on_ready=None):
                     return self.status()
 
             class _SpeechWrap:
@@ -319,24 +325,51 @@ class SkyDiveRestoreTests(unittest.TestCase):
                 self.assertEqual(vo['window']['title'], 'Presupuesto Q4 - LibreOffice Calc')
                 self.assertIn('Total estimado: 4250 USD', vo['texts'])
 
-                # Once ASR & Piper become warm, ASR_READY & TTS_READY are True,
-                # but LIVE_READY MUST stay False when MIC_READY / TRANSPORT_READY are False!
+                # Once ASR & Piper become warm, TTS_READY MUST verify the specifically selected voice!
                 asr.worker_active = True
                 speech.piper.ready = True
+                speech.piper.prepared_voices = ['piper:es_MX-ald-medium']  # wrong voice
+                rd_wrong_voice = svc.live_readiness('conv-parity')
+                self.assertFalse(rd_wrong_voice['readiness_states']['TTS_READY'])
+
+                speech.piper.prepared_voices = ['piper:axx-morcito-es']  # owner's selected voice
                 rd_warm = svc.live_readiness('conv-parity')
                 self.assertTrue(rd_warm['component_readiness']['all_warm'])
+                self.assertEqual(rd_warm['component_readiness']['selected_tts_voice'], 'piper:axx-morcito-es')
                 rs = rd_warm['readiness_states']
                 self.assertTrue(rs['SESSION_READY'])
                 self.assertTrue(rs['ASR_READY'])
                 self.assertTrue(rs['TTS_READY'])
                 self.assertFalse(rs['MIC_READY'])
                 self.assertFalse(rs['LIVE_READY'])
-                # With confirmed microphone & attached transport, LIVE_READY becomes True
-                svc.session(sid).socket_attached = True
-                rd_full = svc.live_readiness('conv-parity', client_info={'device_label': 'Intel Smart Sound Mic', 'aec_available': True})
+
+                # Passing device_label alone MUST NOT flip MIC_READY=True without real captured audio frames!
+                events.clear()
+                svc.attach_socket(sid, events.append)
+                self.assertTrue(any(e.get('type') == 'readiness.updated' and e.get('readiness_states', {}).get('TRANSPORT_READY') is True for e in events))
+                rd_label_only = svc.live_readiness('conv-parity', client_info={'device_label': 'Intel Smart Sound Mic', 'aec_available': True})
+                self.assertFalse(rd_label_only['readiness_states']['MIC_READY'])
+                self.assertTrue(rd_label_only['readiness_states']['TRANSPORT_READY'])
+                self.assertFalse(rd_label_only['readiness_states']['LIVE_READY'])
+
+                # Starting audio + receiving a real 20 ms PCM16 frame flips MIC_READY=True & LIVE_READY=True via readiness.updated!
+                svc.handle_control(sid, {'type': 'audio.start'})
+                events.clear()
+                from backend.live import protocol as live_proto
+                pcm_frame = live_proto.pack_frame(seq=1, sample_rate=16000, pcm=b'\x00\x01' * 320, capture_mono_ms=10.0)
+                ing = svc.handle_audio(sid, pcm_frame)
+                self.assertTrue(ing.get('accepted'))
+                rd_events = [e for e in events if e.get('type') == 'readiness.updated']
+                self.assertTrue(any(e.get('reason') == 'mic_first_frame' and e['readiness_states']['MIC_READY'] is True and e['readiness_states']['LIVE_READY'] is True for e in rd_events))
+                rd_full = svc.live_readiness('conv-parity')
                 self.assertTrue(rd_full['readiness_states']['MIC_READY'])
                 self.assertTrue(rd_full['readiness_states']['TRANSPORT_READY'])
                 self.assertTrue(rd_full['readiness_states']['LIVE_READY'])
+                # Stopping audio drops MIC_READY back to False and emits readiness.updated
+                events.clear()
+                svc.handle_control(sid, {'type': 'audio.stop'})
+                self.assertTrue(any(e.get('type') == 'readiness.updated' and e.get('reason') == 'audio_stopped' and e['readiness_states']['MIC_READY'] is False for e in events))
+                self.assertFalse(svc.live_readiness('conv-parity')['readiness_states']['MIC_READY'])
                 by_id_w = {c['id']: c for c in rd_warm['components']}
                 self.assertEqual(by_id_w['asr']['status'], 'READY')
                 self.assertEqual(by_id_w['voice']['status'], 'READY')

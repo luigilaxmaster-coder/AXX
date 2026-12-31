@@ -1498,6 +1498,34 @@
         break;
       case 'socket.attached':
         S.turnAck = event.turn_ack === true && event.live_session_id === S.sessionId;
+        if (S.readinessStates && typeof S.readinessStates === 'object') {
+          S.readinessStates = { ...S.readinessStates, TRANSPORT_READY: true };
+        }
+        if (S.componentReadiness && typeof S.componentReadiness === 'object') {
+          S.componentReadiness = { ...S.componentReadiness, transport_ready: true };
+        }
+        break;
+      case 'readiness.updated':
+        if (event.readiness_states && typeof event.readiness_states === 'object') {
+          S.readinessStates = { ...(S.readinessStates || {}), ...event.readiness_states };
+        }
+        if (event.component_readiness && typeof event.component_readiness === 'object') {
+          S.componentReadiness = { ...(S.componentReadiness || {}), ...event.component_readiness };
+        }
+        if (S.active) {
+          const rs = S.readinessStates || {};
+          if (rs.LIVE_READY === true && S.uiState === 'preparing') {
+            setState('listening', 'LIVE listo; escuchando.');
+          } else if (rs.LIVE_READY === true && /precalentando|esperando las primeras muestras/i.test(S.detail || '')) {
+            setDetail('LIVE listo; reconocimiento, voz y micrófono activos.');
+          } else if (rs.MIC_READY === false && !S.stream && event.reason === 'audio_stopped') {
+            setDetail('Micrófono detenido; sesión LIVE en modo texto.');
+          } else if (rs.ASR_READY && rs.TTS_READY && /precalentando/i.test(S.detail || '')) {
+            setDetail(rs.MIC_READY ? 'LIVE listo; reconocimiento y voz calientes.' : 'Reconocimiento y voz listos; esperando captura de micrófono.');
+          }
+          render();
+          publishPresence(S.uiState);
+        }
         break;
       case 'session.started':
         if (event.profile) S.profile = { ...(S.profile || {}), ...event.profile };
@@ -1652,8 +1680,21 @@
         if (!S.duplexFull) setDetail('Full-duplex degradado: este micrófono no confirma cancelación de eco. Usa Interrumpir para hablar durante la respuesta.');
         break;
       case 'audio.started':
+        if (S.readinessStates && typeof S.readinessStates === 'object') {
+          S.readinessStates = { ...S.readinessStates, MIC_READY: false, LIVE_READY: false };
+        }
         if (!S.capturing) setState('preparing', 'Micrófono abierto; esperando las primeras muestras de audio…');
         else setState('listening', S.duplexFull ? 'Te escucho. Habla con naturalidad; puedes interrumpir a Axx.' : 'Te escucho. Full-duplex degradado: usa Interrumpir durante la voz.');
+        break;
+      case 'audio.stopped':
+        if (S.readinessStates && typeof S.readinessStates === 'object') {
+          S.readinessStates = { ...S.readinessStates, MIC_READY: false, LIVE_READY: false };
+        }
+        break;
+      case 'socket.detached':
+        if (S.readinessStates && typeof S.readinessStates === 'object') {
+          S.readinessStates = { ...S.readinessStates, TRANSPORT_READY: false, MIC_READY: false, LIVE_READY: false };
+        }
         break;
       case 'vad.ready':
         if (event.threshold != null) S.local.noise = Math.min(S.local.noise, Number(event.threshold) * 0.5 || S.local.noise);

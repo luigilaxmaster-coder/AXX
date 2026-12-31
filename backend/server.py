@@ -3166,6 +3166,9 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         services.append(server.evolution_runtime)
         transcription.preferred = lambda: server.evolution_runtime.activation.preferred_model('dictation')
         transcription.warm()
+        # Pre-warm the owner's configured Piper voice once at boot (non-blocking, auto-reaped on idle)
+        # so clicking LIVE does not hit an 8-10s cold ONNX load.
+        threading.Thread(target=live._warm_tts, name='axx-piper-early-warm', daemon=True).start()
         from backend.agents.syndicate import provision_once
         try:
             provision_once(server.evolution_runtime)

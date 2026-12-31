@@ -313,6 +313,7 @@ class LiveSession:
         self.sender_lock = threading.Lock()
         self.audio_active = False
         self.audio_frames = 0
+        self.audio_capture_frames = 0
         self.audio_duplicates = 0
         self.audio_out_of_order = 0
         self.last_seq: int | None = None
@@ -1878,16 +1879,115 @@ class LiveService:
                                      and (status.get('available') is True or status.get('ready') is True
                                           or status.get('installed') is True))
                     ready_flag = bool(status.get('ready') is True and not status.get('preparing_voice'))
+                    has_prepared_list = 'prepared_voices' in status
                     result[name] = {'available': available,
                                     'ready': ready_flag,
                                     'worker_alive': bool(status.get('worker_alive') is True),
                                     'preparing_voice': status.get('preparing_voice'),
                                     'prepared_voices': list(status.get('prepared_voices') or [])[:8],
+                                    'tracks_prepared_voices': has_prepared_list,
                                     'state': str(status.get('state') or ('READY' if ready_flag else ('WARMING' if status.get('preparing_voice') else ('AVAILABLE' if available else 'UNKNOWN'))))[:60],
                                     'detail': str(status.get('detail') or status.get('message') or '')[:160] or None}
             except Exception:
                 result[name] = {'available': None, 'state': 'UNKNOWN'}
         return result
+
+    def _selected_piper_voice(self, profile: dict[str, Any] | None = None) -> str | None:
+        speech = None
+        if self.speech_getter is not None:
+            try:
+                speech = self.speech_getter()
+            except Exception:
+                speech = None
+        piper = getattr(speech, 'piper', None) if speech is not None else None
+        if piper is None or not getattr(piper, 'available', False):
+            return None
+        try:
+            voices = [v.get('name') for v in (piper.voices() or []) if isinstance(v, dict) and v.get('name')]
+        except Exception:
+            voices = []
+        if not voices:
+            return None
+        prof = profile if isinstance(profile, dict) else self._effective_profile()
+        tts_cfg = prof.get('tts') if isinstance(prof.get('tts'), dict) else {}
+        preferred = str(tts_cfg.get('piper_voice') or '').strip()
+        if preferred and preferred in voices:
+            return preferred
+        return next((v for v in ('piper:axx-morcito-es', 'piper:es_MX-ald-medium', 'piper:es_ES-carlfm-x_low') if v in voices), voices[0])
+
+    def _tts_warm_for_profile(self, profile: dict[str, Any], speech: dict[str, Any]) -> tuple[bool, str | None]:
+        pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
+        selected = self._selected_piper_voice(profile) if pref_voice in ('piper', 'auto') else None
+        piper_info = speech.get('piper') or {}
+        piper_ready = bool(piper_info.get('ready') is True and not piper_info.get('preparing_voice'))
+        if piper_ready and selected and piper_info.get('tracks_prepared_voices'):
+            piper_ready = selected in (piper_info.get('prepared_voices') or [])
+        moss_info = speech.get('moss') or {}
+        moss_ready = bool(moss_info.get('ready') is True or moss_info.get('state') == 'READY')
+        if pref_voice == 'piper':
+            return piper_ready, selected
+        if pref_voice == 'moss':
+            return moss_ready, None
+        return bool(piper_ready or moss_ready), selected
+
+    def _session_readiness(self, session: LiveSession) -> tuple[dict[str, bool], dict[str, Any]]:
+        asr_info: dict[str, Any] = {}
+        if self.transcription is not None and hasattr(self.transcription, 'status'):
+            try:
+                raw_asr = self.transcription.status()
+                if isinstance(raw_asr, dict):
+                    asr_info = raw_asr
+            except Exception:
+                asr_info = {}
+        speech_info = self._speech_status()
+        pref_voice = str((session.profile.get('tts') or {}).get('voice') or 'piper').lower()
+        asr_warm = bool(asr_info.get('worker_active') is True)
+        tts_warm, selected_voice = self._tts_warm_for_profile(session.profile, speech_info)
+        transport_ready = bool(session.socket_attached)
+        mic_device = str((session.client_info or {}).get('device_label') or '').strip()
+        # MIC_READY requires effective captured PCM audio frames, not merely a device label.
+        mic_ready = bool(session.audio_active and session.audio_capture_frames > 0)
+        session_ready = not session.closed
+        live_ready = bool(session_ready and asr_warm and tts_warm and transport_ready and mic_ready)
+        readiness_states = {
+            'SESSION_READY': session_ready,
+            'ASR_READY': asr_warm,
+            'TTS_READY': tts_warm,
+            'TRANSPORT_READY': transport_ready,
+            'MIC_READY': mic_ready,
+            'LIVE_READY': live_ready,
+        }
+        component_readiness = {
+            'session_ready': session_ready, 'asr_warm': asr_warm, 'tts_warm': tts_warm,
+            'mic_ready': mic_ready, 'mic_device_detected': bool(mic_device),
+            'audio_frames': session.audio_frames, 'transport_ready': transport_ready,
+            'asr_model': session.asr_model, 'asr_engine': asr_info.get('engine'),
+            'tts_preferred': pref_voice, 'selected_tts_voice': selected_voice,
+            'all_warm': bool(asr_warm and tts_warm), 'live_ready': live_ready,
+        }
+        return readiness_states, component_readiness
+
+    def _emit_readiness(self, session: LiveSession, reason: str) -> None:
+        if session.closed:
+            return
+        readiness_states, component_readiness = self._session_readiness(session)
+        self._emit(session, 'readiness.updated', {
+            'reason': reason,
+            'readiness_states': readiness_states,
+            'component_readiness': component_readiness,
+            'selected_tts_voice': component_readiness.get('selected_tts_voice'),
+        })
+
+    def _broadcast_readiness(self, reason: str) -> None:
+        with self._lock:
+            sessions = [s for s in self._sessions.values() if not s.closed]
+        for session in sessions:
+            try:
+                with self._lock:
+                    if not session.closed:
+                        self._emit_readiness(session, reason)
+            except Exception:
+                pass
 
     def _monitor_info(self) -> dict[str, Any]:
         try:
@@ -1976,9 +2076,7 @@ class LiveService:
         p_avail = speech['piper'].get('available')
         voice_ready = bool(m_avail is True or p_avail is True)
         pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
-        piper_warm = bool(speech['piper'].get('ready') is True and not speech['piper'].get('preparing_voice'))
-        moss_warm = bool(speech['moss'].get('ready') is True or speech['moss'].get('state') == 'READY')
-        tts_warm = piper_warm if pref_voice == 'piper' else (moss_warm if pref_voice == 'moss' else (piper_warm or moss_warm))
+        tts_warm, selected_tts_voice = self._tts_warm_for_profile(profile, speech)
         systemone = self.systemone_status()
         laya_enabled = systemone.get('enabled') is True
         laya_ready = bool(laya_enabled and systemone.get('configured') is True)
@@ -2106,19 +2204,25 @@ class LiveService:
         overall = 'READY' if selected_engine_ready and conversation_ready and (admission.get('allowed') or local_ready) else 'DEGRADED'
         transport_ready = False
         active_session_exists = False
+        mic_captured = False
+        captured_frames = 0
         if conversation_id:
             with self._lock:
                 active_for_conv = [s for s in self._sessions.values()
                                    if s.conversation_id == conversation_id and not s.closed]
             active_session_exists = bool(active_for_conv)
             transport_ready = any(s.socket_attached for s in active_for_conv)
+            mic_captured = any(s.audio_active and s.audio_capture_frames > 0 for s in active_for_conv)
+            captured_frames = max((s.audio_capture_frames for s in active_for_conv), default=0)
+        # MIC_READY requires effective audio capture (active stream with >= 1 received PCM frame),
+        # never merely a reported device_label.
         readiness_states = {
             'SESSION_READY': active_session_exists or bool(conversation_ready),
             'ASR_READY': asr_warm,
             'TTS_READY': tts_warm,
             'TRANSPORT_READY': transport_ready,
-            'MIC_READY': mic_ready,
-            'LIVE_READY': bool((active_session_exists or conversation_ready) and asr_warm and tts_warm and transport_ready and mic_ready),
+            'MIC_READY': mic_captured,
+            'LIVE_READY': bool((active_session_exists or conversation_ready) and asr_warm and tts_warm and transport_ready and mic_captured),
         }
         return {
             'schema_version': 1, 'generated_at': self.wall_clock(),
@@ -2128,7 +2232,9 @@ class LiveService:
             'readiness_states': readiness_states,
             'component_readiness': {
                 'session_ready': readiness_states['SESSION_READY'],
-                'mic_ready': mic_ready,
+                'mic_ready': mic_captured,
+                'mic_device_detected': mic_ready,
+                'audio_frames': captured_frames,
                 'transport_ready': transport_ready,
                 'asr_available': asr_available,
                 'asr_warm': asr_warm,
@@ -2137,6 +2243,7 @@ class LiveService:
                 'tts_available': voice_ready,
                 'tts_warm': tts_warm,
                 'tts_preferred': pref_voice,
+                'selected_tts_voice': selected_tts_voice,
                 'all_warm': bool(asr_warm and tts_warm),
                 'live_ready': readiness_states['LIVE_READY'],
             },
@@ -2565,30 +2672,8 @@ class LiveService:
                             session.asr_model = str(raw_asr['model'])
                 except Exception:
                     asr_info = {}
-            speech_info = self._speech_status()
-            pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
-            asr_warm = bool(asr_info.get('worker_active') is True)
-            tts_warm = bool(
-                (speech_info['piper'].get('ready') is True and not speech_info['piper'].get('preparing_voice'))
-                if pref_voice == 'piper' else (speech_info['moss'].get('state') == 'READY')
-            )
-            mic_label = str((client or {}).get('device_label') or '').strip()
-            mic_ready = bool(mic_label)
-            readiness_states = {
-                'SESSION_READY': True,
-                'ASR_READY': asr_warm,
-                'TTS_READY': tts_warm,
-                'TRANSPORT_READY': False,
-                'MIC_READY': mic_ready,
-                'LIVE_READY': False,
-            }
-            component_readiness = {
-                'session_ready': True, 'asr_warm': asr_warm, 'tts_warm': tts_warm,
-                'mic_ready': mic_ready, 'transport_ready': False,
-                'asr_model': session.asr_model, 'asr_engine': asr_info.get('engine'),
-                'tts_preferred': pref_voice, 'all_warm': bool(asr_warm and tts_warm),
-                'live_ready': False,
-            }
+            readiness_states, component_readiness = self._session_readiness(session)
+            asr_warm = component_readiness['asr_warm']
             self._sessions[live_id] = session
             self._persist_session(session)
             activation_ms = max(0.0, (self.clock() - t0) * 1000.0)
@@ -2771,6 +2856,7 @@ class LiveService:
             session.state = 'idle'
             self._emit(session, 'socket.attached', {'generation': session.generation,
                                                     'audio_protocol': proto.AUDIO_SCHEMA})
+            self._emit_readiness(session, 'socket_attached')
             if 'aec_available' in session.client_info:
                 self._emit(session, 'duplex_status', {
                     'full_duplex': not session.duplex_degraded,
@@ -2794,6 +2880,7 @@ class LiveService:
             if session.native_bridge is not None:
                 session.native_bridge.revoke_video()
             session.audio_active = False
+            session.audio_capture_frames = 0
             session.tts_active = False
             session.generation += 1
             self._cancel_active_work(session, reason='socket_detached')
@@ -3097,6 +3184,7 @@ class LiveService:
             if session.manual_mode:
                 return {'ok': False, 'reason': 'manual_release_required', 'manual_mode': True}
             session.audio_active = True
+            session.audio_capture_frames = 0
             session.audio_generation += 1
             session.emergency_stopped = False
             session.ring.clear()
@@ -3141,6 +3229,7 @@ class LiveService:
             if status.get('worker_active') is True:
                 return False
             transcription.warm()
+            self._broadcast_readiness('asr_warmed')
             return True
         except Exception:
             return False
@@ -3163,17 +3252,21 @@ class LiveService:
         if voice_pref in ('piper', 'auto') and speech is not None and getattr(speech, 'piper', None) is not None:
             piper = speech.piper
             try:
-                if getattr(piper, 'available', False):
-                    voices = [v.get('name') for v in (piper.voices() or []) if isinstance(v, dict) and v.get('name')]
-                    chosen = next((v for v in ('piper:axx-morcito-es', 'piper:es_MX-ald-medium', 'piper:es_ES-carlfm-x_low') if v in voices), voices[0] if voices else None)
-                    if chosen:
+                chosen = self._selected_piper_voice(prof)
+                if chosen:
+                    notify = lambda: self._broadcast_readiness('tts_warmed')
+                    try:
+                        piper.prepare({'voice': chosen}, on_ready=notify)
+                    except TypeError:
                         piper.prepare({'voice': chosen})
-                        return True
+                        notify()
+                    return True
             except Exception:
                 pass
         if self.speech_keepalive is not None:
             try:
                 self.speech_keepalive()
+                self._broadcast_readiness('tts_warmed')
                 return True
             except Exception:
                 pass
@@ -3182,6 +3275,7 @@ class LiveService:
     def _control_audio_stop(self, session: LiveSession) -> dict[str, Any]:
         with self._lock:
             session.audio_active = False
+            session.audio_capture_frames = 0
             session.audio_generation += 1
             self._cancel_asr(session)
             if session.utterance:
@@ -3192,6 +3286,7 @@ class LiveService:
                 session.state = 'idle'
             self._presence.attention(session.presence_session_id, mode='idle', human_speaking=False)
             self._emit(session, 'audio.stopped', {'audio_generation': session.audio_generation})
+            self._emit_readiness(session, 'audio_stopped')
             return {'ok': True}
 
     @staticmethod
@@ -3592,7 +3687,11 @@ class LiveService:
             session.last_seq = seq
             session.last_capture_mono_ms = capture_ms
             session.sample_rate = rate
+            first_frame = session.audio_capture_frames == 0
             session.audio_frames += 1
+            session.audio_capture_frames += 1
+            if first_frame:
+                self._emit_readiness(session, 'mic_first_frame')
             if rate != proto.SAMPLE_RATE:
                 pcm = proto.resample_pcm16(pcm, rate, proto.SAMPLE_RATE)
             # Normalize arbitrary client chunks into 320-sample (20 ms) frames.
