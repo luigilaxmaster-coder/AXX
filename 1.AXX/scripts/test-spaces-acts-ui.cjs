@@ -35,7 +35,7 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
       {act_id:'FORGE',state:'running',goal:'Escribir los datos',steps:[step('web_search','luna'),step('write_file','datos/luna.txt')],screen:{kind:'text',title:'datos/luna.txt',text:'1. La Luna está a 384.400 km',truncated:false}},
       {act_id:'SCOUT',state:'done',goal:'Buscar fuentes',steps:[step('web_search','luna')],screen:{kind:'web_search',title:'luna',text:'{"ok": true, "results": [{"title": "La <b>Luna</b> - NASA", "url": "https://x"}, {"title": "Cort',ok:true}}]}]};}
     if(p.endsWith('/browser-preview')){window.__previews=(window.__previews||0)+1;return{jpeg_base64:'/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k='};}
-    if(p==='/axx-api/workspaces/v1/spaces')return{spaces:[{space_id:'space-forge',display_name:'FORGE · Recherche et documents',owner_act_id:'FORGE',space_type:'LIGHT',lifecycle_state:'READY',active_missions:[]},{space_id:'space-scout',display_name:'SCOUT · Veille',owner_act_id:'SCOUT',space_type:'BROWSER',lifecycle_state:'PAUSED',active_missions:[],occupancy:{browser_bound:true,desktop_bound:false,active_runs:0}}]};
+    if(p==='/axx-api/workspaces/v1/spaces')return{spaces:[{space_id:'space-forge',display_name:'FORGE · Recherche et documents',owner_act_id:'FORGE',space_type:'LIGHT',lifecycle_state:'READY',active_missions:[]},{space_id:'space-scout',display_name:'SCOUT',owner_act_id:'SCOUT',space_type:'BROWSER',lifecycle_state:'PAUSED',active_missions:[],occupancy:{browser_bound:true,desktop_bound:false,active_runs:0}}]};
     return original(method,p,b);
    };
   },theme);
@@ -69,6 +69,7 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
    // Each Act's working screen: on its card, and one tap away in full, inside the Notch.
    const card=page.locator('.axx-space-card[data-space-id="space-forge"]');await card.locator('.axx-screen').waitFor();
    assert.match(await card.innerText(),/384\.400 km/);assert.equal(await page.locator('.axx-space-card[data-space-id="space-scout"] .axx-screen').count(),1,'SCOUT shows what it did in the team');
+   assert.match(await page.locator('.axx-space-card[data-space-id="space-scout"] .axx-screen').innerText(),/En equipo/);
    await page.screenshot({path:path.join(out,`${tag}-spaces-wall-${theme}-${width}.png`),animations:'disabled'});
    await card.click();await page.locator('.axx-screen[data-big="true"]').waitFor();
    assert.equal(await page.locator('.axx-space-gallery').count(),0,'one tap goes into the Space');
