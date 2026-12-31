@@ -2213,6 +2213,7 @@
       S.session = started.session;
       S.sessionId = started.session.live_session_id;
       S.componentReadiness = started.component_readiness || null;
+      S.readinessStates = started.readiness_states || null;
       if (started.profile) S.profile = started.profile;
       S.duplexFull = Boolean(S.aec && S.profile?.audio?.full_duplex !== false && started.session?.duplex_degraded !== true);
       await withConnectionTimeout(connectSocket(started, epoch));
@@ -2223,7 +2224,9 @@
       S.lastSessionId = S.sessionId;
       resetReconnect();
       if (options.reconnect) setDetail('Sesión LIVE recuperada sin repetir acciones verificadas.');
-      else if (S.componentReadiness && S.componentReadiness.all_warm === false) {
+      else if (S.readinessStates && S.readinessStates.MIC_READY === false) {
+        setDetail('Sesión activa sin micrófono verificado (solo texto hasta conectar o permitir micrófono).');
+      } else if (S.componentReadiness && S.componentReadiness.all_warm === false) {
         const warming = [];
         if (!S.componentReadiness.asr_warm) warming.push('reconocimiento de voz');
         if (!S.componentReadiness.tts_warm) warming.push('síntesis de voz');

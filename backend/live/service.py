@@ -1877,13 +1877,13 @@ class LiveService:
                     available = bool(status.get('available') is not False
                                      and (status.get('available') is True or status.get('ready') is True
                                           or status.get('installed') is True))
-                    ready_flag = bool(status.get('ready') is True or status.get('worker_alive') is True)
+                    ready_flag = bool(status.get('ready') is True and not status.get('preparing_voice'))
                     result[name] = {'available': available,
                                     'ready': ready_flag,
                                     'worker_alive': bool(status.get('worker_alive') is True),
                                     'preparing_voice': status.get('preparing_voice'),
                                     'prepared_voices': list(status.get('prepared_voices') or [])[:8],
-                                    'state': str(status.get('state') or ('READY' if ready_flag else ('AVAILABLE' if available else 'UNKNOWN')))[:60],
+                                    'state': str(status.get('state') or ('READY' if ready_flag else ('WARMING' if status.get('preparing_voice') else ('AVAILABLE' if available else 'UNKNOWN'))))[:60],
                                     'detail': str(status.get('detail') or status.get('message') or '')[:160] or None}
             except Exception:
                 result[name] = {'available': None, 'state': 'UNKNOWN'}
@@ -1976,7 +1976,7 @@ class LiveService:
         p_avail = speech['piper'].get('available')
         voice_ready = bool(m_avail is True or p_avail is True)
         pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
-        piper_warm = bool(speech['piper'].get('ready') is True or speech['piper'].get('worker_alive') is True)
+        piper_warm = bool(speech['piper'].get('ready') is True and not speech['piper'].get('preparing_voice'))
         moss_warm = bool(speech['moss'].get('ready') is True or speech['moss'].get('state') == 'READY')
         tts_warm = piper_warm if pref_voice == 'piper' else (moss_warm if pref_voice == 'moss' else (piper_warm or moss_warm))
         systemone = self.systemone_status()
@@ -2104,14 +2104,32 @@ class LiveService:
         # depend on optional local engines; Hybrid still needs both local paths.
         selected_engine_ready = not native_requested or bool(admission.get('allowed'))
         overall = 'READY' if selected_engine_ready and conversation_ready and (admission.get('allowed') or local_ready) else 'DEGRADED'
+        transport_ready = False
+        active_session_exists = False
+        if conversation_id:
+            with self._lock:
+                active_for_conv = [s for s in self._sessions.values()
+                                   if s.conversation_id == conversation_id and not s.closed]
+            active_session_exists = bool(active_for_conv)
+            transport_ready = any(s.socket_attached for s in active_for_conv)
+        readiness_states = {
+            'SESSION_READY': active_session_exists or bool(conversation_ready),
+            'ASR_READY': asr_warm,
+            'TTS_READY': tts_warm,
+            'TRANSPORT_READY': transport_ready,
+            'MIC_READY': mic_ready,
+            'LIVE_READY': bool((active_session_exists or conversation_ready) and asr_warm and tts_warm and transport_ready and mic_ready),
+        }
         return {
             'schema_version': 1, 'generated_at': self.wall_clock(),
             'conversation_id': conversation_id, 'overall': overall,
             'can_start': True, 'conversation_ready': conversation_ready,
             'local_ready': local_ready, 'setup_completed': setup_completed,
+            'readiness_states': readiness_states,
             'component_readiness': {
-                'session_ready': True,
+                'session_ready': readiness_states['SESSION_READY'],
                 'mic_ready': mic_ready,
+                'transport_ready': transport_ready,
                 'asr_available': asr_available,
                 'asr_warm': asr_warm,
                 'asr_engine': asr_status.get('engine'),
@@ -2120,6 +2138,7 @@ class LiveService:
                 'tts_warm': tts_warm,
                 'tts_preferred': pref_voice,
                 'all_warm': bool(asr_warm and tts_warm),
+                'live_ready': readiness_states['LIVE_READY'],
             },
             'engine': {'experience_mode': engine.get('experience_mode'), 'effective_mode': engine.get('effective_mode'),
                        'mode': engine.get('mode'), 'label': engine.get('label')},
@@ -2550,13 +2569,25 @@ class LiveService:
             pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
             asr_warm = bool(asr_info.get('worker_active') is True)
             tts_warm = bool(
-                (speech_info['piper'].get('ready') is True or speech_info['piper'].get('worker_alive') is True)
+                (speech_info['piper'].get('ready') is True and not speech_info['piper'].get('preparing_voice'))
                 if pref_voice == 'piper' else (speech_info['moss'].get('state') == 'READY')
             )
+            mic_label = str((client or {}).get('device_label') or '').strip()
+            mic_ready = bool(mic_label)
+            readiness_states = {
+                'SESSION_READY': True,
+                'ASR_READY': asr_warm,
+                'TTS_READY': tts_warm,
+                'TRANSPORT_READY': False,
+                'MIC_READY': mic_ready,
+                'LIVE_READY': False,
+            }
             component_readiness = {
                 'session_ready': True, 'asr_warm': asr_warm, 'tts_warm': tts_warm,
+                'mic_ready': mic_ready, 'transport_ready': False,
                 'asr_model': session.asr_model, 'asr_engine': asr_info.get('engine'),
                 'tts_preferred': pref_voice, 'all_warm': bool(asr_warm and tts_warm),
+                'live_ready': False,
             }
             self._sessions[live_id] = session
             self._persist_session(session)
@@ -2580,6 +2611,7 @@ class LiveService:
             })
             ticket = self.issue_ticket(live_id)
             return {'session': session.snapshot(), 'profile': profile, 'resumed': False,
+                    'readiness_states': readiness_states,
                     'component_readiness': component_readiness, **ticket}
 
     def _persist_session(self, session: LiveSession, *, required: bool = False) -> None:

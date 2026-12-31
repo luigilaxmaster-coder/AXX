@@ -143,7 +143,8 @@ class PiperSpeechService:
     def status(self):
         with self._lock:
             alive = bool(self._worker and self._worker[0].poll() is None)
-            return {'available': self.available, 'ready': alive, 'worker_alive': alive,
+            warm_ready = bool(alive and self._prepared and self._preparing is None)
+            return {'available': self.available, 'ready': warm_ready, 'worker_alive': alive,
                     'idle_timeout_seconds': self.idle_timeout_seconds,
                     'preparing_voice': self._preparing, 'prepared_voices': sorted(self._prepared),
                     'error': self._last_error}

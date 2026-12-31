@@ -319,11 +319,24 @@ class SkyDiveRestoreTests(unittest.TestCase):
                 self.assertEqual(vo['window']['title'], 'Presupuesto Q4 - LibreOffice Calc')
                 self.assertIn('Total estimado: 4250 USD', vo['texts'])
 
-                # Once ASR & Piper become warm, readiness reports READY & all_warm=True
+                # Once ASR & Piper become warm, ASR_READY & TTS_READY are True,
+                # but LIVE_READY MUST stay False when MIC_READY / TRANSPORT_READY are False!
                 asr.worker_active = True
                 speech.piper.ready = True
                 rd_warm = svc.live_readiness('conv-parity')
                 self.assertTrue(rd_warm['component_readiness']['all_warm'])
+                rs = rd_warm['readiness_states']
+                self.assertTrue(rs['SESSION_READY'])
+                self.assertTrue(rs['ASR_READY'])
+                self.assertTrue(rs['TTS_READY'])
+                self.assertFalse(rs['MIC_READY'])
+                self.assertFalse(rs['LIVE_READY'])
+                # With confirmed microphone & attached transport, LIVE_READY becomes True
+                svc.session(sid).socket_attached = True
+                rd_full = svc.live_readiness('conv-parity', client_info={'device_label': 'Intel Smart Sound Mic', 'aec_available': True})
+                self.assertTrue(rd_full['readiness_states']['MIC_READY'])
+                self.assertTrue(rd_full['readiness_states']['TRANSPORT_READY'])
+                self.assertTrue(rd_full['readiness_states']['LIVE_READY'])
                 by_id_w = {c['id']: c for c in rd_warm['components']}
                 self.assertEqual(by_id_w['asr']['status'], 'READY')
                 self.assertEqual(by_id_w['voice']['status'], 'READY')
