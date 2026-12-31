@@ -3111,8 +3111,10 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             center_getter=lambda: getattr(server, 'ollama_cloud', None),
             runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
             speech_keepalive=(lambda: (
-                speech.piper.prepare({'voice': next((v['name'] for v in (speech.piper.voices() or []) if v.get('name') in ('piper:axx-morcito-es', 'piper:es_MX-ald-medium')), speech.piper.voices()[0]['name'])})
-                if (speech is not None and getattr(speech, 'piper', None) is not None and speech.piper.available and speech.piper.voices())
+                (lambda _vs: speech.piper.prepare({'voice': next((c for c in ('piper:axx-morcito-es', 'piper:es_MX-ald-medium', 'piper:es_ES-carlfm-x_low') if c in _vs), _vs[0])}) if _vs else None)(
+                    [v['name'] for v in (speech.piper.voices() or []) if isinstance(v, dict) and v.get('name')]
+                )
+                if (speech is not None and getattr(speech, 'piper', None) is not None and speech.piper.available)
                 else (speech.moss.keep_warm() if speech is not None else None)
             )),
             speech_getter=lambda: speech,

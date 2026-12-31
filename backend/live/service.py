@@ -7153,6 +7153,8 @@ class LiveService:
                 transcription.keep_warm()
             except Exception:
                 pass
+        if self._warm_tts():
+            return
         if self.speech_keepalive is not None:
             try:
                 self.speech_keepalive()

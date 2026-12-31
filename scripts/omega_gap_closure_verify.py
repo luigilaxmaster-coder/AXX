@@ -502,10 +502,10 @@ def main():
             _, _, piper_cached_ms = http_json(base, 'POST', '/axx-api/speech/synthesize', token, {
                 'text': unique_phrase, 'voice': 'piper:axx-morcito-es', 'rate': 0, 'volume': 100,
             })
-            # Check worker count (single Piper worker reused, no duplicates!)
+            # Check worker count (single Piper worker reused; Windows .venv launcher spawns 1 stub + 1 interpreter)
             tree_warm = snapshot_process_tree([proc.pid])
             receipt['performance']['process_tree']['live_warm'] = tree_warm
-            piper_workers = [p for p in tree_warm['processes'] if 'python' in p['name'].lower()]
+            piper_workers = [p for p in tree_warm['processes'] if 'python' in p['name'].lower() and p.get('working_set_mb', 0) >= 30.0]
             early_piper_ok = (
                 piper_boot_warm_ms is not None
                 and 'piper:axx-morcito-es' in ((sp_warm.get('piper') or {}).get('prepared_voices') or [])
@@ -627,8 +627,8 @@ def main():
                     'provider': 'bridge', 'selection_mode': 'manual', 'allow_fallback': False,
                     'provider_name': 'AXX Ultra Geometry', 'model': 'gemma4:31b', 'max_tokens': 520,
                     'messages': [
-                        {'role': 'system', 'content': 'Responde en español natural en exactamente ocho oraciones completas y detalladas separadas por punto y seguido. No uses listas ni viñetas.'},
-                        {'role': 'user', 'content': 'Explica con detalle técnico cómo diseñar un sistema de voz en tiempo real con captura de audio, reconocimiento incremental, streaming de texto, síntesis por segmentos, interrupción inmediata y recuperación ante fallos en Windows.'},
+                        {'role': 'system', 'content': 'Responde en español natural en exactamente diez oraciones breves y claras de unas doce palabras cada una, separadas por punto y seguido. Sin listas ni viñetas.'},
+                        {'role': 'user', 'content': 'Explica paso a paso cómo funciona un asistente de voz en tiempo real con captura de audio, transcripción incremental, síntesis por segmentos, interrupción instantánea, control de herramientas y recuperación ante fallos en Windows.'},
                     ],
                 }, timeout=60.0)
                 chat_res.update(status=st_m, doc=m_doc, ms=m_ms, text=extract_chat_text(m_doc))
@@ -723,13 +723,18 @@ def main():
             f_mid, s_mid = rf_doc['mission']['mission_id'], rs_doc['mission']['mission_id']
             receipt['performance']['process_tree']['multi_act_running'] = snapshot_process_tree([proc.pid])
 
-            # Takeover FORGE mid-mission while it is running autonomously!
-            time.sleep(1.2)
-            st_tk, tk_doc, _ = http_json(base, 'POST', f'/axx-api/workspaces/v1/spaces/{f_sid}/run-direct', token, {
-                'mission_id': f_mid, 'act_id': 'FORGE', 'action': 'take',
-            })
+            # Takeover FORGE mid-mission once ATLAS hands execution to FORGE!
+            st_tk, tk_doc = 0, {}
+            t_tk_deadline = time.monotonic() + 25.0
+            while time.monotonic() < t_tk_deadline:
+                st_tk, tk_doc, _ = http_json(base, 'POST', f'/axx-api/workspaces/v1/spaces/{f_sid}/run-direct', token, {
+                    'mission_id': f_mid, 'act_id': 'FORGE', 'action': 'take',
+                })
+                if st_tk == 200:
+                    break
+                time.sleep(0.25)
             # Owner adds a new requirement file while holding FORGE and hands back control
-            time.sleep(0.4)
+            time.sleep(0.35)
             (f_root / 'owner_patch.txt').write_text('CODIGO_REQUISITO: OMEGA-REQ-904\n', encoding='utf-8')
             st_gv, gv_doc, _ = http_json(base, 'POST', f'/axx-api/workspaces/v1/spaces/{f_sid}/run-direct', token, {
                 'mission_id': f_mid, 'act_id': 'FORGE', 'action': 'give',
@@ -752,9 +757,9 @@ def main():
                         final_m = m_row
                         break
                     time.sleep(0.6)
-                # Inspect authentic act.tool events from mission events/timeline
-                _, m_det, _ = http_json(base, 'GET', f'/axx-api/agents/v1/missions/{mid}', token)
-                events_list = (m_det.get('events') or m_det.get('timeline') or [])
+                # Inspect authentic act.tool events from mission events endpoint
+                _, m_ev_doc, _ = http_json(base, 'GET', f'/axx-api/agents/v1/missions/events?mission_id={mid}', token)
+                events_list = m_ev_doc.get('events') or []
                 tools_selected = [
                     (e.get('details') or {}).get('tool')
                     for e in events_list
@@ -793,7 +798,7 @@ def main():
                         'resource_id': res_obj['resource_id'],
                         'revision': f_det['space']['revision'],
                     })
-                    handoff_sha = ho_doc.get('verified_sha256')
+                    handoff_sha = ho_doc.get('sha256') or (ho_doc.get('resource') or {}).get('sha256') or ho_doc.get('verified_sha256')
                     handoff_ok = st_ho == 200 and handoff_sha == res_obj.get('sha256')
 
             acts_ok = (
@@ -838,14 +843,15 @@ def main():
             checksum_tool = next((t for t in discovered_tools if t.get('name') == 'omega_checksum'), None)
             mcp_call_ok = False
             mcp_exec_digest_match = False
+            st_mact = st_prep = st_ex = 0
             if checksum_tool:
-                tid = checksum_tool['tool_id']
+                tid = checksum_tool.get('id') or checksum_tool.get('tool_id')
                 st_mact, _, _ = http_json(base, 'POST', '/axx-api/mcp/activate', token, {
                     'tool_id': tid, 'enabled': True, 'read_only': True,
                 })
                 if st_mact == 200:
                     st_prep, prep_doc, _ = http_json(base, 'POST', '/axx-api/commands/prepare', token, {
-                        'command_id': tid, 'inputs': {'payload': 'OMEGA-MCP-VERIFY'}, 'source': 'local_test',
+                        'command_id': tid, 'inputs': {'payload': 'OMEGA-MCP-VERIFY'}, 'source': 'text',
                         'conversation_id': cid,
                     })
                     op_id = (prep_doc.get('operation') or prep_doc).get('operation_id')
@@ -860,8 +866,9 @@ def main():
                 'id': 'P0-MCP-REAL-TOOL',
                 'name': 'Real MCP initialize, tool discovery, schema validation, activation & canonical execution',
                 'status': 'NATIVE_REAL_EFFECT' if mcp_call_ok else 'FAIL',
-                'evidence': {'add_http': st_madd, 'probe_http': st_mpr, 'probe': mpr_doc,
-                             'tool_discovered': checksum_tool.get('tool_id') if checksum_tool else None,
+                'evidence': {'add_http': st_madd, 'probe_http': st_mpr, 'activate_http': st_mact,
+                             'prepare_http': st_prep, 'execute_http': st_ex, 'probe': mpr_doc,
+                             'tool_discovered': (checksum_tool.get('id') or checksum_tool.get('tool_id')) if checksum_tool else None,
                              'execution_sha256_verified': mcp_exec_digest_match},
             })
 
