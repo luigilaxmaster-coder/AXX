@@ -19,6 +19,8 @@
     { id: 'parallel', label: 'Actividades', hint: 'Carriles en vivo' },
     { id: 'intent', label: 'Acciones', hint: 'Comandos rápidos' },
     { id: 'portal', label: 'Archivos', hint: 'Soltar y compartir' },
+    { id: 'spaces', label: 'Spaces', hint: 'Galería, misiones y resultados' },
+    { id: 'console', label: 'Consola', hint: 'CMD y PowerShell' },
     { id: 'media', label: 'Música', hint: 'Reproductor y sesión' },
     { id: 'agents', label: 'Agentes', hint: 'Axx Code Studio' },
     { id: 'voice', label: 'Voz', hint: 'Dictado con control' },
@@ -38,6 +40,8 @@
     parallel: ['Actividades en vivo', 'Supervisa procesos paralelos sin perder el foco.'],
     intent: ['Acciones rápidas', 'Busca una herramienta o escribe lo que necesitas.'],
     portal: ['Portal de archivos', 'Suelta documentos, imágenes o enlaces para usarlos al instante.'],
+    spaces: ['Spaces', 'Entornos de trabajo de tus Acts: misiones, recursos y resultados.'],
+    console: ['Consola', 'CMD o PowerShell en la carpeta que elijas.'],
     media: ['Ahora suena', 'Control multimedia del equipo en una vista panorámica.'],
     agents: ['Trabajo en curso', 'Operaciones, herramientas y aprobaciones de agentes.'],
     voice: ['Estudio de voz', 'Habla cuando estés listo con dictado revisable.'],
@@ -153,6 +157,7 @@
     speaker: 'M4 9h4l5-4v14l-5-4H4zM16 8a6 6 0 0 1 0 8',
     mute: 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6',
     orbit: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M17 3h4v4M16 8l5-5',
+    spaces: 'M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z',
     intent: 'm9 6 6 6-6 6M4 20h16',
     portal: 'M12 3v11m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
     media: 'M9 18V5l11-2v13M9 9l11-2M6 18a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm11-2a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z',
@@ -164,6 +169,8 @@
     pen: 'm15 4 5 5M4 20l5-1L21 7l-4-4L5 15z',
     parallel: 'M4 5h6v14H4zM14 5h6v14h-6z',
     voice: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
+    live: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
+    dive: 'M12 3v11M8 10l4 4 4-4M4 18c2.5 2 5.5 2 8 0s5.5-2 8 0',
     expand: 'm7 10 5 5 5-5',
     collapse: 'm7 14 5-5 5 5',
     undock: 'M5 9V4h5M14 20h6v-6M4 4l6 6m4 4 6 6',
@@ -182,7 +189,7 @@
     file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
     image: 'M4 6h16v12H4zM8 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M5 17l4.5-4.5 3.5 3 3-2.5 4 4',
     link: 'M10 13a5 5 0 0 0 7.1.2l2.1-2.1a5 5 0 0 0-7.1-7.1L10.8 5.3M14 11a5 5 0 0 0-7.1-.2L4.8 13a5 5 0 0 0 7.1 7.1l1.2-1.2',
-    terminal: 'm6 8 4 4-4 4M12 16h6',
+    terminal: 'm6 8 4 4-4 4M12 16h6', console: 'M4 5h16v14H4zM8 10l3 2.5L8 15M13 15h4',
     chat: 'M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
     volume: 'M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12',
     shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z',
@@ -840,6 +847,16 @@
       headerEl.setPointerCapture?.(ev.pointerId);
       pulledToUndock = false;
     });
+    // Keep the Dive chip in step with Dive itself (entered from the radial, left with Escape, disabled in the profile).
+    window.addEventListener('axx-dive-state', (ev) => {
+      const { open = false, enabled = null } = ev.detail || {};
+      document.querySelectorAll('.notch-dive-pill').forEach((chip) => {
+        chip.hidden = enabled === false;
+        chip.setAttribute('aria-pressed', String(Boolean(open)));
+        const label = chip.querySelector('span');
+        if (label) label.textContent = open ? 'Salir de Dive' : 'Dive';
+      });
+    });
     window.addEventListener('pointermove', (ev) => {
       if(ev.pointerId!==pullPointerId)return;
       if(pulledToUndock){handlers.onPullAvatarMove?.({x:ev.clientX,y:ev.clientY});return;}
@@ -899,7 +916,7 @@
     let lastLiveMsg = '';
     let intentInputRef = null;
     let selectedIntentIdx = 0;
-    let chatSurface = null;
+    let chatSurface = null, consoleSurface = null;
     let avatarSignature = '';
     let avatarPortrait = '';
     let avatarCaptureFailures = 0;
@@ -970,7 +987,7 @@
     }
 
     function kindGlyph(kind) {
-      return ({ timer: 'clock', media: 'media', agent: 'agents', voice: 'voice', transfer: 'portal', chat: 'chat', devpulse: 'terminal', approval: 'shield' })[kind] || 'orbit';
+      return ({ timer: 'clock', media: 'media', agent: 'agents', space: 'orbit', voice: 'voice', transfer: 'portal', chat: 'chat', devpulse: 'terminal', approval: 'shield' })[kind] || 'orbit';
     }
 
     function buildActivityBlock(p, pinnedId, privacyShield) {
@@ -983,7 +1000,7 @@
       const emblem = createEl('span', 'notch-command-mark');
       emblem.append(icon(kindGlyph(p.kind), 16));
       const left = createEl('div', 'notch-activity-copy');
-      left.append(createEl('div', 'notch-eyebrow', { text: ({ timer: 'TIEMPO', media: 'REPRODUCCIÓN', agent: 'AGENTE', voice: 'VOZ', transfer: 'TRANSFERENCIA', chat: 'CONVERSACIÓN', devpulse: 'DESARROLLO' })[p.kind] || 'ACTIVIDAD' }));
+      left.append(createEl('div', 'notch-eyebrow', { text: ({ timer: 'TIEMPO', media: 'REPRODUCCIÓN', agent: 'AGENTE', space: 'SPACE', voice: 'VOZ', transfer: 'TRANSFERENCIA', chat: 'CONVERSACIÓN', devpulse: 'DESARROLLO', atmosphere: 'ATMÓSFERA' })[p.kind] || 'ACTIVIDAD' }));
       left.append(
         createEl('div', (p.kind === 'timer' ? 'notch-timer-value' : 'notch-title-md') + (shielded ? ' notch-privacy-shield' : ''), {
           text: shielded ? 'Contenido oculto por privacidad' : p.kind === 'timer' ? (p.metric || p.title) : p.title
@@ -1137,6 +1154,16 @@
     function playTactileChime(kind = 'click', force = false) {
       try {
         if (!force && appearancePrefs.soundEffectsEnabled === false) return;
+        // Una sola autoridad sonora: el AudioManager central aplica consentimiento,
+        // silencio, captura y voz. El perfil acústico del Notch elige la paleta.
+        const resonance = window.Axx?.resonance, audio = window.Axx?.companion?.audio;
+        if (resonance && audio) {
+          const signal = kind === 'dock' ? 'notch-open' : kind === 'undock' ? 'notch-close' : 'click';
+          const palette = resonance.notchPalette(appearancePrefs.soundProfile || 'crystal') || undefined;
+          if (force) void audio.preview(signal, 'ui', palette).catch(() => {});
+          else resonance.cue(signal, { surface: 'notch', palette });
+          return;
+        }
         const ctx = getAudioCtx();
         if (!ctx) return;
         const profile = appearancePrefs.soundProfile || 'crystal';
@@ -1232,8 +1259,9 @@
 
       const resultsWrap = createEl('div', 'notch-intent-results', { id: 'notch-intent-results', role: 'listbox', 'aria-label': 'Capacidades compatibles' });
       const candidates = (ctx.intentResults || []).slice(0, 4);
-      const rebuildResults = (items) => {
+      const rebuildResults = (items, answer = '') => {
         resultsWrap.replaceChildren();
+        if (answer) resultsWrap.append(createEl('div', 'notch-title-md', { role: 'status', text: answer }));
         items.slice(0, 4).forEach((item, idx) => {
           const btn = createEl('button', 'notch-intent-item', {
             type: 'button',
@@ -1257,9 +1285,9 @@
           resultsWrap.append(btn);
         });
         input.setAttribute('aria-activedescendant', items.length ? `notch-intent-option-${Math.min(selectedIntentIdx, items.length - 1)}` : '');
-        if (!items.length) resultsWrap.append(createEl('div', 'notch-empty-inline', { text: 'Sin coincidencias exactas. Pulsa Ir para enviarlo a AXX.' }));
+        if (!items.length && !answer) resultsWrap.append(createEl('div', 'notch-empty-inline', { text: 'Sin coincidencias exactas. Pulsa Ir para enviarlo a AXX.' }));
       };
-      rebuildResults(candidates);
+      rebuildResults(candidates, ctx.intentAnswer);
 
       input.addEventListener('input', () => {
         selectedIntentIdx = 0;
@@ -1287,8 +1315,9 @@
         if (!val) return;
         const selected = resultsWrap.querySelectorAll('.notch-intent-item')[selectedIntentIdx];
         if (selected) { selected.click(); return; }
-        handlers.onSubmitIntent?.(val);
+        const answer = handlers.onSubmitIntent?.(val);
         input.value = '';
+        if (answer) rebuildResults([], answer);  // the panel is not redrawn while this field has the focus
       });
       bodyEl.append(resultsWrap);
 
@@ -1615,16 +1644,62 @@
       bodyEl.append(box);
     }
 
+    let spacesHost = null, spacesItems = '', spacesSize = '';
+    let chatPanelObserver = null;
+    function syncHomeMediaShortcutVisibility() {
+      const panel = document.getElementById('panel');
+      const chatComposerOpen = Boolean(panel && !panel.hidden && panel.dataset.view === 'chat');
+      const shortcut = rootEl.querySelector('.notch-mini-pill[data-mod="media"]');
+      if (shortcut && shortcut.hidden !== chatComposerOpen) shortcut.hidden = chatComposerOpen;
+    }
+    function observeChatComposer() {
+      const panel = document.getElementById('panel');
+      if (panel && !chatPanelObserver) {
+        chatPanelObserver = new MutationObserver(syncHomeMediaShortcutVisibility);
+        chatPanelObserver.observe(panel, { attributes: true, attributeFilter: ['hidden', 'data-view'] });
+      }
+      syncHomeMediaShortcutVisibility();
+    }
+    // One row of shortcuts. Something is nearly always going on, so with activities it also has to lead to Consola.
+    function buildQuickStrip(busy = false) {
+      const quickStrip = createEl('div', 'notch-mini-strip', busy ? { 'data-busy': '' } : {});
+      // Live first: the same entry point as the chat's AXX LIVE button, labelled from the real session state.
+      const liveApi = window.Axx?.freefallLive;
+      const liveChip = createEl('button', 'notch-mini-pill notch-live-pill', { type: 'button', 'data-mod': 'live' });
+      liveChip.append(icon('live', 14), createEl('span', '', { text: liveApi?.active ? 'Detener Live' : 'Live' }));
+      liveChip.setAttribute('aria-pressed', String(Boolean(liveApi?.active)));
+      if (!liveApi?.toggle) { liveChip.disabled = true; liveChip.title = 'Live no está disponible en esta ventana'; }
+      liveChip.addEventListener('click', () => { playTactileChime('click'); void liveApi?.toggle?.(); });
+      quickStrip.append(liveChip);
+      // Dive is LIVE's desktop mode, so it sits next to Live and follows the same session.
+      const diveApi = window.Axx?.dive;
+      if (diveApi && diveApi.state?.enabled !== false) {
+        const diveChip = createEl('button', 'notch-mini-pill notch-dive-pill', { type: 'button', 'data-mod': 'dive' });
+        diveChip.append(icon('dive', 14), createEl('span', '', { text: diveApi.state?.open ? 'Salir de Dive' : 'Dive' }));
+        diveChip.setAttribute('aria-pressed', String(Boolean(diveApi.state?.open)));
+        diveChip.addEventListener('click', () => { playTactileChime('click'); if (diveApi.state?.open) diveApi.exit(); else void diveApi.enter(); });
+        quickStrip.append(diveChip);
+      }
+      for (const [id, label] of [...(busy ? [['console', 'Consola']] : []), ['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
+        const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
+        chip.append(icon(id, 14), createEl('span', '', { text: label }));
+        chip.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.(id); });
+        quickStrip.append(chip);
+      }
+      return quickStrip;
+    }
     function renderBody(state, ctx) {
       if (state.content !== 'agents' || state.size !== 'expanded') subscriptionSurface?.hide();
       if (state.content !== 'chat' || state.size !== 'expanded') chatSurface?.hide();
       // Activity snapshots must not detach the live composer and lose its focus,
       // selected text, picker or scroll position while the user is writing.
       if(state.content==='chat'&&state.size==='expanded'&&chatSurface?.root.parentNode===bodyEl)return;
+      const itemsKey = JSON.stringify((ctx.portalItems || []).map(i => i.path || i.id || i.name));
+      if(state.content==='spaces'&&(state.size==='expanded'||state.size==='peek')&&spacesHost?.parentNode===bodyEl&&itemsKey===spacesItems&&spacesSize===state.size)return;
       bodyEl.innerHTML = '';
       if (state.size === 'compact' || state.size === 'ambient' || state.size === 'stage') return;
 
-      if (state.size === 'expanded' && !['chat', 'media', 'agents'].includes(state.content)) {
+      if (state.size === 'expanded' && !['chat', 'media', 'agents', 'spaces', 'console'].includes(state.content)) {
         const meta = VIEW_META[state.content] || VIEW_META.orbit;
         const intro = createEl('div', 'notch-view-heading');
         if (state.content === 'orbit' || state.content === 'home') {
@@ -1656,11 +1731,32 @@
         if (!chatSurface && window.Axx?.notchChat) chatSurface = window.Axx.notchChat.createSurface();
         if (chatSurface) chatSurface.show(bodyEl);
         else bodyEl.append(createEl('p', 'notch-muted', { text: 'No se pudo cargar el acceso a tus chats. Vuelve a abrir AXX.' }));
+      } else if (state.content === 'console') {
+        consoleSurface ||= window.Axx?.console?.create();
+        if (ctx.privacyShield || !consoleSurface) bodyEl.append(createEl('p', 'notch-muted', { text: consoleSurface ? 'La consola está oculta mientras compartes pantalla.' : 'No se pudo cargar la consola. Vuelve a abrir AXX.' }));
+        else void consoleSurface.mount(bodyEl);
       } else if (state.content === 'media') {
         const mediaProj = ctx.projections.find(p => p.kind === 'media') || null;
         renderMediaView(mediaProj, ctx);
       } else if (state.content === 'portal') {
         renderPortalView(state, ctx);
+      } else if (state.content === 'spaces') {
+        spacesHost = createEl('div', 'axx-space-host'); spacesItems = itemsKey; spacesSize = state.size;
+        bodyEl.append(spacesHost);
+        if (state.size === 'peek' && window.Axx?.spacesPortal?.renderQuick) {
+          window.Axx.spacesPortal.renderQuick(spacesHost, ctx.portalItems, {
+            onExpandStage: () => handlers.onExpandContent?.('spaces') || handlers.onSelectContent?.('spaces'),
+            onOpenStudio: () => window.Axx?.spacesStudio?.open?.('overview')
+          });
+        } else {
+          window.Axx?.spacesPortal?.render(spacesHost, ctx.portalItems, true);
+        }
+        if (ctx.portalItems?.length) {
+          const actionRow = createEl('div', 'notch-portal-toolbar');
+          const toChat = createEl('button', 'notch-pill-btn', { type: 'button', text: 'Preparar en chat' });
+          toChat.addEventListener('click', () => handlers.onPortalAction?.('chat'));
+          actionRow.append(toChat); bodyEl.append(actionRow);
+        }
       } else if (state.content === 'intent') {
         renderIntentView(ctx);
       } else if (state.content === 'agents') {
@@ -1682,6 +1778,7 @@
       } else {
         if (ctx.projections.length > 0) {
           if (state.size === 'expanded') {
+            bodyEl.append(buildQuickStrip(true));
             bodyEl.append(buildOrbitRail(ctx.projections, state.selectedActivityId || ctx.projections[0].id, ctx.pinnedActivityId, ctx.privacyShield));
           }
           const active = ctx.projections.find(p => p.id === state.selectedActivityId) || ctx.projections[0];
@@ -1708,31 +1805,24 @@
           sb.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.('chat'); });
           row.append(sb);
 
-          for (const [id, lbl, subtitle, shortcut] of [
-            ['intent', 'Acciones', 'Comandos y herramientas', '⌘K'],
-            ['portal', 'Archivos', 'Soltar, pegar y enviar', 'Drop']
+          for (const [id, lbl, subtitle] of [
+            ['spaces', 'Spaces', 'Entornos y Acts'],
+            ['console', 'Consola', 'CMD y PowerShell'],
+            ['intent', 'Acciones', 'Comandos rápidos'],
+            ['portal', 'Archivos', 'Soltar y compartir']
           ]) {
             const b = createEl('button', 'notch-quick-action', { type: 'button', 'data-tile': id });
             const tileHead = createEl('div', 'notch-quick-head');
             const cap = createEl('span', 'notch-command-mark notch-mark-minimal');
             cap.append(icon(id, 17));
-            tileHead.append(cap, createEl('span', 'notch-hint-quiet', { text: shortcut }));
+            tileHead.append(cap);
             b.append(tileHead, createEl('strong', '', { text: lbl }), createEl('span', 'notch-muted', { text: subtitle }));
             b.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.(id); });
             row.append(b);
           }
           minimal.append(row);
 
-          if (state.size === 'expanded') {
-            const quickStrip = createEl('div', 'notch-mini-strip');
-            for (const [id, label] of [['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
-              const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
-              chip.append(icon(id, 14), createEl('span', '', { text: label }));
-              chip.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.(id); });
-              quickStrip.append(chip);
-            }
-            minimal.append(quickStrip);
-          }
+          if (state.size === 'expanded') minimal.append(buildQuickStrip());
           bodyEl.append(minimal);
         }
       }
@@ -1740,7 +1830,7 @@
       if (state.size === 'expanded') {
         footerEl.innerHTML = '';
         const modes = createEl('nav', 'notch-mode-dots', { 'aria-label': 'Cambiar superficie contextual' });
-        for (const m of MODE_LINKS.filter(m => ['orbit', 'intent', 'portal'].includes(m.id))) {
+        for (const m of MODE_LINKS.filter(m => ['orbit', 'spaces', 'intent', 'portal'].includes(m.id))) {
           const btn = createEl('button', 'notch-mode-link', {
             type: 'button',
             'aria-pressed': state.content === m.id ? 'true' : 'false'
@@ -1760,7 +1850,7 @@
         const moreButton = createEl('button', 'notch-mode-link', { type: 'button', text: 'Más', 'aria-expanded': 'false', 'aria-haspopup': 'menu', id: 'notch-more-btn' });
         const menu = createEl('div', 'notch-more-menu', { role: 'menu', 'aria-label': 'Más apartados', hidden: '' });
         const closeMenu = () => { menu.hidden = true; moreButton.setAttribute('aria-expanded', 'false'); };
-        for (const option of [...MODE_LINKS.filter(m => !['orbit', 'intent', 'portal'].includes(m.id)), { id: 'stage', label: 'Espacio completo', hint: 'Axx Code Studio y sesión amplia' }]) {
+        for (const option of [...MODE_LINKS.filter(m => !['orbit', 'spaces', 'intent', 'portal'].includes(m.id)), { id: 'stage', label: 'Espacio completo', hint: 'Axx Code Studio y sesión amplia' }]) {
           const item = createEl('button', 'notch-more-item', { type: 'button', role: 'menuitem', 'data-current': String(state.content === option.id), 'data-wide': String(option.id === 'stage') });
           const mark = createEl('span', 'notch-command-mark');
           mark.append(icon(option.id, 16));
@@ -1799,6 +1889,7 @@
     }
 
     function update({ Axx, state, layout, channels, context }) {
+      observeChatComposer();
       appearancePrefs = context.preferences || {};
       if (!context.musicFloating || state.visibility !== 'normal') closeFloatingMedia();
       const uiScale = Math.max(1, Math.min(1.12,(appearancePrefs.surfaceScale === 'small' ? .86 : appearancePrefs.surfaceScale === 'large' ? 1.12 : 1) * (appearancePrefs.expandedScalePercent || 100) / 100));
@@ -2020,11 +2111,13 @@
         document.activeElement === intentInputRef;
       const focusedControl = bodyEl.contains(document.activeElement) && document.activeElement?.matches('input, select');
       const sameView = lastRenderedContent === state.content;
-      const chatIsMounted = sameView && state.content === 'chat' && state.size === 'expanded' && chatSurface?.root?.isConnected;
+      const chatIsMounted = sameView && state.content === 'chat' && state.size === 'expanded' && chatSurface?.root?.isConnected
+        || sameView && state.content === 'console' && state.size === 'expanded' && !context.privacyShield && consoleSurface?.root.isConnected;
       if (bodySig !== lastBodySig && !chatIsMounted && !userTyping && !(sameView && focusedControl && context.commandOperation?.state !== 'awaiting_approval')) {
         lastBodySig = bodySig;
         lastRenderedContent = state.content;
         renderBody(state, context);
+        syncHomeMediaShortcutVisibility();
         if (!sameView) bodyEl.scrollTop = 0;
         chatSurface?.setPrivacy(context.privacyShield);
         if (!sameView && appearancePrefs.motionIntensity !== 'reduced' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {

@@ -213,6 +213,7 @@ $answers=@(foreach ($c in $r.cases) { try { @{ok=$true;text=[AxxClipboardRead]::
         worker = Worker()
         with patch.object(automation.os, 'name', 'nt'), \
              patch.object(automation, 'observe_geometry', return_value={}), \
+             patch.dict(automation.os.environ, {'AXX_UIA_RESIDENT_POOL': '0'}), \
              patch.object(automation.subprocess, 'Popen', return_value=worker), \
              patch.object(automation.time, 'monotonic', side_effect=[0, 0, 0, 16]):
             with self.assertRaisesRegex(ValueError, 'verifica la ventana antes de reintentar'):
@@ -237,11 +238,39 @@ $answers=@(foreach ($c in $r.cases) { try { @{ok=$true;text=[AxxClipboardRead]::
         worker = Worker()
         with patch.object(automation.os, 'name', 'nt'), \
              patch.object(automation, 'observe_geometry', return_value={}), \
+             patch.dict(automation.os.environ, {'AXX_UIA_RESIDENT_POOL': '0'}), \
              patch.object(automation.subprocess, 'Popen', return_value=worker):
             with self.assertRaisesRegex(ValueError, 'cancelada'):
                 automation.inspect_controls(12, 45, cancelled=cancelled)
         self.assertTrue(worker.killed)
         self.assertEqual(worker.calls, 2)
+
+    @unittest.skipUnless(os.name == 'nt', 'needs a real Windows desktop')
+    def test_classic_windows_controls_can_be_written_and_pressed(self):
+        title = f'AXX classic controls {os.getpid()}'
+        script = ('Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; '
+                  f"$f.Text = '{title}'; $f.ShowInTaskbar = $false; "
+                  "$t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'Nota'; $f.Controls.Add($t); "
+                  "$b = New-Object Windows.Forms.Button; $b.Text = 'Guardar'; $b.Top = 40; $f.Controls.Add($b); "
+                  "$p = New-Object Windows.Forms.TextBox; $p.UseSystemPasswordChar = $true; $p.Text = 'clave-de-prueba'; "
+                  '$p.Top = 80; $f.Controls.Add($p); [void]$f.ShowDialog()')
+        window = subprocess.Popen(['powershell.exe', '-NoProfile', '-STA', '-Command', script],
+                                  creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            deadline, found = time.monotonic() + 20, None
+            while found is None and time.monotonic() < deadline:
+                time.sleep(.3)
+                found = next((w for w in automation.list_windows() if w['title'] == title), None)
+            self.assertIsNotNone(found, 'the test window never appeared')
+            result = automation.inspect_controls(found['window_id'], found['pid'])
+            by_name = {c['name']: c for c in result['controls']}
+            self.assertEqual(by_name['Nota']['control_type'], 'ControlType.Edit')
+            self.assertTrue(by_name['Nota']['supports_value_pattern'])
+            self.assertTrue(by_name['Guardar']['supports_invoke_pattern'])
+            self.assertNotIn('clave-de-prueba', json.dumps(result, default=str))
+        finally:
+            window.kill()
+            window.wait(5)
 
 
 if __name__ == '__main__':

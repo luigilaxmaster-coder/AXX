@@ -47,6 +47,27 @@ class SubsystemConnectionsTests(unittest.TestCase):
     def setUp(self):
         self.design = design()
 
+    def test_after_the_last_repair_only_the_connection_without_its_part_is_left_out(self):
+        from backend.presentation_plan import keep_what_was_built
+        check = lambda raw: validate_subsystem(raw, self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        raw = circuit()
+        wire = raw['connections'][0]
+        raw['connections'] = [{**wire, 'id': 'no-pipe', 'object_id': 'o9'},
+                              {**wire, 'id': 'no-end', 'to': {**wire['to'], 'object_id': 'o8'}}, wire]
+        before = copy.deepcopy(raw)
+        with self.assertRaises(PlanError):
+            check(raw)
+        scene, kept, notes = keep_what_was_built(raw, check)
+        self.assertEqual(raw, before)
+        self.assertEqual([c['id'] for c in scene['connections']], ['a1-wire'])
+        self.assertEqual([c['id'] for c in kept['connections']], ['a1-wire'])
+        self.assertEqual((len(notes), 'o9' in notes[0], 'o8' in notes[1]), (2, True, True))
+        raw['connections'] = raw['connections'][:1]
+        self.assertNotIn('connections', keep_what_was_built(raw, check)[1])
+        raw['objects'][0]['size'] = 'grande'  # any other defect still rejects the drawing
+        with self.assertRaises(PlanError):
+            keep_what_was_built(raw, check)
+
     def test_constraints_and_connections_survive_composition(self):
         self.assertEqual(self.design['subsystems'][0]['material_notes'],
                          'Cuerpo cerámico mate; contactos de cobre satinado.')
@@ -79,6 +100,81 @@ class SubsystemConnectionsTests(unittest.TestCase):
         source['subsystems'][0]['material_notes'] = 'x' * 401
         with self.assertRaises(PlanError):
             validate_design(source)
+
+    def test_a_later_subsystem_can_connect_to_parts_already_built(self):
+        first = validate_subsystem(circuit(), self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        pipe = {**circuit()['objects'][2], 'id': 'o102'}
+        raw = {'objects': [box('o101', [0, -1, 0]), pipe], 'component_bindings': {'Soporte': ['o101', 'o102']},
+               'connections': [{'id': 'a2-pipe', 'object_id': 'o102', 'kind': 'tube', 'radius': .03,
+                                'from': {'object_id': 'o1', 'anchor': [0, 0, 0]},
+                                'to': {'object_id': 'o101', 'anchor': [0, 0, 0]}}]}
+        args = (self.design, self.design['subsystems'][1], 1, 24)
+        with self.assertRaisesRegex(PlanError, 'a2-pipe → o1'):
+            validate_subsystem(raw, *args, require_bindings=True)
+        second = validate_subsystem(raw, *args, require_bindings=True, previous=first['objects'])
+        self.assertEqual([o['id'] for o in second['objects']], ['o101', 'o102'])
+        plan = compose_assembly(self.design, [first, second])
+        self.assertEqual([c['id'] for c in plan['scene']['connections']], ['a1-wire', 'a2-pipe'])
+        path = next(o for o in plan['scene']['objects'] if o['id'] == 'o102')['geometry']['path']
+        self.assertEqual((path[0], path[-1]), ([0, 0, 0], [0, -1, 0]))
+        raw['connections'][0]['object_id'] = 'o3'  # another stage's part cannot be rerouted
+        with self.assertRaisesRegex(PlanError, 'subsistema actual'):
+            validate_subsystem(raw, *args, require_bindings=True, previous=first['objects'])
+
+    def test_a_straight_pipe_with_in_and_out_connectors_is_routed(self):
+        # Real Gemma answers: the pipe comes as an extrusion and the ends as fluid_out / fluid_in.
+        first = validate_subsystem(circuit(), self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        pipe = {**circuit()['objects'][2], 'id': 'o102', 'geometry': {
+            'op': 'extrude', 'profile': [[-.1, -.1], [.1, -.1], [.1, .1], [-.1, .1]], 'depth': 1}}
+        link = {'id': 'a2-pipe', 'object_id': 'o102', 'kind': 'tube', 'radius': .03,
+                'from': {'object_id': 'o1', 'anchor': [0, 0, 0], 'connector_type': 'fluid_out'},
+                'to': {'object_id': 'o101', 'anchor': [0, 0, 0], 'connector_type': 'fluid_in'}}
+        raw = {'objects': [box('o101', [0, -1, 0]), pipe], 'component_bindings': {'Soporte': ['o101', 'o102']},
+               'connections': [link]}
+        def build():
+            return validate_subsystem(raw, self.design, self.design['subsystems'][1], 1, 24, require_bindings=True,
+                                      previous=first['objects'])
+        self.assertEqual(build()['objects'][1]['geometry']['op'], 'sweep')
+        link['from']['connector_type'], link['to']['connector_type'] = 'discharge', 'inlet'
+        build()
+        link['from']['connector_type'], link['to']['connector_type'] = 'fluid_out', 'power'
+        with self.assertRaisesRegex(PlanError, 'fluid y power'):
+            build()
+        link['to'].update(connector_type='fluid_in', anchor=[0, 1, 0])  # same global point as o1
+        with self.assertRaisesRegex(PlanError, 'mismo punto global'):
+            build()
+        link['to'].update(object_id='o102', anchor=[1.2, 0, 0])  # the pipe's far end is free
+        self.assertEqual(len(build()['connections']), 1)
+        link['from'].update(object_id='o102')
+        with self.assertRaisesRegex(PlanError, 'al menos una pieza distinta'):
+            build()
+
+    def test_model_named_ids_are_mapped_with_their_references(self):
+        from backend.spatial.assembly_generation import normalize_subsystem_ids
+        raw = copy.deepcopy(self.design)
+        for system, key in zip(raw['subsystems'], ('tank', 'pump')):
+            system['key'] = key
+        for number, step in enumerate(raw['steps']):
+            step.update(id=f'paso {number}', focus_groups=['pump'])
+        fixed = validate_design(raw)
+        self.assertEqual([s['key'] for s in fixed['subsystems']], ['a1', 'a2'])
+        self.assertEqual((fixed['steps'][0]['id'], fixed['steps'][0]['focus_groups']), ('s1', ['a2']))
+        stage = {'objects': [box('o101', [0, 0, 0]), box('pipe_main', [0, 1, 0])],
+                 'component_bindings': {'pipe_main': ['pipe_main']},
+                 'connections': [{'object_id': 'pipe_main', 'from': {'object_id': 'o1'}, 'to': {'object_id': 'o101'}}]}
+        mapped = normalize_subsystem_ids(stage, 1, [{'id': 'o1'}])
+        self.assertEqual(mapped['component_bindings'], {'pipe_main': ['o110']})
+        self.assertEqual((mapped['connections'][0]['object_id'], mapped['connections'][0]['from']['object_id']), ('o110', 'o1'))
+        shifted = normalize_subsystem_ids({'objects': [box(f'o2{n:02}', [0, n, 0]) for n in range(1, 13)]}, 1)
+        self.assertEqual([o['id'] for o in shifted['objects']], [f'o1{n:02}' for n in range(1, 13)])
+        # A name that already belongs to an earlier stage is ambiguous, so it is left for the validator to reject.
+        stage['objects'][1]['id'] = 'o1'
+        self.assertIs(normalize_subsystem_ids(stage, 1, [{'id': 'o1'}]), stage)
+
+    def test_zero_taper_means_a_tube_that_keeps_its_radius(self):
+        from backend.spatial.geometric_skill_registry import _parameters
+        params = {'path': [[0, 0, 0], [1, 0, 0]], 'radius': .08, 'wall': .02, 'taper': 0}
+        self.assertEqual(_parameters('hollow_conduit', params)['taper'], 1)
 
     def test_unknown_endpoints_and_repeated_ids_fail(self):
         bad = circuit()

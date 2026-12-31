@@ -201,10 +201,24 @@
       items.push({
         id: 'computer:' + pc.runId, sessionId: pc.conversationId, source: 'act-computer', sourceEpoch: pc.runId,
         revision: pc.revision, status: pc.stopping ? 'pending' : 'running', kind: 'agent',
-        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: 'Control de PC',
-        subtitle: pc.stopping ? 'Parada solicitada' : pc.gestures ? pc.gestures + (pc.gestures === 1 ? ' gesto enviado' : ' gestos enviados') : 'Ventana autorizada',
+        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: pc.actName ? pc.actName + ' usa el PC' : 'Control de PC',
+        subtitle: pc.stopping ? 'Parada solicitada' : pc.last ? pc.last : pc.gestures ? pc.gestures + (pc.gestures === 1 ? ' gesto enviado' : ' gestos enviados') : 'Ventana autorizada',
         privacy: 'private', updatedAt: pc.updatedAt,
-        actions: [{capabilityId:'chat.open', label:'Ver tarea en el chat', available:true, requiresApproval:false}]
+        actions: [{capabilityId:'computer.stop', label:'Detener', available:!pc.stopping, requiresApproval:false},
+          {capabilityId:'chat.open', label:'Ver tarea en el chat', available:true, requiresApproval:false}]
+      });
+    }
+    const live = Axx?.freefallLive?.active ? Axx.freefallLive._state : null;
+    if (live?.task) {
+      const {number = 0, paused} = live.task, asking = Boolean(live.ask);
+      items.push({
+        id: 'live-task:' + live.sessionId, sessionId: live.sessionId, source: 'live-task', sourceEpoch: live.sessionId,
+        revision: number * 4 + (paused ? 2 : 0) + (asking ? 1 : 0), status: asking ? 'awaiting_user' : paused ? 'pending' : 'running', kind: 'agent',
+        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: 'Tarea de voz',
+        subtitle: asking ? 'Espera tu respuesta' : paused ? 'En pausa' : number ? 'Paso ' + number : 'Mirando la ventana',
+        privacy: 'private', updatedAt: now,
+        actions: [{capabilityId:'live.task_stop', label:'Detener', available:true, requiresApproval:false},
+          {capabilityId:'live.show', label: asking ? 'Responder' : 'Ver en LIVE', available:true, requiresApproval:false}]
       });
     }
     const ev = Axx?.evolution3?.controllers;
@@ -361,6 +375,30 @@
     };
   }
 
+  function collectAtmosphereProjection(Axx, now) {
+    const s = Axx?.atmosphere?.status;
+    if (!s || !['preparing', 'playing', 'recovering', 'pending', 'suspended', 'faulted'].includes(s.state)) return null;
+    const playing = ['preparing', 'playing', 'recovering'].includes(s.state);
+    return {
+      id: 'atmosphere:' + (s.generation || 0),
+      sessionId: 'atmosphere',
+      source: 'atmosphere',
+      sourceEpoch: 'native',
+      revision: Number(s.generation) || 0,
+      status: s.state === 'faulted' ? 'failed' : playing ? 'running' : 'pending',
+      kind: 'atmosphere',
+      supportedLevels: ['L1', 'L2', 'L3', 'L4'],
+      title: 'Atmósfera' + (s.scene && playing ? ' · ' + Axx.atmosphere.sceneTitle(s.scene) : ''),
+      subtitle: s.error || (playing ? 'Tus clics la atraviesan' : 'En espera: ' + (s.reason || 'preparando')),
+      privacy: 'public',
+      updatedAt: now,
+      actions: [
+        { capabilityId: 'atmosphere.stop', label: 'Detener', available: s.state !== 'faulted', requiresApproval: false },
+        { capabilityId: 'atmosphere.open', label: 'Ajustes', available: true, requiresApproval: false }
+      ]
+    };
+  }
+
   function collectRecallData(Axx) {
     const threads = [];
     const chats = Axx?.chatWorkspace?.chats || Axx?.chatWorkspace?.items || [];
@@ -452,10 +490,33 @@
     };
   }
 
+  function collectSpaceProjections(Axx, now) {
+    const snapshot = Axx?.spacesSnapshot;
+    if (!snapshot || !Array.isArray(snapshot.spaces) || now - Number(snapshot.at || 0) > 120000) return [];
+    const out = [];
+    for (const space of snapshot.spaces) {
+      if (!space || !space.space_id) continue;
+      const active = Array.isArray(space.active_missions) ? space.active_missions.length : 0;
+      if (!active && space.lifecycle_state === 'READY') continue;
+      out.push({
+        id: 'space:' + space.space_id, sessionId: space.space_id, source: 'spaces', sourceEpoch: 'backend',
+        revision: Number(space.revision) || 1,
+        status: active ? (space.lifecycle_state === 'PAUSED' ? 'pending' : 'running') : space.lifecycle_state === 'PAUSED' ? 'pending' : 'completed',
+        kind: 'space', supportedLevels: ['L1', 'L2', 'L3', 'L4'],
+        title: 'Space · ' + String(space.display_name || space.space_id),
+        subtitle: `${space.space_type || 'LIGHT'} · ${space.lifecycle_state || 'READY'} · ${active} misión(es)`,
+        privacy: 'private', updatedAt: Number(space.last_activity) || now,
+        actions: [{ capabilityId: 'spaces.open', label: 'Abrir', available: true, requiresApproval: false }]
+      });
+    }
+    return out.slice(0, 8);
+  }
+
   function collectAllProjections(Axx, now = Date.now()) {
     const items = [
       collectApprovalProjection(Axx, now),
       collectHyperdriveProjection(Axx, now),
+      ...collectSpaceProjections(Axx, now),
       ...collectAgentProjections(Axx, now),
       collectTimerProjection(Axx, now),
       collectVoiceProjection(Axx, now),
@@ -463,7 +524,8 @@
       collectSentinelProjection(Axx, now),
       collectChatProjection(Axx, now),
       collectMediaProjection(Axx, now),
-      collectTransferProjection(Axx, now)
+      collectTransferProjection(Axx, now),
+      collectAtmosphereProjection(Axx, now)
     ].filter(Boolean);
 
     return {
@@ -479,6 +541,7 @@
   return {
     HYPERDRIVE_STATE_LABELS,
     collectHyperdriveProjection,
+    collectSpaceProjections,
     collectSentinelProjection,
     formatRemaining,
     formatSeconds,
@@ -490,6 +553,7 @@
     collectChatProjection,
     collectScreenProjection,
     collectTransferProjection,
+    collectAtmosphereProjection,
     collectRecallData,
     collectAllProjections
   };

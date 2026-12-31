@@ -100,6 +100,17 @@ class AssemblyProvenanceRegressionTests(unittest.TestCase):
         self.assertFalse(any(item.get('cached') and item.get('stage') == 'part2'
                              for item in self.job['assembly_receipts']))
 
+    def test_invalid_final_contact_pass_keeps_the_built_parts(self):
+        # Real gemma4:31b failure: one pipe attached to two bodies, twice. Four valid parts were being thrown away.
+        twice = patch_plan([{'op': 'scene.update', 'constraints': [
+            {'id': 'c1', 'kind': 'attach', 'object_id': 'o101', 'target_id': 'o1'},
+            {'id': 'c2', 'kind': 'attach', 'object_id': 'o101', 'target_id': 'o1'}]}])
+        plan, calls = self.run_with([design(), gear(), support(), twice, twice])
+        self.assertEqual(calls, 5)
+        self.assertEqual({'o1', 'o101'}, {item['id'] for item in plan['scene']['objects']})
+        self.assertIn('se conservan las piezas', self.job['assembly_notice'])
+        self.assertTrue(self.job['assembly_receipts'][-1]['skipped'])
+
     def test_retained_skill_requires_its_geometry_to_survive_assembly_patch(self):
         self.run_with([design(), gear(), support(), patch_plan([])])
         self.assertEqual([entry['skill_id'] for entry in self.job['assembly_feature_calls']], ['spur_gear'])

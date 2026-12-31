@@ -16,7 +16,7 @@ while ($true) {
     try {
         $request = $line | ConvertFrom-Json -ErrorAction Stop
         if ($null -eq $request -or $request.operation -isnot [string] -or
-            $request.operation -cnotin @('ping','capture','read_content','inspect')) {
+            $request.operation -cnotin @('ping','capture','read_content','inspect','locate_tabs','find_named','focused_edit')) {
             throw 'Operación no permitida en el lector residente.'
         }
         $response = & $reader -ResidentRequest $request

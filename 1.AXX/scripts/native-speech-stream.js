@@ -25,6 +25,14 @@
         valid() { return !this.stopped && this.reader.generation === this.generation; }
         async stop() {
             this.stopped = true;
+            this.pending = false;
+            // Stop can be reached from page teardown as well as cancelUtterance.
+            // Clear only this stream's reader lease so a late poll cannot leave
+            // the UI stuck pending or clear a newer stream's state.
+            if (this.reader.nativeStream === this) {
+                this.reader.nativeStream = null;
+                this.reader.nativePending = false;
+            }
             for (const timer of this.timers) clearTimeout(timer);
             this.timers.clear();
             for (const source of this.sources) { try { source.stop(); } catch {} }

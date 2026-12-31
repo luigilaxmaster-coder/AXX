@@ -1,0 +1,68 @@
+﻿{
+    "result":  "INSTALLED_RUNTIME_STARTED",
+    "version":  "0.37.0",
+    "exe_version":  "0.37.0",
+    "source_commit":  "3ed3cc2633d7a11e0a2a25bdd830d68960b6ad50",
+    "source_tree_clean":  true,
+    "executable_sha256":  "D213F79DD84C13C3B23DC3530D46C0B94C5F7F0AE19EDB6A344B7BF1FCA56551",
+    "started":  "2026-12-18T15:42:13.2488367-04:00",
+    "completed":  "2026-12-18T15:46:06.2040151-04:00",
+    "installer":  "C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\src-tauri\\target\\release\\bundle\\nsis\\Axx_0.37.0_x64-setup.exe",
+    "installer_sha256":  "93959B13CBB177B879AC6CF87FD8EC46B0F7E0E79AC95B3CE1721F6EC90D9AF7",
+    "installer_exit":  0,
+    "executable":  "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+    "pid":  26068,
+    "launch":  "Installed EXE; UseShellExecute=false; closed launcher streams; PATH limited to Windows; Python environment overrides removed",
+    "launched_at":  "2026-12-18T15:45:44.2024723-04:00",
+    "working_directory":  "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx",
+    "backend":  {
+                    "port":  49407,
+                    "instance_id":  "a17d2495-7d91-4775-bbc5-1ab9ae325d57",
+                    "pid":  23212,
+                    "unauthenticated_http_status":  401,
+                    "authenticated_by_native_host":  true,
+                    "executable":  "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\resources\\axx-backend.exe"
+                },
+    "native_surface":  {
+                           "anchorX":  1285.6,
+                           "anchorY":  616.0,
+                           "displayId":  "\\\\.\\DISPLAY1",
+                           "dockEpoch":  0,
+                           "geometryRevision":  0,
+                           "height":  816.0,
+                           "ready":  true,
+                           "scaleFactor":  1.25,
+                           "screenX":  1607.0,
+                           "screenY":  770.0,
+                           "spaceAbove":  616.0,
+                           "spaceBelow":  200.0,
+                           "spaceLeft":  1285.6,
+                           "spaceRight":  250.4,
+                           "virtualDesktopError":  null,
+                           "width":  1536.0,
+                           "workHeight":  816.0,
+                           "workWidth":  1536.0,
+                           "workX":  0.0,
+                           "workY":  0.0
+                       },
+    "native_window_visible":  true,
+    "registry":  {
+                     "install_location":  "\"C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\"",
+                     "uninstall":  "\"C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\uninstall.exe\"",
+                     "display_version":  "0.37.0"
+                 },
+    "shortcuts":  [
+                      {
+                          "path":  "C:\\Users\\luigi\\Desktop\\Axx.lnk",
+                          "arguments":  "",
+                          "target":  "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+                      },
+                      {
+                          "path":  "C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+                          "arguments":  "",
+                          "target":  "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+                      }
+                  ],
+    "visual_acceptance":  "Separate native observation required",
+    "recording":  "NOT_VERIFIED"
+}

@@ -193,10 +193,51 @@ function resolveAsset(reqUrl) {
     // 4. Expand & execute real local timer via Intent + verify compact metric survival
     await page.click('#notch-expand-btn');
     await page.waitForFunction(() => Axx.notch.getState().size === 'expanded');
+    // The home Music shortcut must not overlap the independent desktop chat composer.
+    await page.waitForFunction(() => {
+      const shortcut = document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]');
+      return Boolean(shortcut && !shortcut.hidden);
+    });
+    const mediaShortcutBeforeChat = await page.evaluate(() => {
+      const shortcut = document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]');
+      return { exists: Boolean(shortcut), hidden: shortcut?.hidden ?? true };
+    });
+    assert.deepEqual(mediaShortcutBeforeChat, { exists: true, hidden: false }, 'Home must retain its normal Music shortcut');
+    await page.evaluate(() => Axx.app.openPanel('chat'));
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('panel');
+      return Boolean(panel && !panel.hidden && panel.dataset.view === 'chat' && document.getElementById('chat-input')?.getClientRects().length);
+    });
+    await page.waitForFunction(() => document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]')?.hidden === true);
+    const chatShortcutState = await page.evaluate(() => ({
+      chatOpen: !document.getElementById('panel').hidden && document.getElementById('panel').dataset.view === 'chat',
+      musicHidden: document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]')?.hidden
+    }));
+    assert.deepEqual(chatShortcutState, { chatOpen: true, musicHidden: true }, 'Music shortcut must hide while the standard chat composer is open');
+    await page.evaluate(() => Axx.app.closePanel());
+    await page.waitForFunction(() => document.getElementById('panel').hidden && !document.querySelector('#axx-notch-root .notch-mini-pill[data-mod="media"]')?.hidden);
     await page.click('button.notch-mode-link:has-text("Acciones")');
     await page.fill('#notch-intent-input', 'temporizador 5 min');
     await page.click('#notch-intent-submit');
     await page.waitForFunction(() => Axx.app.store.data.timer?.status === 'running');
+    assert.equal(await page.evaluate(() => document.getElementById('panel').hidden), true, 'a timer from the Notch must not open the chat');
+
+    // What AXX answers by itself is seen from the Notch: right there, short or long
+    for (const [said, answer] of [['¿Qué hora es ahora?', '^(Son las|Es la) '], ['Oye, ¿a qué estamos hoy?', ' de 20\\d\\d\\.$'], ['calcula 2+2', '= 4$']]) {
+      await page.fill('#notch-intent-input', said);
+      await page.click('#notch-intent-submit');
+      await page.waitForFunction(re => { const t = document.querySelector('#notch-intent-results [role=status]'), r = t?.getBoundingClientRect(); return t && new RegExp(re).test(t.textContent) && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }, answer, { timeout: 5000 });
+    }
+    if (process.env.NOTCH_SHOTS) await page.screenshot({ path: path.join(process.env.NOTCH_SHOTS, 'notch-answer.png') });
+    await page.fill('#notch-intent-input', 'ayuda');
+    await page.click('#notch-intent-submit');
+    await page.waitForFunction(() => { const t = document.querySelector('#notch-intent-results [role=status]'); return /^Herramientas que funcionan sin IA/.test(t?.textContent) && getComputedStyle(t).whiteSpace === 'pre-wrap' && t.closest('#notch-intent-results').scrollHeight >= t.offsetHeight; }, null, { timeout: 5000 });
+    if (process.env.NOTCH_SHOTS) await page.screenshot({ path: path.join(process.env.NOTCH_SHOTS, 'notch-long.png') });
+    assert.equal(await page.evaluate(() => document.getElementById('panel').hidden), true, 'an answer in the Notch opens nothing');
+    // It is about now: leaving the panel forgets it
+    await page.click('button.notch-mode-link:has-text("Inicio")');
+    await page.click('button.notch-mode-link:has-text("Acciones")');
+    assert.equal(await page.locator('#notch-intent-results [role=status]').count(), 0, 'an old answer must not come back');
 
     // Collapse back to compact via Escape key and confirm real timer metric stays visible
     await page.locator('#axx-notch-shell').press('Escape');

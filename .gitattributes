@@ -9,3 +9,7 @@ docs/nexus/GENESIS_OBJECTIVE.md -text
 
 # WSL provisioning requires Unix line endings.
 scripts/provision-spaces-x11.sh text eol=lf
+
+# Dependency manifests are byte-bound by the verified build lock across worktrees.
+/requirements*.txt text eol=lf
+/requirements-windows-*.lock.txt.json text eol=lf

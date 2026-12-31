@@ -58,6 +58,7 @@
   };
   const host = el('section', {className: 'axx-acts-studio', hidden: true});
   const status = el('p', {className: 'axx-acts-status', role: 'status', ariaLive: 'polite'});
+  const retryLoad = el('button', {type: 'button', hidden: true, textContent: 'Reintentar carga', onclick: () => void load().catch(() => {})});
   const govStatus = el('small', {className: 'axx-acts-gov-status'});
   const library = el('div', {className: 'axx-acts-library', role: 'list', ariaLabel: 'Biblioteca de Acts'});
   const teamsBox = el('section', {className: 'axx-acts-subbox', hidden: true});
@@ -71,15 +72,23 @@
     ...[['library', 'Biblioteca de Acts'], ['teams', 'Equipos (Teams)'], ['routines', 'Rutinas']].map(([id, label]) => {
       const b = el('button', {type: 'button', role: 'tab', textContent: label, onclick: () => { state.subview = id; renderSubview(); }});
       b.dataset.sub = id; return b; }));
+  subTabsRow.addEventListener('keydown', event => {
+    const tabs = [...subTabsRow.children], index = tabs.indexOf(document.activeElement);
+    if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].click(); tabs[next].focus();
+  });
   const createButton = el('button', {type: 'button', textContent: 'Crear Act', className: 'primary', onclick: () => edit(null)});
   const importButton = el('button', {type: 'button', textContent: 'Importar perfil', onclick: () => importInput.click()});
   const quickRow = el('div', {className: 'quick-row'}, createButton, importButton, flagButton);
   host.append(
     el('header', {className: 'axx-acts-head'},
       el('div', {}, el('h3', {textContent: 'Acts Studio'}),
-        el('p', {className: 'axx-acts-sub', textContent: 'Agentes persistentes: cada Act tiene su modelo, personalidad, forma, voz, memoria y permisos propios.'})),
+        el('p', {className: 'axx-acts-sub', textContent: 'Modelo, personalidad, forma, voz, memoria y permisos de cada Act.'})),
       govStatus),
-    status, el('div', {className: 'axx-acts-toolbar'}, quickRow, subTabsRow), library, teamsBox, routinesBox, editor, preview, importInput);
+    status, retryLoad, el('div', {className: 'axx-acts-toolbar'}, quickRow, subTabsRow), library, teamsBox, routinesBox, editor, preview, importInput);
   document.getElementById('view-agent').append(entry, host);
   document.head.append(el('link', {rel: 'stylesheet', href: 'scripts/agents/acts-studio.css'}));
   const seenCards = new Set();
@@ -99,7 +108,10 @@
     library.hidden = state.subview !== 'library';
     teamsBox.hidden = state.subview !== 'teams';
     routinesBox.hidden = state.subview !== 'routines';
-    for (const b of subTabsRow.children) b.setAttribute('aria-selected', String(b.dataset.sub === state.subview));
+    for (const b of subTabsRow.children) {
+      const active = b.dataset.sub === state.subview;
+      b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1;
+    }
     if (state.subview === 'teams') renderTeams();
     if (state.subview === 'routines') renderRoutines();
   }
@@ -156,6 +168,17 @@
   }
 
   async function load() {
+    host.setAttribute('aria-busy', 'true');
+    // A refresh after an action must not erase that action's result message, but a past load error is over once it loads.
+    const prior = !retryLoad.hidden || status.textContent === 'Cargando Acts…' ? '' : status.textContent;
+    retryLoad.hidden = true;
+    status.textContent = 'Cargando Acts…';
+    try { await loadData(); if (status.textContent === 'Cargando Acts…') status.textContent = prior; }
+    catch (error) { say('No se pudo cargar Acts. ' + (error?.message || String(error))); retryLoad.hidden = false; throw error; }
+    finally { host.setAttribute('aria-busy', 'false'); }
+  }
+
+  async function loadData() {
     const [profiles, providers, flags, teams, routines, voicesData, gov] = await Promise.all([
       api('GET', 'profiles?include_disabled=true'),
       Axx.backendRequest('GET', '/axx-api/providers').catch(() => ({providers: []})),
@@ -170,9 +193,13 @@
     state.routines = routines.routines || [];
     state.voices = (voicesData.voices || []).filter(v => v.enabled !== false && v.name);
     state.governor = gov;
+    govStatus.textContent = '';
     if (gov?.telemetry) {
       const t = gov.telemetry;
-      govStatus.textContent = `Recursos (${gov.profile}): CPU ${Math.round(t.cpu_percent || 0)}% · RAM ${Math.round(t.ram_percent || 0)}% · FPS ${Math.round(t.avatar_fps || 60)}`;
+      const metrics = [['CPU', t.cpu_percent, '%'], ['RAM', t.ram_percent, '%'], ['FPS', t.avatar_fps, '']]
+        .filter(([, value]) => typeof value === 'number' && Number.isFinite(value))
+        .map(([label, value, unit]) => `${label} ${Math.round(value)}${unit}`);
+      govStatus.textContent = metrics.length ? `Recursos: ${metrics.join(' · ')}` : '';
     }
     // New capabilities start off; only the owner's explicit click enables them.
     const flag = (flags.flags || []).find(f => f.flag_id === 'agent_profiles_v1');
@@ -228,7 +255,12 @@
   function specSheet(act) {
     const body = el('div', {className: 'axx-acts-spec-body'});
     const box = el('details', {className: 'axx-acts-spec'}, el('summary', {textContent: 'Ficha técnica'}), body);
-    box.addEventListener('toggle', () => { if (box.open) void fillSpec(act, body).catch(e => body.replaceChildren(el('p', {textContent: e.message}))); });
+    box.addEventListener('toggle', () => {
+      // Remember the open sheet so a re-render of the card list (new turn, ambient update) does not close it.
+      (state.openSpecs ||= new Set())[box.open ? 'add' : 'delete'](act.agent_id);
+      if (box.open) void fillSpec(act, body).catch(e => body.replaceChildren(el('p', {textContent: e.message})));
+    });
+    if (state.openSpecs?.has(act.agent_id)) box.open = true;
     return box;
   }
   async function fillSpec(act, body) {
@@ -295,24 +327,31 @@
             : '• Todavía no hay artefactos.');
         preview.scrollIntoView({block: 'nearest', behavior: 'smooth'});
       })});
-      const actions = el('div', {className: 'quick-row'},
-        el('button', {type: 'button', className: 'primary', textContent: 'Usar en el chat', disabled: !act.enabled, onclick: attempt(async () => {
-          await chooseForChat(act.agent_id); say(act.name + ' responderá en este chat (conversación conservada).');
-          c.openFeature?.('chat'); document.getElementById('chat-input')?.focus();
-        })}),
-        el('button', {type: 'button', textContent: 'Usar la computadora', disabled: !act.enabled,
+      const computerBtn = el('button', {type: 'button', textContent: 'Usar la computadora', disabled: !act.enabled,
           title: 'El Act opera la ventana autorizada en «Controlar PC», un gesto verificado a la vez', onclick: attempt(async () => {
             const task = prompt('¿Qué debe hacer ' + act.name + ' en la ventana autorizada? Ejemplo local sin modelo · Pulsa "Guardar" hasta ver "Guardado".');
             if (!task?.trim()) return;
             c.openFeature?.('chat');
             const result = await computerTask(act, task.trim());
             c.message?.('assistant', computerReport(act, result), 'local'); c.renderChat?.(); c.save?.();
-          })}),
-        el('button', {type: 'button', textContent: 'Personalizar', onclick: attempt(() => edit(act))}),
+          })});
+      const moreRow = el('div', {className: 'quick-row axx-acts-more-row', hidden: true}, computerBtn,
         el('button', {type: 'button', textContent: 'Duplicar', onclick: attempt(() => edit(act, true))}),
         el('button', {type: 'button', textContent: act.enabled ? 'Deshabilitar' : 'Habilitar', onclick: attempt(() => toggle(act))}),
         el('button', {type: 'button', textContent: 'Exportar', onclick: attempt(() => exportAct(act))}),
         permBtn);
+      moreRow.id = 'axx-acts-more-' + act.agent_id;
+      const moreBtn = el('button', {type: 'button', className: 'axx-acts-more-btn', textContent: 'Más', title: 'Computadora, duplicar, exportar, permisos',
+        onclick: () => { moreRow.hidden = !moreRow.hidden; moreBtn.setAttribute('aria-expanded', String(!moreRow.hidden)); }});
+      moreBtn.setAttribute('aria-expanded', 'false'); moreBtn.setAttribute('aria-controls', moreRow.id);
+      const actions = el('div', {className: 'quick-row'},
+        el('button', {type: 'button', className: 'primary', textContent: 'Usar en el chat', disabled: !act.enabled, onclick: attempt(async () => {
+          await chooseForChat(act.agent_id); say(act.name + ' responderá en este chat (conversación conservada).');
+          c.openFeature?.('chat'); document.getElementById('chat-input')?.focus();
+        })}),
+        el('button', {type: 'button', textContent: 'Personalizar', onclick: attempt(() => edit(act))}),
+        // Two everyday actions stay visible; the rest is one click away so the card reads as a person, not a toolbar.
+        moreBtn, moreRow);
       const chip = (text, title) => el('span', {className: 'axx-acts-chip', textContent: text, title: title || text});
       const card = el('article', {className: 'axx-acts-card', role: 'listitem', ariaLabel: act.name},
         el('div', {className: 'axx-acts-thumb'}, img),
@@ -684,6 +723,8 @@
     const role = !d.nodes.length ? 'lead' : guessRole(a);
     d.nodes.push({agent_id: a.agent_id, role, x: d.nodes.length ? 40 + GAP_X * Math.min(2, d.nodes.length) : 40, y: d.nodes.length ? y + (d.nodes.length > 2 ? GAP_Y : 0) : 40, instruction: ''});
     flow.sel = {node: a.agent_id}; markFlow(); renderFlow();
+    // The canvas sits below the editor header; keep the new Act (and its output port) inside the visible panel.
+    flow.els.main.querySelector(`.axx-flow-node[data-agent="${a.agent_id}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     say(`${a.name} añadido. Arrastra desde su salida ● hasta otro Act para conectarlos.`);
   }
   function removeSelection() {
@@ -1245,7 +1286,8 @@
       }
       case 'appearance': return appearancePanel();
       case 'intelligence': {
-        const router = state.providers.map(p => [p.name, p.name + ' · ' + p.model]);
+        // Acts only think with cloud models; the backend enforces the same rule.
+        const router = state.providers.filter(p => p.kind !== 'ollama' && !/:11434(\/|$)/.test(p.base_url || '')).map(p => [p.name, p.name + ' · ' + p.model]);
         const isConnect = d.intelligence.provider_profile_ref === CONNECT;
         const models = el('datalist', {id: 'axx-acts-connect-models'}, ...[...(document.getElementById('ai-model')?.options || [])].map(o => new Option(o.value)));
         return [field('Selección', control('intelligence.route', 'select', {pairs: [['manual', 'Manual: este proveedor y modelo'], ['policy', 'Automática gratuita del router']]})),
@@ -1253,7 +1295,7 @@
           field('Modelo', control('intelligence.model_id', 'text', {attrs: {readOnly: !isConnect, list: 'axx-acts-connect-models', maxLength: 180}})), models,
           el('p', {className: 'axx-acts-hint', textContent: isConnect
             ? 'Escribe o elige el modelo de ChatGPT que usará este Act; el modelo global de AXX no cambia.'
-            : d.intelligence.provider_profile_ref ? 'El modelo lo fija este perfil en Conectar IA. Si no está instalado (por ejemplo en Ollama), cambia el perfil allí o elige ChatGPT.' : 'Elige un proveedor para ver su modelo.'}),
+            : d.intelligence.provider_profile_ref ? 'El modelo lo fija este perfil en Conectar IA. Los Acts usan solo modelos en la nube.' : 'Elige un proveedor para ver su modelo.'}),
           field('Alternativa si falla', control('intelligence.fallback', 'select', {pairs: [['none', 'Ninguna: no cambiar de proveedor'], ['ask', 'Preguntar']]})),
           field('Límite de salida (tokens por turno)', control('intelligence.max_tokens_per_turn', 'number', {number: true, attrs: {min: 128, max: 1000000}})),
           el('p', {textContent: 'Las credenciales siguen en Conectar IA; el Act solo referencia la conexión. Nunca se cambia a una ruta de pago.'})];
@@ -1457,7 +1499,12 @@
     if (!box) return;
     clearTimeout(presenceTimers.get(box)); clearInterval(presenceClocks.get(box));
     if (!act) { box.hidden = true; AV?.hide(box.firstChild); return; }
+    const previous = box.hidden ? '' : box.dataset.state;
     box.hidden = false; box.dataset.state = st;
+    if (previous !== st) {
+      const cue = {working: previous === 'planning' ? '' : 'act-start', planning: previous === 'working' ? '' : 'act-start', completed: 'act-done', failed: 'act-failed', awaiting_approval: 'act-approval'}[st];
+      if (cue) Axx.resonance?.cue(cue);
+    }
     const metaLine = el('small', {className: 'axx-act-presence-meta'});
     box.lastChild.replaceChildren(el('strong', {textContent: act.name}), ' ', el('span', {textContent: text || STATE_LABEL[st] || st}), metaLine);
     if (meta?.startedAt) {
@@ -1717,7 +1764,7 @@
       pendingActVoice = null;
       if(reader)reader.nextTurnVoiceProfile=av?Object.freeze({voiceURI:av.tts_profile_id||reader.voiceURI,
         rate:Number(av.speed)||reader.rate,lang:av.language||reader.lang}):null;
-      return origRead(text);
+      return origRead(author ? String(text).slice(author[0].length).trimStart() : text);  // the tag picks the voice; it is not read aloud
     };
   }
 
@@ -1733,32 +1780,42 @@
     }
   }
 
+  // LIVE reads it: the message the chat is waiting for is Act work, and his next question must not cancel it.
+  function actInChat(signal) {
+    const mine = Boolean(signal && c.pending?.signal === signal);
+    if (mine) c.pendingKind = 'act';
+    return mine;
+  }
+
   async function runTeamFromChat(promptText, teamId = null, signal = null, onRunId = null) {
-    c.sayStatus?.('Coordinando equipo de Acts…');
-    if (signal?.aborted) throw new DOMException('Equipo cancelado', 'AbortError');
-    const runId = 'teamrun-' + crypto.randomUUID();
-    onRunId?.(runId);  // live canvases follow this run's events
-    const cancel = () => { void api('POST', 'teams/cancel', {run_id:runId}).catch(() => {}); };
-    signal?.addEventListener('abort', cancel, {once:true});
-    const file = Axx.codeStudio?.activeFile;  // with a file open in Code Studio the lead Act patches it in its worktree
-    let res;
-    try { res = await api('POST', 'teams/run', {
-      run_id: runId,
-      conversation_id: activeConvId(),
-      prompt: promptText,
-      ...(teamId ? {team_id: teamId} : {}),
-      ...(file ? Axx.codeStudio.teamWork(file) : {}),
-    }); } catch (err) {
-      res = await awaitTeamReceipt(runId, signal, err);
-    } finally { signal?.removeEventListener('abort', cancel); }
-    if (signal?.aborted) throw new DOMException('Equipo cancelado; revisa los efectos en Actividad', 'AbortError');
-    if (file && res.work) await Axx.codeStudio.showTeamResult(res, file, true).catch(() => {});
-    await refreshActivity();
-    if (c.message && teamId) {
-      c.message('assistant', res.consolidated_text, 'local');
-      c.renderChat?.(); c.save?.();
-    }
-    return res;
+    const inChat = actInChat(signal);
+    try {
+      c.sayStatus?.('Coordinando equipo de Acts…');
+      if (signal?.aborted) throw new DOMException('Equipo cancelado', 'AbortError');
+      const runId = 'teamrun-' + crypto.randomUUID();
+      onRunId?.(runId);  // live canvases follow this run's events
+      const cancel = () => { void api('POST', 'teams/cancel', {run_id:runId}).catch(() => {}); };
+      signal?.addEventListener('abort', cancel, {once:true});
+      const file = Axx.codeStudio?.activeFile;  // with a file open in Code Studio the lead Act patches it in its worktree
+      let res;
+      try { res = await api('POST', 'teams/run', {
+        run_id: runId,
+        conversation_id: activeConvId(),
+        prompt: promptText,
+        ...(teamId ? {team_id: teamId} : {}),
+        ...(file ? Axx.codeStudio.teamWork(file) : {}),
+      }); } catch (err) {
+        res = await awaitTeamReceipt(runId, signal, err);
+      } finally { signal?.removeEventListener('abort', cancel); }
+      if (signal?.aborted) throw new DOMException('Equipo cancelado; revisa los efectos en Actividad', 'AbortError');
+      if (file && res.work) await Axx.codeStudio.showTeamResult(res, file, true).catch(() => {});
+      await refreshActivity();
+      if (c.message && teamId) {
+        c.message('assistant', res.consolidated_text, 'local');
+        c.renderChat?.(); c.save?.();
+      }
+      return res;
+    } finally { if (inChat) c.pendingKind = null; }
   }
 
   // ---- Acts using the computer (backend: agents/v1/computer/act-task) ----
@@ -1767,6 +1824,7 @@
   // executed steps (real screen points); the native input indicator wears the Act's own material meanwhile.
   const ACTION_LABEL = {click: 'clic en', double_click: 'doble clic en', right_click: 'clic derecho en', scroll: 'desplaza',
     hotkey: 'atajo en', type_text: 'escribe en', move: 'se mueve a'};
+  const STEP_LABEL = {click: 'clic', double_click: 'doble clic', right_click: 'clic derecho', scroll: 'desplazamiento', hotkey: 'atajo', type_text: 'texto escrito', move: 'cursor movido'};
   const cursorLayer = el('div', {className: 'axx-act-cursor-layer'});
   cursorLayer.setAttribute('aria-hidden', 'true');
   document.body.append(cursorLayer);
@@ -1805,10 +1863,11 @@
       throw new Error('Primero autoriza «Controlar PC» con entrada en este chat; después ' + act.name + ' podrá usar esa ventana.');
     signal?.throwIfAborted();
     if (convId !== Axx.chatWorkspace?.active?.id) throw new Error('Cambió el chat antes de iniciar la tarea.');
+    const inChat = actInChat(signal);
     const {run} = await api('POST', 'computer/act-task', {act_id: act.agent_id, conversation_id: convId, instruction, max_steps: maxSteps,
-      ...(goalCondition ? {goal_condition: goalCondition} : {})});
+      ...(goalCondition ? {goal_condition: goalCondition} : {})}).catch(error => { if (inChat) c.pendingKind = null; throw error; });
     const t0 = performance.now(), clock = {startedAt: t0, model: modelLabel(act)}, cursor = actCursor(act);
-    state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now()};
+    state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now(), actName:act.name, last:''};
     const stop = () => {
       const activity = state.computerActivity;
       if (activity?.runId !== run.run_id || activity.stopping) return;
@@ -1818,6 +1877,7 @@
         if (state.computerActivity === activity) show('No se confirmó la parada. Vuelve a intentarlo.');
       });
     };
+    state.stopComputer = stop;
     signal?.addEventListener('abort', stop, {once: true});
     if (signal?.aborted || convId !== Axx.chatWorkspace?.active?.id) stop();
     const show = text => {
@@ -1835,6 +1895,9 @@
         const activity = state.computerActivity;
         const gestures = last.steps.filter(s => s.dispatched).length;
         if (activity?.runId === run.run_id && gestures !== activity.gestures) {
+          const done = last.steps.findLast(s => s.dispatched);
+          // The Notch sits over everything: it says the gesture, never the words of the window.
+          activity.last = `Paso ${done.step}: ${STEP_LABEL[done.action] || 'gesto'}${done.state === 'succeeded' ? ', comprobado' : ', sin comprobar'}`;
           activity.gestures = gestures; activity.revision++; activity.updatedAt = Date.now();
         }
         const step = last.steps.at(-1);
@@ -1849,6 +1912,7 @@
       presence(act, 'failed', 'Se perdió el seguimiento. Revisa la actividad antes de reintentar.', box);
       throw error;
     } finally {
+      if (inChat) c.pendingKind = null;
       if (state.computerActivity?.runId === run.run_id) {
         state.computerActivity = null;
         Axx.inputMaterialOverride = null;
@@ -1891,7 +1955,14 @@
       presence(multi[0], 'working', 'coordina a ' + multi.slice(1).map(a => a.name).join(', ') + '…', chatPresence,
         {startedAt: t0, model: multi.map(a => a.intelligence?.model_id).filter(Boolean).join(' + ')});
       let teamRes;
-      try { teamRes = await runTeamFromChat(lastUser.content, null, signal); }
+      // "Pon a FORGE a programar…, a PRISM a revisar… y a SENTINEL a verificarlo": the backend turns it into a mission
+      // team whose graph gives each Act its own task and dependencies; other multi-Act messages keep the plain chain.
+      const said = String(lastUser.content || '');
+      const plan = /^\s*(?:pon|pongan|ponga|asigna|asígnale|que)/i.test(said) && said.length <= 1024
+        ? await api('POST', 'profiles/syndicate', {instruction: said, conversation_id: activeConvId()}).catch(() => null) : null;
+      const planTeam = plan?.delegation?.team?.team_id || null;
+      if (planTeam) presence(multi[0], 'working', plan.delegation.assignments.map(x => x.act + ' · ' + x.task).join(' → '), chatPresence, {startedAt: t0});
+      try { teamRes = await runTeamFromChat(said, planTeam, signal); }
       catch (err) { presence(multi[0], 'failed', signal?.aborted ? 'equipo detenido' : 'el equipo no pudo terminar', chatPresence, {detail: fmtMs(performance.now() - t0)}); throw err; }
       presence(multi[0], 'completed', 'equipo terminado (' + multi.map(a => a.name).join(' → ') + ')', chatPresence,
         {detail: fmtMs(performance.now() - t0) + ' · ' + (teamRes.steps?.length || 0) + ' pasos · ' + (teamRes.run_id || '')});
@@ -1906,7 +1977,8 @@
 
   async function chatAs(act, p, messages, signal, onDelta = () => {}, box = chatPresence) {
     const connect = act.intelligence?.provider_profile_ref === CONNECT;
-    const label = '〔' + act.name + '〕 ';
+    // Earlier replies carry this tag in the history, so models sometimes repeat it.
+    const tagged = text => '〔' + act.name + '〕 ' + String(text).replace(/^\s*(?:〔[^〕]*〕\s*)+/, '');
     state.actStates[act.agent_id] = 'working'; markCard(act.agent_id, 'working');
     c.sayStatus?.(act.name + ' está trabajando con ' + modelLabel(act) + '…');
     const clock = {startedAt: performance.now(), model: modelLabel(act)};
@@ -1917,7 +1989,7 @@
         selection_mode: 'manual', model: act.intelligence?.model_id || p.model},
         messages, signal, text => {
           if (!speaking) { speaking = true; firstToken = performance.now() - clock.startedAt; presence(act, 'speaking', 'responde…', box, clock); }
-          onDelta(label + text);
+          onDelta(tagged(text));
         });
       const ms = performance.now() - clock.startedAt, routed = result.route?.act || {};
       state.lastRun[act.agent_id] = {at: Date.now(), ms, ok: true, verified: !!routed.model_verified, model: routed.model || result.route?.model || act.intelligence?.model_id};
@@ -1928,7 +2000,7 @@
         pendingActVoice = act.voice;
         if (act.voice.auto_speak && !c.data?.prefs?.mutedAll) c._forceVoiceReplyOnce = true;
       }
-      return {...result, text: label + result.text};
+      return {...result, text: tagged(result.text)};
     } catch (err) {
       const ms = performance.now() - clock.startedAt;
       state.lastRun[act.agent_id] = {at: Date.now(), ms, ok: false, verified: false, model: act.intelligence?.model_id};
@@ -1957,14 +2029,26 @@
     document.body.append(liveDock);
     return liveDock;
   }
+  let ambientInFlight = false, ambientAgain = false;
+  // What has just happened may be missing from the answer already on its way: ask once more when it arrives.
+  async function pollAmbientNow() {
+    if (ambientInFlight) { ambientAgain = true; return; }
+    await pollAmbientRuntime();
+  }
   async function pollAmbientRuntime() {
-    if (document.hidden || Axx.designLabPreview) return;
+    // One poll at a time: a slow backend or native call must not pile up a request every 450 ms.
+    if (document.hidden || Axx.designLabPreview || ambientInFlight) return;
+    ambientInFlight = true;
     try {
       const snap = await api('GET', 'ambient/state');
       if (!snap || (Number(snap.state_revision || 0) < Number(ambientSnapshot.state_revision || 0) && snap.state === ambientSnapshot.state)) return;
       ambientSnapshot = snap;
       if (window.__TAURI__?.core?.invoke) {
-        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(snap)}).catch(() => {});
+        // Real cursors keep the click-through overlay up even when no mission glow is shown ('cursor' state).
+        const cursorsOnly = Array.isArray(snap.cursors) && snap.cursors.length && (!snap.state || snap.state === 'idle');
+        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(cursorsOnly
+          // Newest first: the overlay goes to the monitor where AXX is acting now.
+          ? {...snap, state: 'cursor', spatial_anchor: snap.spatial_anchor || {x: snap.cursors[0].x, y: snap.cursors[0].y}} : snap)}).catch(() => {});
       }
       const mode = snap.visual_mode || 'ambient';
       const dock = ensureLiveDock();
@@ -2009,12 +2093,12 @@
           if (state.actStates[aid] !== (it.state || 'working')) { state.actStates[aid] = it.state || 'working'; markCard(aid, state.actStates[aid]); }
         }
       }
-      const nextIdle = !snap.state || snap.state === 'idle';
-      if (nextIdle !== lastPollWasIdle) {
-        lastPollWasIdle = nextIdle;
-        scheduleAmbientPoll();
-      }
-    } catch {}
+      lastPollWasIdle = (!snap.state || snap.state === 'idle') && !(Array.isArray(snap.cursors) && snap.cursors.length);
+    } catch {} finally {
+      ambientInFlight = false;
+      if (ambientAgain) { ambientAgain = false; void pollAmbientRuntime(); }
+      scheduleAmbientPoll();
+    }
   }
   // Time-delta damped spring for spatial Act avatar motion; stops RAF completely when settled or reducedMotion.
   let springRaf = 0, springState = {x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, lastTs: 0};
@@ -2060,17 +2144,22 @@
     };
     if (!springRaf) springRaf = requestAnimationFrame(step);
   }
-  let ambientTimer = null;
+  let ambientTimer = null, ambientEvery = 0;
   let lastPollWasIdle = true;
   function scheduleAmbientPoll() {
+    // During LIVE AXX may act at any moment, and its cursor has to be there in time.
+    const every = lastPollWasIdle && !Axx?.freefallLive?.active ? 2000 : 450;
+    if (ambientTimer && every === ambientEvery) return;
+    ambientEvery = every;
     if (ambientTimer) clearInterval(ambientTimer);
     if (typeof window !== 'undefined' && typeof Axx?.backendRequest === 'function') {
       ambientTimer = setInterval(() => {
         if (!document.hidden) void pollAmbientRuntime();
-      }, lastPollWasIdle ? 2000 : 450);
+      }, every);
     }
   }
   document.addEventListener?.('visibilitychange', scheduleAmbientPoll);
+  window.addEventListener?.('axx-live-state', scheduleAmbientPoll);
   scheduleAmbientPoll();
   Axx.ambient = {
     snapshot: () => structuredClone(ambientSnapshot),
@@ -2084,10 +2173,13 @@
     redo: () => api('POST', 'ambient/redo', {}),
     batchActs: payload => api('POST', 'ambient/batch-acts', payload || {}),
     command: text => api('POST', 'ambient/command', {text}),
-    pollNow: pollAmbientRuntime,
+    pollNow: pollAmbientNow,
   };
   Axx.acts = {load, mentioned, findAllMentions, runTeamFromChat, chatAs, computerTask, presence, presenceBox, lookImg, get acts() { return state.acts; }, chooseForChat,
     get computerActivity() { return state.computerActivity ? {...state.computerActivity} : null; },
+    stopComputer: () => { if (state.computerActivity) state.stopComputer?.(); },
     open: () => toggleStudio(true), close: () => toggleStudio(false)};
   void load().catch(() => {});
+  // Opening AXX, this load loses the race with the backend; without a second one the first question paid for all of it.
+  void Axx.app?.bridge?.listen?.('axx-backend-ready', () => { if (!state.acts.length) void load().catch(() => {}); });
 })(window.Axx);

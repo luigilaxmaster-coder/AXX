@@ -78,6 +78,20 @@ def direct_local(provider: dict) -> bool:
         return False
 
 
+def runs_local_model(provider: dict) -> bool:
+    """The model itself runs on this computer; a loopback relay to a cloud model does not count."""
+    if (provider.get('kind') in ('freellmapi', 'ollama_cloud')
+            or str(provider.get('model', '')).strip().lower().endswith((':cloud', '-cloud'))):
+        return False
+    return provider.get('kind') == 'ollama' or _is_ollama_local_provider(provider) or direct_local(provider)
+
+
+def without_local_models(config: dict | None) -> dict:
+    config = config or {}
+    return {**config, 'providers': [p for p in config.get('providers', [])
+                                    if isinstance(p, dict) and not runs_local_model(p)]}
+
+
 def automatic_free(provider):
     if provider.get('candidate_only') is True:
         return False
@@ -111,6 +125,24 @@ def effective_output_tokens(request: dict, provider: dict, *, automatic: bool) -
     return min(limits)
 
 
+def reasoning_headroom(request: dict, payload: dict, provider: dict) -> int | None:
+    """Larger output budget for one retry when a reasoning model spent a task target on thinking.
+
+    Only an adaptive target (no caller ``max_tokens``) is raised, never above any configured
+    ceiling. Returns None when there is nothing to raise.
+    """
+    current = payload.get('max_tokens')
+    if 'max_tokens' in request or type(current) is not int or current <= 0:
+        return None
+    ceilings = [value for key in ('max_output_tokens', 'model_max_output_tokens', 'global_max_output_tokens')
+                if type(value := provider.get(key)) is int and value > 0]
+    ceiling = min(ceilings) if ceilings else (8192 if provider.get('kind') == 'ollama_cloud' else None)
+    if ceiling is None:
+        return None
+    raised = min(ceiling, max(current * 4, 4096))
+    return raised if raised > current else None
+
+
 # Custom Exceptions with normalized error codes
 class RouterError(Exception):
     code = 'PROCESS_FAILURE'
@@ -125,6 +157,12 @@ class RequestError(RouterError):
 
 class Exhausted(RouterError):
     code = 'NO_PROVIDER_AVAILABLE'
+
+    def __init__(self, message: str, *, upstream_attempted: bool | None = None,
+                 diagnostics: list[dict[str, Any]] | None = None):
+        super().__init__(message, upstream_attempted=upstream_attempted)
+        self.diagnostics = diagnostics or []
+        self.failure_category = 'no_provider_available'
 
 class StateError(RouterError):
     code = 'STATE_UNAVAILABLE'
@@ -144,6 +182,11 @@ class UpstreamError(RouterError):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+def visible_text(text: str) -> str:
+    """Some models write their private reasoning inside the answer; it is never shown, kept or spoken."""
+    return re.sub(r'(?is)\A\s*<think>.*?(?:</think>\s*|\Z)', '', text)
+
 
 def parse_strict_json(raw_bytes: bytes) -> Any:
     """Parses JSON strictly forbidding NaN, Infinity, -Infinity (H02)."""
@@ -511,13 +554,15 @@ def _prepare_http_request(provider: dict, body: dict):
             body['model'] = body['model'].removeprefix('models/')
     body_bytes = json.dumps(body, allow_nan=False).encode('utf-8')
     key_env = provider.get('api_key_env')
-    api_key = os.environ.get(key_env, '').strip() if key_env else ''
+    api_key = os.environ.get(key_env, '').strip() if key_env and not provider.get('legacy_loopback') else ''
     if not api_key and _is_loopback_http(provider['base_url']):
         api_key = 'ollama-local'
     headers = {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + api_key
     }
+    if provider.get('legacy_loopback'):
+        headers.pop('Authorization', None)
     if is_gemini and api_key:
         headers['x-goog-api-key'] = api_key
         headers['api-key'] = api_key
@@ -525,6 +570,57 @@ def _prepare_http_request(provider: dict, body: dict):
         headers.pop('Authorization', None)
         headers.update({'x-api-key': api_key, 'anthropic-version': '2023-06-01'})
     return anthropic, url, headers, body_bytes
+
+
+def _whole_answer(response, provider: dict, anthropic: bool) -> dict:
+    """Read an answer that comes in one piece."""
+    # Enforce 7 MiB maximum payload reading (H01/H05)
+    raw = response.read(7 * 1024 * 1024 + 1)
+    if len(raw) > 7 * 1024 * 1024:
+        raise UpstreamError(502, message="Response payload exceeds 7 MiB limit")
+    try:
+        data = parse_strict_json(raw)
+        if provider.get('kind') == 'freellmapi' and isinstance(data, dict):
+            routed = urllib.parse.unquote(response.headers.get('X-Routed-Via', ''))
+            platform, separator, model = routed.partition('/')
+            if (separator and 0 < len(platform) <= 80 and 0 < len(model) <= 200
+                    and platform not in ('cache', 'idempotency', 'auto', 'fusion')):
+                data['provider'], data['model'] = platform, model
+        if anthropic:
+            if isinstance(data.get('error'), dict):
+                error = data['error']
+                kind = str(error.get('type', 'upstream_error'))[:80]
+                status = {'rate_limit_error': 429, 'authentication_error': 401,
+                          'permission_error': 403, 'overloaded_error': 529,
+                          'invalid_request_error': 400}.get(kind, 502)
+                raise UpstreamError(status, message=f'Anthropic {kind}: {str(error.get("message", ""))[:500]}')
+            blocks = data.get('content', [])
+            if not isinstance(blocks, list) or any(not isinstance(part, dict) for part in blocks):
+                raise UpstreamError(502, message='Invalid Anthropic response blocks')
+            if not blocks:
+                # Diagnose protocol failures without logging bodies, images,
+                # credentials or private reasoning. A valid HTTP status alone
+                # does not establish a successful model response.
+                reason = str(data.get('stop_reason', 'absent'))[:80]
+                fmt = 'chat_completions' if isinstance(data.get('choices'), list) else str(data.get('type', 'unknown'))[:80]
+                raise UpstreamError(502, message=f'Anthropic returned no content (format={fmt}, stop_reason={reason})')
+            message = {'role': 'assistant', 'content': ''.join(part.get('text', '') for part in blocks
+                                                                if part.get('type') == 'text' and isinstance(part.get('text'), str))}
+            calls = [{'type': 'function', 'id': part.get('id'),
+                      'function': {'name': part.get('name'), 'arguments': json.dumps(part.get('input'), allow_nan=False)}}
+                     for part in blocks if part.get('type') == 'tool_use']
+            if calls:
+                message['tool_calls'] = calls
+            usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+            return {'model': data.get('model'), 'choices': [{'message': message,
+                                 'finish_reason': 'tool_calls' if calls else 'length' if data.get('stop_reason') == 'max_tokens' else 'stop'}],
+                    'axx_response_diagnostics': {'stop_reason': str(data.get('stop_reason', 'absent'))[:80],
+                                                 'block_types': sorted({str(p.get('type', 'unknown'))[:40] for p in blocks})[:8]},
+                    'usage': {k: usage[k] for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
+                              if type(usage.get(k)) is int}}
+        return data
+    except (ValueError, UnicodeError) as exc:
+        raise UpstreamError(502, message=f"Invalid response JSON: {exc}") from None
 
 
 def http_stream_transport(
@@ -556,6 +652,7 @@ def http_stream_transport(
     usage: dict[str, int] = {}
     responder_model = None
     finish_reason = 'stop'
+    ended = False
     current_event = None
 
     def _emit(payload: dict):
@@ -563,9 +660,21 @@ def http_stream_transport(
             on_chunk(payload)
 
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+        handlers: list[Any] = [NoRedirect()]
+        if provider.get('legacy_loopback') or _is_loopback_http(provider.get('base_url', '')):
+            handlers.append(urllib.request.ProxyHandler({}))
+        with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as response:
             if response_observer is not None:
                 response_observer(response.status)
+            if 'application/json' in (response.headers.get('Content-Type') or ''):
+                # Some servers ignore `stream` and answer whole.
+                whole = _whole_answer(response, provider, anthropic)
+                choices = whole.get('choices') if isinstance(whole, dict) else None
+                message = choices[0].get('message') if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                if isinstance(message, dict) and isinstance(message.get('content'), str) and message['content']:
+                    _emit({'type': 'text_delta', 'delta': message['content'], 'index': 0})
+                _emit({'type': 'done'})
+                return whole
             while True:
                 if cancel_event is not None and cancel_event.is_set():
                     raise RouterError('Streaming request cancelled', code='CANCELLED', upstream_attempted=True)
@@ -585,6 +694,7 @@ def http_stream_transport(
                     continue
                 data_str = line[5:].strip()
                 if data_str == '[DONE]':
+                    ended = True
                     break
                 try:
                     evt = parse_strict_json(data_str.encode('utf-8'))
@@ -631,6 +741,7 @@ def http_stream_transport(
                             tool_buffers[idx]['complete'] = True
                     elif etype == 'message_delta':
                         delta = evt.get('delta') or {}
+                        ended = ended or bool(delta.get('stop_reason'))
                         if delta.get('stop_reason') == 'max_tokens':
                             finish_reason = 'length'
                         elif delta.get('stop_reason') == 'tool_use':
@@ -639,10 +750,15 @@ def http_stream_transport(
                             for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
                                 if type(evt['usage'].get(k)) is int:
                                     usage[k] = evt['usage'][k]
+                    elif etype == 'message_stop':
+                        ended = True
                     elif etype == 'error':
                         err_msg = (evt.get('error') or {}).get('message', 'Anthropic stream error')
                         raise UpstreamError(502, message=str(err_msg)[:200])
                 else:
+                    if evt.get('error'):
+                        error = evt['error']
+                        raise UpstreamError(502, message=str(error.get('message') if isinstance(error, dict) else error)[:200])
                     if evt.get('model'):
                         responder_model = evt['model']
                     if isinstance(evt.get('usage'), dict):
@@ -656,6 +772,9 @@ def http_stream_transport(
                         ch = choices[0]
                         if ch.get('finish_reason'):
                             finish_reason = ch['finish_reason']
+                            if finish_reason == 'error':
+                                raise UpstreamError(502, message='The model stopped with an error')
+                            ended = True
                         delta = ch.get('delta') or {}
                         if isinstance(delta.get('content'), str) and delta['content']:
                             if ttft_ms is None:
@@ -692,6 +811,9 @@ def http_stream_transport(
         raise UpstreamError(exc.code, retry_seconds(hdrs.get('Retry-After')), is_policy=is_policy, message=f'HTTP {exc.code}: {body_text[:120]}') from None
     except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as exc:
         raise UpstreamError(503, message=f'Streaming transport connection error: {exc}') from None
+
+    if not ended:
+        raise UpstreamError(502, message='The answer was cut before its end')
 
     # Validate buffered tool calls: NEVER emit incomplete/unparseable tool JSON.
     calls = []
@@ -731,59 +853,13 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
     anthropic, url, headers, body_bytes = _prepare_http_request(provider, body)
     req = urllib.request.Request(url, data=body_bytes, headers=headers, method='POST')
     handlers: list[Any] = [NoRedirect()]
-    if _is_loopback_http(provider.get('base_url', '')):
+    if provider.get('legacy_loopback') or _is_loopback_http(provider.get('base_url', '')):
         handlers.append(urllib.request.ProxyHandler({}))
     try:
         with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as response:
             if response_observer is not None:
                 response_observer(response.status)
-            # Enforce 7 MiB maximum payload reading (H01/H05)
-            raw = response.read(7 * 1024 * 1024 + 1)
-            if len(raw) > 7 * 1024 * 1024:
-                raise UpstreamError(502, message="Response payload exceeds 7 MiB limit")
-            try:
-                data = parse_strict_json(raw)
-                if provider.get('kind') == 'freellmapi' and isinstance(data, dict):
-                    routed = urllib.parse.unquote(response.headers.get('X-Routed-Via', ''))
-                    platform, separator, model = routed.partition('/')
-                    if (separator and 0 < len(platform) <= 80 and 0 < len(model) <= 200
-                            and platform not in ('cache', 'idempotency', 'auto', 'fusion')):
-                        data['provider'], data['model'] = platform, model
-                if anthropic:
-                    if isinstance(data.get('error'), dict):
-                        error = data['error']
-                        kind = str(error.get('type', 'upstream_error'))[:80]
-                        status = {'rate_limit_error': 429, 'authentication_error': 401,
-                                  'permission_error': 403, 'overloaded_error': 529,
-                                  'invalid_request_error': 400}.get(kind, 502)
-                        raise UpstreamError(status, message=f'Anthropic {kind}: {str(error.get("message", ""))[:500]}')
-                    blocks = data.get('content', [])
-                    if not isinstance(blocks, list) or any(not isinstance(part, dict) for part in blocks):
-                        raise UpstreamError(502, message='Invalid Anthropic response blocks')
-                    if not blocks:
-                        # Diagnose protocol failures without logging bodies, images,
-                        # credentials or private reasoning. A valid HTTP status alone
-                        # does not establish a successful model response.
-                        reason = str(data.get('stop_reason', 'absent'))[:80]
-                        fmt = 'chat_completions' if isinstance(data.get('choices'), list) else str(data.get('type', 'unknown'))[:80]
-                        raise UpstreamError(502, message=f'Anthropic returned no content (format={fmt}, stop_reason={reason})')
-                    message = {'role': 'assistant', 'content': ''.join(part.get('text', '') for part in blocks
-                                                                        if part.get('type') == 'text' and isinstance(part.get('text'), str))}
-                    calls = [{'type': 'function', 'id': part.get('id'),
-                              'function': {'name': part.get('name'), 'arguments': json.dumps(part.get('input'), allow_nan=False)}}
-                             for part in blocks if part.get('type') == 'tool_use']
-                    if calls:
-                        message['tool_calls'] = calls
-                    usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
-                    return {'model': data.get('model'), 'choices': [{'message': message,
-                                         'finish_reason': 'tool_calls' if calls else 'length' if data.get('stop_reason') == 'max_tokens' else 'stop'}],
-                            'axx_response_diagnostics': {'stop_reason': str(data.get('stop_reason', 'absent'))[:80],
-                                                         'block_types': sorted({str(p.get('type', 'unknown'))[:40] for p in blocks})[:8]},
-                            'usage': {k: usage[k] for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
-                                      if type(usage.get(k)) is int}}
-                return data
-            except (ValueError, UnicodeError) as exc:
-                raise UpstreamError(502, message=f"Invalid response JSON: {exc}") from None
+            return _whole_answer(response, provider, anthropic)
     except urllib.error.HTTPError as exc:
         if response_observer is not None:
             response_observer(exc.code)
@@ -1114,7 +1190,7 @@ class Router:
         """Validates chat request with null checks per field (H02, D)."""
         if not isinstance(request, dict):
             raise RequestError("Request must be a JSON object")
-        allowed = {'messages', 'axx_task', 'axx_sensitive', 'temperature', 'max_tokens', 'tools', 'stream', 'model', 'provider_name', 'selection_mode', 'axx_attempt_budget', 'effort', 'output_schema', 'probe'}
+        allowed = {'messages', 'axx_task', 'axx_sensitive', 'temperature', 'max_tokens', 'tools', 'stream', 'model', 'provider_name', 'selection_mode', 'axx_attempt_budget', 'effort', 'output_schema', 'probe', 'axx_cloud_only'}
         if 'axx_attempt_budget' in request and (type(request['axx_attempt_budget']) is not int or not 1 <= request['axx_attempt_budget'] <= 10):
             raise RequestError('axx_attempt_budget must be an integer between 1 and 10')
         if request.get('selection_mode', 'manual') not in ('manual', 'automatic_free'):
@@ -1214,6 +1290,8 @@ class Router:
 
         # H05: Must have non-empty content OR valid structured tool_calls
         content = message.get('content')
+        if isinstance(content, str):
+            content = message['content'] = visible_text(content)
         tool_calls = message.get('tool_calls')
         if tool_calls is not None and not isinstance(tool_calls, list):
             raise UpstreamError(502, message='tool_calls must be an array')
@@ -1231,6 +1309,7 @@ class Router:
             error = UpstreamError(502, message='Response message contains neither valid text content nor tool_calls'+detail+')')
             error.response_usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
             error.finish_reason = reason
+            error.answered = True
             raise error
 
         # If tool_calls present, validate each call structure
@@ -1457,8 +1536,21 @@ class Router:
 
         sample = None if is_probe or structured or req_task not in TASK_PROFILES else workload
         for p, decision in providers:
+            # Ollama Cloud carries its authorized catalogue through one profile;
+            # resolve the declared model id before source-admission identity so
+            # the variant admitted by Sentinel matches this exact attempt.
+            if (
+                not automatic
+                and p.get('kind') == 'ollama_cloud'
+                and request.get('provider_name') == p['name']
+                and request.get('model')
+                and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
+            ):
+                p = {**p, 'model': str(request['model'])}
             if source_profile_ids is not None and (profile_id(p) not in source_profile_ids
                     or source_context_reason(p) != 'eligible'):
+                continue
+            if request.get('axx_cloud_only') and runs_local_model(p):
                 continue
             # Check remaining global deadline budget
             time_left = deadline_time - time.monotonic()
@@ -1489,14 +1581,8 @@ class Router:
             attempt_cost = p['gateway_attempt_limit'] if gateway else 1
             if attempt_budget_used + attempt_cost > attempt_limit:
                 continue
-            if (
-                not automatic
-                and p.get('kind') == 'ollama_cloud'
-                and request.get('provider_name') == p['name']
-                and request.get('model')
-                and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
-            ):
-                p = {**p, 'model': str(request['model'])}
+            if not automatic and p.get('kind') == 'ollama_cloud' and request.get('provider_name') == p['name']:
+                pass
             elif not automatic and request.get('model'):
                 clean_req = request['model'].removeprefix('models/')
                 clean_p = p['model'].removeprefix('models/')
@@ -1545,7 +1631,7 @@ class Router:
             attempt_budget_used += attempt_cost
             accounting.update(upstream_attempts=attempts, attempt_budget_used=attempt_budget_used)
             warm_info: dict[str, Any] = {'warmed': False, 'model_load_ms': 0.0, 'model_swap_detected': False}
-            if _is_ollama_local_provider(p) and self.transport is http_transport:
+            if _is_ollama_local_provider(p) and self._real_transport():
                 time_left = deadline_time - time.monotonic()
                 if time_left <= 0:
                     dead_err = UpstreamError(504, message='Global inference deadline exceeded before warm-load')
@@ -1596,7 +1682,7 @@ class Router:
                     payload['effort'] = request['effort']
 
                 transport_options = {}
-                if http_receipts is not None and self.transport is http_transport:
+                if http_receipts is not None and self._real_transport():
                     # The local transport owns this evidence. Response-supplied
                     # model/provider fields and attempt counts cannot create it.
                     configured = next(item for item in self.providers if item['name'] == p['name'])
@@ -1609,7 +1695,32 @@ class Router:
                                 'downstream_confirmed': False})
                     transport_options['response_observer'] = received_headers
                 resp = self.transport(p, payload, timeout=call_timeout, **transport_options)
-                validated_resp = self._validate_response_message(resp)
+                try:
+                    validated_resp = self._validate_response_message(resp)
+                except UpstreamError as empty:
+                    # A reasoning model can spend a small adaptive target (vision 512, tools 256)
+                    # entirely on thinking and return no text. Retry this provider once with room,
+                    # as a separately admitted and counted attempt; otherwise fail as before.
+                    cut = getattr(empty, 'finish_reason', None) == 'length'
+                    roomier = reasoning_headroom(request, payload, p) if cut else None
+                    # Others simply stop without a word, mostly after a tool: they answer when asked once more.
+                    silent = not cut and getattr(empty, 'answered', False)
+                    remaining = deadline_time - time.monotonic()
+                    if roomier is None and not silent or remaining <= 1 or attempt_budget_used + attempt_cost > attempt_limit:
+                        raise
+                    if source_profile_ids is not None:
+                        source_attempt_guard(profile_id(p))
+                    if not self._reserve(p, is_probe=is_probe):
+                        raise
+                    attempts += 1
+                    attempt_budget_used += attempt_cost
+                    accounting.update(upstream_attempts=attempts, attempt_budget_used=attempt_budget_used)
+                    if silent:
+                        payload['messages'] = [*payload['messages'], {'role': 'user', 'content': 'Tu respuesta llegó vacía. Contesta ahora.'}]
+                    else:
+                        payload['max_tokens'] = roomier
+                    resp = self.transport(p, payload, timeout=min(call_timeout, remaining), **transport_options)
+                    validated_resp = self._validate_response_message(resp)
                 if structured and _local_choice(p, request):
                     message = validated_resp['choices'][0]['message']
                     options = request['output_schema']['properties']['choice']['enum']
@@ -1673,7 +1784,9 @@ class Router:
                     cooldown_time = err.retry_after if err.retry_after > 0 else 60.0
                     self._cool(p, cooldown_time)
                 elif err.status in (500, 502, 503, 504):
-                    if getattr(err, 'finish_reason', None) != 'length':
+                    # An empty reply is one model's answer, not an outage: the connection's other models stay available.
+                    # Nor does one failing model close a connection he chose by hand: resting only helps to pick another.
+                    if not request.get('provider_name') and not getattr(err, 'answered', False):
                         self._cool(p, 30.0)
 
                 # Check max attempts limit
@@ -1693,8 +1806,89 @@ class Router:
             if isinstance(last_error, RouterError):
                 last_error.upstream_attempted = attempts > 0
                 raise last_error
-            raise Exhausted(f"All eligible providers exhausted. Last error: {last_error}", upstream_attempted=attempts > 0)
-        raise Exhausted("No eligible provider available for request criteria", upstream_attempted=False)
+            raise Exhausted(f"All eligible providers exhausted. Last error: {last_error}", upstream_attempted=attempts > 0,
+                            diagnostics=self._request_diagnostics(request))
+        diagnostics = self._request_diagnostics(request)
+        summary = ''
+        if diagnostics:
+            primary = diagnostics[0]
+            reasons = ','.join(primary.get('reasons') or []) or 'UNKNOWN'
+            summary = f" ({primary.get('provider')}: {primary.get('code', reasons)})"
+        raise Exhausted("No eligible provider available for request criteria" + summary,
+                        upstream_attempted=False, diagnostics=diagnostics)
+
+    def _request_diagnostics(self, request: dict) -> list[dict[str, Any]]:
+        """Specific, non-generic reasons why each configured provider was not eligible.
+
+        Returns at most one entry per provider, ordered with the explicitly
+        requested provider first. It never performs a network request or
+        reveals credentials.
+        """
+        req_task = request.get('axx_task', 'chat')
+        req_sensitive = bool(request.get('axx_sensitive', False))
+        needs_tools = bool(request.get('tools'))
+        needs_vision = any(
+            isinstance(m.get('content'), list) and any(
+                isinstance(part, dict) and part.get('type') == 'image_url' for part in m.get('content'))
+            for m in request.get('messages', []) if isinstance(m, dict)
+        )
+        automatic = request.get('selection_mode', 'manual') == 'automatic_free'
+        structured = 'output_schema' in request or 'effort' in request
+        requested_provider = request.get('provider_name')
+        requested_model = request.get('model')
+        rows: list[dict[str, Any]] = []
+        for p in self.providers:
+            reasons: list[str] = []
+            codes: list[str] = []
+            if requested_provider and p.get('name') != requested_provider:
+                continue
+            if not p.get('enabled', False):
+                reasons.append('Proveedor deshabilitado en la configuración'); codes.append('PROVIDER_DISABLED')
+            if p.get('candidate_only') is True and not request.get('probe'):
+                reasons.append('Marcado solo como candidato'); codes.append('CANDIDATE_ONLY')
+            if requested_model:
+                clean_req = str(requested_model).removeprefix('models/')
+                clean_p = str(p.get('model', '')).removeprefix('models/')
+                allowed_override = (p.get('kind') == 'ollama_cloud'
+                                    and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(requested_model)))
+                if not allowed_override and clean_req != clean_p:
+                    reasons.append('El modelo solicitado no coincide con el configurado'); codes.append('MODEL_MISMATCH')
+            if structured and p.get('protocol') != 'anthropic' and not _local_choice(p, request):
+                reasons.append('La ruta no admite salida estructurada solicitada'); codes.append('STRUCTURED_OUTPUT_UNSUPPORTED')
+            if automatic and not automatic_free(p):
+                reasons.append('Ruta no confirmada como gratuita para selección automática'); codes.append('NOT_FREE_AUTOMATIC')
+            if not self.allow_paid and automatic is False and not p.get('free_confirmed', False) and not p.get('billing_allowed', False):
+                reasons.append('Presupuesto/facturación no autorizada para esta conexión'); codes.append('BUDGET_NOT_AUTHORIZED')
+            if needs_tools and 'tools' not in p.get('capabilities', []):
+                reasons.append('El modelo seleccionado no soporta herramientas'); codes.append('TOOLS_UNSUPPORTED')
+            if needs_vision and 'vision' not in p.get('capabilities', []):
+                reasons.append('El modelo seleccionado no soporta visión'); codes.append('VISION_UNSUPPORTED')
+            if not request.get('probe'):
+                tasks = p.get('tasks')
+                if tasks and '*' not in tasks and req_task not in tasks:
+                    reasons.append(f'El modelo no declara aptitud para la tarea {req_task}'); codes.append('TASK_UNSUPPORTED')
+            if req_sensitive and not p.get('allow_sensitive', False):
+                reasons.append('Restricción de privacidad: datos sensibles no autorizados en esta conexión'); codes.append('PRIVACY_RESTRICTED')
+            key_env = p.get('api_key_env')
+            if not _optional_auth(p) and (not key_env or key_env not in os.environ or not os.environ[key_env].strip()):
+                reasons.append('Credencial ausente para la conexión'); codes.append('CREDENTIAL_MISSING')
+            if not reasons:
+                # Passed static filters: either it was tried and failed, or
+                # admission (cooldown/quota/attempt budget) rejected it.
+                reasons.append('Sin admisión disponible: cuota, cooldown o presupuesto de intentos agotado')
+                codes.append('ADMISSION_UNAVAILABLE')
+            rows.append({'provider': p.get('name'), 'model': p.get('model'),
+                         'reasons': reasons, 'code': codes[0] if codes else 'UNAVAILABLE'})
+        if not rows and requested_provider:
+            known = [p.get('name') for p in self.providers]
+            rows.append({'provider': requested_provider, 'model': requested_model,
+                         'reasons': ['La conexión solicitada no existe en la configuración actual'],
+                         'code': 'PROVIDER_NOT_FOUND', 'configured_providers': known[:20]})
+        if not rows:
+            rows.append({'provider': None, 'model': requested_model,
+                         'reasons': ['No hay conexiones configuradas y habilitadas'],
+                         'code': 'NO_PROVIDERS_CONFIGURED'})
+        return rows[:20]
 
     def chat_stream(
         self,
@@ -1712,6 +1906,8 @@ class Router:
         self.validate_request(req_copy)
         previous_transport = self.transport
         def _bound_stream(provider, payload, timeout, **kwargs):
+            if on_chunk is not None:
+                on_chunk({'type': 'start'})  # Each attempt writes its own text.
             return stream_transport(
                 provider,
                 payload,
@@ -1720,11 +1916,15 @@ class Router:
                 cancel_event=cancel_event,
                 response_observer=kwargs.get('response_observer'),
             )
+        _bound_stream.real = stream_transport is http_stream_transport
         self.transport = _bound_stream
         try:
             return self.chat(req_copy, deadline_time=deadline_time, http_receipts=http_receipts)
         finally:
             self.transport = previous_transport
+
+    def _real_transport(self) -> bool:
+        return self.transport is http_transport or getattr(self.transport, 'real', False)
 
     def status(self) -> dict:
         """Returns local health projection with explicit local quota semantics (H09)."""

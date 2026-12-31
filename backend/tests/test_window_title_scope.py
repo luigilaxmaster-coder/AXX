@@ -79,7 +79,7 @@ class WindowTitleScopeTests(unittest.TestCase):
         with patch.object(uia, 'list_windows', return_value=[{'window_id': 10, 'pid': 20, 'title': 'Selected title'}]), \
              patch.object(uia, 'process_name', return_value='fixture.exe'):
             with self.assertRaises(ValueError):
-                uia.close_window(10, 20, expected_title='Selected title')
+                uia.close_window(10, 20, expected_title='Selected title', expected_process_started='birth')
         self.user.PostMessageW.assert_not_called()
 
     def test_close_rejects_oversized_title_even_when_prefix_matches(self):
@@ -92,7 +92,7 @@ class WindowTitleScopeTests(unittest.TestCase):
         with patch.object(uia, 'list_windows', return_value=[{'window_id': 10, 'pid': 20, 'title': prefix}]), \
              patch.object(uia, 'process_name', return_value='fixture.exe'):
             with self.assertRaises(ValueError):
-                uia.close_window(10, 20, expected_title=prefix)
+                uia.close_window(10, 20, expected_title=prefix, expected_process_started='birth')
         self.user.PostMessageW.assert_not_called()
 
     def test_close_rejects_pid_replacement_during_title_read(self):
@@ -110,7 +110,7 @@ class WindowTitleScopeTests(unittest.TestCase):
         with patch.object(uia, 'list_windows', side_effect=[[{'window_id': 10, 'pid': 20, 'title': 'Selected title'}], []]), \
              patch.object(uia, 'process_name', return_value='fixture.exe'):
             with self.assertRaises(ValueError):
-                uia.close_window(10, 20, expected_title='Selected title')
+                uia.close_window(10, 20, expected_title='Selected title', expected_process_started='birth')
         self.user.PostMessageW.assert_not_called()
 
     def test_close_rejects_reused_pid_and_hwnd_with_different_birth(self):
@@ -138,6 +138,27 @@ class WindowTitleScopeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 uia.close_window(10, 20, expected_title='Selected title', expected_process_started='birth')
         self.user.PostMessageW.assert_not_called()
+
+    def test_close_rejects_missing_or_malformed_process_identity_without_sampling(self):
+        with patch.object(uia, 'process_started') as sample_birth:
+            with self.assertRaisesRegex(ValueError, 'requiere la instancia observada'):
+                uia.close_window(10, 20, expected_title='Selected title')
+            sample_birth.assert_not_called()
+        for token in ('', ' ', 'x' * 81, 123, 'bad\x00token'):
+            with self.subTest(token=repr(token)):
+                with self.assertRaises(ValueError):
+                    uia.close_window(10, 20, expected_title='Selected title', expected_process_started=token)
+        self.user.PostMessageW.assert_not_called()
+
+    def test_close_allows_missing_title_with_a_valid_process_identity(self):
+        self.user.PostMessageW.return_value = True
+        with patch.object(uia, 'list_windows', side_effect=[
+                [{'window_id': 10, 'pid': 20, 'title': ''}], []]), \
+             patch.object(uia, 'process_name', return_value='fixture.exe'), \
+             patch.object(uia, 'process_started', return_value='birth'):
+            result = uia.close_window(10, 20, expected_process_started='birth')
+        self.assertTrue(result['closed'])
+        self.user.PostMessageW.assert_called_once()
 
 
 class TargetedVisionTests(unittest.TestCase):

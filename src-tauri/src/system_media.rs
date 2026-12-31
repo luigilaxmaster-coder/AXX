@@ -85,6 +85,17 @@ pub async fn system_media_control(
         .map_err(|e| e.to_string())?
 }
 
+/// AXX plays through its own WebView2 processes, so its voice and chimes are not something the owner is listening to.
+/// Only an unbroken line of WebView2 processes counts: a program AXX opened is still the owner's.
+#[cfg(any(windows, test))]
+fn own_sound(mut pid: u32, own: u32, running: &std::collections::HashMap<u32, (u32, bool)>) -> bool {
+    for _ in 0..8 {
+        if pid == own { return true; }
+        match running.get(&pid) { Some((parent, true)) => pid = *parent, _ => return false }
+    }
+    false
+}
+
 #[cfg(windows)]
 mod native {
     use super::*;
@@ -106,6 +117,26 @@ mod native {
         volume: ISimpleAudioVolume,
         meter: IAudioMeterInformation,
     }
+    /// pid -> (parent, is a WebView2 process)
+    fn processes() -> std::collections::HashMap<u32, (u32, bool)> {
+        use windows_sys::Win32::{Foundation::{CloseHandle, INVALID_HANDLE_VALUE}, System::Diagnostics::ToolHelp::*};
+        let mut all = std::collections::HashMap::new();
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE { return all; }
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut present = Process32FirstW(snapshot, &mut entry);
+            while present != 0 {
+                let end = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
+                let webview = String::from_utf16_lossy(&entry.szExeFile[..end]).eq_ignore_ascii_case("msedgewebview2.exe");
+                all.insert(entry.th32ProcessID, (entry.th32ParentProcessID, webview));
+                present = Process32NextW(snapshot, &mut entry);
+            }
+            CloseHandle(snapshot);
+        }
+        all
+    }
     fn process_name(pid: u32) -> String {
         unsafe {
             if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
@@ -126,6 +157,7 @@ mod native {
             let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let devices = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
             let mut targets = Vec::new();
+            let running = processes();
             for index in 0..devices.GetCount()?.min(16) {
                 let Ok(device) = devices.Item(index) else { continue; };
                 let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue; };
@@ -134,7 +166,7 @@ mod native {
                     let candidate = (|| -> Result<AudioTarget> {
                         let session: IAudioSessionControl2 = sessions.GetSession(n)?.cast()?;
                         let pid = session.GetProcessId()?;
-                        if pid == 0 || pid == std::process::id() || session.GetState()? == AudioSessionStateExpired {
+                        if pid == 0 || own_sound(pid, std::process::id(), &running) || session.GetState()? == AudioSessionStateExpired {
                             return Err(Error::from_hresult(HRESULT(0x80004005u32 as i32)));
                         }
                         let raw = session.GetSessionInstanceIdentifier()?;
@@ -375,6 +407,13 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_sound_of_axx_itself_is_left_out() {
+        // 1 Axx, 2-3 its webview, 4 Spotify opened by Axx, 5-6 WhatsApp opened by Axx with its own webview, 7 orphan webview.
+        let all = [(1, (0, false)), (2, (1, true)), (3, (2, true)), (4, (1, false)), (5, (1, false)), (6, (5, true)), (7, (99, true))].into();
+        let own: Vec<u32> = (1..9).filter(|pid| own_sound(*pid, 1, &all)).collect();
+        assert_eq!(own, [1, 2, 3]);
+    }
     #[test]
     fn timeline_tracks_pause_rate_seek_and_invalid_clocks() {
         assert_eq!(timeline_position(10.0, 60.0, true, 1000.0, 3000.0, 1.0), 12.0);

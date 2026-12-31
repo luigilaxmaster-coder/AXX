@@ -29,4 +29,15 @@
     <string name="axx_omnis_widget_description">Estado autónomo, misiones y perfil de OMNIS.</string>
     <string name="axx_usage_widget_label">Axx · Consumo de IA</string>
     <string name="axx_usage_widget_description">Gasto estimado del router por proveedor en 30 días.</string>
+    <string name="axx_center_widget_label">Axx ? Centro</string>
+    <string name="axx_center_refresh">Actualizar</string>
+    <string name="axx_center_stop">Detener</string>
+    <string name="axx_ollama_widget_label">Axx ? Ollama Cloud</string>
+    <string name="axx_ollama_widget_description">Saldo y consumo oficial de Ollama Cloud, separados del gasto registrado por AXX.</string>
+    <string name="axx_spaces_widget_label">Axx ? Spaces</string>
+    <string name="axx_spaces_widget_description">Spaces activos, misiones en curso y estado de tus equipos de Acts.</string>
+    <string name="axx_acts_widget_label">Axx ? Acts</string>
+    <string name="axx_acts_widget_description">Estado, modelo y trabajo en curso de tus Acts especializados.</string>
+    <string name="axx_assistance_widget_label">Axx ? Asistencia</string>
+    <string name="axx_assistance_widget_description">Estado de Live Context y Computer Use con pausa, reanudar y detener desde el inicio.</string>
 </resources>

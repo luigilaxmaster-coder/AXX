@@ -9,8 +9,9 @@ from __future__ import annotations
 import fnmatch
 import json
 import threading
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from backend.agents.registry import AgentNotFoundError
 
@@ -96,6 +97,7 @@ class ActInferenceService:
         self.governor = governor
         self.context_enabled = context_enabled or (lambda: False)
         self._lock = threading.RLock()
+        self._freed = threading.Condition(self._lock)
         self._active_by_act: dict[str, set[str]] = {}
         self._spend_by_act: dict[str, float] = {}
 
@@ -142,7 +144,9 @@ class ActInferenceService:
             'model': str(route.get('configured_model') or route.get('model') or default_model or 'default'),
         }
 
-    def begin_execution(self, act_id: str, run_id: str, *, job_class: str = 'interactive_chat') -> dict[str, Any]:
+    def begin_execution(self, act_id: str, run_id: str, *, job_class: str = 'interactive_chat', wait: float = 0,
+                        cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+        """`wait`: seconds to give a request that was just cancelled to let go of its place."""
         profile = self.registry.get_profile(act_id)
         if not profile['enabled'] or profile.get('draining'):
             raise ActInferenceError('ACT_DISABLED', 'El Act está deshabilitado.')
@@ -151,6 +155,11 @@ class ActInferenceService:
         max_cost = float(limits.get('max_cost_usd', 0.0))
         with self._lock:
             current = self._active_by_act.setdefault(act_id, set())
+            deadline = time.monotonic() + wait
+            while run_id not in current and len(current) >= max_jobs and (left := deadline - time.monotonic()) > 0:
+                self._freed.wait(min(left, .1))
+                if cancelled():
+                    raise ActInferenceError('CANCELLED', 'La petición se canceló antes de empezar.')
             if run_id not in current and len(current) >= max_jobs:
                 raise ActInferenceError('ACT_CONCURRENCY_LIMIT', f'El Act alcanzó su límite de {max_jobs} trabajos simultáneos.')
             spent = max(self._spend_by_act.get(act_id, 0.0), self._persisted_act_spend(act_id))
@@ -169,6 +178,7 @@ class ActInferenceService:
             runs = self._active_by_act.get(act_id)
             if runs is not None:
                 runs.discard(run_id)
+                self._freed.notify_all()
             if cost_usd > 0:
                 self._spend_by_act[act_id] = self._spend_by_act.get(act_id, 0.0) + float(cost_usd)
         if self.governor is not None:
@@ -186,7 +196,8 @@ class ActInferenceService:
             )
         return None
 
-    def resolve(self, act_id: Any, *, transport: str, expected_revision: Any = None) -> dict[str, Any]:
+    def resolve(self, act_id: Any, *, transport: str, expected_revision: Any = None,
+                config: dict[str, Any] | None = None, intelligence_profile: Any = None) -> dict[str, Any]:
         if not isinstance(act_id, str):
             raise ActInferenceError('INVALID_REQUEST', 'act_id debe ser texto.')
         try:
@@ -199,13 +210,51 @@ class ActInferenceService:
             raise ActInferenceError('ACT_STALE_REVISION', 'El Act cambió; vuelve a cargar su perfil.')
         intel = profile['intelligence']
         ref, model = intel.get('provider_profile_ref'), (intel.get('model_id') or '').strip()
+        # The owner's rule: an Act never thinks with a model that runs on this computer.
+        from backend.inference.router import without_local_models
+        configured, config = config, without_local_models(config) if config is not None else None
         if intel['route'] == 'policy':
             # Policy routing is the router's automatic free selection: never paid, never the Codex runtime.
             kind, ref, model, selection = 'router', '', '', 'automatic_free'
         else:
+            from backend.inference.intelligence_profile import resolve_provider_name
+            inherited = None
+            if config is not None and intelligence_profile is not None and ref != CONNECT_PROVIDER_REF:
+                try:
+                    inherited = intelligence_profile.resolve_for_act(config, profile)
+                except Exception:
+                    inherited = None
+            if inherited:
+                ref, model = inherited['provider_name'], inherited['model']
+            elif config is not None and ref and ref != CONNECT_PROVIDER_REF:
+                # Stored refs may be sanitized (e.g. axx-11 for "axx 11");
+                # resolve to the real configured connection before routing.
+                named = resolve_provider_name(configured, ref) or ref
+                names = lambda source: [p.get('name') for p in source.get('providers', []) if isinstance(p, dict)]
+                if named not in names(config):
+                    cloud = intelligence_profile.candidates(config) if intelligence_profile is not None else []
+                    if not cloud:
+                        raise ActInferenceError('ACT_CLOUD_MODEL_REQUIRED', 'Los Acts solo trabajan con modelos en la nube. '
+                                                'Conecta Ollama Cloud en Conectar IA para que este Act pueda trabajar.')
+                    if named in names(configured):  # it was bound to a local model
+                        named, model = cloud[0]['provider_name'], cloud[0]['model']
+                ref = named
             if not ref or not model:
                 raise ActInferenceError('ACT_MODEL_UNSET', 'Asigna proveedor y modelo al Act antes de usarlo.')
             kind, selection = ('connect' if ref == CONNECT_PROVIDER_REF else 'router'), 'manual'
+        fallback_candidates: list[dict[str, str]] = []
+        fallback_mode = intel.get('fallback', 'none')
+        if (kind == 'router' and config is not None and intelligence_profile is not None
+                and selection == 'manual'
+                and (fallback_mode == 'authorized_profiles' or intel.get('inherit_global') is True)):
+            try:
+                candidates = intelligence_profile.candidates(config, provider_name=ref, model=model)
+            except Exception:
+                candidates = []
+            fallback_candidates = [item for item in candidates
+                                   if not (item['provider_name'] == ref and item['model'] == model)][:4]
+            if fallback_candidates and intel.get('inherit_global') is not False:
+                fallback_mode = 'authorized_profiles'
         if kind != transport:
             raise ActInferenceError('ACT_TRANSPORT_MISMATCH', 'El Act usa otra conexión de inferencia.')
         grants = self.registry.list_permissions(act_id)
@@ -227,6 +276,9 @@ class ActInferenceService:
             'provider_name': ref,
             'model': model,
             'selection_mode': selection,
+            'fallback': fallback_mode,
+            'fallback_candidates': fallback_candidates,
+            'inherit_global': bool(intel.get('inherit_global', True)),
             'tools_allowed': any(g['tool_id'] == CHAT_TOOL_ID and g['approval_mode'] != 'deny' for g in grants),
             'max_output': intel.get('max_tokens_per_turn'),
             'voice': profile.get('voice', {}),
@@ -241,6 +293,7 @@ class ActInferenceService:
         envelope['provider_name'] = act['provider_name']
         envelope['model'] = act['model']
         envelope['selection_mode'] = act['selection_mode']
+        envelope['cloud_only'] = True
         if act['max_output']:
             envelope['generation']['max_tokens'] = min(envelope['generation'].get('max_tokens', act['max_output']),
                                                        act['max_output'])
@@ -264,10 +317,19 @@ class ActInferenceService:
         route = route or {}
         served_provider, configured = route.get('provider'), route.get('configured_model')
         responder = route.get('responder_model')
+        fallback_used = False
         if act['selection_mode'] == 'manual':
             matches = served_provider == act['provider_name'] and configured == act['model']
-            if responder is not None and responder.removeprefix('models/') != act['model'].removeprefix('models/'):
+            if responder is not None and responder.removeprefix('models/') != str(act['model']).removeprefix('models/'):
                 matches = False
+            if not matches:
+                for candidate in act.get('fallback_candidates') or []:
+                    if candidate.get('provider_name') == served_provider and candidate.get('model') == configured:
+                        expected = str(candidate.get('model') or '')
+                        if responder is not None and responder.removeprefix('models/') != expected.removeprefix('models/'):
+                            continue
+                        matches = fallback_used = True
+                        break
         else:
             matches = bool(served_provider)
         return {
@@ -275,7 +337,7 @@ class ActInferenceService:
             'requested_provider': act['provider_name'] or None, 'requested_model': act['model'] or None,
             'served_provider': served_provider, 'served_model': configured, 'responder_model': responder,
             'identity': 'reported' if responder else 'configured_route',
-            'model_verified': matches,
+            'model_verified': matches, 'fallback_used': fallback_used,
         }
 
     def authorize_code(self, act_id: str, operation: str, project_id: str) -> dict[str, Any]:

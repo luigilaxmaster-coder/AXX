@@ -16,8 +16,10 @@ def validate_attachments(raw, ids):
     for c in raw:
         _closed(c, ('id', 'kind', 'object_id', 'target_id'), ('self_anchor', 'target_anchor', 'offset'), name='attachment')
         name = _text(c['id'], 'constraint.id', 80)
-        if name in names or c['object_id'] in children or c['kind'] != 'attach':
-            raise PlanError('Cada anclaje e hijo requiere identidad única y kind=attach.')
+        if name in names or c['kind'] != 'attach':
+            raise PlanError(f'El anclaje {name} requiere un id único y kind=attach.')
+        if c['object_id'] in children:
+            raise PlanError(f"La pieza {str(c['object_id'])[:20]} ya está anclada y solo admite un anclaje como object_id: quita {name}, o ancla la otra pieza a ella.")
         if c['object_id'] not in ids or c['target_id'] not in ids or c['object_id'] == c['target_id']:
             raise PlanError('Anclaje con referencia inexistente o a sí mismo.')
         names.add(name); children.add(c['object_id'])

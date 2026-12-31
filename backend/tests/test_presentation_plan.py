@@ -113,6 +113,20 @@ class SceneContractTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             validate_2d_plan(candidate)
 
+    def test_a_diagram_written_with_opposite_corners_is_read_and_a_box_outside_is_still_rejected(self):
+        # What gemma4:31b returned for a real three-part capture: [left, top, right, bottom].
+        def diagram(*boxes):
+            return plan(diagram={'nodes': [{'id': f'd{i + 1}', 'label': f'Pieza {i + 1}', 'step_id': 's1', 'bounds': box} for i, box in enumerate(boxes)],
+                                 'edges': [{'from': 'd1', 'to': 'd2', 'label': 'mueve'}]})
+        nodes = validate_plan(diagram([.05, .1, .25, .2], [.35, .1, .55, .2], [.65, .1, .85, .2]))['diagram']['nodes']
+        for node, expected in zip(nodes, ([.05, .1, .2, .1], [.35, .1, .2, .1], [.65, .1, .2, .1])):
+            for got, want in zip(node['bounds'], expected):
+                self.assertAlmostEqual(got, want)
+        sized = validate_plan(diagram([.05, .1, .25, .2], [.35, .1, .25, .2]))['diagram']['nodes']
+        self.assertEqual([node['bounds'] for node in sized], [[.05, .1, .25, .2], [.35, .1, .25, .2]])
+        with self.assertRaises(PlanError):
+            validate_plan(diagram([.9, .1, .3, .2], [.35, .1, .55, .2]))
+
     def test_normalize_model_object_ids_maps_semantic_ids_and_cleans_nulls(self):
         candidate = scene_plan()
         candidate['scene']['objects'][0]['id'] = 'nave'

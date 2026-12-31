@@ -1,7 +1,10 @@
 """Private inference boundary: bounded workers, wall deadline and cancellation."""
 from __future__ import annotations
 import json
+import collections
 import copy
+import hashlib
+import ipaddress
 import math
 import os
 import queue
@@ -12,14 +15,66 @@ import sys
 import threading
 import time
 import uuid
-from .router import Router, RouterError, RequestError, UpstreamError, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason
+import urllib.error
+import urllib.parse
+import urllib.request
+from .router import Router, RouterError, RequestError, UpstreamError, NoRedirect, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason, visible_text
 from .process_manager import spawn_managed_process, terminate_process_tree
 
 MAX_WORKER_INPUT = 3 * 1024 * 1024
 MAX_WORKER_OUTPUT = 8 * 1024 * 1024
+MAX_PARTIAL_TEXT = 100_000
 MAX_WORKER_ERROR = 64 * 1024
 SOURCE_CHANNEL = b'AXX-SOURCE-1\n'
 MAX_SOURCE_FRAME = 512
+SPARE_WORKER_SECONDS = 120
+
+
+def legacy_local_provider(connection, model, config):
+    """Resolve a desktop legacy connection for one request, never a saved provider.
+
+    Legacy renderer endpoints are origins, not arbitrary URL paths. Keep the
+    same restriction and never forward credentials or use a configured fallback.
+    """
+    if (not isinstance(connection, dict) or set(connection) != {'kind', 'base_url'}
+            or connection.get('kind') not in ('ollama', 'compat')
+            or not isinstance(model, str) or not 1 <= len(model) <= 200
+            or model != model.strip() or any(ord(c) < 32 for c in model)):
+        raise RequestError('Invalid legacy local connection or model')
+    raw = connection.get('base_url')
+    if (not isinstance(raw, str) or not 1 <= len(raw) <= 2048
+            or any(c.isspace() or ord(c) < 32 for c in raw)
+            or any(c in raw for c in ('\\', '?', '#', '%'))):
+        raise RequestError('Invalid legacy loopback origin')
+    try:
+        url = urllib.parse.urlsplit(raw)
+        host, port = url.hostname, url.port
+        loopback = host == 'localhost' or (host is not None and ipaddress.ip_address(host).is_loopback)
+    except ValueError:
+        raise RequestError('Invalid legacy loopback origin') from None
+    if (url.scheme not in ('http', 'https') or not loopback or url.username is not None
+            or url.password is not None or url.path not in ('', '/')
+            or (port is not None and not 1 <= port <= 65535) or raw.rstrip('/').endswith(':')):
+        raise RequestError('Legacy connection requires an HTTP(S) loopback origin')
+    authority = f'[{host}]' if ':' in host else host
+    if port is not None:
+        authority += f':{port}'
+    base = f'{url.scheme}://{authority}/v1'
+    kind = connection['kind']
+    existing = [p for p in config.get('providers', []) if isinstance(p, dict) and p.get('kind') == kind
+                and p.get('base_url', '').rstrip('/') == base and p.get('model') == model]
+    # Reuse existing limits/identity when present; do not reset quota counters.
+    provider = copy.deepcopy(existing[0]) if len(existing) == 1 else {
+        'name': 'legacy-loopback-' + hashlib.sha256(f'{kind}\n{base}\n{model}'.encode()).hexdigest()[:24],
+        'daily_attempt_limit': 1000, 'max_output_tokens': 16384,
+        'capabilities': ['text'], 'tasks': ['chat'], 'route_kind': 'direct',
+        'cost_evidence': 'direct_local', 'free_confirmed': True,
+    }
+    provider.update(kind=kind, base_url=base, model=model, protocol='openai',
+                    api_key_env='AXX_LEGACY_LOOPBACK_NO_CREDENTIAL', enabled=True,
+                    billing_allowed=False, auth_optional=True, legacy_loopback=True)
+    provider.pop('fallback_models', None)
+    return provider
 
 
 def worker_environment(config, request):
@@ -43,7 +98,8 @@ def worker_environment(config, request):
             from .router import automatic_free
             if not automatic_free(provider): continue
         reference = provider.get('api_key_env')
-        if reference and reference in os.environ: result[reference] = os.environ[reference]
+        if reference and reference in os.environ and not provider.get('legacy_loopback'):
+            result[reference] = os.environ[reference]
     return result
 
 
@@ -135,9 +191,32 @@ class ActiveRequest:
         self.cancel_event = cancel_event
         self.dispatch_observer = dispatch_observer
         self.source_policy = source_policy
+        self.partials, self.text = False, ''
 
     def is_cancelled(self):
         return self.cancelled or (self.cancel_event is not None and self.cancel_event.is_set())
+
+def cloud_web(config, request):
+    """Ollama Cloud's own web search/read, called where the credential already lives."""
+    provider = next((p for p in config.get('providers', []) if p.get('name') == request.get('provider_name')
+                     and p.get('enabled') is True and p.get('kind') == 'ollama_cloud'), None)
+    key = os.environ.get((provider or {}).get('api_key_env') or '', '').strip()
+    if not key:
+        raise RequestError('Ollama Cloud no está conectado')
+    kind, value = request['axx_web']['kind'], request['axx_web']['value']
+    payload = {'query': value, 'max_results': 10} if kind == 'search' else {'url': value}
+    call = urllib.request.Request('https://ollama.com/api/web_' + kind, data=json.dumps(payload).encode(), method='POST',
+                                  headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(call, timeout=40) as response:
+            data = parse_strict_json(response.read(4 * 1024 * 1024))
+    except urllib.error.HTTPError as exc:
+        raise UpstreamError(exc.code, message=f'La búsqueda web respondió HTTP {exc.code}') from None
+    if kind == 'search':
+        return {'results': [{k: str(row.get(k) or '')[:1200] for k in ('title', 'url', 'content')} for row in data.get('results', [])[:10]]}
+    return {'title': str(data.get('title') or '')[:300], 'content': str(data.get('content') or '')[:20000],
+            'links': [str(link)[:400] for link in (data.get('links') or [])[:60]]}
+
 
 def worker_main(state_path: str) -> int:
     """Legacy terminal JSON, or opt-in source admission on the same pipes."""
@@ -188,7 +267,22 @@ def worker_main(state_path: str) -> int:
             raise RequestError('Source policy requires the dedicated admission channel')
         request, deadline = data['request'], time.monotonic() + seconds
         dispatched = True
-        result = router.chat(request, deadline_time=deadline, http_receipts=http_receipts, **source_options)
+        if 'axx_web' in request:
+            result = cloud_web(config, request)
+        elif data.get('partials') is True and not source_channel:
+            parts = []
+            def progress(event):
+                if event.get('type') == 'start':
+                    parts.clear()
+                elif event.get('type') == 'text_delta':
+                    parts.append(event['delta'])
+                    text = visible_text(''.join(parts)).lstrip()
+                    if text and '<think>'.startswith(text.lower()):
+                        return
+                    sys.stdout.buffer.write(json.dumps({'partial': text}).encode('utf-8') + b'\n'); sys.stdout.buffer.flush()
+            result = router.chat_stream(request, on_chunk=progress, deadline_time=deadline, http_receipts=http_receipts)
+        else:
+            result = router.chat(request, deadline_time=deadline, http_receipts=http_receipts, **source_options)
         response, code = {'ok': True, 'result': result}, 0
     except Exception as exc:
         error_code = getattr(exc, 'code', 'PROCESS_FAILURE')
@@ -197,6 +291,8 @@ def worker_main(state_path: str) -> int:
         response = {'ok': False, 'error': {'code': error_code, 'message': str(exc),
                     'retryable': error_code in ('UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'STATE_UNAVAILABLE')}}
         response['error'].update(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False}))
+        if getattr(exc, 'diagnostics', None):
+            response['error']['diagnostics'] = copy.deepcopy(exc.diagnostics)
         if isinstance(exc, UpstreamError):
             response['error']['upstream_http_status'] = exc.status
         failure_cat = getattr(exc, 'failure_category', None) or classify_failure(
@@ -240,13 +336,66 @@ class InferenceAdapter:
         self.config, self.state_path = config, Path(state_path).resolve()
         self.router = router_instance or Router(config, state=self.state_path)
         self.active_requests, self.conversation_locks = {}, {}
+        self.cancelled_early = collections.deque(maxlen=64)  # cancelled while AXX was still preparing them
         self.lock = threading.RLock()
         self.cost_gate = self._cost_gate(config)
+        self.spare = None  # (environment, process, job) waiting for the next question
 
     def _cost_gate(self, config):
         if config.get('inference_budgets') is None: return None
         from .budget import InferenceCostGate
         return InferenceCostGate(self.state_path, config['inference_budgets'])
+
+    def _spawn_worker(self, env):
+        command = ([sys.executable, '--router-worker'] if getattr(sys, 'frozen', False)
+                   else [sys.executable, '-m', 'backend.server', '--router-worker'])
+        return spawn_managed_process(command + ['--state', str(self.state_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, env=env, cwd=str(Path(__file__).resolve().parents[2]))
+
+    def prewarm(self, request: dict) -> bool:
+        """Start the next question's worker while he is still speaking (0.8 s here). It has received nothing and contacts nobody."""
+        try:
+            env = worker_environment(self.config, request)
+            with self.lock:
+                if self.router is None or self.spare and self.spare[0] == env and self.spare[1].poll() is None:
+                    return False
+            proc, job = self._spawn_worker(env)
+        except Exception:
+            return False  # only a head start: the question itself reports what is wrong
+        with self.lock:
+            closed = self.router is None
+            extra = (env, proc, job) if closed else self.spare
+            if not closed:
+                self.spare = (env, proc, job)
+        if extra:
+            self._end_spare(extra)
+        if closed:
+            return False
+        timer = threading.Timer(SPARE_WORKER_SECONDS, self._drop_spare, [proc])
+        timer.daemon = True
+        timer.start()
+        return True
+
+    def _take_spare(self, env):
+        with self.lock:
+            if self.spare is None or self.spare[0] != env or self.spare[1].poll() is not None:
+                return None
+            (_, proc, job), self.spare = self.spare, None
+            return proc, job
+
+    def _drop_spare(self, only=None):
+        with self.lock:
+            if self.spare is None or only is not None and self.spare[1] is not only:
+                return
+            spare, self.spare = self.spare, None
+        self._end_spare(spare)
+
+    @staticmethod
+    def _end_spare(spare):
+        _, proc, job = spare
+        terminate_process_tree(proc, job)
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            pipe.close()
 
     def close(self):
         with self.lock:
@@ -258,6 +407,7 @@ class InferenceAdapter:
                 self.router.close()
                 self.router = None
             if self.cost_gate: self.cost_gate.close()
+        self._drop_spare()
 
     def update_config(self, new_config: dict):
         new_gate = self._cost_gate(new_config)
@@ -279,6 +429,7 @@ class InferenceAdapter:
             self.router = new_router
             if self.cost_gate: self.cost_gate.close()
             self.cost_gate = new_gate
+        self._drop_spare()
 
     def __enter__(self):
         return self
@@ -302,9 +453,11 @@ class InferenceAdapter:
         with self.lock:
             req = self.active_requests.get(request_id)
             if not req:
+                self.cancelled_early.append(request_id)
                 return False
             with req.lock:
                 if req.completed or req.terminal_state:
+                    self.cancelled_early.append(request_id)  # that call is over; its next tool round must not start
                     return False
                 req.cancelled, req.terminal_state = True, 'CANCELLED'
                 proc, job = req.process, req.job
@@ -315,7 +468,7 @@ class InferenceAdapter:
     @staticmethod
     def _error(request_id, code, message, retryable=False, upstream_attempted=None,
                upstream_attempts=None, attempt_budget_used=None, upstream_http_status=None,
-               failure_category=None, stage_telemetry=None):
+               failure_category=None, stage_telemetry=None, diagnostics=None):
         result = {'request_id': request_id, 'ok': False,
                 'error': {'code': code, 'retryable': retryable, 'message': message}}
         result['error'].update(_attempt_details({'upstream_attempted': upstream_attempted,
@@ -326,6 +479,8 @@ class InferenceAdapter:
             result['error']['failure_category'] = failure_category
         if isinstance(stage_telemetry, dict):
             result['error']['stage_telemetry'] = stage_telemetry
+        if diagnostics:
+            result['error']['diagnostics'] = copy.deepcopy(diagnostics)[:20]
         return result
 
     @staticmethod
@@ -371,9 +526,6 @@ class InferenceAdapter:
         if active.is_cancelled():
             return {'ok': False, 'error': {'code': 'CANCELLED', 'message': 'Request cancelled before dispatch',
                                           'retryable': False, 'upstream_attempted': False}}
-        command = ([sys.executable, '--router-worker'] if getattr(sys, 'frozen', False)
-                   else [sys.executable, '-m', 'backend.server', '--router-worker'])
-        command += ['--state', str(self.state_path)]
         worker_config = copy.deepcopy(self.config if config_override is None else config_override)
         # Preserve long visual requests and remove sub-microsecond clock subtraction noise.
         envelope = {'config': worker_config, 'request': request,
@@ -381,6 +533,8 @@ class InferenceAdapter:
         if active.source_policy is not None:
             active.source_policy.authorize(deadline_mono=active.deadline_mono, cancelled=active.is_cancelled)
             envelope['source_policy'] = {'version': 1, 'allowed_profile_ids': list(active.source_policy.allowed_profile_ids)}
+        if active.partials:
+            envelope['partials'] = True
         data = json.dumps(envelope,
                          allow_nan=False).encode('utf-8')
         if len(data) > MAX_WORKER_INPUT:
@@ -393,9 +547,7 @@ class InferenceAdapter:
         if active.is_cancelled():
             return {'ok': False, 'error': {'code': 'CANCELLED', 'message': 'Request cancelled before dispatch',
                                           'retryable': False, 'upstream_attempted': False}}
-        proc, job = spawn_managed_process(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                         stderr=subprocess.PIPE, env=child_env,
-                                         cwd=str(Path(__file__).resolve().parents[2]))
+        proc, job = self._take_spare(child_env) or self._spawn_worker(child_env)
         with active.lock:
             active.process, active.job = proc, job
         output, errors, overflow = bytearray(), bytearray(), threading.Event()
@@ -413,6 +565,20 @@ class InferenceAdapter:
                     target.extend(chunk)
             finally:
                 pipe.close()
+        def collect_partials():
+            try:
+                while True:
+                    line = proc.stdout.readline(MAX_WORKER_OUTPUT + 1)
+                    if not line:
+                        break
+                    if line.startswith(b'{"partial":') and line.endswith(b'\n'):
+                        active.text = json.loads(line)['partial'][:MAX_PARTIAL_TEXT]
+                    elif len(output) + len(line) > MAX_WORKER_OUTPUT:
+                        overflow.set(); break
+                    else:
+                        output.extend(line)
+            finally:
+                proc.stdout.close()
         def collect_source():
             total = 0
             try:
@@ -438,6 +604,7 @@ class InferenceAdapter:
             finally:
                 proc.stdout.close()
         stdout_reader = (threading.Thread(target=collect_source, daemon=True) if active.source_policy is not None
+                         else threading.Thread(target=collect_partials, daemon=True) if active.partials
                          else threading.Thread(target=collect, args=(proc.stdout, output, MAX_WORKER_OUTPUT), daemon=True))
         readers = [stdout_reader,
                    threading.Thread(target=collect, args=(proc.stderr, errors, MAX_WORKER_ERROR), daemon=True)]
@@ -574,12 +741,61 @@ class InferenceAdapter:
             for pipe_thread in [writer, *readers]:
                 pipe_thread.join(timeout=max(0, cleanup_deadline - time.monotonic()))
 
+    def partial(self, request_id: str, after: int = 0, wait: float = .4) -> dict:
+        """Text a running answer has produced so far; waits briefly for more than `after` characters."""
+        until = time.monotonic() + wait
+        while True:
+            with self.lock:
+                active = self.active_requests.get(request_id)
+            text = active.text if active else ''
+            if len(text) > after or time.monotonic() >= until:
+                return {'active': active is not None, 'text': text}
+            time.sleep(.03)
+
+    def web(self, provider_name: str, kind: str, value: str) -> dict:
+        """Search or read the public web through the owner's Ollama Cloud connection."""
+        if kind not in ('search', 'fetch') or not isinstance(value, str) or not 1 <= len(value.strip()) <= 2000:
+            raise RequestError('Invalid web request')
+        if kind == 'fetch':
+            u = urllib.parse.urlsplit(value)
+            if u.scheme != 'https' or not u.hostname or u.username or u.password:
+                raise RequestError('Only public HTTPS pages are supported')
+        active = ActiveRequest(uuid.uuid4().hex, time.monotonic() + 60)
+        with self.lock:
+            if self.router is None or len(self.active_requests) >= 2:
+                return self._error(active.request_id, 'BUSY', 'Inference capacity is busy', True, upstream_attempted=False)
+            self.active_requests[active.request_id] = active
+        try:
+            return self._worker_result(active, {'axx_web': {'kind': kind, 'value': value.strip()}, 'provider_name': provider_name})
+        except RouterError as exc:
+            return self._error(active.request_id, getattr(exc, 'code', 'PROCESS_FAILURE'), str(exc), True)
+        finally:
+            with self.lock:
+                self.active_requests.pop(active.request_id, None)
+
     def route_candidate(self, envelope: dict, provider_name: str, *, provider_override=None) -> dict:
         """Internal evaluation boundary: exact configured route, unchanged free policy and capacity."""
         return self.route(dict(envelope, selection_mode='automatic_free'), _candidate_provider=provider_name,
                           _candidate_override=provider_override)
 
-    def route(self, envelope: dict, *, budget_context=None, trace_id: str | None = None, **kwargs):
+    def route(self, envelope: dict, *, budget_context=None, trace_id: str | None = None, legacy_local=None, **kwargs):
+        local_provider = None
+        if legacy_local is not None:
+            try:
+                if (not isinstance(envelope, dict) or envelope.get('selection_mode', 'manual') != 'manual'
+                        or (envelope.get('generation') or {}).get('tools') or kwargs.get('source_policy')
+                        or kwargs.get('_candidate_provider') is not None):
+                    raise RequestError('Legacy local inference requires a manual text route')
+                local_provider = legacy_local_provider(legacy_local, envelope.get('model'), self.config)
+                if envelope.get('provider_name') not in (None, '', local_provider['name']):
+                    raise RequestError('Conflicting legacy provider identity')
+                envelope = dict(envelope, provider_name=local_provider['name'], selection_mode='manual')
+                kwargs['_legacy_provider'] = local_provider
+            except (RequestError, ValueError, TypeError) as exc:
+                return self._error(str((envelope if isinstance(envelope, dict) else {}).get('request_id') or uuid.uuid4().hex),
+                                   'INVALID_REQUEST', str(exc), upstream_attempted=False)
+        # Background work may fill two places; the third is for the person who is waiting.
+        kwargs['_human'] = bool(budget_context) and budget_context.get('priority') == 'human'
         gate = self.cost_gate
         eff_trace = trace_id or (envelope.get('trace_id') if isinstance(envelope, dict) else None)
         if gate is None or not isinstance(envelope, dict) or envelope.get('selection_mode') == 'automatic_free':
@@ -591,7 +807,7 @@ class InferenceAdapter:
         request_id = envelope.get('request_id') or uuid.uuid4().hex
         try:
             candidates = []
-            for p in self.config.get('providers', []):
+            for p in ([local_provider] if local_provider is not None else self.config.get('providers', [])):
                 if not p.get('enabled'):
                     continue
                 if envelope.get('provider_name') and p['name'] != envelope['provider_name']:
@@ -626,8 +842,8 @@ class InferenceAdapter:
                 err['trace_id'] = eff_trace
             return err
 
-    def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, cancel_event=None,
-              dispatch_observer=None, source_policy=None) -> dict:
+    def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, _legacy_provider=None, cancel_event=None,
+              dispatch_observer=None, source_policy=None, _human=False) -> dict:
         request_id = str(uuid.uuid4())
         if not isinstance(envelope, dict):
             return self._error(request_id, 'INVALID_REQUEST', 'Envelope must be an object', upstream_attempted=False)
@@ -650,12 +866,24 @@ class InferenceAdapter:
         if envelope.get('sensitivity', 'public') not in ('public', 'approved_sensitive'):
             return self._error(request_id, 'INVALID_REQUEST', 'Local-only content cannot use remote inference', upstream_attempted=False)
         active = ActiveRequest(request_id, time.monotonic() + deadline_ms / 1000, cancel_event, dispatch_observer, source_policy)
+        active.partials = envelope.get('partials') is True and source_policy is None and _legacy_provider is None
+        # An interrupted question frees its turn a moment after it is cancelled; the one replacing it waits for that.
+        until = time.monotonic() + min(5, deadline_ms / 1000)
+        while time.monotonic() < until and not active.is_cancelled():
+            with self.lock:
+                holder = self.active_requests.get(self.conversation_locks.get(conversation_id))
+            if holder is None or not holder.is_cancelled(): break
+            time.sleep(.02)
         with self.lock:
-            if active.is_cancelled():
+            if active.is_cancelled() or request_id in self.cancelled_early:
                 return self._error(request_id, 'CANCELLED', 'Request cancelled before registration', upstream_attempted=False)
             if self.router is None:
                 return self._error(request_id, 'PROCESS_FAILURE', 'Adapter closed', upstream_attempted=False)
             candidate_config = None
+            if _legacy_provider is not None:
+                candidate_config = copy.deepcopy(self.config)
+                candidate_config['providers'] = [copy.deepcopy(_legacy_provider)]
+                candidate_config['max_attempts'] = 1
             if _candidate_provider is not None:
                 providers = [p for p in self.config.get('providers', []) if p['name'] == _candidate_provider]
                 if len(providers) != 1 or envelope.get('selection_mode') != 'automatic_free':
@@ -672,7 +900,7 @@ class InferenceAdapter:
                 candidate_config['providers'][0]['scope_limit'] = min(
                     self.router._scope_limit(providers[0]),
                     candidate_config['providers'][0].get('scope_limit', providers[0]['daily_attempt_limit']))
-            if request_id in self.active_requests or conversation_id in self.conversation_locks or len(self.active_requests) >= 2:
+            if request_id in self.active_requests or conversation_id in self.conversation_locks or len(self.active_requests) >= 2 + _human:
                 return self._error(request_id, 'BUSY', 'Inference capacity is busy', True, upstream_attempted=False)
             self.active_requests[request_id], self.conversation_locks[conversation_id] = active, request_id
         dispatched = False
@@ -682,6 +910,8 @@ class InferenceAdapter:
                        'axx_sensitive': envelope.get('sensitivity') == 'approved_sensitive'}
             if envelope.get('probe'):
                 request['probe'] = True
+            if envelope.get('cloud_only'):
+                request['axx_cloud_only'] = True
             if 'upstream_attempt_budget' in envelope:
                 request['axx_attempt_budget'] = envelope['upstream_attempt_budget']
             if envelope.get('model') and request['selection_mode'] != 'automatic_free':
@@ -743,7 +973,8 @@ class InferenceAdapter:
                                              error.get('message', 'Inference failed'), bool(error.get('retryable')),
                                              upstream_http_status=error.get('upstream_http_status'),
                                              failure_category=error.get('failure_category'),
-                                             stage_telemetry=error.get('stage_telemetry'), **_attempt_details(error))
+                                             stage_telemetry=error.get('stage_telemetry'),
+                                             diagnostics=error.get('diagnostics'), **_attempt_details(error))
                         usage = normalize_usage(error.get('usage'))
                         if usage:
                             failed['usage'] = usage
@@ -780,6 +1011,7 @@ class InferenceAdapter:
                                    cancelled=active.is_cancelled(),
                                ),
                                stage_telemetry=getattr(exc, 'stage_telemetry', None),
+                               diagnostics=getattr(exc, 'diagnostics', None),
                                **(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False})))
         finally:
             with self.lock:

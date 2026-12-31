@@ -40,6 +40,28 @@ class DictationModelsTests(unittest.TestCase):
                 self.assertEqual(execute.call_args.args[0]['language'], 'fr')
             self.assertEqual(service.model_path, original)
 
+    def test_the_model_chosen_in_settings_is_used_and_a_broken_one_never_leaves_axx_deaf(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); selected = root / 'faster-whisper-small'
+            service = OfflineTranscriptionService(root); self.addCleanup(service.close)
+            service.model_path = root / 'faster-whisper-base'
+            for folder in (selected, service.model_path):
+                folder.mkdir()
+                for name in ('model.bin', 'tokenizer.json', 'config.json', 'vocabulary.txt'): (folder / name).write_text('fixture')
+            ask = lambda: service.transcribe({'mime':'audio/wav', 'language':'es', 'audio_base64':base64.b64encode(b'RIFF0000WAVEdata').decode()})
+            used = []
+            def execute(request, **_):
+                used.append(Path(request['model_path']).name)
+                if used[-1] == 'faster-whisper-small' and broken: raise SpeechError('PROCESS_FAILURE', 'damaged')
+                return {'text':'abre'}
+            with patch.object(models, 'model_root', return_value=root), patch.object(service, '_execute', side_effect=execute):
+                broken = False; ask()                                   # nothing chosen
+                service.preferred = lambda: 'canary-180m-flash'; ask()  # chosen but not installed
+                service.preferred = lambda: 'faster-whisper-small'; ask()
+                self.assertEqual(service.status()['model'], 'small')
+                broken = True; self.assertEqual(ask()['text'], 'abre'); ask()
+            self.assertEqual([name.rsplit('-')[-1] for name in used], ['base', 'base', 'small', 'small', 'base', 'base'])
+
     def test_modified_gguf_is_not_loaded(self):
         with tempfile.TemporaryDirectory() as directory:
             item = models.CATALOG['models'][0]; path = Path(directory) / item['filename']; path.write_bytes(b'bad model')

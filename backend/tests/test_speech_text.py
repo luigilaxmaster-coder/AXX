@@ -16,6 +16,13 @@ from backend.speech.offline_asr import OfflineTranscriptionService, _normalize_s
 from backend.speech.windows_tts import SpeechError
 
 
+def _popen_test_process(args, **kwargs):
+    """Preserve supplied child options and default hidden-window behavior."""
+    options = dict(kwargs)
+    options.setdefault('creationflags', getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    return subprocess.Popen(args, **options)
+
+
 class AttributedTranscriptionTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
@@ -46,7 +53,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
                 " if request.get('language')=='en':time.sleep(.4)\n"
                 " print(json.dumps({'ok':True,'result':{'text':'synthetic','pid':os.getpid(),'count':n}}),flush=True)\n")
         def spawn(_command,**kwargs):
-            return subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs),None
+            return _popen_test_process([sys.executable,'-u','-c',script],**kwargs),None
         with patch('backend.speech.offline_asr.spawn_managed_process',side_effect=spawn):
             first=self.service.transcribe(self.body(),cancel_event=lease_event)
             results=[]
@@ -100,7 +107,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
                 " if request.get('language')=='es':time.sleep(10)\n"
                 " print(json.dumps({'ok':True,'result':{'pid':os.getpid()}}),flush=True)\n")
         def spawn(_command,**kwargs):
-            process=subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+            process=_popen_test_process([sys.executable,'-u','-c',script],**kwargs)
             children.append(process);return process,None
         def terminate(process,job):
             killing.set()
@@ -141,7 +148,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
             return line
         script="import sys\nfor line in sys.stdin.buffer:print('{\"ok\":true,\"result\":{\"text\":\"late\"}}',flush=True)\n"
         def spawn(_command,**kwargs):
-            return subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs),None
+            return _popen_test_process([sys.executable,'-u','-c',script],**kwargs),None
         context=_ASRRequest('late-context','lease-a',100.0)
         with patch('backend.speech.offline_asr.spawn_managed_process',side_effect=spawn), \
                 patch('backend.speech.offline_asr.time.monotonic',side_effect=lambda:clock[0]), \
@@ -153,8 +160,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
     def test_scoped_cancel_unblocks_large_memory_pipe_without_taking_io_lock(self):
         children=[];errors=[]
         def spawn(_command,**kwargs):
-            process=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],
-                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+            process=_popen_test_process([sys.executable,'-c','import time;time.sleep(30)'],**kwargs)
             children.append(process);return process,None
         body=self.body('large-request')
         body['audio_base64']=base64.b64encode(b'RIFF0000WAVE'+b'\0'*(MAX_AUDIO-12)).decode()
@@ -189,7 +195,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
         script="import sys,time\nfor line in sys.stdin.buffer:time.sleep(10)\n"
         children=[]
         def spawn(_command,**kwargs):
-            process=subprocess.Popen([sys.executable,'-u','-c',script],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+            process=_popen_test_process([sys.executable,'-u','-c',script],**kwargs)
             children.append(process);return process,None
         with patch('backend.speech.offline_asr.spawn_managed_process',side_effect=spawn):
             with self.assertRaises(SpeechError) as caught:
@@ -202,8 +208,7 @@ class AttributedTranscriptionTests(unittest.TestCase):
     def test_external_lease_event_unblocks_real_memory_pipe_and_kills_only_own_process(self):
         children=[];errors=[];lease_event=threading.Event()
         def spawn(_command,**kwargs):
-            process=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],
-                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),**kwargs)
+            process=_popen_test_process([sys.executable,'-c','import time;time.sleep(30)'],**kwargs)
             children.append(process);return process,None
         body=self.body('external-lease')
         body['audio_base64']=base64.b64encode(b'RIFF0000WAVE'+b'\0'*(MAX_AUDIO-12)).decode()
@@ -512,6 +517,8 @@ class SpokenTextTests(unittest.TestCase):
     def test_spanish_asr_normalization_preserves_axx_and_habre(self):
         self.assertEqual(_normalize_spanish_transcript('Hola Axx, dime que pasa'), 'Hola Axx, dime que pasa')
         self.assertEqual(_normalize_spanish_transcript('Ya habré terminado esto'), 'Ya habré terminado esto')
+        self.assertEqual(_normalize_spanish_transcript('Habré terminado en un rato'), 'Habré terminado en un rato')
+        self.assertEqual(_normalize_spanish_transcript('Habré Chrome'), 'abre Chrome')
         self.assertEqual(_normalize_spanish_transcript('Hola ax morcito, abreme Spotify'), 'Hola Axxmorcito, abre Spotify')
         self.assertEqual(_normalize_spanish_transcript('Abre a x x en Spotifai'), 'Abre Axx en Spotify')
         self.assertEqual(_normalize_spanish_transcript('Hola axx morcito'), 'Hola Axxmorcito')

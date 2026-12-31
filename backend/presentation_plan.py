@@ -430,6 +430,14 @@ class PlanError(ValueError):
     """The model output does not satisfy the closed presentation contract."""
 
 
+class UnbuiltConnection(PlanError):
+    """A connection that names a part the model never built."""
+
+    def __init__(self, message, connection_id, part_id):
+        super().__init__(message)
+        self.connection_id, self.part_id = connection_id, part_id
+
+
 def _text(value, name, limit, *, optional=False):
     if optional and value is None:
         return None
@@ -491,7 +499,7 @@ def _object(obj):
         result['explode'] = _vector(obj['explode'], 'explode', -10, 10)
     if obj.get('material') is not None:
         if obj['material'] not in MATERIALS:
-            raise PlanError('material no permitido.')
+            raise PlanError(f"material no permitido: {str(obj['material'])[:30]}. Usa uno de: {', '.join(MATERIALS)}.")
         result['material'] = obj['material']
     if obj.get('group') is not None:
         result['group'] = _text(obj['group'], 'group', 80)
@@ -550,12 +558,18 @@ def _diagram(value, steps, object_ids=(), *, max_nodes=16, max_edges=24, auto_la
             raise PlanError('Nodo duplicado, identificador inválido o paso desconocido.')
         clean = {**node, 'label': _text(node['label'], 'label', 100)}
         if 'bounds' in node:
-            x, y, width, height = _normalized(node['bounds'], 4, 'bounds')
-            if width < .03 or height < .03 or x + width > 1 or y + height > 1:
-                raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
-            clean['bounds'] = [x, y, width, height]
+            clean['bounds'] = _normalized(node['bounds'], 4, 'bounds')
         ids.add(node['id'])
         nodes.append(clean)
+    placed = [node for node in nodes if 'bounds' in node]
+    fits = lambda box: box[2] >= .03 and box[3] >= .03 and box[0] + box[2] <= 1 and box[1] + box[3] <= 1
+    if not all(fits(node['bounds']) for node in placed):
+        # Some models write opposite corners instead of width and height, always for the whole diagram.
+        for node in placed:
+            left, top, right, bottom = node['bounds']
+            node['bounds'] = [left, top, right - left, bottom - top]
+        if not all(fits(node['bounds']) for node in placed):
+            raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
     if not isinstance(value['edges'], list) or len(value['edges']) > max_edges:
         raise PlanError(f'El diagrama admite hasta {max_edges} enlaces.')
     edges = []
@@ -811,6 +825,25 @@ def prune_invalid_overlays(plan):
     else:
         result.pop('overlays')
     return result, notes
+
+
+def keep_what_was_built(source, validate):
+    """After the last repair: a connection that names a part nobody built has nothing to draw, so it is left out and reported.
+
+    `source` is a plan or one subsystem. Only the strict validator says which connection that is, because a skill becomes its parts there.
+    Returns (validated, source without those connections, notes).
+    """
+    notes = []
+    while True:
+        try:
+            return validate(source), source, notes
+        except UnbuiltConnection as exc:
+            holder = source['scene'] if 'scene' in source else source
+            kept = list(holder['connections'])
+            kept.pop(next(i for i, c in enumerate(kept) if isinstance(c, dict) and c.get('id') == exc.connection_id))
+            holder = {**{k: v for k, v in holder.items() if k != 'connections'}, **({'connections': kept} if kept else {})}
+            source = {**source, 'scene': holder} if 'scene' in source else holder
+            notes.append(f'Falta la conexión «{exc.connection_id[:40]}»: su pieza {exc.part_id[:20]} no estaba dibujada al trazarla. Pídele que la añada.')
 
 
 def _fit_part(part):

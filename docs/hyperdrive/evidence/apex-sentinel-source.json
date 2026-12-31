@@ -1,0 +1,83 @@
+{
+  "kind": "SENTINEL_TARGETED_SOURCE_VALIDATION",
+  "tests": {
+    "targeted": {
+      "passed": 19,
+      "log": "build/sentinel-targeted-tests.log"
+    },
+    "pip_check": "PASS",
+    "lock_inventory": {
+      "result": "PASS",
+      "packages": 14,
+      "sha256": "d61f5e9441603bb45ae6247b2e7cab6b155f6661f6d8c299725da3ceec0766f0"
+    },
+    "powershell_ast": "PASS",
+    "release_contract": {
+      "passed": 33,
+      "log": "build/sentinel-release-contract-tests.log"
+    }
+  },
+  "limitations": [
+    "Initial combined suite interrupted; not a completed acceptance result",
+    "Focused existing vault test blocked by absent win32api in minimal venv; no production fix inferred",
+    "No clean second --require-hashes installation, complete Windows dependency lock, native build, bundle absence check, scan or install performed",
+    "No full CVE-clean or byte-reproducible-build claim"
+  ],
+  "cargo_dependency_edge_normalization": [
+    {
+      "package": "cssparser-macros@0.7.1",
+      "before": [
+        "quote",
+        "syn 3.0.9"
+      ],
+      "after": [
+        "quote",
+        "syn 2.0.119"
+      ]
+    },
+    {
+      "package": "dirs-sys@0.5.0",
+      "before": [
+        "libc",
+        "option-ext",
+        "redox_users",
+        "windows-sys 0.61.2"
+      ],
+      "after": [
+        "libc",
+        "option-ext",
+        "redox_users",
+        "windows-sys 0.59.0"
+      ]
+    },
+    {
+      "package": "winapi-util@0.1.11",
+      "before": [
+        "windows-sys 0.61.2"
+      ],
+      "after": [
+        "windows-sys 0.59.0"
+      ]
+    },
+    {
+      "package": "winreg@0.56.0",
+      "before": [
+        "cfg-if",
+        "windows-sys 0.61.2"
+      ],
+      "after": [
+        "cfg-if",
+        "windows-sys 0.59.0"
+      ]
+    }
+  ],
+  "running_handles": [],
+  "contract": "python_environment roles lock/manifest/install_report: original checkout only, no dynamic evidence in fixed source inventory",
+  "source_validation_hashes": {
+    "scripts/release.py": "fbd4112fe1c303f3ca769d6205add11e7153b0099bc325fbc774b562c5e29a8a",
+    "scripts/build-windows.ps1": "7b927bd5528d6a44779fdeb07f1864ca2a220101df13051db14941d04d7f1f91",
+    "scripts/python_build_lock.py": "cec5b9dbeba6ac6221acc092b63776efdc86153c404bd4fbb29713dcb4481d31",
+    "scripts/test_release.py": "b3c8dd4cb1afae63d968910838159d94dbc8b62ec291c6dd686d2043abe37fa7",
+    "scripts/test_python_build_lock.py": "8d686a99d49965c56602c875be0fcad8d03768ebab12e9b8beb4f40091365635"
+  }
+}

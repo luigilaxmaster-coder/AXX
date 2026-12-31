@@ -69,7 +69,7 @@ class RhythmEggUiTests(unittest.TestCase):
                 self.assertEqual(page.evaluate('Axx.app.renderer.musicAmount'), .95)
                 self.assertEqual(page.locator('.axx-groove-track').text_content(), '<Groove> Test')
                 page.get_by_role('button', name='Intensidad del ritmo', exact=True).click()
-                self.assertEqual(page.evaluate('Axx.app.renderer.musicAmount'), 1.35)
+                page.wait_for_function('Axx.app.renderer.musicAmount === 1.35', timeout=5000)  # it arrives with the next beat frame
                 page.screenshot(path=str(ROOT / 'build' / 'rhythm-egg.png'))
                 page.keyboard.press('Escape')
                 self.assertEqual(page.evaluate("""[Axx.rhythmEgg.active, Object.hasOwn(Axx.app.renderer,'setMusicSignal'),

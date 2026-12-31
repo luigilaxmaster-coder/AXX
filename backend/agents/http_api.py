@@ -51,6 +51,8 @@ from backend.agents.anticipation_m15 import (
     evaluate_m15_source_planning_ready,
 )
 from backend.inference.tier_router import IntelligenceTierRouter
+from backend.inference.intelligence_profile import UnifiedIntelligenceProfile
+from backend.permission_broker import UnifiedPermissionBroker
 from backend.sentinel import MODES as SENTINEL_MODES, SentinelService
 from backend.agents.continuity import ContinuityConflict
 from backend.agents.orchestrator import MultiAgentOrchestrator
@@ -171,6 +173,8 @@ class EvolutionHttpRuntime:
             self.magic_pen.evolution_flags = self.flags
 
         self.registry = AgentRegistry(self.db_path)
+        self.intelligence_profile = UnifiedIntelligenceProfile(self.db_path)
+        self.permissions = UnifiedPermissionBroker(self.db_path)
         self.team_lock = threading.RLock()
         self.interrupt_lock = threading.Lock()
         self.interrupt_generation = 0
@@ -244,9 +248,13 @@ class EvolutionHttpRuntime:
         self.space_desktops = DesktopSpaces(self.spaces, self.leases, self.base_dir / 'spaces-x11.json',
                                             self.base_dir / 'spaces-remote.json')
         self.spaces.desktop_bindings = self.space_desktops
+        from backend.workspaces.window_spaces import WindowSpaceBindings
+        self.space_windows = WindowSpaceBindings(self.spaces, self.leases)
+        self.spaces.window_bindings = self.space_windows
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
             self.action_executor.runtime_services['spaces_desktop_manager'] = self.space_desktops
+            self.action_executor.runtime_services['spaces_service'] = self.spaces
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)
         self.cursors = VirtualCursorTelemetryService()
         self.router = BackgroundInteractionRouter(
@@ -259,6 +267,10 @@ class EvolutionHttpRuntime:
         )
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_interaction_router'] = self.router
+            self.action_executor.runtime_services['cursor_telemetry'] = self.cursors
+        from backend.workspaces.live_viewer import LiveViewerService
+        self.viewers = LiveViewerService(self.spaces, self.space_desktops, self.space_browsers)
+        self.spaces.viewers = self.viewers
         omnis_db = self.base_dir / 'omnis_cognitive.db'
         self.remote = RemoteWorkerContinuityService(omnis_db)
         self.space_desktops.remote_authority = self.remote
@@ -313,6 +325,11 @@ class EvolutionHttpRuntime:
             clipboard_listener=self.clipboard_listener,
             models_dir=self.base_dir / 'models',
         )
+        from backend.convergence import UniversalConvergenceHub
+        self.omnis_db_path = omnis_db
+        self.convergence = UniversalConvergenceHub(self)
+        from .console import ConsoleService
+        self.consoles = ConsoleService()
         for wid, svc in (
             ('live_guide', self.live_guide),
             ('intelligence', self.intelligence),
@@ -333,6 +350,7 @@ class EvolutionHttpRuntime:
             ('proactive', self.proactive),
             ('everos', self.everos),
             ('routines', self.routines),
+            ('consoles', self.consoles),
         ):
             close_cb = getattr(svc, 'close', None)
             self.lifecycle.register_worker(wid, kind='runtime_service', stop_fn=close_cb if callable(close_cb) else None)
@@ -357,6 +375,17 @@ class EvolutionHttpRuntime:
         self.routines.due_observer = self._on_scheduler_tick
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
             self.chat_store.register_forget_hook(self.nexus.forget_conversation)
+
+    def apply_intelligence_profile(self, config: dict | None = None, *, old_name: str = '',
+                                   new_name: str = '') -> dict[str, Any]:
+        """Propagate a connection/global profile change to inherited Syndicate Acts."""
+        from .syndicate import apply_global_profile, repair_bindings
+        config = config if config is not None else getattr(self.inference_adapter, 'config', {}) or {}
+        self.intelligence_profile.sync_with_config(config, old_name=old_name, new_name=new_name)
+        applied = apply_global_profile(self.registry, config, self.intelligence_profile)
+        repaired = repair_bindings(self.registry, config, self.intelligence_profile)
+        return {'applied': applied, 'repaired': repaired,
+                'profile': self.intelligence_profile.public(config)}
 
     def _on_scheduler_tick(self, *, now_ms: int | None = None) -> None:
         try:
@@ -696,6 +725,9 @@ class EvolutionHttpRuntime:
             return {'teams': len(pending), 'computer': runner.cancel_all() if runner else 0}
 
     def close(self) -> None:
+        if getattr(self, '_closed', False):
+            return
+        self._closed = True
         self.interrupt_active_runs()
         try:
             self.clipboard_listener.stop()
@@ -703,6 +735,7 @@ class EvolutionHttpRuntime:
             pass
         self.lifecycle.drain_and_shutdown()
         for svc in (
+            self.convergence,
             self.activation,
             self.nexus,
             self.knowledge_fabric,
@@ -711,6 +744,8 @@ class EvolutionHttpRuntime:
             self.mutable_handoff,
             self.self_dev,
             self.tier_router,
+            self.intelligence_profile,
+            self.permissions,
             self.flags,
             self.registry,
             self.task_graph,
@@ -718,6 +753,8 @@ class EvolutionHttpRuntime:
             self.governor,
             self.space_browsers,
             self.space_desktops,
+            self.space_windows,
+            self.viewers,
             self.spaces,
             self.leases,
             self.code_projects,
@@ -751,6 +788,28 @@ REVIEW_POLICY = ('Revisas como un Act de AXX el cambio de otro Act. El diff y la
 VERDICT_RE = re.compile(r'^\W*VEREDICTO\W*\s*(APROBADO|CAMBIOS)\b', re.IGNORECASE)
 
 
+def _catalog_mcp_readiness(handler) -> dict[str, Any]:
+    """Read the existing host snapshot only; never probe or launch a connection."""
+    host = getattr(handler, 'mcp_host', None)
+    if host is None:
+        return {'state': 'temporarily_unavailable'}
+    try:
+        snapshot = host.list()
+        rows = snapshot.get('connections')
+        if snapshot.get('storage_error') or not isinstance(rows, list):
+            return {'state': 'temporarily_unavailable'}
+        if not rows:
+            return {'state': 'configuration_required'}
+        connected = [row for row in rows if isinstance(row, dict) and row.get('status') == 'connected' and row.get('protocol')]
+        if not connected:
+            return {'state': 'connection_required'}
+        enabled = any(tool.get('enabled') is True for row in connected
+                      for tool in row.get('tools', []) if isinstance(tool, dict))
+        return {'state': 'available' if enabled else 'configuration_required'}
+    except Exception:
+        return {'state': 'temporarily_unavailable'}
+
+
 class EvolutionHTTP:
     """Dispatches additive /axx-api/agents/v1/*, /axx-api/workspaces/v1/*, /axx-api/code/v1/*, and /axx-api/spatial/v2/* endpoints."""
 
@@ -777,10 +836,48 @@ class EvolutionHTTP:
         self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path.startswith('/axx-api/agents/v1/convergence/'):
+            from backend.convergence.http_routes import ConvergenceRoutes
+            return ConvergenceRoutes(self.handler, self.rt).get(path)
+        if path == '/axx-api/workspaces/v1/cursors/frames':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=False)
+            if set(query) - {'since', 'limit'} or any(len(values) != 1 for values in query.values()):
+                raise ValueError('Invalid cursor frame query')
+            def _int_query(name: str, default: int) -> int:
+                try:
+                    return int(query.get(name, [str(default)])[0])
+                except ValueError as exc:
+                    raise ValueError('Cursor frame query values must be integers') from exc
+            since = _int_query('since', 0)
+            limit = _int_query('limit', 64)
+            self.handler._send_json(200, self.rt.cursors.poll(since_seq=since, limit=limit))
+            return True
         if path == '/axx-api/workspaces/v1/spaces':
             if urllib.parse.urlsplit(self.handler.path).query:
                 raise ValueError('Spaces does not accept query parameters')
             self.handler._send_json(200, self.rt.spaces.listing())
+            return True
+        if path.startswith('/axx-api/workspaces/v1/consoles'):
+            query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.handler.path).query))
+            key = path.removeprefix('/axx-api/workspaces/v1/consoles').removeprefix('/')
+            if key == 'folders':
+                from .console import folders
+                self.handler._send_json(200, folders(query.get('path', '')))
+            elif key:
+                self.handler._send_json(200, self.rt.consoles.get(key).read(int(query.get('since') or 0)))
+            else:
+                self.handler._send_json(200, self.rt.consoles.listing())
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/screens':
+            self.handler._send_json(200, self.rt.spaces.screens())
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/templates':
+            from backend.convergence.space_workstations import list_templates_with_status
+            self.handler._send_json(200, {'templates': list_templates_with_status(getattr(self.rt, 'convergence', None))})
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/windows':
+            from backend.workspaces.window_spaces import list_eligible_windows
+            self.handler._send_json(200, {'windows': list_eligible_windows()})
             return True
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
@@ -794,6 +891,42 @@ class EvolutionHTTP:
                 self.handler._send_json(200, self.rt.space_desktops.preview_frame(sid))
             elif parts[1:] == ['desktop-files']:
                 self.handler._send_json(200, self.rt.space_desktops.files(sid))
+            elif parts[1:] == ['screen']:
+                self.handler._send_json(200, self.rt.spaces.screens(sid))
+            elif parts[1:] == ['file']:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query)
+                self.handler._send_json(200, self.rt.spaces.open_file(sid, query.get('name', [''])[0]))
+            elif parts[1:] == ['transfers']:
+                self.handler._send_json(200, {'transfers': self.rt.spaces.list_transfers(sid)})
+            elif parts[1:] == ['viewer']:
+                self.handler._send_json(200, {'viewer': self.rt.viewers.status(sid)})
+            elif parts[1:] == ['viewer-frame']:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query,
+                                              keep_blank_values=False)
+                if (set(query) - {'session_id', 'since_frame_id', 'ack_frame_id', 'max_width', 'force'}
+                        or 'session_id' not in query or len(query['session_id']) != 1):
+                    raise ValueError('Invalid viewer query')
+                def _optional_int(name):
+                    if name not in query:
+                        return None
+                    if len(query[name]) != 1:
+                        raise ValueError('Invalid viewer query')
+                    try:
+                        return int(query[name][0])
+                    except ValueError as exc:
+                        raise ValueError('Invalid viewer query') from exc
+                since = _optional_int('since_frame_id')
+                force = query.get('force', ['0'])[0] in ('1', 'true')
+                self.handler._send_json(200, self.rt.viewers.capture(
+                    sid, query['session_id'][0], since_frame_id=since if since is not None else 0,
+                    ack_frame_id=_optional_int('ack_frame_id'), force=force,
+                    max_width=_optional_int('max_width')))
+            elif (len(parts) == 3 and parts[1] == 'transfers' and len(parts[2]) == 32
+                    and all(c in '0123456789abcdef' for c in parts[2])):
+                detail = self.rt.spaces.transfer_detail(parts[2])
+                if detail['space_id'] != sid:
+                    raise ValueError('Transfer does not belong to space')
+                self.handler._send_json(200, detail)
             elif len(parts) == 1:
                 self.handler._send_json(200, self.rt.spaces.detail(sid))
             else:
@@ -1084,8 +1217,15 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/code/v1/git/status':
             root = self.rt.code_projects.get_project_root(query.get('project_id', [''])[0])
-            self.handler._send_json(200, {'dirty_files': self.rt.code_git.detect_dirty_files(root),
-                                         'head': self.rt.code_git.get_head_commit(root)})
+            from backend.code_studio.git_workspace import NO_COMMITS
+            try:
+                head = self.rt.code_git.get_head_commit(root)
+            except ValueError as exc:
+                if str(exc) != NO_COMMITS:
+                    raise
+                head = 'todavía sin commits'
+            dirty = self.rt.code_git.detect_dirty_files(root)
+            self.handler._send_json(200, {'dirty_files': dirty, 'head': head})
             return True
         if path == '/axx-api/code/v1/lsp/status':
             self.handler._send_json(200, self.rt.code_lsp.probe_available_servers())
@@ -1269,7 +1409,9 @@ class EvolutionHTTP:
             })
             return True
         if path == '/axx-api/agents/v1/nexus/activation/overview':
-            self.handler._send_json(200, self.rt.activation.get_overview())
+            overview = self.rt.activation.get_overview()
+            overview['mcp'] = _catalog_mcp_readiness(self.handler)
+            self.handler._send_json(200, overview)
             return True
         if path == '/axx-api/agents/v1/nexus/activation/connections':
             self.handler._send_json(200, self.rt.activation.list_connections())
@@ -1328,7 +1470,13 @@ class EvolutionHTTP:
             self.handler._send_json(200, {'archive': self.rt.genesis_evolution.get_map_elites_archive(exp_id)})
             return True
         if path == '/axx-api/agents/v1/ambient/state':
-            self.handler._send_json(200, self.rt.ambient.snapshot())
+            snap = self.rt.ambient.snapshot()
+            cursors = getattr(self.rt, 'cursors', None)
+            try:
+                snap['cursors'] = cursors.recent_host() if cursors is not None else []  # real frames only (I-10)
+            except Exception:
+                snap['cursors'] = []  # the overlay is optional; ambient state must keep answering
+            self.handler._send_json(200, snap)
             return True
         if path == '/axx-api/agents/v1/missions/live':
             self.handler._send_json(200, self.rt.ambient.snapshot())
@@ -1515,7 +1663,9 @@ class EvolutionHTTP:
     def _resolve_act(self, act_id: str) -> dict[str, Any]:
         profile = self.rt.registry.get_profile(act_id)
         transport = 'connect' if profile['intelligence'].get('provider_profile_ref') == CONNECT_PROVIDER_REF else 'router'
-        return self.rt.acts.resolve(act_id, transport=transport)
+        adapter = getattr(self.handler, 'adapter', None)
+        return self.rt.acts.resolve(act_id, transport=transport, config=getattr(adapter, 'config', None),
+                                    intelligence_profile=getattr(self.rt, 'intelligence_profile', None))
 
     def _infer_act(self, act: dict[str, Any], envelope: dict[str, Any], conversation_id: str | None, cancel_event=None):
         """Use the Act's existing transport. Codex proposal calls are action-free and model-verified by its provider."""
@@ -1934,7 +2084,9 @@ class EvolutionHTTP:
                     'task': 'chat',
                     'request_id': req_id,
                     'deadline_ms': 180000 if (apply and idx == 0) else 70000,
-                    'generation': {'max_tokens': 4000 if apply and idx == 0 else 800},
+                    # Reasoning-style Act models spend output tokens before emitting text; a small cap
+                    # returns finish_reason=length with no content and breaks the team run.
+                    'generation': {'max_tokens': 4096},
                     'messages': [
                         {'role': 'system', 'content': 'Trabajas dentro de un equipo coordinado de AXX. Limítate al alcance autorizado de tu turno.'
                                                       + (' ' + REVIEW_POLICY if reviewing else '')},
@@ -1942,8 +2094,28 @@ class EvolutionHTTP:
                     ],
                 }
                 self.rt.acts.record(conversation_id, req_id, resolved, 'run.started', {'team_run_id': run_id, 'role': mrole, 'task_id': task_id})
-                res, route_receipt = self._infer_act(resolved, envelope, conversation_id, cancel_event)
-                self._check_team_active(cancel_event, task_id)
+                adapter_config = getattr(getattr(self.handler, 'adapter', None), 'config', {}) or {}
+                provider_cfg = next((p for p in adapter_config.get('providers', [])
+                                     if isinstance(p, dict) and p.get('name') == resolved.get('provider_name')), {})
+                declared_ceiling = provider_cfg.get('max_output_tokens')
+                ceiling = declared_ceiling if type(declared_ceiling) is int and declared_ceiling > 0 else 16384
+                budget = int(envelope['generation'].get('max_tokens') or 4096)
+                res, route_receipt = {}, None
+                for length_try in range(3):
+                    call_envelope = {**envelope,
+                                     'request_id': req_id if length_try == 0 else f'{req_id}-len{length_try}',
+                                     'generation': {**envelope['generation'], 'max_tokens': budget},
+                                     'messages': [{**m} for m in envelope['messages']]}
+                    res, route_receipt = self._infer_act(resolved, call_envelope, conversation_id, cancel_event)
+                    self._check_team_active(cancel_event, task_id)
+                    err_probe = (res.get('error') or {}) if isinstance(res, dict) else {}
+                    if (length_try < 2 and isinstance(res, dict) and res.get('ok') is not True
+                            and 'finish_reason=length' in str(err_probe.get('message') or '')):
+                        next_budget = min(ceiling, max(4096, budget * 2))
+                        if next_budget > budget:
+                            budget = next_budget
+                            continue
+                    break
                 if not res.get('ok') or not route_receipt or not route_receipt['model_verified']:
                     err_obj = (res.get('error') or {}) if isinstance(res, dict) else {}
                     if not res.get('ok'):
@@ -2148,27 +2320,91 @@ class EvolutionHTTP:
         return current | {'verifier_verdict': verdict} if current['state'] == 'verifying' else current
 
     def post(self, path: str, body: dict[str, Any]) -> bool:
+        if path.startswith('/axx-api/agents/v1/convergence/'):
+            from backend.convergence.http_routes import ConvergenceRoutes
+            return ConvergenceRoutes(self.handler, self.rt).post(path, body)
         if path == '/axx-api/workspaces/v1/spaces':
             self.handler._send_json(200, {'space': self.rt.spaces.create(body)})
+            return True
+        if path == '/axx-api/workspaces/v1/consoles':
+            where = self.rt.spaces.folder(body['space_id']) if body.get('space_id') else body.get('path')
+            self.handler._send_json(200, self.rt.consoles.open(body.get('shell'), str(where or '')))
+            return True
+        if path.startswith('/axx-api/workspaces/v1/consoles/'):
+            key, _, action = path.removeprefix('/axx-api/workspaces/v1/consoles/').partition('/')
+            if action not in ('input', 'stop', 'close', 'window'):
+                raise ValueError('Acción de consola desconocida')
+            console = self.rt.consoles.get(key)
+            if action in ('input', 'stop'):
+                console.send(body.get('text')) if action == 'input' else console.stop()
+                result = {'id': key}
+            else:
+                result = getattr(self.rt.consoles, 'end' if action == 'close' else 'window')(key)
+            self.handler._send_json(200, result)
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/suggest':
+            self.handler._send_json(200, {'suggestion': self.rt.spaces.suggest(body)})
+            return True
+        if path == '/axx-api/workspaces/v1/spaces/from-template':
+            if not isinstance(body, dict) or not isinstance(body.get('template_id'), str):
+                raise ValueError('Indica template_id.')
+            from backend.convergence.space_workstations import instantiate_template
+            res = instantiate_template(
+                body['template_id'],
+                name=body.get('name'),
+                spaces_service=self.rt.spaces,
+                space_type=body.get('space_type'),
+                owner_act=body.get('owner_act_id'),
+                member_act_ids=body.get('member_act_ids') if isinstance(body.get('member_act_ids'), list) else None,
+                idempotency_key=body.get('idempotency_key'),
+            )
+            self.handler._send_json(200, res)
             return True
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
             parts = path[len(prefix):].split('/')
-            if len(parts) != 2 or len(parts[0]) != 32 or any(c not in '0123456789abcdef' for c in parts[0]):
+            if len(parts) < 2 or len(parts[0]) != 32 or any(c not in '0123456789abcdef' for c in parts[0]):
+                raise ValueError('Invalid space operation')
+            if len(parts) == 2 and parts[1] == 'transfers':
+                result = {'transfer': self.rt.spaces.start_transfer(parts[0], body)}
+                self.handler._send_json(200, result)
+                return True
+            if (len(parts) == 4 and parts[1] == 'transfers' and len(parts[2]) == 32
+                    and all(c in '0123456789abcdef' for c in parts[2])
+                    and parts[3] in ('cancel', 'resume')):
+                if body:
+                    raise ValueError('Invalid transfer operation')
+                sid, tid, action = parts[0], parts[2], parts[3]
+                detail = self.rt.spaces.transfer_detail(tid)
+                if detail['space_id'] != sid:
+                    raise ValueError('Transfer does not belong to space')
+                transfer = (self.rt.spaces.cancel_transfer(tid) if action == 'cancel'
+                            else self.rt.spaces.resume_transfer(tid))
+                self.handler._send_json(200, {'transfer': transfer})
+                return True
+            if len(parts) != 2:
                 raise ValueError('Invalid space operation')
             sid, operation = parts
             if operation == 'resources' and set(body) == {'path'}:
                 space, resource = self.rt.spaces.intake(sid, body['path'])
                 result = {'space': space, 'resource': resource}
+            elif operation == 'reveal' and set(body) <= {'name'}:
+                result = self.rt.spaces.reveal_file(sid, body.get('name', ''))
             elif operation == 'run':
                 result = self.rt.spaces.run(sid, body)
             elif operation == 'run-control':
                 result = self.rt.spaces.control_run(sid, body)
+            elif operation == 'run-direct':
+                result = self.rt.spaces.direct_run(sid, body)
+            elif operation == 'run-correct':
+                result = self.rt.spaces.correct_run(sid, body)
             elif operation == 'prepare-resource':
                 space, resource = self.rt.spaces.prepare_resource(sid, body)
                 result = {'space': space, 'resource': resource}
             elif operation == 'lifecycle':
                 result = {'space': self.rt.spaces.lifecycle(sid, body)}
+            elif operation == 'members':
+                result = {'space': self.rt.spaces.members(sid, body)}
             elif operation == 'handoff':
                 result = {'resource': self.rt.spaces.handoff(sid, body)}
             elif operation == 'browser-bind' and not body:
@@ -2187,6 +2423,38 @@ class EvolutionHTTP:
             elif operation == 'desktop-release' and not body:
                 self.rt.space_desktops.release(sid)
                 result = {'released': True}
+            elif operation == 'window-bind':
+                result = self.rt.space_windows.bind(sid, body)
+            elif operation == 'window-observe' and not body:
+                result = self.rt.space_windows.observe(sid)
+            elif operation == 'window-operation' and set(body) == {'operation', 'parameters'}:
+                result = {'inputs': self.rt.space_windows.operation(sid, body['operation'], body['parameters'])}
+            elif operation == 'window-release' and not body:
+                self.rt.space_windows.release(sid)
+                result = {'released': True}
+            elif operation == 'window-action':
+                if not isinstance(body, dict) or not isinstance(body.get('action'), str):
+                    raise ValueError('Indica la acción de ventana.')
+                result = self.rt.space_windows.window_action(sid, body['action'], body.get('bounds'))
+            elif operation == 'layout':
+                result = {'space': self.rt.spaces.update_layout(sid, body)}
+            elif operation == 'resource-unlink':
+                if not isinstance(body, dict) or not isinstance(body.get('resource_id'), str):
+                    raise ValueError('Indica resource_id.')
+                result = self.rt.spaces.unlink_resource(sid, body['resource_id'])
+            elif operation == 'viewer-open':
+                result = {'viewer': self.rt.viewers.open(sid, body)}
+            elif operation == 'viewer-takeover':
+                result = {'viewer': self.rt.viewers.takeover(sid, body)}
+            elif operation == 'viewer-input':
+                result = self.rt.viewers.input(sid, body)
+            elif operation in ('viewer-disconnect', 'viewer-reconnect', 'viewer-close'):
+                if set(body) != {'session_id'} or not isinstance(body['session_id'], str):
+                    raise ValueError('Invalid viewer session operation')
+                method = {'viewer-disconnect': self.rt.viewers.disconnect,
+                          'viewer-reconnect': self.rt.viewers.reconnect,
+                          'viewer-close': self.rt.viewers.close_session}[operation]
+                result = {'viewer': method(sid, body['session_id'])}
             else:
                 raise ValueError('Invalid space operation')
             self.handler._send_json(200, result)
@@ -3261,27 +3529,32 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/omnis/handoff/lease':
             op = body.get('op')
-            if op == 'acquire':
-                res = self.rt.mutable_handoff.acquire_lease(body['resource_id'], body['owner_agent'], float(body.get('ttl_s', 300.0)))
-            elif op == 'release':
-                res = self.rt.mutable_handoff.release_lease(body['resource_id'], body['owner_agent'], int(body['fencing_token']))
-            elif op == 'transfer':
-                res = self.rt.mutable_handoff.transfer_ownership(
-                    resource_id=body['resource_id'],
-                    from_agent=body['from_agent'],
-                    to_agent=body['to_agent'],
-                    workspace=body['workspace'],
-                    base_sha=body['base_sha'],
-                    diff_sha256=body['diff_sha256'],
-                    confirmed_artifacts=body.get('confirmed_artifacts') or {},
-                    remaining_requirements=body.get('remaining_requirements') or [],
-                    budget_remaining_usd=float(body.get('budget_remaining_usd', 0.25)),
-                    unknown_operations=body.get('unknown_operations'),
-                )
-            elif op == 'confirm':
-                res = self.rt.mutable_handoff.confirm_receipt(body['handoff_id'], body['to_agent'], int(body['fencing_token']))
-            else:
-                raise ValueError(f'Unknown handoff lease op: {op}')
+            try:
+                if op == 'acquire':
+                    res = self.rt.mutable_handoff.acquire_lease(body['resource_id'], body['owner_agent'], float(body.get('ttl_s', 300.0)))
+                elif op == 'release':
+                    res = self.rt.mutable_handoff.release_lease(body['resource_id'], body['owner_agent'], int(body['fencing_token']))
+                elif op == 'transfer':
+                    res = self.rt.mutable_handoff.transfer_ownership(
+                        resource_id=body['resource_id'],
+                        from_agent=body['from_agent'],
+                        to_agent=body['to_agent'],
+                        workspace=body['workspace'],
+                        base_sha=body['base_sha'],
+                        diff_sha256=body['diff_sha256'],
+                        confirmed_artifacts=body.get('confirmed_artifacts') or {},
+                        remaining_requirements=body.get('remaining_requirements') or [],
+                        budget_remaining_usd=float(body.get('budget_remaining_usd', 0.25)),
+                        unknown_operations=body.get('unknown_operations'),
+                    )
+                elif op == 'confirm':
+                    res = self.rt.mutable_handoff.confirm_receipt(body['handoff_id'], body['to_agent'], int(body['fencing_token']))
+                else:
+                    raise ValueError(f'Unknown handoff lease op: {op}')
+            except RuntimeError as exc:  # another Act holds it, or the hand-off no longer matches: a conflict, not a server failure
+                code, _, message = str(exc).partition(': ')
+                self.handler._send_json(409, {'error': {'code': code, 'message': message}})
+                return True
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/omnis/evolution/experience':

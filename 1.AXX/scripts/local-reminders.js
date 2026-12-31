@@ -24,7 +24,7 @@
       {...data, conversation_id:t.memory_scope.task_id, memory_scope:t.memory_scope, memory_context_id:t.memory_context_id});
   }
   async function refresh() {
-    if (polling || document.hidden || !Axx.chatWorkspace?.ready) return;
+    if (polling || !Axx.chatWorkspace?.ready) return;
     polling = true;
     try {
       const t = token(), key = JSON.stringify([t.memory_scope,t.memory_context_id]);
@@ -86,6 +86,17 @@
     } catch (error) { get('status').textContent = error.message || 'No se confirmó la creación; conserva los parámetros para consultarla.'; }
     finally { creating = false; button.disabled = false; await refresh(); }
   };
-  const interval = Axx.performance?.registerInterval('local-reminders',refresh,5000);
-  Axx.localReminders = {refresh,dispose(){if(interval)Axx.performance.clearManagedInterval(interval);host.remove();delete Axx.localReminders;}};
+  // «recuérdame a las siete sacar la basura»: his own words are the approval; what was saved is said back to him.
+  async function create(title, at) {
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) throw Error('Esa hora ya pasó. Dime otra.');
+    const t = token(), offset = -date.getTimezoneOffset(), two = n => String(n).padStart(2, '0');
+    const due_iso = at + ':00' + (offset < 0 ? '-' : '+') + two(Math.floor(Math.abs(offset) / 60)) + ':' + two(Math.abs(offset) % 60);
+    const answer = await api('create', t, {title, due_iso, timezone: get('zone').value, reminder_id: crypto.randomUUID(), operation_id: crypto.randomUUID(), approved: true});
+    if (answer.state !== 'succeeded') throw Error('No pude confirmar que el recordatorio quedara guardado. Míralo en Temporizador antes de pedirlo otra vez.');
+    void refresh();
+    return date;
+  }
+  const interval = Axx.performance?.registerInterval('local-reminders',refresh,5000,{runWhenHidden:true});
+  Axx.localReminders = {refresh,create,dispose(){if(interval)Axx.performance.clearManagedInterval(interval);host.remove();delete Axx.localReminders;}};
 })(window.Axx);

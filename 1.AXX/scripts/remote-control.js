@@ -34,7 +34,7 @@
   async function poll(){
     if(busy)return;busy=true;
     try{
-      const access=await api('GET','status');devices=(access.devices||[]).filter(d=>!d.revoked);
+      const access=await api('GET','status');Axx.phoneNear=access.phone_near;devices=(access.devices||[]).filter(d=>!d.revoked);
       renderDevices();
       // Desktop automation uses the same owner and indicator even without a paired phone.
       // An Act operating the computer lends its own material so the indicator shows which Act holds the mouse.
@@ -56,5 +56,6 @@
     }catch(e){materialKey='';$('rc-status').textContent='Control unavailable: '+e.message;}
     finally{busy=false;}
   }
-  setInterval(()=>void poll(),1000);void poll();
+  // With no phone near and no Act lending its look, once every two seconds is enough; a failed poll is repeated at once.
+  let ticks=0;setInterval(()=>{const lent=Axx.inputMaterialOverride?.();if(Axx.phoneNear!==false||!materialKey||lent&&lent.key!==materialKey||++ticks%2===0)void poll();},1000);void poll();
 })(window.Axx);

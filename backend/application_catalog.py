@@ -47,7 +47,10 @@ def profiles():
         raise ValueError('Número de perfiles inválido')
     ids, owners = set(), {}
     for profile in rows:
-        if not isinstance(profile, dict) or set(profile) != {'id', 'title', 'aliases', 'process_names', 'commands', 'instructions'}:
+        required_profile = {'id', 'title', 'aliases', 'process_names', 'commands', 'instructions'}
+        if (not isinstance(profile, dict) or not required_profile <= set(profile)
+                or set(profile) - required_profile - {'hosted_window_titles', 'hosted_package_family',
+                                                       'hosted_process_names', 'executable_path'}):
             raise ValueError('Perfil de aplicación incompatible')
         key = _text(profile['id'], 64)
         if not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', key) or key in ids:
@@ -56,6 +59,29 @@ def profiles():
         _text(profile['title'], 160)
         _strings(profile['aliases'], 160)
         _strings(profile['process_names'], 120)
+        if 'executable_path' in profile:
+            executable_path = _text(profile['executable_path'], 1024)
+            if (not re.fullmatch(r'%[A-Za-z_][A-Za-z0-9_]*%\\[^:*?"<>|]{1,512}\.exe', executable_path, re.I)
+                    or '..' in Path(executable_path.replace('\\', '/')).parts):
+                raise ValueError('Ruta de ejecutable no permitida')
+            if not profile['process_names']:
+                raise ValueError('La ruta de proceso requiere nombres de proceso')
+        if 'hosted_process_names' in profile:
+            _strings(profile['hosted_process_names'], 120)
+            if not profile['hosted_process_names'] or any(
+                    not re.fullmatch(r'[^\\/:*?"<>|]{1,110}\.exe', name, re.I)
+                    for name in profile['hosted_process_names']):
+                raise ValueError('Nombre de proceso hospedado inválido')
+        if 'hosted_package_family' in profile:
+            family = _text(profile['hosted_package_family'], 160)
+            if not re.fullmatch(r'[A-Za-z0-9.-]{1,120}_[A-Za-z0-9]{4,64}', family):
+                raise ValueError('Identidad de paquete hospedado inválida')
+        if 'hosted_window_titles' in profile:
+            titles = _strings(profile['hosted_window_titles'], 160)
+            normalized_titles = [_normalized(title) for title in titles]
+            if (not all(normalized_titles) or len(set(normalized_titles)) != len(normalized_titles)
+                    or not profile.get('hosted_package_family') or not profile.get('hosted_process_names')):
+                raise ValueError('Títulos de ventana hospedada inválidos o repetidos')
         _strings(profile['instructions'])
         if any(not re.fullmatch(r'[^\\/:*?"<>|]{1,110}\.(?:exe|bin)', name, re.I) for name in profile['process_names']):
             raise ValueError('Nombre de proceso inválido')

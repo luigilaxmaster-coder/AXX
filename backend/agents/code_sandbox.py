@@ -179,6 +179,9 @@ def sandbox_worker_main(argv: list[str]) -> int:
         raise FileNotFoundError(f'No existe el script en workspace: {script_path}')
 
     sys.argv = [str(script_path)] + [str(a) for a in argv[2:]]
+    for stream in (sys.stdout, sys.stderr):  # the packaged interpreter starts in the Windows codepage
+        if stream is not None:
+            stream.reconfigure(encoding='utf-8', errors='replace')
     if str(script_path.parent) not in sys.path:
         sys.path.insert(0, str(script_path.parent))
     os.chdir(str(ws_root))
@@ -272,7 +275,7 @@ def run_sandboxed_python(
         cmd = [sys.executable, '--sandbox-python', str(ws), str(sp), *[str(a) for a in args]]
         mode_tag = 'frozen_sandbox_worker'
     else:
-        cmd = [sys.executable, '-I', '-c', _AUDIT_BOOTSTRAP, str(ws), str(sp), *[str(a) for a in args]]
+        cmd = [sys.executable, '-I', '-X', 'utf8', '-c', _AUDIT_BOOTSTRAP, str(ws), str(sp), *[str(a) for a in args]]
         mode_tag = 'isolated_interpreter_-I'
     t0 = time.perf_counter()
     creationflags = 0x08000000 if os.name == 'nt' else 0  # CREATE_NO_WINDOW
@@ -282,7 +285,7 @@ def run_sandboxed_python(
         env=clean_env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        text=True, encoding='utf-8', errors='replace',
         creationflags=creationflags,
     )
     job_handle = None

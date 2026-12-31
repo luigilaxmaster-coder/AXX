@@ -12,6 +12,7 @@
 @import url("../scripts/interface-theme.css") layer(axx.base);
 @import url("../scripts/chat-workspace.css") layer(axx.legacy);
 @import url("../scripts/transfer.css") layer(axx.legacy);
+@import url("../scripts/nimbus.css") layer(axx.legacy);
 @import url("../scripts/phase7-ui.css") layer(axx.legacy);
 @import url("../scripts/notch/notch.css") layer(axx.legacy);
 @import url("legacy-tail.css") layer(axx.legacy);
@@ -366,4 +367,11 @@
     #panel #view-appearance .id20-switch input[type=checkbox] { width: 38px !important; }
     #panel #view-appearance .hero-actions > button { min-width: 0 !important; white-space: normal !important; }
   }
+}
+
+/* 0.36.0 light-theme accessibility: personal-color container/leaf overrides
+   keep their tint but mix with theme ink so text stays readable on light surfaces. */
+@layer axx.overrides {
+  body.native.axx-resident[data-ui-theme="light"] #panel [data-axx-overrides~="color"] { color: color-mix(in srgb, var(--axx-personal-color, var(--accent)) 22%, var(--ink)) !important; }
+  body.native.axx-resident[data-ui-theme="light"] #panel [data-axx-overrides~="color"] :where(h1,h2,h3,h4,p,span,strong,small,label,summary,output,button,a,legend,li,b,[role=tab]):not(#no) { color: color-mix(in srgb, var(--axx-personal-color, var(--accent)) 22%, var(--ink)) !important; }
 }

@@ -15,7 +15,12 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-CAPABILITIES = ('vision', 'json_estricto', 'scene_3d', 'diagram_2d', 'explicacion')
+CAPABILITIES = (
+    'vision', 'json_estricto', 'scene_3d', 'diagram_2d', 'explicacion',
+    'conversation', 'intent', 'reasoning', 'code', 'grounding',
+    'geometry', 'research', 'embeddings', 'reranking',
+    'structured_generation', 'verification',
+)
 LEVELS = ('verificado', 'declarado', 'no_soportado')
 NO_DATA = 'sin_datos'
 _LOCK = threading.RLock()

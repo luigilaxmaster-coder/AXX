@@ -31,6 +31,52 @@ const AXX_VOICE_PHRASE_GROUPS = {
         'A ver, creo que ya lo voy viendo.', 'Déjame revisar eso con cuidado.', 'Buena duda, dame un segundito.', 'A ver, déjame buscar el ángulo exacto.', 'Un toque, ya te contesto.',
         'Déjame confirmar ese detalle.', 'Dame un instante, lo estoy ordenando.', 'Mmm, déjame comparar rápido.', 'A ver, vamos por partes.', 'Claro, un segundo y te lo digo.'
     ],
+    // Said the moment LIVE understood a question: short, so the answer can follow it like in a conversation.
+    quick_lead: [
+        'A ver.', 'Déjame ver.', 'Mmm, a ver.', 'Ya te digo.', 'Claro, mira.', 'Pues mira.', 'Déjame pensar.', 'Buena pregunta.',
+        'Okey, a ver.', 'Dale, te cuento.', 'Mira.', 'Ah, claro.', 'Ya voy.', 'Te cuento.', 'Bueno, mira.', 'Mmm, déjame pensar.',
+        'Okey, ya te cuento.', 'Sí, mira.', 'Vamos a ver.', 'Ah, okey.', 'Bueno, a ver.', 'Okey, mira.', 'Oye, buena esa.', 'Déjame ver eso.',
+        'Mmm, interesante.', 'Dame un chin.', 'Okey, okey.', 'Ajá, a ver.', 'A ver, a ver.', 'Pues a ver.'
+    ],
+    // The same first word, but about what he asked. None says that something was already done.
+    why_lead: [
+        'Te explico.', 'Mira, es así.', 'Pues la cosa es así.', 'Okey, te lo explico.', 'A ver cómo te explico.', 'Mira cómo funciona.',
+        'Te lo pongo fácil.', 'Vamos por partes.', 'Eso tiene su razón.', 'Ah, el porqué.'
+    ],
+    look_lead: [
+        'Déjame mirar.', 'A ver qué hay ahí.', 'Miro la pantalla.', 'Déjame ver qué tienes.', 'Voy a mirar eso.', 'A ver, miro.',
+        'Déjame echar un ojo.', 'Miro y te digo.', 'A ver esa ventana.', 'Déjame fijarme.'
+    ],
+    find_lead: [
+        'Lo busco.', 'Déjame buscarlo.', 'A ver si lo encuentro.', 'Voy a buscarlo.', 'Busco eso.', 'Déjame ver dónde está.',
+        'Okey, lo busco.', 'Dame, que lo busco.', 'A ver qué encuentro.', 'Voy a ver qué hay.'
+    ],
+    compare_lead: [
+        'Déjame compararlos.', 'A ver cuál conviene.', 'Pongo los dos lado a lado.', 'Eso depende, mira.', 'Déjame sopesarlo.', 'A ver las diferencias.',
+        'Mmm, cuál te diría yo.', 'Comparo y te digo.', 'Vamos a compararlos.', 'Tiene su truco, mira.'
+    ],
+    count_lead: [
+        'Saco la cuenta.', 'Déjame calcularlo.', 'A ver los números.', 'Hago la cuenta.', 'Déjame sumar.', 'Vamos a los números.',
+        'Lo calculo.', 'A ver cuánto da.', 'Echo números.', 'Déjame contar.'
+    ],
+    write_lead: [
+        'Te lo redacto.', 'Okey, lo escribo.', 'Déjame armar el texto.', 'A ver cómo lo digo.', 'Lo voy escribiendo.', 'Te preparo el texto.',
+        'Déjame ponerlo bonito.', 'Busco las palabras.', 'Voy con el texto.', 'A ver cómo suena.'
+    ],
+    correct_lead: [
+        'Ah, eso otro.', 'Okey, cambio.', 'Vale, mejor eso.', 'Ah, ya te sigo.', 'Okey, vamos con eso.', 'Bien, lo cambio.',
+        'Ah, era eso.', 'Dale, mejor así.', 'Okey, corrijo.', 'Ya, lo otro no.'
+    ],
+    // Only what is true: the model has not answered yet. Never that it is almost there.
+    still_lead: [
+        'El modelo se está tardando.', 'Todavía no me llega la respuesta.', 'Sigo esperando la respuesta.', 'Esto está tardando más de lo normal.',
+        'Aún no tengo la respuesta.', 'Sigo aquí, esperando al modelo.', 'Se está demorando, sigo pendiente.', 'Todavía nada, sigo esperando.',
+        'La nube está lenta ahora mismo.', 'Va lento, pero sigo aquí.', 'No me he ido; falta que conteste.', 'Sigo pendiente de la respuesta.'
+    ],
+    action_lead: [
+        'Voy.', 'Dale.', 'Ahora mismo.', 'Enseguida.', 'Ya voy con eso.', 'Okey, lo hago.', 'Claro, voy.', 'En eso estoy.',
+        'Va.', 'Lo hago ya.', 'Perfecto, voy.', 'Dame un segundito.', 'De una vez.', 'Hecho en un momento.'
+    ],
     search_lead: [
         'Revisaré qué información tengo disponible.', 'Voy a comprobar esa información.', 'Déjame buscar una respuesta útil.', 'Revisaré las fuentes disponibles.', 'Un momento, voy a consultar eso.',
         'Voy a verificar el dato.', 'Déjame contrastar esa información.', 'Voy a revisar lo que se sabe.', 'Un segundo, busco el dato.', 'Revisaré antes de darte una respuesta.'

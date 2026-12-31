@@ -1,0 +1,21 @@
+Intel(R) Iris(R) Xe Graphics init 301.1293ms
+sun frames 43 gpu 1.27 ms cpu draw 0.13 sim max 0.01 wall 110.0272ms water None mem 11 MiB
+cloud frames 43 gpu 3.06 ms cpu draw 0.09 sim max 0.00 wall 149.8832ms water None mem 11 MiB
+rain frames 43 gpu 2.18 ms cpu draw 1.00 sim max 0.65 wall 400.0338ms water Some((426, 15, 2.555320488457178e-15)) mem 18 MiB
+storm frames 43 gpu 2.90 ms cpu draw 1.13 sim max 0.93 wall 384.6709ms water Some((619, 55, 1.0617737063590761e-14)) mem 18 MiB
+fog frames 43 gpu 2.00 ms cpu draw 0.07 sim max 0.00 wall 106.3019ms water None mem 11 MiB
+wind frames 43 gpu 2.13 ms cpu draw 0.10 sim max 0.00 wall 109.4038ms water None mem 11 MiB
+night frames 43 gpu 1.48 ms cpu draw 0.04 sim max 0.00 wall 82.0121ms water None mem 11 MiB
+snow frames 43 gpu 1.43 ms cpu draw 0.07 sim max 0.00 wall 76.2661ms water None mem 11 MiB
+sunset frames 43 gpu 2.11 ms cpu draw 0.06 sim max 0.00 wall 107.179ms water None mem 11 MiB
+dawn frames 43 gpu 3.06 ms cpu draw 0.05 sim max 0.00 wall 159.4686ms water None mem 11 MiB
+vortex frames 43 gpu 6.38 ms cpu draw 0.07 sim max 0.00 wall 303.0359ms water None mem 11 MiB
+drizzle frames 43 gpu 3.35 ms cpu draw 0.25 sim max 0.26 wall 214.9643ms water Some((268, 2, 0.0)) mem 18 MiB
+sunshower frames 43 gpu 2.87 ms cpu draw 0.81 sim max 1.65 wall 306.7562ms water Some((392, 9, 1.980730155230199e-15)) mem 18 MiB
+goldstorm frames 43 gpu 3.05 ms cpu draw 0.88 sim max 2.17 wall 357.1211ms water Some((510, 23, 2.728540416205834e-15)) mem 18 MiB
+midrain frames 43 gpu 6.79 ms cpu draw 0.69 sim max 0.66 wall 343.1211ms water Some((456, 12, 3.173631238616465e-15)) mem 18 MiB
+aurora frames 43 gpu 3.45 ms cpu draw 0.07 sim max 0.00 wall 178.0222ms water None mem 11 MiB
+ocean frames 43 gpu 2.35 ms cpu draw 0.07 sim max 0.00 wall 134.212ms water None mem 11 MiB
+dust frames 43 gpu 3.26 ms cpu draw 0.07 sim max 0.00 wall 164.4123ms water None mem 11 MiB
+stars frames 43 gpu 0.42 ms cpu draw 0.02 sim max 0.00 wall 29.4381ms water None mem 4 MiB
+custom frames 43 gpu 3.66 ms cpu draw 0.90 sim max 0.65 wall 361.6883ms water Some((496, 19, 2.8725846023255026e-15)) mem 18 MiB

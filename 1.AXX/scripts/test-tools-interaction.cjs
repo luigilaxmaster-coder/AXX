@@ -10,7 +10,13 @@ const { chromium } = runtime('playwright');
 (async () => {
   const root = path.resolve(__dirname, '..');
   const server = http.createServer((req, res) => {
-    const file = req.url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(req.url) : (process.env.AXX_TEST_HTML || path.join(root, 'Axx.html'));
+    let file;
+    try {
+      file = process.env.AXX_TEST_HTML && !req.url.startsWith(('/scripts/')) && !req.url.startsWith(('/styles/'))
+        ? process.env.AXX_TEST_HTML
+        : require('./test-static-assets.cjs').rendererPath(req.url === '/' ? '/Axx.html' : req.url);
+    } catch { res.writeHead(404); return res.end(); }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
     res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
     res.end(fs.readFileSync(file));
   });
@@ -39,7 +45,7 @@ const { chromium } = runtime('playwright');
     await page.waitForFunction(() => window.Axx?.resident?.firstFrame);
     const check = async (name, fn) => {
       console.log('Checking:', name);
-      try { await fn(); results.push(name); } catch (error) { failures.push({ name, error: error.stack, state: await page.evaluate(() => ({step:Axx.flow.nav.step, tool:Axx.flow.nav.tool, busy:Axx.resident.layoutBusy, pending:Axx.resident.pendingLayout, panelHidden:document.getElementById('panel').hidden})) }); }
+      try { await fn(); results.push(name); } catch (error) { failures.push({ name, error: error.stack, state: await page.evaluate(() => ({step:Axx.flow.nav.step, tool:Axx.flow.nav.tool, busy:Axx.resident.layoutBusy, pending:Axx.resident.pendingLayout, panelHidden:document.getElementById('panel').hidden})) }); await page.mouse.up(); }
     };
     const openCatalog = async () => {
       await page.evaluate(() => { Axx.flow.showQuick(); });
@@ -64,7 +70,7 @@ const { chromium } = runtime('playwright');
       assert.equal(await page.locator('#flow-grid [data-tool]').count(), 1);
       await page.locator('#flow-search').fill('');
     });
-    await check('Tool controls show icons with accessible names, without visible captions', async () => {
+    await check('Tool controls show icons with accessible names and visible labels', async () => {
       await page.evaluate(() => Axx.flow.showQuick());
       assert.equal(await page.locator('#flow-sheet').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'orbit must stay transparent around the avatar');
       assert.equal(await page.locator('#flow-sheet').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'orbit must not draw a panel shadow');
@@ -72,7 +78,8 @@ const { chromium } = runtime('playwright');
       assert.ok(await page.locator('#flow-fan [data-quick]').first().getAttribute('aria-label'));
       await openCatalog();
       const tool = page.locator('[data-tool="chat"]');
-      assert.equal(await tool.innerText(), '');
+      assert.equal(await tool.locator('strong').innerText(), 'Chat');
+      assert.ok(await tool.locator('.flow-tool-description').innerText());
       assert.equal(await tool.getAttribute('aria-label'), 'Chat');
       assert.equal(await tool.locator('svg').count(), 1);
       if (process.env.AXX_TEST_EVIDENCE) {
@@ -99,7 +106,8 @@ const { chromium } = runtime('playwright');
       for (const id of ['notes', 'calculator', 'dictation', 'screen', 'converter', 'chat']) {
         await page.evaluate(id => Axx.companion.openFeature(id), id);
         await page.waitForFunction(() => !Axx.resident.layoutBusy && !Axx.resident.pendingLayout, null, { polling: 50 });
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
+          while (Axx.resident.layoutBusy || Axx.resident.pendingLayout) await new Promise(resolve => setTimeout(resolve, 10));
           window.dragStart = document.getElementById('panel').getBoundingClientRect().toJSON();
           const g = Axx.resident.geometry, a = Axx.resident.anchor;
           window.dragBounds = { left:a.x-g.spaceLeft+72, top:a.y-g.spaceAbove+72, right:a.x+g.spaceRight-72, bottom:a.y+g.spaceBelow-72 };
@@ -107,7 +115,13 @@ const { chromium } = runtime('playwright');
           document.querySelector('#panel .panel-head').addEventListener('pointerdown', () => window.legacyStarts++, { once: true });
           window.originalStatus = Axx.app.bridge.status;
           Axx.app.bridge.status = () => { Axx.app.bridge.status = window.originalStatus; return new Promise(resolve => { window.releaseStatus = () => resolve({ desktop: Axx.resident.geometry }); }); };
+          // layout() only asks the host while it has no geometry; hide it for that call so a reply is really in flight.
+          const geometry = Axx.resident.geometry;
+          window.releaseStatus = null;
+          Axx.resident.geometry = null;
           void Axx.resident.layout();
+          Axx.resident.geometry = geometry;
+          if (!window.releaseStatus) throw new Error('layout is not waiting for the host');
         });
         const head = await page.locator('#panel .panel-head').boundingBox();
         const x = head.x + head.width / 2, y = head.y + head.height / 2;
@@ -122,12 +136,11 @@ const { chromium } = runtime('playwright');
         assert.ok(!moved.active, id + ': legacy window manager active');
         assert.ok(Math.abs(moved.rect.x - Math.max(moved.bounds.left, Math.min(moved.before.x + 45, moved.bounds.right - moved.before.width))) < 1, id + ': layout reset drag X');
         assert.ok(Math.abs(moved.rect.y - Math.max(moved.bounds.top, Math.min(moved.before.y + 24, moved.bounds.bottom - moved.before.height))) < 1, id + ': layout reset drag Y');
-        await page.evaluate(() => { Axx.app.bridge.status = () => { Axx.app.bridge.status = window.originalStatus; return new Promise(resolve => { window.releaseStatus = () => resolve({ desktop: Axx.resident.geometry }); }); }; });
         await page.mouse.up();
         const ended = await page.locator('#panel').boundingBox();
-        assert.ok(Math.abs(ended.x - moved.rect.x) < 1 && Math.abs(ended.y - moved.rect.y) < 1, `${id}: release snapped before native layout ${JSON.stringify({moved:moved.rect, ended})}`);
+        const motion = await page.locator('#panel').evaluate(n => ({transition:getComputedStyle(n).transition,transform:getComputedStyle(n).transform,animations:n.getAnimations().map(a=>({state:a.playState,frames:a.effect.getKeyframes()}))}));
+        assert.ok(Math.abs(ended.x - moved.rect.x) < 1 && Math.abs(ended.y - moved.rect.y) < 1, `${id}: release snapped the panel ${JSON.stringify({moved:moved.rect, ended,motion})}`);
         assert.equal(await page.locator('.resident-manipulating').count(), 0);
-        await page.evaluate(() => { Axx.app.bridge.status = window.originalStatus; window.releaseStatus(); });
         await page.waitForFunction(() => !Axx.resident.layoutBusy && !Axx.resident.pendingLayout, null, { polling: 50 });
       }
     });
@@ -202,7 +215,8 @@ const { chromium } = runtime('playwright');
     await check('Tentacle stays attached during a long hover and retracts continuously on exit', async () => {
       await page.evaluate(() => Axx.flow.showQuick());
       await page.waitForTimeout(700);
-      const button = page.locator('#flow-fan [data-quick="chat"]');
+      // A ring member: chat is the seventh default access and this radial has five positions (extras are hidden).
+      const button = page.locator('#flow-fan [data-quick="music"]');
       await button.hover();
       await page.waitForTimeout(1800);
       const before = await page.evaluate(() => Axx.orbit.reachProgress);
@@ -221,8 +235,11 @@ const { chromium } = runtime('playwright');
       await page.evaluate(() => {
         window.savedStatus = Axx.app.bridge.status;
         const stale = { desktop: { ...Axx.resident.geometry } };
+        const currentGeometry = Axx.resident.geometry;
         Axx.app.bridge.status = () => { Axx.app.bridge.status = window.savedStatus; return new Promise(resolve => window.releaseOldStatus = () => resolve(stale)); };
+        Axx.resident.geometry = null;
         void Axx.resident.layout();
+        Axx.resident.geometry = currentGeometry;
         window.sentLayouts = [];
         window.savedCommand = Axx.app.bridge.command;
         Axx.app.bridge.command = (name, args) => { if (name === 'desktop_layout') window.sentLayouts.push(args); return window.savedCommand.call(Axx.app.bridge, name, args); };

@@ -180,7 +180,7 @@ class PlatformGovernanceManager:
     def __init__(self, db_path: str | Path):
         self.db_path = str(db_path)
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         if self.db_path != ':memory:':
             try:

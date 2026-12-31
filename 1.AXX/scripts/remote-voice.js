@@ -62,5 +62,5 @@
     }
     void Axx.app.bridge.listen('axx-remote-voice-toggle',()=>void toggle());
     void Axx.nativeInvoke('native_status').then(info=>{if(info.remoteVoiceShortcutError)$('remote-voice-shortcut').textContent=info.remoteVoiceShortcutError;});
-    setInterval(()=>void poll(),1000);void poll();
+    let ticks=0;setInterval(()=>{if(Axx.phoneNear!==false||session&&!['completed','empty','failed','interrupted','outcome_unknown','cancelled'].includes(session.state)||++ticks%4===0)void poll();},1000);void poll();
 })(window.Axx);

@@ -7,9 +7,12 @@ TARGET = {'window_id': {'type': 'integer', 'required': True, 'minimum': 1, 'maxi
 OBSERVATION = {'observation_id': {'type': 'string', 'required': True, 'maxLength': 80}}
 
 
-def adapter(title, tool, risk, parameters, description, aliases=None):
-    return dict(title=title, tool=tool, risk=risk, parameters=parameters,
-                description=description, aliases=aliases or [])
+def adapter(title, tool, risk, parameters, description, aliases=None, requires_approval=None):
+    result = dict(title=title, tool=tool, risk=risk, parameters=parameters,
+                  description=description, aliases=aliases or [])
+    if requires_approval is not None:
+        result['requires_approval'] = requires_approval
+    return result
 
 
 ADAPTERS = {
@@ -41,11 +44,13 @@ ADAPTERS = {
         'Establece el estado {"value":...} de un control recién observado y comprueba lectura posterior. No alterna a ciegas.'),
     'axx.desktop.input': adapter('Entrada sobre ventana observada', 'computer_input', 'local_state',
         TARGET | OBSERVATION | {'action': {'type': 'string', 'required': True,
-            'enum': ['move', 'click', 'double_click', 'right_click', 'drag', 'scroll', 'hotkey', 'type_text']},
+            'enum': ['move', 'click', 'double_click', 'right_click', 'drag', 'scroll', 'hotkey', 'type_text', 'type_into', 'paste_into']},
+            'control_id': {'type': 'string', 'maxLength': 64}, 'send': {'type': 'boolean'},
             **{name: {'type': 'integer', 'minimum': -1000000, 'maximum': 1000000} for name in ('x','y','to_x','to_y','delta_x','delta_y')},
             'keys': {'type': 'array', 'minItems': 1, 'maxItems': 4, 'items': {'type': 'string', 'maxLength': 30}},
-            'text': {'type': 'string', 'maxLength': 512}},
-        'Requiere observación vigente y foco exacto; usa el mismo broker que el móvil. Clic/teclas sólo acreditan entrega y dejan el efecto incierto.'),
+            'text': {'type': 'string', 'maxLength': 4000}},
+        'Requiere observación vigente y foco exacto; usa el mismo broker que el móvil. Clic/teclas sólo acreditan entrega y dejan el efecto incierto. '
+        'click con control_id pulsa ese control y comprueba el cambio; type_into y paste_into añaden texto a un cuadro observado, lo releen y sólo dan Enter con send.'),
     'axx.desktop.window.state': adapter('Estado y geometría de ventana', 'desktop_window_state', 'local_state',
         TARGET | OBSERVATION | {'action': {'type':'string','required':True,'enum':['restore','minimize','maximize','move_resize']},
                                'bounds': {'type':'object'}},
@@ -60,7 +65,8 @@ ADAPTERS = {
          'pattern': {'type': 'string', 'maxLength': 100}, 'recursive': {'type': 'boolean'},
          'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100},
          'max_entries_scan': {'type': 'integer', 'minimum': 1, 'maximum': 10000}},
-        'Búsqueda acotada por carpeta y patrón; no sigue enlaces ni recorre todo el disco.'),
+        'Búsqueda acotada por carpeta y patrón; no sigue enlaces ni recorre todo el disco.',
+        requires_approval=False),
     'axx.file.bundle': adapter('Copiar archivos y crear entrega ZIP', 'file_bundle', 'workspace_write',
         {'paths': {'type': 'array', 'required': True, 'minItems': 1, 'maxItems': 100,
                    'items': {'type': 'string', 'maxLength': 240}},
@@ -285,5 +291,6 @@ class ComputerTool:
             or self.kind == 'ground' and result.evidence.get('verification') == 'fresh_visual_proposal'
             or self.kind == 'state' and result.output.get('postconditions_passed') is True
             or self.kind == 'grid' and result.evidence.get('verification') == 'uia_grid_readback'
-            or self.kind == 'input' and inputs['action'] == 'move' and result.output.get('confirmed') is True)
+            or self.kind == 'input' and inputs['action'] == 'move' and result.output.get('confirmed') is True
+            or self.kind == 'input' and result.evidence.get('verification') in ('uia_change_observed', 'uia_text_readback'))
         return bool(valid), 'Estado leído de nuevo' if valid else 'El efecto de la aplicación no se ha verificado'

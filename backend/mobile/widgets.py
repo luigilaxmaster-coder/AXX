@@ -191,15 +191,189 @@ def project_media(stored, received_at, now):
     return {'state': state, 'title': stored['title'], 'app': stored['app'], 'updated_at': received_at}
 
 
+WIDGET_META = {
+    'ollama': {'title': 'Ollama Cloud', 'color': '#7C6CF2'},
+    'spaces': {'title': 'Spaces', 'color': '#5FB8FF'},
+    'acts': {'title': 'Acts', 'color': '#B68CFF'},
+    'assistance': {'title': 'Asistencia', 'color': '#57D6A0'},
+}
+SPACE_TYPES = {'LIGHT': 'Espacio ligero', 'BROWSER': 'Navegador aislado', 'WINDOW': 'Ventana de aplicación',
+               'DESKTOP': 'Escritorio local', 'REMOTE': 'Escritorio remoto', 'TEAM': 'Equipo de Acts'}
+SPACE_STATES = {'READY': 'Listo', 'PAUSED': 'En pausa', 'SUSPENDED': 'Suspendido', 'ARCHIVED': 'Archivado'}
+
+
+def _metric(value, limit=10 ** 15):
+    return _number(value, 0, limit)
+
+
+def project_ollama(raw):
+    """Allowlisted official balance/usage summary for phone and Android widgets."""
+    if not isinstance(raw, dict):
+        return {'state': 'unavailable', 'connection': 'unknown', 'balance': None}
+    connection = raw.get('connection') if isinstance(raw.get('connection'), dict) else {}
+    state = _text(connection.get('state'), 40, '_.-') or 'unknown'
+    plan = raw.get('plan') if isinstance(raw.get('plan'), dict) else {}
+    balance_raw = raw.get('balance') if isinstance(raw.get('balance'), dict) else {}
+    included = balance_raw.get('included') if isinstance(balance_raw.get('included'), dict) else None
+    legacy = balance_raw.get('legacy_limits') if isinstance(balance_raw.get('legacy_limits'), dict) else None
+    purchased = balance_raw.get('purchased') if isinstance(balance_raw.get('purchased'), dict) else {}
+    balance = None
+    if balance_raw:
+        modality = _text(balance_raw.get('modality'), 24, '_.-') or 'unknown'
+        balance = {'modality': modality,
+                   'included_balance_usd': _metric((included or {}).get('balance_usd')),
+                   'included_allowance_usd': _metric((included or {}).get('allowance_usd')),
+                   'period_from': _text((included or {}).get('period_from'), 40, 'TZ:.-+'),
+                   'period_until': _text((included or {}).get('period_until'), 40, 'TZ:.-+'),
+                   'purchased_balance_usd': _metric(purchased.get('balance_usd')),
+                   'legacy': None}
+        if legacy:
+            balance['legacy'] = {
+                key: ({'remaining_percent': _number((legacy.get(key) or {}).get('remaining_percent'), 0, 100),
+                       'resets_at': _text((legacy.get(key) or {}).get('resets_at'), 40, 'TZ:.-+')}
+                      if isinstance(legacy.get(key), dict) else None)
+                for key in ('session', 'weekly')}
+    usage = {}
+    for window in ('24h', '7d', '30d'):
+        row = (raw.get('usage') or {}).get(window) if isinstance(raw.get('usage'), dict) else None
+        totals = row.get('totals') if isinstance(row, dict) and isinstance(row.get('totals'), dict) else None
+        if totals:
+            usage[window] = {'request_count': _metric(totals.get('request_count')),
+                             'usage_usd': _metric(totals.get('usage_usd')),
+                             'input_tokens': _metric(totals.get('input_tokens')),
+                             'cached_input_tokens': _metric(totals.get('cached_input_tokens')),
+                             'output_tokens': _metric(totals.get('output_tokens'))}
+    groups = []
+    model_usage = raw.get('model_usage') if isinstance(raw.get('model_usage'), dict) else {}
+    model_totals = model_usage.get('totals') if isinstance(model_usage.get('totals'), dict) else {}
+    for row in (model_totals.get('groups') or [])[:8]:
+        if not isinstance(row, dict):
+            continue
+        model = _text(row.get('model'), 120, ' ._+-:/')
+        if model:
+            groups.append({'model': model, 'request_count': _metric(row.get('request_count')),
+                           'usage_usd': _metric(row.get('usage_usd'))})
+    recorded = raw.get('axx_recorded') if isinstance(raw.get('axx_recorded'), dict) else {}
+    ledger = recorded.get('ledger') if isinstance(recorded.get('ledger'), dict) else None
+    ledger_clean = {key: _metric((ledger or {}).get(key)) for key in
+                    ('limit_usd', 'spent_usd', 'remaining_usd', 'daily_usd', 'weekly_usd', 'monthly_usd', 'calls')} \
+        if isinstance(ledger, dict) else None
+    sync = raw.get('sync') if isinstance(raw.get('sync'), dict) else {}
+    error = sync.get('error') if isinstance(sync.get('error'), dict) else None
+    return {
+        'state': 'available' if connection.get('state') == 'CONNECTED' else state,
+        'connection': state,
+        'plan': {'name': _text(plan.get('name'), 60, ' _.+-'), 'source': _text(plan.get('source'), 40, '_.-') or 'unavailable'},
+        'active_provider': _text(connection.get('active_provider'), 80, ' ._+-'),
+        'active_model': _text(connection.get('active_model'), 120, ' ._+-:/'),
+        'balance': balance, 'usage': usage, 'top_models': groups,
+        'axx_recorded': {'estimate': True, 'ledger': ledger_clean,
+                         'note': 'Registrado por AXX; no es saldo ni factura oficial.'} if ledger_clean else None,
+        'external': {'available': False, 'usage_usd': None},
+        'sync': {'updated_at': _metric(sync.get('updated_at'), 10 ** 11),
+                 'stale': sync.get('stale') is True, 'cached': sync.get('cached') is True,
+                 'age_seconds': _metric(sync.get('age_seconds'), 10 ** 7),
+                 'error_code': _text(error.get('code'), 60, '_.-') if error else None},
+        'profile_count': _number(connection.get('profile_count', len(connection.get('profiles') or [])), 0, 64) or 0,
+    }
+
+
+def project_spaces(raw):
+    if not isinstance(raw, dict) or not isinstance(raw.get('spaces'), list):
+        return {'state': 'unavailable', 'spaces': [], 'counts': {'total': 0, 'ready': 0, 'paused': 0, 'archived': 0}}
+    spaces = []
+    for row in raw['spaces'][:64]:
+        if not isinstance(row, dict):
+            continue
+        space_id = _text(row.get('space_id'), 64, '0123456789abcdef')
+        name = _text(row.get('display_name'), 80, ' ._+-:/()[]·')
+        if not space_id or not name:
+            continue
+        space_type = _text(row.get('space_type'), 16, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_') or 'LIGHT'
+        lifecycle = _text(row.get('lifecycle_state'), 16, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_') or 'READY'
+        active = row.get('active_missions') if isinstance(row.get('active_missions'), list) else []
+        active_ids = [text for text in (_text(item, 160, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-:.') for item in active[:8]) if text]
+        spaces.append({'space_id': space_id, 'display_name': name, 'space_type': space_type,
+                       'type_label': SPACE_TYPES.get(space_type, 'Espacio'),
+                       'lifecycle_state': lifecycle, 'state_label': SPACE_STATES.get(lifecycle, lifecycle),
+                       'owner_act_id': _text(row.get('owner_act_id'), 32, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_-'),
+                       'revision': _number(row.get('revision'), 0, 10 ** 9) or 0,
+                       'last_activity': _metric(row.get('last_activity'), 10 ** 11),
+                       'active_missions': len(active[:32]), 'active_mission_ids': active_ids})
+    counts = {'total': len(spaces),
+              'ready': sum(1 for s in spaces if s['lifecycle_state'] == 'READY'),
+              'paused': sum(1 for s in spaces if s['lifecycle_state'] in ('PAUSED', 'SUSPENDED')),
+              'archived': sum(1 for s in spaces if s['lifecycle_state'] == 'ARCHIVED'),
+              'active_missions': sum(s['active_missions'] for s in spaces)}
+    return {'state': 'available', 'spaces': spaces, 'counts': counts}
+
+
+def project_acts(profiles_raw, governor_raw, spaces_raw):
+    profiles = profiles_raw.get('profiles') if isinstance(profiles_raw, dict) else None
+    if not isinstance(profiles, list):
+        return {'state': 'unavailable', 'acts': []}
+    governor = governor_raw if isinstance(governor_raw, dict) else {}
+    active_by_act = governor.get('active_by_act') if isinstance(governor.get('active_by_act'), dict) else {}
+    owner_spaces = {}
+    if isinstance(spaces_raw, dict) and isinstance(spaces_raw.get('spaces'), list):
+        for row in spaces_raw['spaces']:
+            if isinstance(row, dict) and isinstance(row.get('owner_act_id'), str):
+                owner_spaces[row['owner_act_id']] = owner_spaces.get(row['owner_act_id'], 0) + 1
+    acts = []
+    for profile in profiles[:48]:
+        if not isinstance(profile, dict):
+            continue
+        name = _text(profile.get('name'), 60, ' ._+-:/()[]')
+        act_id = _text(profile.get('agent_id'), 80, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-')
+        if not name or not act_id:
+            continue
+        intelligence = profile.get('intelligence') if isinstance(profile.get('intelligence'), dict) else {}
+        active = active_by_act.get(act_id)
+        if active is None:
+            active = active_by_act.get('syndicate-' + act_id.casefold(), 0)
+        acts.append({'act_id': act_id, 'name': name,
+                     'role': _text(profile.get('role'), 60, ' ._+-:/()[]'),
+                     'enabled': profile.get('enabled') is True,
+                     'revision': _number(profile.get('revision'), 0, 10 ** 9) or 0,
+                     'model': _text(intelligence.get('model_id'), 120, ' ._+-:/'),
+                     'provider': _text(intelligence.get('provider_profile_ref'), 80, ' ._+-'),
+                     'active_jobs': _number(active, 0, 1000) or 0,
+                     'owned_spaces': owner_spaces.get(act_id, 0)})
+    return {'state': 'available', 'acts': acts, 'total': len(acts),
+            'enabled': sum(1 for a in acts if a['enabled']),
+            'active_jobs': sum(a['active_jobs'] for a in acts),
+            'governor_profile': _text(governor.get('profile'), 40, '_.-')}
+
+
+def project_assistance(raw):
+    if not isinstance(raw, dict):
+        return {'state': 'unavailable', 'mode': 'conversation', 'active': False,
+                'live_context': False, 'computer_use': False, 'paused': False}
+    active = raw.get('active') is True
+    paused = raw.get('paused') is True
+    live = raw.get('live_context') if isinstance(raw.get('live_context'), dict) else {}
+    computer = raw.get('computer_use') if isinstance(raw.get('computer_use'), dict) else {}
+    return {'state': 'paused' if active and paused else 'active' if active else 'inactive',
+            'mode': _text(raw.get('mode'), 24, 'abcdefghijklmnopqrstuvwxyz_') or 'conversation',
+            'mode_label': _text(raw.get('mode_label'), 40, ' ._+-'),
+            'active': active, 'paused': paused,
+            'live_context': bool(active and not paused and live.get('active') is True),
+            'computer_use': bool(active and not paused and computer.get('active') is True),
+            'expires_in': _number(raw.get('expires_in'), 0, 86400)}
+
+
 def catalog():
     """Widget types this PC can feed. New types are added here without touching old clients."""
     items = [{'id': 'agent:' + p, 'kind': 'agent', 'provider': p, 'title': PROVIDER_STYLE[p]['name'],
               'color': PROVIDER_STYLE[p]['color']} for p in PROVIDERS]
-    return items + [{'id': 'agents', 'kind': 'agents', 'title': 'Mis agentes'},
-                    {'id': 'music', 'kind': 'music', 'title': 'Música'},
-                    {'id': 'telegram', 'kind': 'telegram', 'title': 'Telegram'},
-                    {'id': 'approvals', 'kind': 'approvals', 'title': 'Aprobaciones'},
-                    {'id': 'pc', 'kind': 'pc', 'title': 'Mi PC'}]
+    items += [{'id': 'agents', 'kind': 'agents', 'title': 'Mis agentes'},
+              {'id': 'music', 'kind': 'music', 'title': 'Música'},
+              {'id': 'telegram', 'kind': 'telegram', 'title': 'Telegram'},
+              {'id': 'approvals', 'kind': 'approvals', 'title': 'Aprobaciones'},
+              {'id': 'pc', 'kind': 'pc', 'title': 'Mi PC'}]
+    items += [{'id': kind, 'kind': kind, 'title': meta['title'], 'color': meta['color']}
+              for kind, meta in WIDGET_META.items()]
+    return items
 
 
 class WidgetBoard:
@@ -306,9 +480,25 @@ class WidgetBoard:
                     if refresh:
                         self._refreshed_at = now
                     status_raw = self._query('/axx-api/status')
+                    ollama_raw = self._query('/axx-api/ollama/center' + ('?refresh=1' if refresh else ''))
+                    spaces_raw = self._query('/axx-api/workspaces/v1/spaces')
+                    profiles_raw = self._query('/axx-api/agents/v1/profiles')
+                    governor_raw = self._query('/axx-api/agents/v1/governor/status')
+                    conversations = self._query('/axx-api/chat/conversations')
+                    items = conversations.get('conversations') if isinstance(conversations, dict) else conversations
+                    permission_raw = {}
+                    if isinstance(items, list) and items:
+                        latest = max((c for c in items if isinstance(c, dict) and isinstance(c.get('id'), str)),
+                                     key=lambda c: float(c.get('updated') or 0), default=None)
+                        if latest:
+                            permission_raw = self._query('/axx-api/permission/status?conversation_id=' + quote(latest['id'])) or {}
                     self._cached = {'agents': self._agents(refresh),
                                     'omnis': project_omnis(status_raw),
                                     'provider_usage': project_provider_usage(status_raw),
+                                    'ollama': project_ollama(ollama_raw),
+                                    'spaces': project_spaces(spaces_raw),
+                                    'acts': project_acts(profiles_raw, governor_raw, spaces_raw),
+                                    'assistance': project_assistance(permission_raw),
                                     'telegram': project_telegram(self._query('/axx-api/telegram/desktop/status'), self._query('/axx-api/telegram/status'))}
                     self._cached_at = now
             cached = self._cached

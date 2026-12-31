@@ -1,4 +1,5 @@
 """Local capability registry for user-visible Axx features."""
+import sys
 from pathlib import Path
 
 
@@ -27,7 +28,8 @@ def readiness(feature_id, magic_pen, root):
     requirements = [{'id': key, 'label': label, 'status': state, 'evidence': evidence, 'action': action}
                     for key, label, state, evidence, action in manifest['requirements']]
     renderer = Path(root) / '1.AXX' / 'scripts' / 'three.module.min.js'
-    if not renderer.is_file():
+    # A packaged build embeds the renderer (and Three.js) in the desktop executable, so there is no file to find.
+    if not getattr(sys, 'frozen', False) and not renderer.is_file():
         next(item for item in requirements if item['id'] == 'local_renderer').update(status='setup_required', evidence='No se encontró el módulo Three.js local.',
                                 action={'type': 'install_desktop_bundle'})
     provider_rows = []

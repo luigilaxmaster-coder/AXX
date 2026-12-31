@@ -15,14 +15,19 @@
     "mobile/js/display.js": "92164b6865dd0fcf0649d54e1e4f028f575276375c8ba3a39fe4ae9bc03f8abc",
     "mobile/js/avatar-renderer.js": "1ca600123fc70740535679dfcb02664ad8fc48012e313dcf0e60271c98c64d46",
     "mobile/android/app/src/main/res/values/styles.xml": "510791b095e832d9da1e96cbf10eaac56a663ef8d12dacb9d849c34325ae2a34",
-    "1.AXX/scripts/chat-workspace.css": "68478a9e2f976d285af50489ab74c20b1b1e6a272da416ae98f7bb30640f3daa",
+    "1.AXX/scripts/chat-workspace.css": "8df6d8a56779c480ae58ba0b210b4ef0d4a24fd390eec0828a73b2ff9dad80f2",
     "1.AXX/scripts/interface-theme.css": "2c9c174bc5a015937ddeed66f5f5e1ff806b7e97d8e646d6080bc22604c3dbc1",
     "1.AXX/scripts/transfer.css": "d256ae41b6b54db420b2927a760ed976623f9f60a4acb5115f2ee2a43f96335c"
   },
   "fluid_expressive_review": {
     "date": "2026-12-12",
     "authorization": "Owner-authorized Fluid Expressive visual changes and D-1 option A",
-    "scope": ["chat-workspace.css", "interface-theme.css", "live-client.css", "remote-control.css"],
+    "scope": [
+      "chat-workspace.css",
+      "interface-theme.css",
+      "live-client.css",
+      "remote-control.css"
+    ],
     "review_commit": "c2d4ae0",
     "evidence": "docs/design-system/baseline-review.md"
   },
@@ -50,5 +55,15 @@
     "change": "Ease PC camera correction by shortest angular path while preserving ongoing rotation, direct input and reduced motion; preserve Desktop 0.22.29 hidden-canvas semantics in GPU adapter",
     "regression_test": "mobile.tests.test_personalization.PersonalizationTests.test_snapshot_camera_correction_is_smooth_wrapped_and_respects_direct_input",
     "evidence": "docs/mobile/FLUENCY-AND-PATHS-20261029.md"
+  },
+  "unity_034_refinement_review": {
+    "date": "2026-12-17",
+    "authorization": "Owner explicitly requested PROFESSIONAL PRODUCT REFINEMENT: visual correction of all surfaces while strictly preserving AXX identity",
+    "scope": [
+      "chat-workspace.css"
+    ],
+    "previous_sha256": "68478a9e2f976d285af50489ab74c20b1b1e6a272da416ae98f7bb30640f3daa",
+    "review_commit": "363627f6",
+    "evidence": "docs/design-system/UNITY-034-REFINEMENT-REVIEW.md"
   }
 }

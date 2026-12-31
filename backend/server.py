@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import copy
 from contextlib import contextmanager
+import faulthandler
 import base64
 import datetime as dt
 import hashlib
@@ -21,19 +22,41 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
+from typing import Any
 import urllib.parse
 import uuid
 
 root_dir = Path(__file__).resolve().parent.parent
 if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
-if __name__ == '__main__' and sys.argv[1:2] == ['--sandbox-python']:
-    from backend.agents.code_sandbox import sandbox_worker_main
-    raise SystemExit(sandbox_worker_main(sys.argv[2:]))
-from backend.inference.router import parse_strict_json
-from backend.inference.ollama_stream import OllamaStreamService, OllamaStreamError
+if __name__ == '__main__':
+    # Helper processes start here, before the server's own imports: every model answer starts one, and loading everything first cost over four seconds each time.
+    _helper = sys.argv[1] if len(sys.argv) > 1 else ''
+    if _helper == '--sandbox-python':
+        from backend.agents.code_sandbox import sandbox_worker_main
+        raise SystemExit(sandbox_worker_main(sys.argv[2:]))
+    if _helper == '--router-worker':
+        from backend.inference.adapter import worker_main
+        raise SystemExit(worker_main(sys.argv[3] if sys.argv[2:3] == ['--state'] else 'state.db'))
+    if _helper == '--transcribe-worker':
+        from backend.speech.offline_asr import worker_server_main
+        raise SystemExit(worker_server_main())
+    if _helper == '--mcp-client-worker':
+        from backend.mcp_host.worker import main as mcp_client_main
+        raise SystemExit(mcp_client_main())
+    if _helper == '--artifact-worker':
+        from backend.actions.artifact_verification import worker_main as artifact_worker_main
+        raise SystemExit(artifact_worker_main())
+    if _helper == '--office-worker':
+        from backend.actions.office_workflows import worker_main as office_worker_main
+        raise SystemExit(office_worker_main())
+    if _helper == '--cad-worker':
+        from backend.spatial.cad_contracts import worker_main as cad_worker_main
+        raise SystemExit(cad_worker_main())
+from backend.inference.router import RequestError, parse_strict_json
 from backend.prompts import public_compose
-from backend.inference.adapter import InferenceAdapter, worker_main
+from backend.inference.adapter import InferenceAdapter, legacy_local_provider
 from backend.inference import provider_settings
 from backend import ollama_models, model_ranking
 from backend.inference.freellmapi import FreeLLMAPIService
@@ -42,7 +65,7 @@ from backend.inference.keyless import KeylessSetup
 from backend.actions.executor import ActionExecutor, ActionExecutionError
 from backend.actions.tools import list_tools
 from backend.chat_store import ChatStore
-from backend.commands import CommandService, ApprovalRequired, parse_command_json, ADAPTERS
+from backend.commands import CommandService, ApprovalRequired, parse_command_json, ADAPTERS, always_confirm
 from backend.action_learning import ActionLearning
 from backend.capability_workshop import CapabilityWorkshop
 from backend.demonstration import DemonstrationService, planning_reference
@@ -50,12 +73,13 @@ from backend.memory.procedural_memory import ProceduralMemory
 from backend.memory.ai_memory_adapter import AiMemoryAdapter
 from backend.sync.identity_sync import IdentityStore
 from backend.speech.windows_tts import WindowsSpeechService, SpeechError
-from backend.speech.offline_asr import OfflineTranscriptionService, worker_server_main as transcribe_worker_main
+from backend.speech.offline_asr import OfflineTranscriptionService
 from backend.auth.chatgpt_auth import ChatGPTAuthManager
 from backend.inference.chatgpt_adapter import ChatGPTSubscriptionAdapter
 from backend.auth.callback_page import get_callback_html
 from backend.connect.http_api import ConnectHTTP, publish_endpoint, remove_endpoint
 from backend.connect import chat_tools
+from backend import simplicity
 from backend.mcp_host.http_api import McpHTTP
 from backend.connect.service import ConnectService
 from backend.connect.provider import CodexProvider, ProviderError
@@ -75,27 +99,72 @@ from backend.evolution_flags import StaleFlagRevisionError
 from backend.memory import task_memory
 from backend import session_memory
 from backend.media_lyrics import service as lyrics_service
+from backend.live.http_api import get as live_http_get, post as live_http_post, socket as live_http_socket
+from backend.live.service import LiveService
+from backend.live.runtime_adapter import LiveActionRuntime
+from backend.live.unified import make_adapter_reasoner
 
 LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
 
 
-def local_realtime_models(config, inference_status, ollama_streams=None):
+def _live_permission_context(server, chats, computer_use, adapter, conversation_id):
+    """Wire LIVE controls to the same authorities as /permission/pause/resume."""
+    runtime = getattr(server, 'evolution_runtime', None)
+    if runtime is None or getattr(runtime, 'permissions', None) is None:
+        raise ValueError('Broker de permisos no disponible')
+    chat = chats.get(conversation_id) if chats is not None else None
+    if chats is not None and not chat:
+        raise ValueError('La conversación no existe.')
+    return {'computer_use': computer_use or getattr(runtime, 'computer_use', None),
+            'sentinel': getattr(runtime, 'sentinel', None),
+            'connect_id': chat.get('connect_id') if chat else None,
+            'config': adapter.config if adapter is not None else {}}
+
+
+def _live_revoke_host_input(server):
+    runtime = getattr(server, 'evolution_runtime', None)
+    guardian = getattr(runtime, 'focus_guard', None)
+    if guardian is None:
+        raise ValueError('Attention Guardian no disponible')
+    return guardian.trigger_emergency_hotkey_revocation()
+
+
+def _local_act_event(outcome: dict[str, Any] | None) -> tuple[str, str]:
+    """Describe the command effect independently of successful chat delivery."""
+    if outcome is None:
+        return 'run.unknown', 'unresolved'
+    if outcome.get('needs_permission'):
+        return 'approval.requested', 'awaiting_permission'
+    receipt = outcome.get('receipt')
+    if not isinstance(receipt, dict):
+        return ('run.failed', 'failed') if outcome.get('error') else ('run.unknown', 'missing_receipt')
+    state = receipt.get('state')
+    if state == 'cancelled':
+        return 'run.cancelled', state
+    if state in ('blocked', 'expired', 'failed'):
+        return 'run.failed', state
+    if state in ('awaiting_approval', 'awaiting_permission'):
+        return 'approval.requested', state
+    if state != 'succeeded' or receipt.get('postconditions_passed') is not True or receipt.get('error'):
+        return 'run.unknown', 'unverified'
+    if outcome.get('command_id') in ('axx.desktop.installed_app', 'axx.desktop.open_app'):
+        evidence = receipt.get('evidence') or {}
+        if not isinstance(evidence, dict) or evidence.get('ready_for_action') is not True:
+            return 'run.unknown', 'unverified_window'
+    return 'run.completed', state
+
+
+def local_realtime_models(config, inference_status):
     """Advertise direct Ollama streaming only for the exact loopback endpoint we call."""
     configured = {provider.get('model') for provider in config.get('providers', [])
                   if isinstance(provider, dict) and provider.get('name') == 'ollama-local'
                   and provider.get('enabled') is True
                   and provider.get('protocol', 'openai') == 'openai'
                   and str(provider.get('base_url', '')).rstrip('/') == 'http://127.0.0.1:11434/v1'}
-    ready = [provider['model'] for provider in inference_status.get('providers', [])
-             if provider.get('name') == 'ollama-local' and provider.get('state') == 'ready_locally'
-             and provider.get('model') in configured]
-    if configured and ollama_streams is not None:
-        installed = ollama_streams.list_local_models()
-        for name in sorted(installed):
-            if name not in ready:
-                ready.append(name)
-    return ready
+    return [provider['model'] for provider in inference_status.get('providers', [])
+            if provider.get('name') == 'ollama-local' and provider.get('state') == 'ready_locally'
+            and provider.get('model') in configured]
 
 SCOPED_ROUTES = {
     ('telegram', 'GET'): {'/axx-api/status', '/axx-api/telegram/status', '/axx-api/telegram/commands',
@@ -113,10 +182,21 @@ SCOPED_ROUTES = {
 }
 
 
+def watch_stalls(stream, limit=2.0):
+    """One call that holds the interpreter silences every route at once and leaves no trace: name it in the log.
+
+    The timer is a C thread, so it writes every stack (function names only) while Python itself cannot run."""
+    def beat():
+        while True:
+            faulthandler.dump_traceback_later(limit, file=stream)
+            time.sleep(limit / 4)
+    threading.Thread(target=beat, daemon=True, name='axx-stall-watch').start()
+
+
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = False
-    request_queue_size = 16
+    request_queue_size = 128  # Windows refuses whoever does not fit; a short stall must be a wait, not an error
 
     def __init__(self, *args, **kwargs):
         self.serving = threading.Event()
@@ -163,7 +243,7 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
         return True
 
 class AxxBridgeHandler(BaseHTTPRequestHandler):
-    adapter = executor = memory = identity = speech = transcription = ollama_streams = None
+    adapter = executor = memory = identity = speech = transcription = None
     chats = None
     commands = None
     computer_use = None
@@ -181,6 +261,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
     telegram_desktop = telegram_pairing = None
     chatgpt_auth = chatgpt_adapter = None
     connect = provider = None
+    live = None
     frontend_path = root_dir / '1.AXX' / 'Axx.html'
 
     @contextmanager
@@ -388,9 +469,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
 
+        if path == '/axx-api/live/socket':
+            live_http_socket(self)
+            return
         if not self._authorized():
             return
         try:
+            if live_http_get(self, path):
+                return
             if path == '/axx-api/anticipation/status':
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
                 if set(query) - {'task_id'} or any(len(values) != 1 for values in query.values()):
@@ -439,8 +525,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 return
             if path == '/axx-api/status':
                 inference_status = self.adapter.get_status()
-                inference_status['realtime_local_models'] = local_realtime_models(
-                    self.adapter.config, inference_status, self.ollama_streams)
+                inference_status['realtime_local_models'] = local_realtime_models(self.adapter.config, inference_status)
+                inference_status['owner_model'] = self._owner_model()
                 self._send_json(200, {'ready': True, 'instance_id': self.server.instance_id,
                     'pid': os.getpid(), 'provider': 'Axx Hardened Inference Router',
                     'native': self.server.host_owned, 'desktop': {'available': os.name == 'nt' and self.server.host_owned,
@@ -465,7 +551,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self.chatgpt_auth.clear_auth()
                 self._send_json(200, {'ok': True, 'message': 'Desconectado'})
             elif path == '/axx-api/models':
-                models = list(dict.fromkeys(p['model'] for p in self.adapter.get_status().get('providers', [])))
+                models = [p['model'] for p in self.adapter.get_status().get('providers', [])]
+                models = list(dict.fromkeys(models + [m['model'] for m in [self._owner_model()] if m]))
                 if self.chatgpt_auth and self.chatgpt_auth.is_authenticated():
                     models = list(dict.fromkeys(self.chatgpt_auth.get_status().get('models', []) + models))
                 self._send_json(200, {'models': models, 'chatgpt_active': bool(self.chatgpt_auth and self.chatgpt_auth.is_authenticated())})
@@ -485,16 +572,168 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         self.magic_pen.caps.declare(saved['name'], model['name'], 'vision', 'Declarada por Ollama (/api/show).')
                     model['aptitude'] = self.magic_pen.caps.summary(saved['name'], model['name']) if saved and self.magic_pen else None
                 self._send_json(200, result)
+            elif path == '/axx-api/ollama/center':
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                if set(query) - {'refresh'} or any(len(v) > 1 for v in query.values()):
+                    raise ValueError('Consulta del centro de Ollama inválida.')
+                refresh = (query.get('refresh') or ['0'])[0] in ('1', 'true')
+                from backend.ollama_cloud import shared_center
+                center = getattr(self.server, 'ollama_cloud', None)
+                if center is None:
+                    center = shared_center(getattr(self, 'config_path', None), self.adapter,
+                                           spend_budget=getattr(self.magic_pen, 'budget', None))
+                    self.server.ollama_cloud = center
+                else:
+                    center.bind(adapter=self.adapter, spend_budget=getattr(self.magic_pen, 'budget', None))
+                owned = self._owner_model() or {}
+                self._send_json(200, center.snapshot(refresh=refresh, active_provider=owned.get('provider'), active_model=owned.get('model')))
+            elif path == '/axx-api/intelligence/profile':
+                runtime = self._simplicity_runtime()
+                config = self.adapter.config if self.adapter is not None else {'providers': []}
+                if runtime is not None and getattr(runtime, 'intelligence_profile', None) is not None:
+                    data = runtime.intelligence_profile.public(config)
+                else:
+                    from backend.inference.intelligence_profile import DEFAULT_PROFILE, PREFERENCE_LABELS
+                    data = {'profile': dict(DEFAULT_PROFILE), 'preference': 'balanced',
+                            'preference_label': PREFERENCE_LABELS['balanced'], 'primary_provider': '',
+                            'primary_model': '', 'allowed_providers': [], 'budget_mode': 'authorized',
+                            'onboarding_completed': False, 'effective_primary': {'provider_name': None, 'model': None,
+                            'reason': 'NO_AUTHORIZED_PROVIDER'}, 'connected': False, 'connections': [],
+                            'preferences': [{'id': k, 'label': v} for k, v in PREFERENCE_LABELS.items()],
+                            'budget_modes': [{'id': 'free_only', 'label': 'Solo rutas gratuitas o locales'},
+                                             {'id': 'authorized', 'label': 'También conexiones con cuota ya autorizadas'}]}
+                self._send_json(200, data)
+            elif path == '/axx-api/intelligence/overview':
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                if set(query) - {'conversation_id'} or any(len(v) > 1 for v in query.values()):
+                    raise ValueError('Consulta de estado global inválida.')
+                cid = query.get('conversation_id', [''])[0]
+                runtime = self._simplicity_runtime()
+                config = self.adapter.config if self.adapter is not None else {'providers': []}
+                profile_data = runtime.intelligence_profile.public(config) if runtime is not None else {
+                    'profile': {}, 'connected': False, 'connections': [], 'effective_primary': {}}
+                permissions = {'mode': 'conversation', 'mode_label': 'Conversación', 'active': False,
+                               'capabilities': ['conversación', 'generación de contenido'], 'stop_available': False,
+                               'scope': {}, 'destination': {}, 'pending_intent': None}
+                chat = None
+                if runtime is not None and getattr(runtime, 'permissions', None) is not None:
+                    if cid:
+                        try:
+                            chat = self.chats.get(cid) if self.chats else None
+                        except Exception:
+                            chat = None
+                    permissions = runtime.permissions.status(
+                        cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                        sentinel=getattr(runtime, 'sentinel', None),
+                        connect_id=chat.get('connect_id') if chat else None, config=config)
+                acts_summary = {'total': 0, 'enabled': 0, 'inherited': 0, 'overrides': 0, 'items': []}
+                if runtime is not None:
+                    for p in runtime.registry.list_profiles(include_disabled=True):
+                        if not str(p.get('agent_id', '')).startswith('syndicate-'):
+                            continue
+                        acts_summary['total'] += 1
+                        intel = p.get('intelligence') or {}
+                        if p.get('enabled') and not p.get('draining'):
+                            acts_summary['enabled'] += 1
+                        if intel.get('inherit_global') is False:
+                            acts_summary['overrides'] += 1
+                        else:
+                            acts_summary['inherited'] += 1
+                        acts_summary['items'].append({
+                            'agent_id': p['agent_id'], 'name': p.get('name'),
+                            'enabled': bool(p.get('enabled') and not p.get('draining')),
+                            'model': intel.get('model_id'), 'inherit_global': intel.get('inherit_global') is not False})
+                connected = bool(profile_data.get('connected'))
+                onboarding_needed = (not profile_data.get('profile', {}).get('onboarding_completed')) or not connected
+                diagnostics = []
+                if not connected:
+                    reasons = [c for c in profile_data.get('connections', []) if c.get('issue')]
+                    diagnostics.append({'code': 'NO_PROVIDER_AVAILABLE',
+                                        'message': 'Conecta o reconecta un proveedor para activar la inteligencia.',
+                                        'connections': reasons[:8]})
+                status_text = {
+                    'intelligence': 'Conectada' if connected else 'Sin proveedor listo',
+                    'assistance': permissions.get('mode_label'),
+                    'acts_ready': f"{acts_summary['enabled']}/{acts_summary['total']}" if acts_summary['total'] else '0/0',
+                }
+                self._send_json(200, {
+                    'profile': profile_data,
+                    'permissions': permissions,
+                    'acts': acts_summary,
+                    'global_status': status_text,
+                    'connected': connected,
+                    'onboarding_needed': onboarding_needed,
+                    'diagnostics': diagnostics,
+                    'primary_action': (None if connected else 'Reconectar proveedor'),
+                    'provider_destination': profile_data.get('effective_primary', {}),
+                })
+            elif path == '/axx-api/permission/status':
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                if set(query) != {'conversation_id'} or len(query['conversation_id']) != 1:
+                    raise ValueError('Indica conversation_id para consultar el permiso.')
+                cid = query['conversation_id'][0]
+                runtime = self._simplicity_runtime()
+                if runtime is None or getattr(runtime, 'permissions', None) is None:
+                    self._send_json(200, {'conversation_id': cid, 'mode': 'conversation',
+                                          'mode_label': 'Conversación', 'active': False,
+                                          'capabilities': ['conversación', 'generación de contenido'],
+                                          'stop_available': False})
+                    return
+                chat = self.chats.get(cid) if self.chats else None
+                self._send_json(200, runtime.permissions.status(
+                    cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                    sentinel=getattr(runtime, 'sentinel', None),
+                    connect_id=chat.get('connect_id') if chat else None,
+                    config=(self.adapter.config if self.adapter is not None else {})))
+            elif path == '/axx-api/intelligence/ranking':
+                if urllib.parse.urlsplit(self.path).query:
+                    raise ValueError('El ranking de inteligencia no acepta parámetros.')
+                config = self.adapter.config if self.adapter is not None else {'providers': []}
+                capabilities = self.magic_pen.capabilities() if self.magic_pen else {}
+                status = self.adapter.get_status() if self.adapter is not None else {'providers': []}
+                ranking = model_ranking.intelligence_ranking(
+                    config, capabilities, provider_status=status,
+                    state_path=(getattr(self.adapter, 'state_path', None) if self.adapter is not None else None))
+                self._send_json(200, ranking)
             elif path == '/axx-api/model-ranking':
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
-                if set(query) - {'refresh'} or len(query.get('refresh', ['0'])) != 1 or query.get('refresh', ['0'])[0] not in ('0', '1') or not self.magic_pen or not self.adapter:
+                refresh_values = query.get('refresh', ['0'])
+                if (set(query) - {'refresh'} or len(refresh_values) != 1
+                        or str(refresh_values[0]).lower() not in ('0', '1', 'true', 'false')
+                        or not self.magic_pen or not self.adapter):
                     raise ValueError('Consulta de ranking de modelos inválida.')
+                refresh = str(refresh_values[0]).lower() in ('1', 'true')
                 local = next((p for p in self.adapter.config.get('providers', []) if p.get('kind') == 'ollama'), None)
-                ranking = model_ranking.gather(self.magic_pen.capabilities(), self.adapter.config, refresh=query.get('refresh', ['0'])[0] == '1',
-                                                          discover_fn=provider_settings.discover, ollama_fn=ollama_models.detect,
-                                                          ollama_url=local['base_url'] if local else ollama_models.DEFAULT_URL,
-                                                          cache_path=self.magic_pen.root / 'market-cache.json')
-                self._send_json(200, {**ranking, 'budget': self.magic_pen.budget.summary()})
+                try:
+                    capabilities = self.magic_pen.capabilities()
+                except Exception as exc:
+                    capabilities = {'vision': [], 'codex_vision': [], 'text_geometry': []}
+                    LOG.warning('Magic Pen capabilities unavailable for ranking: %s', type(exc).__name__)
+                try:
+                    ranking = model_ranking.gather(capabilities, self.adapter.config, refresh=refresh,
+                                                   discover_fn=provider_settings.discover, ollama_fn=ollama_models.detect,
+                                                   ollama_url=local['base_url'] if local else ollama_models.DEFAULT_URL,
+                                                   cache_path=self.magic_pen.root / 'market-cache.json')
+                except Exception as exc:
+                    # The ranking must stay inspectable even if a catalogue or
+                    # discovery source fails; degrade explicitly instead of 400.
+                    LOG.warning('Model ranking degraded: %s', type(exc).__name__)
+                    ranking = {'generated_at': int(__import__('time').time()), 'market_at': None,
+                               'refreshed': False, 'entries': [],
+                               'sources': [{'name': 'Ranking', 'state': 'unavailable',
+                                            'message': f'No se pudo consultar el catálogo ({type(exc).__name__}).'}],
+                               'note': 'Diagnóstico de ranking disponible; no se inventaron puntuaciones.'}
+                try:
+                    intelligence = model_ranking.intelligence_ranking(
+                        self.adapter.config, capabilities, provider_status=self.adapter.get_status(),
+                        state_path=getattr(self.adapter, 'state_path', None))
+                except Exception as exc:
+                    LOG.warning('Intelligence ranking unavailable: %s', type(exc).__name__)
+                    intelligence = {'schema_version': '2.0', 'categories': [], 'entries': [],
+                                    'error': {'code': 'RANKING_PARTIAL',
+                                              'message': 'El ranking por tarea no está disponible en este momento.'}}
+                self._send_json(200, {**ranking, 'intelligence': intelligence,
+                                      'budget': self.magic_pen.budget.summary()})
             elif path == '/axx-api/feature-readiness':
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
                 if set(query) != {'feature_id'} or len(query['feature_id']) != 1 or not self.magic_pen:
@@ -666,13 +905,37 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             self._speech_error(exc)
         except ValueError as exc:
             self._send_json(400, {'error': {'code': 'INVALID_REQUEST', 'message': str(exc)}})
+        except LookupError as exc:
+            if isinstance(exc, (KeyError, IndexError)):  # KeyError and IndexError are defects, not «no existe»
+                LOG.exception('GET endpoint failed')
+                self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local state operation failed'}})
+                return
+            self._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
         except Exception:
             LOG.exception('GET endpoint failed')
             self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local state operation failed'}})
 
+    def _owner_model(self):
+        """The connection and model the owner chose in Inteligencia, which may differ from the connection's saved model."""
+        try:
+            profile = getattr(getattr(self.server, 'evolution_runtime', None), 'intelligence_profile', None)
+            effective = (profile.public(self.adapter.config).get('effective_primary') if profile is not None else None) or {}
+        except Exception:
+            return None
+        return {'provider': effective.get('provider_name'), 'model': effective['model']} if effective.get('model') else None
+
     def _unsupported(self, message):
         self._send_json(501, {'connected': False, 'available': False,
                              'error': {'code': 'NOT_CONFIGURED', 'message': message}})
+
+    def _simplicity_runtime(self):
+        runtime = getattr(self.server, 'evolution_runtime', None)
+        if runtime is None:
+            try:
+                runtime = EvolutionHTTP(self).rt
+            except Exception:
+                runtime = None
+        return runtime
 
     def _memory_status(self):
         return self.memory.ai_memory.status() if self.memory and self.memory.ai_memory else {'backend': 'sqlite', 'available': False, 'fallback': True}
@@ -737,6 +1000,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     raise ValueError('Connect móvil solo admite personalizar el avatar')
             if path == '/axx-api/media/lyrics':
                 self._send_json(200, lyrics_service.lookup(body))
+                return
+            if live_http_post(self, path, body):
                 return
             if path.startswith('/axx-api/anticipation/'):
                 if not self.anticipation:
@@ -886,8 +1151,16 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if set(body) - {'model', 'stream', 'axx_task', 'messages', 'temperature', 'max_tokens', 'tools',
                                 'request_id', 'conversation_id', 'deadline_ms', 'sensitivity',
                                 'provider', 'allow_fallback', 'mode', 'provider_name', 'selection_mode', 'memory_scope', 'memory_context_id', 'axx_tools',
-                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override'}:
+                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override', 'legacy_local', 'partials'}:
                     raise ValueError('Unsupported chat fields')
+                if 'legacy_local' in body:
+                    if (self.request_channel != 'desktop' or not isinstance(body['legacy_local'], dict)
+                            or body.get('provider') != body['legacy_local'].get('kind')
+                            or body.get('selection_mode', 'manual') != 'manual'
+                            or body.get('allow_fallback') is not False or body.get('provider_name')
+                            or any(body.get(k) for k in ('act_id', 'tools', 'axx_tools', 'live_context', 'tier_override'))):
+                        raise ValueError('Legacy local chat requires an explicit desktop manual connection without fallback')
+                    legacy_local_provider(body['legacy_local'], body.get('model'), self.adapter.config)
                 if 'mobile_device_id' in body and self.request_channel != 'mobile':
                     raise ValueError('Unsupported chat fields')
 
@@ -901,24 +1174,152 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
 
                 envelope = {'provider_name': body.get('provider_name', ''), 'model': body.get('model', ''), 'task': body.get('axx_task', 'chat'), 'messages': body.get('messages', []),
                     'generation': {key: body[key] for key in ('temperature', 'max_tokens', 'tools') if key in body}}
-                for key in ('request_id', 'conversation_id', 'deadline_ms', 'sensitivity', 'selection_mode'):
+                for key in ('request_id', 'conversation_id', 'deadline_ms', 'sensitivity', 'selection_mode', 'partials'):
                     if key in body:
                         envelope[key] = body[key]
                 tier_choice = None
                 act = acts = None
                 act_exec_id = None
+                runtime = getattr(self.server, 'evolution_runtime', None)
+                active_profile = getattr(runtime, 'intelligence_profile', None)
+                provider_candidates: list[dict[str, str]] = []
+                active_provider_candidate: dict[str, str] | None = None
+                act_requested = None
                 if 'act_id' in body:
-                    # The Act's own provider/model replaces the client's choice; no fallback to another route.
+                    # The Act's own model is resolved over the existing router;
+                    # authorized alternatives may take over only when declared.
                     evolution = EvolutionHTTP(self).rt
+                    runtime = evolution
+                    active_profile = getattr(evolution, 'intelligence_profile', None)
                     evolution.flags.require_enabled_for_new_dispatch('agent_profiles_v1')
                     acts = evolution.acts
-                    act = acts.resolve(body['act_id'], transport='router', expected_revision=body.get('act_revision'))
+                    act = acts.resolve(body['act_id'], transport='router', expected_revision=body.get('act_revision'),
+                                       config=(self.adapter.config if self.adapter is not None else None),
+                                       intelligence_profile=active_profile)
+                    act_requested = {'requested_provider': act['provider_name'], 'requested_model': act['model']}
                     act_exec_id = str(body.get('request_id') or uuid.uuid4().hex)
-                    acts.begin_execution(act['act_id'], act_exec_id)
-                    acts.apply_to_router(envelope, act)
+                    acts.begin_execution(act['act_id'], act_exec_id, wait=5,  # He spoke again: the sentence he replaced is still letting go.
+                                         cancelled=lambda: act_exec_id in self.adapter.cancelled_early)
+                    config = self.adapter.config if self.adapter is not None else {}
+                    wants_tools = body.get('axx_tools') is True
+                    if act['selection_mode'] == 'manual':
+                        def _provider_usable(name, model):
+                            entry = next((p for p in config.get('providers', []) if isinstance(p, dict)
+                                          and p.get('name') == name), None)
+                            if not entry or entry.get('enabled') is not True or entry.get('candidate_only') is True:
+                                return False
+                            if entry.get('kind') != 'ollama_cloud':
+                                declared = {str(entry.get('model') or '')} | {str(m) for m in (entry.get('fallback_models') or [])}
+                                if str(model or '') not in declared:
+                                    return False
+                            if wants_tools and 'tools' not in (entry.get('capabilities') or []):
+                                return False
+                            return True
+                        raw_candidates = [{'provider_name': act['provider_name'], 'model': act['model']}, *act.get('fallback_candidates', [])]
+                        if active_profile is not None and config:
+                            from backend.inference.router import without_local_models
+                            fresh = active_profile.candidates(
+                                without_local_models(config), task=envelope.get('task', 'chat'), needs_tools=wants_tools,
+                                sensitive=body.get('sensitivity') == 'approved_sensitive',
+                                provider_name=act['provider_name'], model=act['model'])
+                            for item in fresh:
+                                if not any(c['provider_name'] == item['provider_name'] and c['model'] == item['model']
+                                           for c in raw_candidates):
+                                    raw_candidates.append(item)
+                        provider_candidates = [c for c in raw_candidates if _provider_usable(c['provider_name'], c['model'])][:4]
+                        if not provider_candidates:
+                            provider_candidates = [{'provider_name': act['provider_name'], 'model': act['model']}]
+                        active_provider_candidate = provider_candidates[0]
+                        act['fallback_candidates'] = [c for c in provider_candidates
+                                                      if not (c['provider_name'] == act['provider_name'] and c['model'] == act['model'])]
+                        acts.apply_to_router(envelope, {**act, 'provider_name': active_provider_candidate['provider_name'],
+                                                        'model': active_provider_candidate['model']})
+                    else:
+                        acts.apply_to_router(envelope, act)
                     acts.record(captured_memory['memory_context_id'] or body.get('conversation_id'), body.get('request_id'), act, 'run.started',
-                                {'requested_provider': act['provider_name'], 'requested_model': act['model'],
-                                 'selection_mode': act['selection_mode'], 'revision': act['revision']})
+                                {**act_requested, 'selection_mode': act['selection_mode'], 'revision': act['revision'],
+                                 'fallback': act.get('fallback'), 'active_candidate': active_provider_candidate})
+
+                    # Natural deterministic routine commands run without an LLM call,
+                    # even when tools/Live Context are active for this Act or chat.
+                    if (self.commands and runtime is not None and self.chats
+                            and body.get('axx_task', 'chat') == 'chat'):
+                        cid = captured_memory['task_id'] or body.get('conversation_id')
+                        text = simplicity.last_user_text(body.get('messages'))
+                        if cid and text:
+                            try:
+                                chat = self.chats.get(cid)
+                                resolved = simplicity.resolve_local(self.commands, text, 'text', cid)
+                            except Exception:
+                                chat, resolved = None, None
+                            if chat is not None and not chat.get('archived') and isinstance(resolved, dict):
+                                outcome = None
+                                if resolved.get('match') == 'info':
+                                    request_id = body.get('request_id') or uuid.uuid4().hex
+                                    outcome = {'command_id': resolved.get('command_id'),
+                                               'receipt': (resolved.get('extra') or {}).get('axx_tool_receipt')}
+                                    route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                             'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                             'attempt_budget_used': 0,
+                                             'source': resolved.get('source') or 'local_observation',
+                                             'natural_language': True, 'command_id': resolved.get('command_id')}
+                                    extra = dict(resolved.get('extra') or {})
+                                    if resolved.get('verification'):
+                                        extra['axx_observation_verification'] = resolved.get('verification')
+                                    content = resolved.get('content') or 'Listo.'
+                                elif resolved.get('match') == 'exact':
+                                    outcome = simplicity.execute_local_command(self.commands, runtime, conversation_id=cid,
+                                                                               chat=chat, resolved=resolved)
+                                    request_id = body.get('request_id') or uuid.uuid4().hex
+                                    route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                             'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                             'attempt_budget_used': 0, 'source': 'local_command',
+                                             'natural_language': True, 'command_id': outcome.get('command_id')}
+                                    extra = {
+                                        **(outcome.get('extra') or {}),
+                                        'axx_tool_receipt': outcome.get('receipt'),
+                                        'axx_permission_required': outcome.get('status') if outcome.get('needs_permission') else None,
+                                        'axx_pending_intent': {'command_id': outcome.get('command_id')} if outcome.get('needs_permission') else None,
+                                        'axx_target_window': resolved.get('target_window'),
+                                        'axx_pointing_annotation': resolved.get('overlay_annotation'),
+                                        'axx_pointing': resolved.get('pointing'),
+                                    }
+                                    content = outcome.get('content') or 'No pude confirmar el resultado de la acción.'
+                                else:
+                                    request_id = body.get('request_id') or uuid.uuid4().hex
+                                    route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                             'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                             'attempt_budget_used': 0, 'source': 'local_command', 'natural_language': True}
+                                    extra, content = {}, resolved.get('message') or 'Necesito un poco más de detalle para esa acción.'
+                                if acts is not None:
+                                    event_type, command_state = _local_act_event(outcome)
+                                    acts.record(captured_memory['memory_context_id'] or body.get('conversation_id'),
+                                                body.get('request_id'), act, event_type,
+                                                {**act_requested, 'served_provider': 'axx-reflex', 'served_model': 'deterministic',
+                                                 'model_verified': True, 'local_command': True, 'command_state': command_state,
+                                                 'command_id': outcome.get('command_id') if outcome else None})
+                                result = simplicity.chat_response(request_id, content, route=route, extra=extra)
+                                self._check_memory(captured_memory)
+                                act_receipt = None
+                                if body.get('stream') is True:
+                                    message = result['choices'][0]['message']
+                                    sse = {'delta': content, 'done': True,
+                                           'choices': [{'delta': message, 'finish_reason': 'stop'}]}
+                                    sse.update({k: v for k, v in extra.items() if v is not None})
+                                    payload = ('data: ' + json.dumps(sse, ensure_ascii=False) + '\n\ndata: [DONE]\n\n').encode('utf-8')
+                                    self.send_response(200)
+                                    self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                                    self.send_header('Content-Length', str(len(payload)))
+                                    self.send_header('Connection', 'close')
+                                    self.end_headers()
+                                    self.wfile.write(payload)
+                                    self.close_connection = True
+                                else:
+                                    self._send_json(200, result)
+                                if act is not None and acts is not None and act_exec_id is not None:
+                                    acts.end_execution(act['act_id'], act_exec_id, **acts.usage_from_result(
+                                        result, default_provider='axx-reflex', default_model='deterministic'))
+                                return
                 elif envelope.get('selection_mode') == 'tier':
                     evolution = getattr(self.server, 'evolution_runtime', None)
                     if evolution is None:
@@ -936,6 +1337,136 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         envelope['provider_name'] = tier_choice['provider_name']
                         envelope['model'] = tier_choice['model']
                         envelope['selection_mode'] = 'manual'
+                # Natural deterministic actions operate in normal desktop chat
+                # too (not only inside an Act): open/close/focus/window state,
+                # media keys, scroll, pointing and active-app identification
+                # without an inference call, even with tools/Live Context active.
+                if (act is None and self.commands and runtime is not None and self.chats
+                        and self.request_channel == 'desktop'
+                        and body.get('axx_task', 'chat') == 'chat'):
+                    local_cid = captured_memory['task_id'] or body.get('conversation_id')
+                    local_text = simplicity.last_user_text(body.get('messages'))
+                    if local_cid and local_text:
+                        try:
+                            local_chat = self.chats.get(local_cid)
+                            local_resolved = simplicity.resolve_local(self.commands, local_text, 'text', local_cid)
+                        except Exception:
+                            local_chat, local_resolved = None, None
+                        if local_chat is not None and not local_chat.get('archived') and isinstance(local_resolved, dict):
+                            request_id = body.get('request_id') or uuid.uuid4().hex
+                            route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                     'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                     'attempt_budget_used': 0, 'source': 'local_command',
+                                     'natural_language': True}
+                            if local_resolved.get('match') == 'info':
+                                route['source'] = local_resolved.get('source') or 'local_observation'
+                                route['command_id'] = local_resolved.get('command_id')
+                                extra = dict(local_resolved.get('extra') or {})
+                                if local_resolved.get('verification'):
+                                    extra['axx_observation_verification'] = local_resolved.get('verification')
+                                content = local_resolved.get('content') or 'Listo.'
+                            elif local_resolved.get('match') == 'exact':
+                                outcome = simplicity.execute_local_command(
+                                    self.commands, runtime, conversation_id=local_cid,
+                                    chat=local_chat, resolved=local_resolved)
+                                route['command_id'] = outcome.get('command_id')
+                                extra = {
+                                    **(outcome.get('extra') or {}),
+                                    'axx_tool_receipt': outcome.get('receipt'),
+                                    'axx_permission_required': outcome.get('status') if outcome.get('needs_permission') else None,
+                                    'axx_pending_intent': ({'command_id': outcome.get('command_id')}
+                                                           if outcome.get('needs_permission') else None),
+                                    'axx_target_window': local_resolved.get('target_window'),
+                                    'axx_pointing_annotation': local_resolved.get('overlay_annotation'),
+                                    'axx_pointing': local_resolved.get('pointing'),
+                                }
+                                content = outcome.get('content') or 'Listo.'
+                            else:
+                                extra = {}
+                                content = local_resolved.get('message') or 'Necesito un poco más de detalle para esa acción.'
+                            result = simplicity.chat_response(request_id, content, route=route, extra=extra)
+                            self._check_memory(captured_memory)
+                            if body.get('stream') is True:
+                                message = result['choices'][0]['message']
+                                sse = {'delta': content, 'done': True,
+                                       'choices': [{'delta': message, 'finish_reason': 'stop'}]}
+                                sse.update({k: v for k, v in extra.items() if v is not None})
+                                payload = ('data: ' + json.dumps(sse, ensure_ascii=False) + '\n\ndata: [DONE]\n\n').encode('utf-8')
+                                self.send_response(200)
+                                self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                                self.send_header('Content-Length', str(len(payload)))
+                                self.send_header('Connection', 'close')
+                                self.end_headers()
+                                self.wfile.write(payload)
+                                self.close_connection = True
+                            else:
+                                self._send_json(200, result)
+                            return
+                # Unified assistance: when Live Context is authorized for this
+                # conversation, select the relevant window automatically and
+                # attach fresh, bounded, untrusted observation context.
+                live_context_meta = None
+                if 'live_context' not in body and runtime is not None and self.adapter is not None and self.chats:
+                    live_cid = captured_memory['task_id'] or body.get('conversation_id')
+                    query_text = simplicity.last_user_text(envelope.get('messages', []))
+                    if live_cid and query_text and getattr(runtime, 'permissions', None) is not None:
+                        try:
+                            self.chats.get(live_cid)
+                            live_decision = runtime.permissions.ensure_live_context(
+                                live_cid, sentinel=getattr(runtime, 'sentinel', None),
+                                config=self.adapter.config,
+                                intelligence_profile=getattr(runtime, 'intelligence_profile', None),
+                                query_text=query_text)
+                        except Exception:
+                            live_decision = {'status': 'ERROR'}
+                        live_context_meta = {
+                            'status': live_decision.get('status'),
+                            'target': live_decision.get('target'),
+                            'reused': live_decision.get('reused'),
+                            'reason': live_decision.get('reason'),
+                        }
+                        if live_decision.get('status') == 'ACTIVE':
+                            body = {**body, 'live_context': {'grant_id': live_decision['grant']['grant_id']}}
+                            if (runtime.permissions.allows(live_cid, 'tools')
+                                    and body.get('axx_task', 'chat') == 'chat'
+                                    and self.connect and self.chats
+                                    and captured_memory.get('task_id') and captured_memory.get('memory_scope')
+                                    and 'axx_tools' not in body and 'tools' not in body):
+                                body = {**body, 'axx_tools': True}
+                        elif live_decision.get('status') == 'AMBIGUOUS' and act is None:
+                            candidates = live_decision.get('candidates') or []
+                            options = '; '.join(
+                                f"{c.get('title') or c.get('app') or 'ventana'} ({c.get('app') or c.get('pid')})"
+                                for c in candidates[:4])
+                            request_id = body.get('request_id') or uuid.uuid4().hex
+                            result = simplicity.chat_response(
+                                request_id,
+                                'Encontré varias ventanas posibles: ' + options +
+                                '. ¿Cuál quieres que observe? Indica la aplicación o el título exacto.',
+                                route={'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                       'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                       'attempt_budget_used': 0, 'source': 'auto_window_clarification',
+                                       'natural_language': True},
+                                extra={'axx_live_context': {'status': 'AMBIGUOUS', 'candidates': candidates}})
+                            self._check_memory(captured_memory)
+                            if body.get('stream') is True:
+                                content = result['choices'][0]['message']['content']
+                                sse = {'delta': content, 'done': True,
+                                       'choices': [{'delta': result['choices'][0]['message'], 'finish_reason': 'stop'}],
+                                       'axx_live_context': result['axx_live_context']}
+                                payload = ('data: ' + json.dumps(sse, ensure_ascii=False) + '\n\ndata: [DONE]\n\n').encode('utf-8')
+                                self.send_response(200)
+                                self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                                self.send_header('Content-Length', str(len(payload)))
+                                self.send_header('Connection', 'close')
+                                self.end_headers()
+                                self.wfile.write(payload)
+                                self.close_connection = True
+                            else:
+                                self._send_json(200, result)
+                            if act is not None and acts is not None and act_exec_id is not None:
+                                acts.end_execution(act['act_id'], act_exec_id)
+                            return
                 context_lease = None
                 result = None
                 try:
@@ -977,6 +1508,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             omnis_runtime=omnis_rt,
                             tool_names=list(tool_catalog.keys()),
                             has_live_context_grant='live_context' in body,
+                            conversation_id=(captured_memory['task_id'] or body.get('conversation_id')),
+                            connect_id=(self.chats.get(captured_memory['task_id'])['connect_id']
+                                        if self.chats and captured_memory['task_id'] else None),
                         )
                         envelope['messages'] = [{'role': 'system', 'content': op_ctx}, *envelope['messages']]
                     if 'live_context' in body:
@@ -1004,13 +1538,93 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 'tier': tier_choice, 'remote_inference': False,
                                 'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0}}
                     else:
-                        from backend.inference.budget import InferenceCostGate
                         budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
                             **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
-                            if isinstance(getattr(self.adapter, 'cost_gate', None), InferenceCostGate) else {})
-                        result = self.adapter.route(envelope, **({
-                        'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
-                        } if context_lease else {}), **budget_kw)
+                            if isinstance(self.adapter, InferenceAdapter) else {})
+                        route_kwargs = ({
+                            'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
+                        } if context_lease else {})
+                        if 'legacy_local' in body:
+                            route_kwargs['legacy_local'] = body['legacy_local']
+                        route_candidates: list[dict[str, str]] = []
+                        config_for_route = (self.adapter.config
+                                            if self.adapter is not None and isinstance(getattr(self.adapter, 'config', None), dict)
+                                            else {})
+                        if act is not None and act.get('selection_mode') == 'manual' and provider_candidates:
+                            route_candidates = list(provider_candidates)
+                        elif envelope.get('selection_mode', 'manual') == 'manual':
+                            primary = {'provider_name': envelope.get('provider_name') or '',
+                                       'model': envelope.get('model') or ''}
+                            matches_primary = any(
+                                isinstance(p, dict) and p.get('name') == primary['provider_name']
+                                and p.get('enabled') is True
+                                and (p.get('kind') == 'ollama_cloud'
+                                     or str(p.get('model')) in ({primary['model']} | {str(m) for m in (p.get('fallback_models') or [])}))
+                                for p in config_for_route.get('providers', []))
+                            if (runtime is None and not matches_primary
+                                    and body.get('allow_fallback', True) is not False and self.adapter is not None):
+                                try:
+                                    runtime = EvolutionHTTP(self).rt
+                                    active_profile = getattr(runtime, 'intelligence_profile', None)
+                                except Exception:
+                                    runtime, active_profile = None, None
+                            if (active_profile is not None and body.get('allow_fallback', True) is not False):
+                                needs_tools_now = bool(envelope.get('generation', {}).get('tools'))
+                                needs_vision_now = any(
+                                    isinstance(m.get('content'), list) and any(
+                                        isinstance(part, dict) and part.get('type') == 'image_url'
+                                        for part in m.get('content'))
+                                    for m in envelope.get('messages', []) if isinstance(m, dict))
+                                computed = active_profile.candidates(
+                                    config_for_route, task=envelope.get('task', 'chat'),
+                                    needs_tools=needs_tools_now, needs_vision=needs_vision_now,
+                                    sensitive=body.get('sensitivity') == 'approved_sensitive',
+                                    provider_name=primary['provider_name'], model=primary['model'])
+                                route_candidates = computed[:4]
+                            if not route_candidates and (primary['provider_name'] or primary['model']):
+                                route_candidates = [primary]
+                        if route_candidates:
+                            result = None
+                            last_result = None
+                            used_env = envelope
+                            attempts = []
+                            first_upstream = None  # a real provider failure outranks the cooldown it triggers
+                            for index, candidate in enumerate(route_candidates):
+                                attempt_env = dict(envelope)
+                                attempt_env['provider_name'] = candidate['provider_name']
+                                attempt_env['model'] = candidate['model']
+                                res = self.adapter.route(attempt_env, **route_kwargs, **budget_kw)
+                                last_result = res
+                                if res.get('ok'):
+                                    result = res
+                                    used_env = attempt_env
+                                    if index > 0 or (candidate['provider_name'], candidate['model']) != (
+                                            envelope.get('provider_name'), envelope.get('model')):
+                                        route = result.setdefault('route', {})
+                                        if isinstance(route, dict):
+                                            route.setdefault('fallback_used', True)
+                                            route.setdefault('requested_provider', envelope.get('provider_name'))
+                                            route.setdefault('requested_model', envelope.get('model'))
+                                            route.setdefault('fallback_candidates_tried', attempts)
+                                    break
+                                code = (res.get('error') or {}).get('code')
+                                attempts.append({'provider': candidate['provider_name'],
+                                                 'model': candidate['model'], 'code': code})
+                                if first_upstream is None and code != 'NO_PROVIDER_AVAILABLE':
+                                    first_upstream = res
+                                if code not in ('NO_PROVIDER_AVAILABLE', 'UPSTREAM_TEMPORARY',
+                                                'UPSTREAM_AUTH', 'DEADLINE_EXCEEDED'):
+                                    result = res
+                                    break
+                            if result is None:
+                                result = first_upstream or last_result or {'ok': False, 'error': {'code': 'NO_PROVIDER_AVAILABLE',
+                                    'message': 'No hay una ruta autorizada disponible', 'diagnostics': []}}
+                            if not result.get('ok') and attempts:
+                                result.setdefault('error', {})['fallback_attempts'] = attempts
+                            elif result.get('ok'):
+                                envelope = used_env
+                        else:
+                            result = self.adapter.route(envelope, **route_kwargs, **budget_kw)
                         if tier_choice is not None and isinstance(result.get('route'), dict):
                             result['route']['tier'] = tier_choice
                     self._check_memory(captured_memory)
@@ -1027,6 +1641,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     'run.completed' if result.get('ok') else 'run.failed',
                                     act_receipt or {'error_code': result.get('error', {}).get('code')})
                     if not result.get('ok'):
+                        simplicity.present_error_result(result)
                         code = result.get('error', {}).get('code')
                         status = 409 if code == 'BUSY' else 400 if code == 'INVALID_REQUEST' else 499 if code == 'CANCELLED' else 502
                         self._send_json(status, result)
@@ -1056,11 +1671,24 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     context_lease['validate']()
                                 return None
                             remaining_calls = max(1, chat_tools.MAX_TOOL_CALLS_PER_TURN - total_calls)
+                            tool_mode = current['mode']
+                            if tool_mode != 'unrestricted' and omnis_rt is not None:
+                                try:
+                                    broker = getattr(omnis_rt, 'permissions', None)
+                                    if broker is not None:
+                                        tool_mode = broker.tool_command_mode(
+                                            tool_chat['id'], computer_use=getattr(omnis_rt, 'computer_use', None),
+                                            sentinel=getattr(omnis_rt, 'sentinel', None),
+                                            connect_id=tool_chat.get('connect_id'), default=tool_mode)
+                                except Exception:
+                                    pass
+                            self.adapter.prewarm(envelope)  # the model speaks again right after the tools
                             round_receipts = chat_tools.dispatch_batch(
                                     self.connect, message['tool_calls'], tool_catalog, body['request_id'],
-                                    {'conversation_id': tool_chat['id'], 'command_mode': current['mode'],
+                                    {'conversation_id': tool_chat['id'], 'command_mode': tool_mode,
                                      'memory_scope': captured_memory['memory_scope'],
-                                     'memory_context_id': captured_memory['memory_context_id']},
+                                     'memory_context_id': captured_memory['memory_context_id'],
+                                     'connect_id': tool_chat.get('connect_id')},
                                     round_index=tool_rounds,
                                     max_calls=min(4, remaining_calls),
                                     commands=self.commands,
@@ -1074,8 +1702,6 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 or (r.get('error') or {}).get('code') in ('ACT_PERMISSION_REVOKED', 'MODE_CHANGED', 'AUTHORIZATION_CHECK_FAILED')), round_receipts[-1])
                             total_calls += len(round_receipts)
                             tool_rounds += 1
-                            if act is not None:
-                                break
                             # Re-validate live_context lease before every continuation round
                             if context_lease:
                                 context_lease['validate']()
@@ -1094,19 +1720,22 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 for r_item in round_receipts
                             )
                             allow_more_tools = (
-                                not has_uncertain_or_approval
+                                act is None  # an Act gets one round of tools, then tells the owner what it found
+                                and not has_uncertain_or_approval
                                 and tool_rounds < chat_tools.MAX_TOOL_ROUNDS
                                 and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
                             )
                             cont_gen = dict(envelope.get('generation', {}))
                             if not allow_more_tools:
                                 cont_gen.pop('tools', None)
-                            cont_envelope = {**envelope, 'messages': cont_messages, 'generation': cont_gen}
+                                if not has_uncertain_or_approval:
+                                    # Out of tool rounds: some models return nothing unless told to answer now.
+                                    cont_messages.append({'role': 'user', 'content': 'Contesta ya con lo que tienes, sin usar más herramientas.'})
+                            cont_envelope = {**envelope, 'partials': False, 'messages': cont_messages, 'generation': cont_gen}
                             try:
-                                from backend.inference.budget import InferenceCostGate
                                 budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
                                     **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
-                                    if isinstance(getattr(self.adapter, 'cost_gate', None), InferenceCostGate) else {})
+                                    if isinstance(self.adapter, InferenceAdapter) else {})
                                 cont_res = self.adapter.route(
                                     cont_envelope,
                                     **({'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']} if context_lease else {}),
@@ -1114,6 +1743,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 )
                                 if not cont_res.get('ok'):
                                     break
+                                if act is not None:
+                                    if not acts.verify_router(act, cont_res.get('route'))['model_verified']:
+                                        break
+                                    # Both calls count against the Act's own budget.
+                                    usage = {'budget': {}, 'usage': {}}
+                                    first, last = (acts.usage_from_result(r) for r in (result, cont_res))
+                                    usage['usage'] = {key: first[key] + last[key] for key in ('input_tokens', 'output_tokens', 'cost_usd')}
+                                    result = {**result, **usage}
                                 next_msg = cont_res.get('message') or {}
                                 if next_msg.get('tool_calls') and allow_more_tools:
                                     message = next_msg
@@ -1125,6 +1762,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             except Exception:
                                 LOG.debug('Tool continuation failed; falling back to receipt summary', exc_info=True)
                                 break
+                    if isinstance(message, dict) and isinstance(message.get('content'), (str, type(None))):
+                        message['content'] = simplicity.naturalize_content(
+                            message.get('content'), tool_receipts or ([tool_receipt] if tool_receipt else []))
                     auto_verification = None
                     if (omnis_rt is not None and getattr(getattr(omnis_rt, 'nexus', None), 'maturity', None) is not None
                             and envelope.get('task') == 'chat' and isinstance(message.get('content'), str)
@@ -1196,32 +1836,21 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 default_model=act.get('model') or 'default',
                             ),
                         )
-            elif path == '/axx-api/chat/stream/start':
-                if not self.ollama_streams:
-                    self._send_json(409, {'error': {'code': 'STREAM_UNSUPPORTED', 'message': 'Ollama streaming is unavailable'}})
-                    return
-                try:
-                    self._send_json(200, self.ollama_streams.start_stream(self.adapter.config, body))
-                except OllamaStreamError as exc:
-                    status = 400 if exc.code == 'INVALID_REQUEST' else 409 if exc.code in ('STREAM_UNSUPPORTED', 'BUSY', 'AUTH_REQUIRED') else 502
-                    self._send_json(status, {'error': {'code': exc.code, 'message': str(exc)}})
-            elif path == '/axx-api/chat/stream/poll':
-                if not self.ollama_streams:
-                    self._send_json(409, {'error': {'code': 'STREAM_UNSUPPORTED', 'message': 'Ollama streaming is unavailable'}})
-                    return
-                try:
-                    self._send_json(200, self.ollama_streams.poll_stream(body))
-                except OllamaStreamError as exc:
-                    self._send_json(400 if exc.code == 'INVALID_REQUEST' else 502, {'error': {'code': exc.code, 'message': str(exc)}})
+            elif path == '/axx-api/chat/partial':
+                request_id, after = body.get('request_id'), body.get('after', 0)
+                if not isinstance(request_id, str) or type(after) is not int or after < 0:
+                    raise ValueError('request_id is required')
+                self._send_json(200, self.adapter.partial(request_id, after))
             elif path == '/axx-api/chat/cancel':
                 request_id = body.get('request_id')
                 if not isinstance(request_id, str):
                     raise ValueError('request_id is required')
-                if self.provider:
-                    self.provider.cancel(request_id)
                 cancelled = self.adapter.cancel(request_id)
-                if self.ollama_streams:
-                    cancelled = bool(self.ollama_streams.cancel(request_id)) or cancelled
+                if self.provider:
+                    try:
+                        self.provider.cancel(request_id)
+                    except ProviderError as exc:
+                        if exc.code != 'NOT_FOUND': raise  # the cloud was answering it, not AX Connect
                 if body.get('axx_tools') is True and self.connect:
                     receipt = self.connect.cancel_task(chat_tools.operation_id(request_id))
                     cancelled = cancelled or receipt.get('cancel_requested') is True
@@ -1249,8 +1878,15 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 else:
                     self._send_json(200, {'request_id': request_id, 'text': result['message'].get('content', ''), 'axx_router': result.get('route')})
             elif path == '/axx-api/providers/discover':
-                connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
-                self._send_json(200, provider_settings.discover(connection, self.adapter.config))
+                if 'legacy_local' in body:
+                    if self.request_channel != 'desktop' or set(body) != {'legacy_local'}:
+                        raise ValueError('Invalid legacy discovery request')
+                    local = legacy_local_provider(body['legacy_local'], 'legacy-discovery', self.adapter.config)
+                    connection = {'provider': local['kind'], 'base_url': local['base_url']}
+                    self._send_json(200, provider_settings.discover(connection, {}, loopback_only=True))
+                else:
+                    connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
+                    self._send_json(200, provider_settings.discover(connection, self.adapter.config))
             elif path == '/axx-api/providers/verify-auth':
                 self._send_json(200, provider_settings.verify_auth(body, self.adapter.config))
             elif path == '/axx-api/providers/revoke':
@@ -1267,10 +1903,100 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self._unsupported('Evaluación de modelos no disponible')
                     return
                 self._send_json(200, getattr(self.model_candidates, path.rsplit('/', 1)[-1])(body))
+            elif path == '/axx-api/ollama/settings':
+                allowed = {'plan_name', 'monthly_limit_usd', 'max_cost_per_task_usd', 'per_mission_limit_usd',
+                           'per_act_limit_usd', 'alerts_enabled', 'economy_mode', 'concurrency_limit',
+                           'provider_budget_modes', 'authorize_uncapped'}
+                if set(body) - allowed:
+                    raise ValueError('Ajustes de Ollama inválidos')
+                cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
+                def _money_limit(value):
+                    if value is None:
+                        return None
+                    if isinstance(value, bool) or not isinstance(value, (int, float)) or not (0 <= float(value) <= 100000):
+                        raise ValueError('Indica un límite en USD entre 0 y 100000.')
+                    return round(float(value), 4)
+                import copy as _copy
+                with self.adapter.lock:
+                    try:
+                        cfg = json.loads(Path(cfg_path).read_text(encoding='utf-8-sig'))
+                    except (OSError, ValueError):
+                        cfg = _copy.deepcopy(self.adapter.config)
+                    if not isinstance(cfg, dict) or not isinstance(cfg.get('providers'), list):
+                        raise ValueError('Configuración no disponible')
+                    if 'plan_name' in body:
+                        value = body['plan_name']
+                        if value is not None and (not isinstance(value, str) or len(value.strip()) > 80):
+                            raise ValueError('Nombre de plan inválido')
+                        for entry in cfg['providers']:
+                            if isinstance(entry, dict) and entry.get('kind') == 'ollama_cloud':
+                                if value:
+                                    entry['plan_name'] = value.strip()
+                                else:
+                                    entry.pop('plan_name', None)
+                    personal = cfg.get('ollama_personal_budget')
+                    if not isinstance(personal, dict):
+                        personal = {}
+                    for key in ('monthly_limit_usd', 'max_cost_per_task_usd', 'per_mission_limit_usd', 'per_act_limit_usd'):
+                        if key in body:
+                            limit = _money_limit(body[key])
+                            if limit is None:
+                                personal.pop(key, None)
+                            else:
+                                personal[key] = limit
+                    for key in ('alerts_enabled', 'economy_mode'):
+                        if key in body:
+                            if type(body[key]) is not bool:
+                                raise ValueError('Preferencia booleana inválida')
+                            personal[key] = body[key]
+                    if 'concurrency_limit' in body:
+                        value = body['concurrency_limit']
+                        if value is None:
+                            personal.pop('concurrency_limit', None)
+                        elif type(value) is not int or not 1 <= value <= 4:
+                            raise ValueError('El límite de concurrencia debe estar entre 1 y 4.')
+                        else:
+                            personal['concurrency_limit'] = value
+                    if body.get('provider_budget_modes') is not None:
+                        modes = body['provider_budget_modes']
+                        if not isinstance(modes, dict) or any(
+                                not isinstance(name, str) or mode not in ('free_only', 'pay_as_you_go', 'fixed_budget', 'subscription')
+                                for name, mode in modes.items()):
+                            raise ValueError('Modo de presupuesto por proveedor inválido')
+                        matched = 0
+                        for entry in cfg['providers']:
+                            if isinstance(entry, dict) and entry.get('name') in modes:
+                                from backend.spend_budget import set_budget_mode
+                                set_budget_mode(entry, modes[entry['name']], authorize_uncapped=body.get('authorize_uncapped') is True)
+                                matched += 1
+                        if not matched:
+                            raise ValueError('No existe el proveedor indicado')
+                    if personal or 'ollama_personal_budget' in cfg:
+                        cfg['ollama_personal_budget'] = personal
+                    path_obj = Path(cfg_path)
+                    path_obj.parent.mkdir(parents=True, exist_ok=True)
+                    temp = path_obj.with_name(path_obj.name + '.tmp')
+                    temp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+                    temp.replace(path_obj)
+                    self.adapter.update_config(cfg)
+                personal = cfg.get('ollama_personal_budget') or {}
+                self._send_json(200, {'saved': True, 'plan_name': next(
+                    (entry.get('plan_name') for entry in cfg['providers']
+                     if isinstance(entry, dict) and entry.get('kind') == 'ollama_cloud' and entry.get('plan_name')), None),
+                    'budget': personal, 'auto_purchase': False})
             elif path == '/axx-api/providers/save':
                 cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
                 connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
-                self._send_json(200, provider_settings.save(connection, self.adapter, cfg_path))
+                saved = provider_settings.save(connection, self.adapter, cfg_path)
+                runtime = getattr(self.server, 'evolution_runtime', None)
+                if runtime is not None and hasattr(runtime, 'apply_intelligence_profile'):
+                    try:
+                        saved['intelligence'] = runtime.apply_intelligence_profile(
+                            self.adapter.config, old_name=str(body.get('rename_from') or ''),
+                            new_name=str(body.get('name') or ''))
+                    except Exception as exc:
+                        LOG.warning('Intelligence profile propagation deferred: %s', type(exc).__name__)
+                self._send_json(200, saved)
             elif path.startswith('/axx-api/freellmapi/'):
                 if not self.freellmapi:
                     self._unsupported('Gateway no disponible')
@@ -1453,6 +2179,85 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self._unsupported('Observación no disponible')
                     return
                 self._send_json(200, getattr(self.demonstration, path.rsplit('/', 1)[-1])(body))
+            elif path == '/axx-api/intelligence/profile':
+                runtime = self._simplicity_runtime()
+                if runtime is None or getattr(runtime, 'intelligence_profile', None) is None:
+                    raise ValueError('Perfil de inteligencia no disponible')
+                config = self.adapter.config if self.adapter is not None else {'providers': []}
+                public = runtime.intelligence_profile.save(body, config)
+                applied = runtime.apply_intelligence_profile(config)
+                self._send_json(200, {**public, 'propagation': applied.get('applied', {}),
+                                      'repaired': applied.get('repaired', {})})
+            elif path == '/axx-api/permission/authorize':
+                if set(body) - {'conversation_id', 'mode', 'scope', 'duration_minutes', 'destination',
+                                'applications', 'resources', 'observe', 'input', 'live_context',
+                                'computer_use', 'auto_window', 'all_apps', 'excluded_apps',
+                                'query_text'} or 'conversation_id' not in body:
+                    raise ValueError('Solicitud de autorización agrupada inválida')
+                cid = body['conversation_id']
+                chat = self.chats.get(cid) if self.chats else None
+                if self.chats is not None and chat is None:
+                    raise ValueError('La conversación no existe.')
+                runtime = self._simplicity_runtime()
+                if runtime is None or getattr(runtime, 'permissions', None) is None:
+                    raise ValueError('Broker de permisos no disponible')
+                config = self.adapter.config if self.adapter is not None else {'providers': []}
+                status = runtime.permissions.authorize(
+                    cid, {k: v for k, v in body.items() if k not in ('conversation_id', 'query_text')},
+                    computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                    sentinel=getattr(runtime, 'sentinel', None),
+                    connect_id=chat.get('connect_id') if chat else None, config=config,
+                    intelligence_profile=getattr(runtime, 'intelligence_profile', None),
+                    runtime=runtime, query_text=str(body.get('query_text') or ''))
+                resumed = None
+                pending = status.get('pending_intent')
+                if pending and pending.get('kind') == 'command' and self.commands and chat:
+                    command = self.commands.commands.get(pending.get('command_id'), {})
+                    allowed, _reason = runtime.permissions.authorize_command(
+                        cid, pending.get('command_id'), pending.get('inputs') or {}, risk=command.get('risk'))
+                    if allowed:
+                        runtime.permissions.pop_pending(cid)
+                        outcome = simplicity.execute_local_command(
+                            self.commands, runtime, conversation_id=cid, chat=chat,
+                            resolved={'command_id': pending.get('command_id'),
+                                      'inputs': pending.get('inputs') or {}}, source='text')
+                        resumed = {'content': outcome.get('content'), 'receipt': outcome.get('receipt'),
+                                   'command_id': outcome.get('command_id'),
+                                   'needs_permission': bool(outcome.get('needs_permission'))}
+                        status = runtime.permissions.status(
+                            cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                            sentinel=getattr(runtime, 'sentinel', None),
+                            connect_id=chat.get('connect_id'), config=config)
+                self._send_json(200, {'permission': status, 'resumed': resumed})
+            elif path == '/axx-api/permission/revoke':
+                if set(body) != {'conversation_id'}:
+                    raise ValueError('Indica la conversación a revocar')
+                cid = body['conversation_id']
+                chat = self.chats.get(cid) if self.chats else None
+                runtime = self._simplicity_runtime()
+                if runtime is None or getattr(runtime, 'permissions', None) is None:
+                    raise ValueError('Broker de permisos no disponible')
+                status = runtime.permissions.revoke(
+                    cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                    sentinel=getattr(runtime, 'sentinel', None),
+                    connect_id=chat.get('connect_id') if chat else None,
+                    config=self.adapter.config if self.adapter is not None else {})
+                self._send_json(200, {'permission': status, 'revoked': True})
+            elif path in ('/axx-api/permission/pause', '/axx-api/permission/resume'):
+                if set(body) != {'conversation_id'}:
+                    raise ValueError('Indica la conversación')
+                cid = body['conversation_id']
+                chat = self.chats.get(cid) if self.chats else None
+                runtime = self._simplicity_runtime()
+                if runtime is None or getattr(runtime, 'permissions', None) is None:
+                    raise ValueError('Broker de permisos no disponible')
+                method = runtime.permissions.pause if path.endswith('/pause') else runtime.permissions.resume
+                status = method(
+                    cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                    sentinel=getattr(runtime, 'sentinel', None),
+                    connect_id=chat.get('connect_id') if chat else None,
+                    config=self.adapter.config if self.adapter is not None else {})
+                self._send_json(200, {'permission': status})
             elif path.startswith('/axx-api/chat/'):
                 if path == '/axx-api/chat/profile':
                     preferred = body.get('preferred_commands',[])
@@ -1462,12 +2267,18 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         self.commands.details(command_id)
                 self._send_json(200, self.chats.mutate(path.rsplit('/', 1)[-1], body))
             elif path in ('/axx-api/computer/begin','/axx-api/computer/stop'):
-                allowed={'conversation_id','window_id','pid','scope','image_authorized','allow_input'} if path.endswith('/begin') else {'conversation_id'}
+                allowed={'conversation_id','window_id','pid','scope','image_authorized','allow_input',
+                         'allowed_applications','excluded_applications','ttl_seconds'} if path.endswith('/begin') else {'conversation_id'}
                 required={'conversation_id','image_authorized','allow_input'} if path.endswith('/begin') else {'conversation_id'}
                 if set(body)-allowed or not required<=set(body):raise ValueError('Autorización de computer use inválida.')
                 chat=self.chats.get(body['conversation_id'])
                 if path.endswith('/begin'):
-                    result=self.computer_use.begin(chat['connect_id'],body.get('window_id'),body.get('pid'),scope=body.get('scope','window'),image_authorized=body['image_authorized'],allow_input=body['allow_input'])
+                    result=self.computer_use.begin(
+                        chat['connect_id'],body.get('window_id'),body.get('pid'),scope=body.get('scope','window'),
+                        image_authorized=body['image_authorized'],allow_input=body['allow_input'],
+                        allowed_applications=body.get('allowed_applications'),
+                        excluded_applications=body.get('excluded_applications'),
+                        ttl_seconds=body.get('ttl_seconds'))
                 else:result=self.computer_use.end(chat['connect_id'])
                 self._send_json(200,result)
             elif path.startswith('/axx-api/commands/'):
@@ -1609,8 +2420,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 else:
                     self._send_json(200, self.transcription.transcribe(body))
             elif path == '/axx-api/translate':
-                if set(body) - {'text', 'source_lang', 'target_lang', 'request_id', 'selection_mode'}:
+                if set(body) - {'text', 'source_lang', 'target_lang', 'request_id', 'selection_mode', 'provider_name', 'model'}:
                     raise ValueError('Unsupported translate fields')
+                route = {k: body[k] for k in ('provider_name', 'model') if body.get(k)}
+                if any(not isinstance(v, str) or len(v) > 200 for v in route.values()):
+                    raise ValueError('Invalid translate route')
                 text = body.get('text')
                 src_raw = str(body.get('source_lang') or 'es').strip()
                 tgt_raw = str(body.get('target_lang') or 'en').strip()
@@ -1626,7 +2440,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self._send_json(200, {'ok': True, 'translated_text': text.strip(), 'source_lang': src, 'target_lang': tgt, 'engine': 'identity', 'request_id': req_id})
                     return
                 envelope = {
-                    'task': 'translation', 'selection_mode': body.get('selection_mode', 'manual'),
+                    'task': 'translation', 'selection_mode': body.get('selection_mode', 'manual'), **route,
                     'request_id': req_id,
                     'messages': [
                         {
@@ -1638,6 +2452,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     'generation': {'temperature': 0.1, 'max_tokens': 1024}
                 }
                 result = self.adapter.route(envelope)
+                if route.get('provider_name') and 'TASK_UNSUPPORTED' in str((result.get('error') or {}).get('message')):
+                    # The owner chose this connection for the text; a chat-only connection translates as a chat turn, like the other engine.
+                    result = self.adapter.route({**envelope, 'task': 'chat'})
                 if not result.get('ok'):
                     code = result.get('error', {}).get('code')
                     status = 409 if code == 'BUSY' else 400 if code == 'INVALID_REQUEST' else 499 if code == 'CANCELLED' else 502
@@ -1934,7 +2751,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             self._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': str(exc)}})
         except (FileNotFoundError, LookupError) as exc:
             self._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
-        except (ValueError, TypeError, ActionExecutionError) as exc:
+        except (ValueError, TypeError, ActionExecutionError, RequestError) as exc:
+            # A rejected request shape (e.g. an invalid legacy local connection) is the caller's error, not server state.
             self._send_json(400, {'error': {'code': 'INVALID_REQUEST', 'message': str(exc)}})
         except Exception:
             LOG.exception('POST endpoint failed')
@@ -2106,6 +2924,12 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
     try:
         adapter = InferenceAdapter(config, state_path=state_path)
         services.append(adapter)
+        try:
+            # Keep legacy Gemini Live credentials out of the chat router (they
+            # are Vault-only Native Live credentials, not OpenAI chat models).
+            provider_settings.normalize_native_entries(adapter, config_path)
+        except Exception as exc:
+            LOG.warning('No se pudo normalizar la conexión nativa de Gemini: %s', type(exc).__name__)
         freellmapi = FreeLLMAPIService(state_dir, config_path)
         services.append(freellmapi)
         try:
@@ -2138,6 +2962,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         from backend.mcp_host.native_bridge import NativeMcpBridge
         executor.native_bridge = NativeMcpBridge(state_dir)
         services.append(executor.native_bridge)
+        threading.Thread(target=executor.native_bridge.warm, name='axx-gateway-warm', daemon=True).start()
         learning = ActionLearning(commands, adapter)
         commands.learning = learning
         anticipation = AnticipationService(commands)
@@ -2156,7 +2981,29 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         # Reverse shutdown cancels policy leases before closing their ASR worker.
         services.insert(services.index(anticipation), transcription)
         anticipation.attach_transcription(transcription)
-        transcription.warm()
+        # The first Start-menu read takes seconds: do it now, not on the owner's first «abre…».
+        from backend.actions.windows_apps import warm as warm_app_inventory
+        warm_app_inventory()
+        live_runtime = LiveActionRuntime(commands, chats, runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
+                                         computer_use=computer_use)
+        live = LiveService(
+            state_dir, state_path, transcription=transcription,
+            action_executor=live_runtime.execute, cancel_operation=live_runtime.cancel,
+            host_input_revoker=lambda: _live_revoke_host_input(server),
+            permission_context_getter=lambda cid: _live_permission_context(server, chats, computer_use, adapter, cid),
+            action_resolver=live_runtime.resolve,
+            broker_getter=lambda: getattr(getattr(server, 'evolution_runtime', None), 'permissions', None),
+            config_getter=lambda: adapter.config if adapter is not None else None,
+            center_getter=lambda: getattr(server, 'ollama_cloud', None),
+            runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
+            speech_keepalive=lambda: speech.moss.keep_warm() if speech is not None else None,
+            speech_getter=lambda: speech,
+            model_warmer=adapter.prewarm if adapter is not None else None,
+            config_path=config_path, start_background=True,
+            reasoner=make_adapter_reasoner(adapter) if adapter is not None else None,
+            screen_reader=live_runtime.look, always_confirm=always_confirm, act_starter=live_runtime.start_act)
+        live._anticipation = anticipation
+        services.append(live)
         memory_adapter = AiMemoryAdapter(start_owned=True, data_dir=state_dir / 'ai-memory')
         services.append(memory_adapter)
         memory = ProceduralMemory(db_path=state_path, ai_memory=memory_adapter)
@@ -2171,17 +3018,18 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         magic_pen.codex_provider = provider
         services.append(provider)
         workshop.provider = provider
-        ollama_streams = OllamaStreamService()
-        services.append(ollama_streams)
         handler = type('ConfiguredAxxHandler', (AxxBridgeHandler,), {
             'chats': chats, 'adapter': adapter, 'executor': executor, 'commands': commands, 'computer_use':computer_use, 'learning': learning, 'workshop': workshop, 'demonstration': demonstration, 'freellmapi': freellmapi, 'model_candidates': model_candidates, 'keyless': keyless,
             'memory': memory, 'identity': identity, 'speech': speech,
-            'transcription': transcription, 'ollama_streams': ollama_streams, 'chatgpt_auth': chatgpt_auth,
+            'transcription': transcription, 'chatgpt_auth': chatgpt_auth,
             'chatgpt_adapter': chatgpt_adapter, 'config_path': Path(config_path),
             'connect': connect, 'provider': provider, 'recording': recording, 'magic_pen': magic_pen,
-            'converter': converter, 'mcp_host': mcp_host, 'anticipation': anticipation
+            'converter': converter, 'mcp_host': mcp_host, 'anticipation': anticipation, 'live': live
         })
         server = ThreadedHTTPServer((host, port), handler)
+        server.live = live
+        from backend.ollama_cloud import shared_center
+        server.ollama_cloud = shared_center(config_path, adapter, spend_budget=magic_pen.budget)
         server.evolution_runtime = EvolutionHttpRuntime(
             db_path=state_path,
             storage_dir=state_dir / 'evolution3',
@@ -2198,6 +3046,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             computer_use=computer_use,
         )
         services.append(server.evolution_runtime)
+        transcription.preferred = lambda: server.evolution_runtime.activation.preferred_model('dictation')
+        transcription.warm()
         from backend.agents.syndicate import provision_once
         try:
             provision_once(server.evolution_runtime)
@@ -2205,7 +3055,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             print('Syndicate provisioning deferred:', type(exc).__name__, file=sys.stderr)
         server.evolution_runtime.routines.reconcile_on_startup(recover_running=True)
         server.evolution_runtime.routines.start_scheduler(poll_interval_sec=1.0)
-        server.evolution_runtime.autopilot.start_resident()
+        runtime = server.evolution_runtime
+        runtime.autopilot.start_resident(**runtime.autopilot.space_callbacks(runtime.spaces, runtime.missions))
         from backend.mobile.gateway import MobileGateway
         server.mobile = MobileGateway.for_backend(server, state_path, state_dir)
         executor.input_control = server.mobile.control
@@ -2250,6 +3101,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
                                              'instance_id': server.instance_id}), encoding='utf-8')
             os.replace(temporary, ready_path)
         LOG.info('Private Axx backend ready on loopback port %s', server.server_port)
+        if sys.stderr is not None:
+            watch_stalls(sys.stderr)
         learning.start_recovery()
         if getattr(provider, 'local_enabled', False):
             def _warm_connect():
@@ -2277,9 +3130,6 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             ready_path.unlink(missing_ok=True)
 
 def main():
-    if sys.argv[1:2] == ['--sandbox-python']:
-        from backend.agents.code_sandbox import sandbox_worker_main
-        return sandbox_worker_main(sys.argv[2:])
     if sys.argv[1:2] == ['--subscription-statusline']:
         from backend.connect.subscriptions import main as subscription_main
         return subscription_main(sys.argv[2:])
@@ -2307,24 +3157,10 @@ def main():
         sys.argv = [str(script), *sys.argv[2:]]
         runpy.run_path(str(script), run_name='__main__')
         return 0
-    if '--mcp-client-worker' in sys.argv[1:]:
-        from backend.mcp_host.worker import main as mcp_client_main
-        return mcp_client_main()
-    if '--artifact-worker' in sys.argv[1:]:
-        from backend.actions.artifact_verification import worker_main as artifact_worker_main
-        return artifact_worker_main()
-    if '--office-worker' in sys.argv[1:]:
-        from backend.actions.office_workflows import worker_main as office_worker_main
-        return office_worker_main()
-    if '--cad-worker' in sys.argv[1:]:
-        from backend.spatial.cad_contracts import worker_main as cad_worker_main
-        return cad_worker_main()
     if '--mcp-server' in sys.argv[1:]:
         from backend.connect.mcp_server import main as mcp_main
         return mcp_main()
     parser = argparse.ArgumentParser(description='Axx private native-host backend')
-    parser.add_argument('--router-worker', action='store_true')
-    parser.add_argument('--transcribe-worker', action='store_true')
     parser.add_argument('--verify-mobile-qr', action='store_true', help='Verify packaged QR rendering without starting services')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=4173)
@@ -2338,10 +3174,6 @@ def main():
         from backend.mobile.pairing_qr import verify_qr_runtime
         print(json.dumps(verify_qr_runtime()))
         return 0
-    if args.router_worker:
-        return worker_main(args.state)
-    if args.transcribe_worker:
-        return transcribe_worker_main()
     logging.basicConfig(level=logging.INFO)
     run_server(host=args.host, port=args.port, config_path=args.config, state_path=args.state,
                data_dir=args.data_dir, ready_file=args.ready_file)

@@ -79,7 +79,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertNotIn('private text', encoded)
         self.assertEqual(snapshot['widgets_version'], 1)
         self.assertEqual({item['id'] for item in snapshot['catalog']},
-                         {'agent:claude', 'agent:codex', 'agent:antigravity', 'agents', 'music', 'telegram', 'approvals', 'pc'})
+                         {'agent:claude', 'agent:codex', 'agent:antigravity', 'agents', 'music', 'telegram', 'approvals', 'pc',
+                          'ollama', 'spaces', 'acts', 'assistance'})
 
     def test_each_provider_has_its_own_colour_and_name(self):
         agents = {a['provider']: a for a in board().snapshot('phone')['agents']}
@@ -136,7 +137,7 @@ class ProjectionTests(unittest.TestCase):
         now[0] += widgets.REFRESH_SECONDS
         instance.snapshot('phone', refresh=True)
         self.assertEqual(len(desktop.calls), first * 2)
-        self.assertEqual(sum('refresh=1' in path for _, path in desktop.calls), 3)
+        self.assertEqual(sum('refresh=1' in path for _, path in desktop.calls), len(widgets.PROVIDERS) + 1)
         instance.snapshot('phone', refresh=True)
         self.assertEqual(len(desktop.calls), first * 2)
 

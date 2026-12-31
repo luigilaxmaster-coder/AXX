@@ -21,6 +21,7 @@ import uuid
 
 from .tools import artifact_path_error, get_tool, ToolResult
 from .execution_contract import resolve_mode
+from .windows_system import ADAPTERS as SYSTEM_ADAPTERS
 
 LOG = logging.getLogger('axx.executor')
 _ANY_OPERATION_OWNER = object()
@@ -179,6 +180,76 @@ class ActionExecutor:
                 'evidence': json.loads(row[5]) if row[5] else {}, 'duration_ms': row[6], 'delivery_mode': row[7],
                 'effect_status': 'unknown', 'dispatch_status': 'unknown'}
 
+    @staticmethod
+    def _observed_control_point(inputs: dict) -> tuple[float, float] | None:
+        """Where typing, keys and checkboxes land: the control seen in the observation the action is bound to, or nowhere."""
+        try:
+            from . import windows_automation as uia
+            from .smart_pointing import _center_from_bounds
+            seen = uia.get_observation(inputs['observation_id'], inputs['window_id'], inputs['pid'])
+            control_id = inputs.get('control_id') or seen.get('focused_control_id')
+            row = next((c for c in seen.get('controls') or [] if control_id and c.get('control_id') == control_id), None)
+            point = None if row is None or row.get('offscreen') else _center_from_bounds(row.get('bounds'))
+            return (float(point['x']), float(point['y'])) if point else None
+        except Exception:  # Telemetry never breaks an action.
+            return None
+
+    def _record_cursor_telemetry(self, tool_name: str, inputs: dict, result: dict, op_id: str, *, pending: bool = False) -> None:
+        """Connect cursor-bearing actions to the event-correlated virtual cursor service.
+
+        ``pending`` marks the admitted action as it is dispatched (event ``tool.progress``) so a viewer can move the
+        cursor to the real target while it runs; the verified frame (``tool.dispatched``) follows only on success."""
+        telemetry = self.runtime_services.get('cursor_telemetry') if hasattr(self, 'runtime_services') else None
+        if telemetry is None or tool_name == 'spaces_cua_invoke' or (not pending and result.get('state') != 'succeeded'):
+            return
+        output = result.get('output') if isinstance(result.get('output'), dict) else {}
+        params = inputs.get('parameters') if isinstance(inputs.get('parameters'), dict) else {}
+        coords = None
+        for source in (output, inputs, params):
+            if isinstance(source.get('x'), (int, float)) and isinstance(source.get('y'), (int, float)) \
+                    and not isinstance(source.get('x'), bool) and not isinstance(source.get('y'), bool):
+                coords = (float(source['x']), float(source['y']))
+                break
+        if coords is None and tool_name in ('computer_input', 'computer_state'):
+            coords = self._observed_control_point(inputs)
+        if coords is None:
+            return
+        surface = ('browser' if 'browser' in tool_name else
+                   'desktop' if ('desktop' in tool_name or tool_name.startswith(('computer_', 'axx_computer'))) else
+                   'window' if ('window' in tool_name or 'uia' in tool_name) else 'application')
+        agent_id = str(inputs.get('act_id') or output.get('act_id') or 'AXX')[:120]
+        run_id = str(inputs.get('owner_run_id') or inputs.get('session_id') or inputs.get('conversation_id') or op_id)[:200]
+        fencing = inputs.get('fencing_token')
+        fencing_token = int(fencing) if type(fencing) is int and fencing >= 0 else 0
+        lease_id = inputs.get('window_key') or inputs.get('session_id') or inputs.get('observation_id') or inputs.get('path')
+        observation_id = inputs.get('observation_id') or output.get('observation_id')
+        workspace_id = str(inputs.get('conversation_id') or inputs.get('workspace_id') or 'local')[:200]
+        size = {}
+        if tool_name == 'desktop_space_control':
+            # A Space desktop click lands on its 1024x768 guest frame; bind it to that Space and observed frame.
+            desktops = self.runtime_services.get('spaces_desktop_manager')
+            bound = desktops.cursor_binding(
+                inputs.get('session_id'), owner_run_id=inputs.get('owner_run_id'), fencing_token=fencing_token
+            ) if desktops is not None else None
+            if bound is None:
+                return
+            workspace_id, agent_id = 'space:' + bound['space_id'], str(bound['act_id'])[:120]
+            observation_id = params.get('frame_sha256') or observation_id
+            size = {'surface_width': 1024, 'surface_height': 768}
+        event_id = 'exec:' + str(op_id)[:200] + (':pending' if pending else '')
+        try:
+            telemetry.register_real_tool_event(
+                event_id=event_id, event_type='tool.progress' if pending else 'tool.dispatched', run_id=run_id, agent_id=agent_id,
+                workspace_id=workspace_id,
+                fencing_token=fencing_token, lease_id=str(lease_id) if lease_id is not None else None,
+                observation_id=str(observation_id) if observation_id is not None else None)
+            telemetry.emit_cursor_frame(
+                cursor_id=str(agent_id).lower().replace(' ', '-')[:32] + '-' + str(op_id)[:12],
+                correlating_event_id=event_id, surface_type=surface, x=coords[0], y=coords[1],
+                action_state=str(inputs.get('action') or inputs.get('operation') or 'dispatched')[:80], **size)
+        except Exception:
+            return
+
     def _filter_result(self, op_id, result):
         if self.result_filter:
             try:
@@ -249,10 +320,12 @@ class ActionExecutor:
                      'desktop_inspect_window': {'window_id', 'pid'},
                      'desktop_cli_anything_scan': {'window_id', 'pid'},
                      'desktop_read_window': {'window_id', 'pid', 'expected_title'},
-                     'desktop_focus_window': {'window_id', 'pid'},
+                     'desktop_focus_window': {'window_id', 'pid', 'expected_process_started'},
+                     'desktop_media_key': {'key', 'repeat'},
+                     **{row['tool']: set(row['parameters']) for row in SYSTEM_ADAPTERS.values()},
                      'desktop_move_pointer': {'x', 'y'},
                      'desktop_first_video_pointer': {'window_id', 'pid', 'expected_title'},
-                     'desktop_spotify_play': set(),
+                     'desktop_spotify_play': {'liked'},
                      'desktop_set_window_value': {'window_id', 'pid', 'control_id', 'value', 'expected_title'},
                      'desktop_invoke_window_button': {'window_id', 'pid', 'control_id', 'expected_title', 'expected_name'},
                      'desktop_notepad_text': {'window_title', 'value'}, 'desktop_explorer_folder': {'path'},
@@ -275,6 +348,7 @@ class ActionExecutor:
         permitted['spaces_cua_invoke'] = {'owner_run_id', 'fencing_token', 'window_key', 'hwnd', 'pid', 'control_id', 'postcondition'}
         permitted['browser_space_control'] = {'session_id', 'owner_run_id', 'fencing_token', 'operation', 'url', 'selector', 'value', 'expect'}
         permitted['desktop_space_control'] = {'session_id', 'owner_run_id', 'fencing_token', 'operation', 'parameters'}
+        permitted['space_members_add'] = {'act', 'space'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})
@@ -387,6 +461,7 @@ class ActionExecutor:
             # Only the allowlisted read body may overlap; all ledger access stays serialized.
             if allow_parallel_read:
                 self.lock.release()
+            self._record_cursor_telemetry(tool_name, inputs, {}, op_id, pending=True)
             try:
                 if self.native_bridge is not None and tool_name in self.native_bridge.tools:
                     cancelled = cancel_event or threading.Event()
@@ -456,6 +531,11 @@ class ActionExecutor:
         }
         result = self._filter_result(op_id, result)
         final_state = result['state']
+        if final_state == 'succeeded':
+            self._record_cursor_telemetry(tool_name, inputs, result, op_id)
+        elif acknowledged_only and final_state == 'unknown':
+            # The press reached the control but its effect is unconfirmed: show it as still in progress, never as done.
+            self._record_cursor_telemetry(tool_name, inputs, result, op_id, pending=True)
         # State and complete receipt must commit together, including across a power loss.
         with self.db:
             self.db.execute('''UPDATE operations SET state=?,result_json=?,evidence_json=?,duration_ms=?,updated_at=?

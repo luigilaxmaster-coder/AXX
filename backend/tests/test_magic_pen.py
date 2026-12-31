@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from PIL import Image
 from backend.magic_pen import MagicPenService, validate_selection, write_json, physical_dpi_context, monitors
+from backend.provider_capabilities import CAPABILITIES
 
 
 class MagicPenTests(unittest.TestCase):
@@ -153,7 +154,7 @@ class MagicPenTests(unittest.TestCase):
                  'free_confirmed': False, 'billing_allowed': False, 'capabilities': ['vision']}]}
         self.service.adapter = Adapter()
         self.assertEqual(self.service.capabilities()['vision'], [{'name': 'authorized', 'model': 'vision', 'protocol': 'openai', 'spatial_3d': False, 'efforts': [],
-            'aptitude': {'vision': 'declarado', 'json_estricto': 'sin_datos', 'scene_3d': 'sin_datos', 'diagram_2d': 'sin_datos', 'explicacion': 'sin_datos'}}])
+            'aptitude': {**dict.fromkeys(CAPABILITIES, 'sin_datos'), 'vision': 'declarado'}}])
 
     def test_late_response_keeps_original_selection_and_never_sends_ink(self):
         entered, release = threading.Event(), threading.Event()
@@ -255,6 +256,24 @@ class MagicPenTests(unittest.TestCase):
         self.assertIn('no ejecutes acciones', instructions)
         self.assertNotIn('axx_execute_action', instructions)
         self.assertNotIn('Return only the translation', instructions)
+
+    def test_length_truncated_text_answer_retries_with_larger_budget(self):
+        class Adapter:
+            config = {'allow_paid': False, 'providers': [{'name': 'fixture', 'model': 'visual-model', 'enabled': True,
+                'free_confirmed': True, 'capabilities': ['vision']}]}
+            def __init__(self): self.calls = []
+            def route(self, request):
+                self.calls.append(request)
+                if len(self.calls) == 1:
+                    return {'ok': False, 'error': {'code': 'UPSTREAM_TEMPORARY',
+                        'message': 'Response message contains neither valid text content nor tool_calls (finish_reason=length, stop_reason=unknown, block_types=[])'}}
+                return {'ok': True, 'message': {'content': 'Respuesta tras reintento.'}}
+        adapter = Adapter()
+        self.setup_analysis(adapter)
+        result = self.wait_query(self.service.start(self.request()))
+        self.assertEqual(result['state'], 'completed')
+        self.assertEqual(result['response'], 'Respuesta tras reintento.')
+        self.assertEqual([c['generation']['max_tokens'] for c in adapter.calls], [2048, 4096])
 
     def request(self, **kw):
         return {'id': self.doc['id'], 'revision': 2, 'question': '¿Qué aparece?',

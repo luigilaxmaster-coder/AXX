@@ -136,7 +136,12 @@ class MagicPenComponentFlowTests(MagicPenPresentationTests):
         self.assertGreater(len(objects), 4)
         self.assertTrue(all('component' not in o and 'axx_component' not in o for o in objects))
         self.assertLessEqual(len(objects), MAX_OBJECTS)
-        self.assertIn('COMPONENTES DEL CATÁLOGO', self.adapter.calls[-1]['messages'][0]['content'])
+        # VIE exposes bounded executable skills instead of the historical
+        # whole-component layouts. Legacy refs still expand and persist above.
+        prompt = self.adapter.calls[-1]['messages'][0]['content']
+        self.assertIn('geometría declarativa', prompt)
+        self.assertIn('hollow_conduit:', prompt)
+        self.assertIn('fastener_field:', prompt)
         stored = Path(self.service.root) / 'shape-registry.json'
         self.assertTrue(stored.is_file())
         self.assertTrue(self.service.shapes.has_shape('carcasa_de_motor'))

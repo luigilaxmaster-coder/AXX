@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from backend.workspaces.browser_sessions import BrowserSessionManager, PersonalBrowserProfileBlockedError
@@ -348,6 +349,128 @@ class BackgroundWorkspacesTests(unittest.TestCase):
         )
         self.assertEqual(frame['correlating_event_id'], 'ev-tool-101')
         self.assertFalse(frame['affects_physical_host_cursor'])
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+class SpaceCursorBindingTests(unittest.TestCase):
+    """G3.1: a Space desktop click is drawn on that Space's frame, with its pixel space, generation and observation."""
+
+    def test_surface_size_is_validated(self) -> None:
+        telemetry = VirtualCursorTelemetryService()
+        telemetry.register_real_tool_event(event_id='ev', event_type='tool.dispatched', run_id='r',
+                                           agent_id='NOVA', workspace_id='space:x', fencing_token=3)
+        for bad in ({'surface_width': 1024}, {'surface_width': 0, 'surface_height': 768},
+                    {'surface_width': 1024, 'surface_height': 768, 'x': 1024}):
+            kwargs = {'cursor_id': 'c', 'correlating_event_id': 'ev', 'surface_type': 'desktop',
+                      'x': 10, 'y': 10, 'action_state': 'click', **bad}
+            with self.assertRaises(FabricatedCursorTelemetryError):
+                telemetry.emit_cursor_frame(**kwargs)
+        frame = telemetry.emit_cursor_frame(cursor_id='c', correlating_event_id='ev', surface_type='desktop',
+                                            x=512, y=384, action_state='click', surface_width=1024, surface_height=768)
+        self.assertEqual((frame['surface_width'], frame['surface_height'], frame['fencing_token']), (1024, 768, 3))
+
+    def test_executor_binds_space_desktop_click_to_its_space(self) -> None:
+        from backend.actions.executor import ActionExecutor
+
+        class Desktops:
+            def cursor_binding(self, session_id, *, owner_run_id=None, fencing_token=None):
+                return ({'space_id': 'a' * 32, 'act_id': 'NOVA'}
+                        if session_id == 'sess-1' and owner_run_id == 'run-1' and fencing_token == 7 else None)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            telemetry = VirtualCursorTelemetryService()
+            executor.runtime_services.update(cursor_telemetry=telemetry, spaces_desktop_manager=Desktops())
+            inputs = {'session_id': 'sess-1', 'owner_run_id': 'run-1', 'fencing_token': 7, 'operation': 'click',
+                      'parameters': {'x': 100, 'y': 200, 'frame_sha256': 'f' * 64}}
+            executor._record_cursor_telemetry('desktop_space_control', inputs, {'state': 'succeeded', 'output': {}}, 'op-1')
+            # An unknown session or an unverified result never draws a cursor.
+            executor._record_cursor_telemetry('desktop_space_control', {**inputs, 'session_id': 'other'}, {'state': 'succeeded'}, 'op-2')
+            executor._record_cursor_telemetry('desktop_space_control', inputs, {'state': 'failed'}, 'op-3')
+            frames = telemetry.poll()['frames']
+        self.assertEqual(len(frames), 1)
+        f = frames[0]
+        self.assertEqual((f['workspace_id'], f['agent_id'], f['fencing_token'], f['observation_id']),
+                         ('space:' + 'a' * 32, 'NOVA', 7, 'f' * 64))
+        self.assertEqual((f['x'], f['y'], f['surface_width'], f['surface_height'], f['surface_type']), (100, 200, 1024, 768, 'desktop'))
+
+
+class DesktopCursorOverlayTests(unittest.TestCase):
+    """EVOLVE: the desktop overlay shows where AXX/Acts act, only from real executor events."""
+
+    def test_executor_marks_dispatch_then_verified_and_skips_failures(self) -> None:
+        from backend.actions.executor import ActionExecutor
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            telemetry = VirtualCursorTelemetryService()
+            executor.runtime_services.update(cursor_telemetry=telemetry)
+            inputs = {'act_id': 'FORGE', 'action': 'click', 'x': 640, 'y': 360, 'owner_run_id': 'run-9'}
+            executor._record_cursor_telemetry('axx_computer_click', inputs, {}, 'op-9', pending=True)
+            self.assertEqual([(c['agent_id'], c['state'], c['action']) for c in telemetry.recent_host()],
+                             [('FORGE', 'working', 'click')])
+            executor._record_cursor_telemetry('axx_computer_click', inputs, {'state': 'succeeded', 'output': {}}, 'op-9')
+            self.assertEqual([(c['state'], c['x'], c['y']) for c in telemetry.recent_host()], [('verified', 640, 360)])
+            # A failed action never shows as done.
+            executor._record_cursor_telemetry('axx_computer_click', {**inputs, 'act_id': 'PRISM'}, {'state': 'failed'}, 'op-10')
+            self.assertEqual([c['agent_id'] for c in telemetry.recent_host()], ['FORGE'])
+
+    def test_uia_press_shows_at_the_button_but_not_as_done(self) -> None:
+        from backend.actions.executor import ActionExecutor
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            telemetry = VirtualCursorTelemetryService()
+            executor.runtime_services.update(cursor_telemetry=telemetry)
+            inputs = {'window_id': '0x1a2b', 'pid': 42, 'control_id': 'c' * 64, 'expected_title': 'Calculadora', 'expected_name': 'Siete'}
+            acknowledged = {'state': 'unknown', 'output': {'button_sent': True, 'x': 1210, 'y': 655}}
+            executor._record_cursor_telemetry('desktop_invoke_window_button', inputs, acknowledged, 'op-uia', pending=True)
+            self.assertEqual([(c['state'], c['x'], c['y'], c['surface_type']) for c in telemetry.recent_host()],
+                             [('working', 1210, 655, 'desktop')])
+
+    def test_typing_keys_and_checkboxes_show_at_the_observed_control(self) -> None:
+        from backend.actions import windows_automation as uia
+        from backend.actions.executor import ActionExecutor
+
+        def row(letter, x, **more):
+            return {'control_id': letter * 64, 'name': letter, 'bounds': {'x': x, 'y': 100, 'width': 40, 'height': 20}, **more}
+
+        ident = {'observation_id': 'obs-cursor', 'window_id': 77, 'pid': 42}
+        uia._remember_observation({'focused_control_id': 'b' * 64,
+                                   'controls': [row('a', 300), row('b', 600), row('c', 900, offscreen=True), row('d', 0, is_password=True)],
+                                   'observation': {**ident, 'session_id': uia.OBSERVATION_SESSION_ID, 'completed_monotonic': time.monotonic()}})
+        self.addCleanup(uia._observations.pop, 'obs-cursor', None)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db')
+            self.addCleanup(executor.close)
+            for tool, inputs, expected in (
+                    ('computer_input', {'action': 'hotkey', 'keys': ['Enter']}, (620, 110)),
+                    ('computer_input', {'action': 'type_into', 'control_id': 'a' * 64, 'text': 'hola', 'send': False}, (320, 110)),
+                    ('computer_state', {'control_id': 'a' * 64, 'pattern': 'Toggle', 'state': {'value': True}}, (320, 110)),
+                    # Nothing seen there, or nothing AXX presses: no cursor, never an invented place.
+                    ('computer_input', {'action': 'type_into', 'control_id': 'c' * 64, 'text': 'hola', 'send': False}, None),
+                    ('computer_input', {'action': 'type_into', 'control_id': 'd' * 64, 'text': 'hola', 'send': False}, None),
+                    ('computer_input', {'action': 'hotkey', 'keys': ['Enter'], 'observation_id': 'otra'}, None),
+                    ('computer_input', {'action': 'hotkey', 'keys': ['Enter'], 'pid': 43}, None),
+                    ('computer_grid', {'control_id': 'a' * 64}, None)):
+                with self.subTest(tool=tool, inputs=inputs):
+                    telemetry = VirtualCursorTelemetryService()
+                    executor.runtime_services.update(cursor_telemetry=telemetry)
+                    executor._record_cursor_telemetry(tool, {**ident, **inputs}, {}, 'op-obs', pending=True)
+                    self.assertEqual([(c['x'], c['y']) for c in telemetry.recent_host()], [expected] if expected else [])
+
+    def test_recent_host_excludes_spaces_and_stale_frames(self) -> None:
+        telemetry = VirtualCursorTelemetryService()
+        for ev, ws in (('ev-host', 'local'), ('ev-space', 'space:' + 'b' * 32)):
+            telemetry.register_real_tool_event(event_id=ev, event_type='tool.dispatched', run_id='r',
+                                               agent_id='SCOUT' if ws == 'local' else 'NOVA', workspace_id=ws, fencing_token=0)
+            telemetry.emit_cursor_frame(cursor_id=ev, correlating_event_id=ev, surface_type='desktop', x=5, y=6, action_state='click')
+        self.assertEqual([c['agent_id'] for c in telemetry.recent_host()], ['SCOUT'])
+        telemetry.cursor_frames[-2]['ts_ms'] -= 60_000
+        self.assertEqual(telemetry.recent_host(), [])
 
 
 if __name__ == '__main__':

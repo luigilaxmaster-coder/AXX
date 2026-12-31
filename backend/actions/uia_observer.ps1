@@ -11,6 +11,12 @@ try {
     $parentProcess = [Diagnostics.Process]::GetProcessById([int]$request.parent_pid)
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
+    if (-not ('UIAutomationClientsideProviders.UIAutomationClientSideProviders' -as [type])) {
+        # Without these, classic Win32 and WinForms controls look like nameless panes that nobody can write to or press.
+        $providers = Add-Type -AssemblyName UIAutomationClientsideProviders -PassThru | Select-Object -First 1
+        $null = [System.Windows.Automation.AutomationElement]::RootElement  # the client must be initialised before it accepts providers
+        [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($providers.Assembly.GetName())
+    }
     # UIA callbacks run on native threads without a PowerShell runspace.
     Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
 using System;

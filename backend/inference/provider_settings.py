@@ -13,6 +13,7 @@ import uuid
 
 from .router import NoRedirect, Router, parse_strict_json, profile_id, source_context_reason
 from .vault import CredentialVault, connection_binding
+from backend.spend_budget import set_budget_mode, uncapped_authorized
 
 LOCK = threading.RLock()
 ANTHROPIC_EFFORTS = {
@@ -46,6 +47,23 @@ PRESETS = {
     'openrouter': ('https://openrouter.ai/api/v1', 'openai'),
     'openai': ('https://api.openai.com/v1', 'openai'),
     'gemini': ('https://generativelanguage.googleapis.com/v1beta/openai', 'openai'),
+    'nvidia': ('https://integrate.api.nvidia.com/v1', 'openai'),
+    'huggingface': ('https://router.huggingface.co/v1', 'openai'),
+    'deepseek': ('https://api.deepseek.com/v1', 'openai'),
+    'mistral': ('https://api.mistral.ai/v1', 'openai'),
+    'qwen': ('https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'openai'),
+    'minimax': ('https://api.minimax.chat/v1', 'openai'),
+    'xai': ('https://api.x.ai/v1', 'openai'),
+    'cohere': ('https://api.cohere.ai/compatibility/v1', 'openai'),
+    'zhipu': ('https://open.bigmodel.cn/api/paas/v4', 'openai'),
+    'litellm': ('http://127.0.0.1:4000/v1', 'openai'),
+    'cerebras': ('https://api.cerebras.ai/v1', 'openai'),
+    'together': ('https://api.together.xyz/v1', 'openai'),
+    'fireworks': ('https://api.fireworks.ai/inference/v1', 'openai'),
+    'replicate': ('https://api.replicate.com/v1', 'openai'),
+    'vllm': ('http://127.0.0.1:8000/v1', 'openai'),
+    'lmstudio': ('http://127.0.0.1:1234/v1', 'openai'),
+    'llamacpp': ('http://127.0.0.1:8080/v1', 'openai'),
     'custom': ('', 'openai'),
 }
 
@@ -103,7 +121,8 @@ def public_entries(config):
                                  'fallback_models', 'specialization', 'quality_profile', 'temperature', 'retries', 'budget_mode')}
             | {'cost_evidence': p.get('cost_evidence', 'unknown'), 'route_kind': p.get('route_kind', 'unknown')}
             | {'profile_id': profile_id(p), 'source_context_eligible': source_context_reason(p) == 'eligible',
-               'source_context_reason': source_context_reason(p), 'allow_sensitive': p.get('allow_sensitive') is True}
+               'source_context_reason': source_context_reason(p), 'allow_sensitive': p.get('allow_sensitive') is True,
+               'uncapped_authorized': p.get('budget_mode') == 'pay_as_you_go' and uncapped_authorized(p)}
             | {'has_key': bool(os.environ.get(p.get('api_key_env', '')))} for p in config.get('providers', [])]
 
 def describe(body):
@@ -134,15 +153,9 @@ def verify_auth(body, config):
         req = urllib.request.Request(check_url, headers=headers)
     elif kind == 'ollama_cloud':
         headers.update({'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
-        check_url = url + '/chat/completions'
-        model = str(body.get('model') or (old or {}).get('model') or 'gemma4:31b')
-        payload = json.dumps({
-            'model': model,
-            'messages': [{'role': 'user', 'content': 'ok'}],
-            'max_tokens': 1,
-            'stream': False,
-        }).encode('utf-8')
-        req = urllib.request.Request(check_url, data=payload, headers=headers, method='POST')
+        # Zero-generation authentication check against the documented official API.
+        check_url = 'https://ollama.com/api/balance'
+        req = urllib.request.Request(check_url, headers=headers, method='GET')
     elif kind == 'ollama':
         check_url = url.removesuffix('/v1') + '/api/tags'
         req = urllib.request.Request(check_url, headers=headers)
@@ -165,11 +178,18 @@ def verify_auth(body, config):
         raise ValueError('No se pudo conectar para verificar la autenticación.') from None
 
 
-def discover(body, config):
+def discover(body, config, *, loopback_only=False):
     if body.get('provider') == 'freellmapi':
         from .freellmapi import discover as discover_gateway
         return discover_gateway(body, config)
     kind, url, protocol = describe(body)
+    if loopback_only:
+        from .adapter import legacy_local_provider
+        parsed = urllib.parse.urlsplit(url)
+        checked = legacy_local_provider({'kind': kind, 'base_url': f'{parsed.scheme}://{parsed.netloc}'},
+                                        'legacy-discovery', {})
+        if url != checked['base_url'] or body.get('api_key'):
+            raise ValueError('Invalid loopback discovery request')
     old = next((p for p in config.get('providers', []) if p['name'] == body.get('name')), None)
     key = str(body.get('api_key') or '').strip()
     # A saved credential must never follow an edited endpoint.
@@ -186,7 +206,8 @@ def discover(body, config):
     catalog_url = url.removesuffix('/v1') + '/api/tags' if ollama else url + '/models'
     req = urllib.request.Request(catalog_url, headers=headers)
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
+        handlers = [NoRedirect(), urllib.request.ProxyHandler({})] if loopback_only else [NoRedirect()]
+        with urllib.request.build_opener(*handlers).open(req, timeout=10) as response:
             raw = response.read(2 * 1024 * 1024 + 1)
         if len(raw) > 2 * 1024 * 1024:
             raise ValueError('Catálogo demasiado grande')
@@ -287,10 +308,22 @@ def save(body, adapter, config_path):
                       'fallback_models', 'specialization', 'quality_profile', 'temperature', 'retries', 'budget_mode'):
             if field in body:
                 entry[field] = body[field]
+        if body.get('native_only') is True or (kind == 'gemini' and str(model) in ('gemini-live-1', 'gemini-live-duplex-1')):
+            # Una credencial de Gemini Live nunca es un modelo de chat OpenAI:
+            # conserva su binding de Vault pero queda fuera del catálogo/router
+            # conversacional (solo Native Live la resuelve por nombre).
+            entry.update(native_only=True, enabled=False, candidate_only=True, free_confirmed=False,
+                         billing_allowed=False, cost_evidence='unknown', route_kind='unknown',
+                         capabilities=[], tasks=[])
+            entry.pop('task_priority', None)
         # route_kind is also part of the recipient identity. A changed route
         # cannot inherit consent unless the human explicitly supplied it.
         if old and profile_id(old) != profile_id(entry) and 'allow_sensitive' not in body:
             entry['allow_sensitive'] = False
+        if entry.get('budget_mode') is not None:
+            set_budget_mode(entry, entry['budget_mode'], authorize_uncapped=body.get('authorize_uncapped') is True)
+        else:
+            entry.pop('uncapped_authorization', None)
         match_name = rename_from or name
         config['providers'] = [entry if p['name'] == match_name else p for p in config.get('providers', [])]
         if not old:
@@ -335,6 +368,54 @@ def save(body, adapter, config_path):
         if key: os.environ[env] = key
         adapter.update_config(config)
         return {'ok': True, 'model': model, 'message': 'Conexión guardada. Consulta el catálogo y selecciona el modelo.'}
+
+
+def normalize_native_entries(adapter, config_path):
+    """Migrate legacy Gemini Live provider rows out of the chat router.
+
+    Older ONE TOUCH builds saved the Gemini Live API key as a generic Gemini
+    chat connection with model ``gemini-live-1``, which made the router report
+    ``NO_PROVIDER_AVAILABLE``/API errors.  The Vault binding only covers
+    name/kind/base_url/protocol/api_key_env, so disabling chat tasks here keeps
+    the protected credential usable by Native Live without touching the secret.
+    """
+    path = Path(config_path)
+    if not path.is_file():
+        return {'changed': False, 'entries': []}
+    try:
+        config = parse_strict_json(path.read_bytes())
+    except (OSError, ValueError):
+        return {'changed': False, 'entries': []}
+    changed_entries = []
+    for entry in config.get('providers', []):
+        if not isinstance(entry, dict):
+            continue
+        if entry.get('kind') != 'gemini' or str(entry.get('model') or '') not in (
+                'gemini-live-1', 'gemini-live-duplex-1'):
+            continue
+        if (entry.get('enabled') is False and entry.get('native_only') is True
+                and not entry.get('tasks') and not entry.get('capabilities')):
+            continue
+        entry.update(native_only=True, enabled=False, candidate_only=True, free_confirmed=False,
+                     billing_allowed=False, cost_evidence='unknown', route_kind='unknown',
+                     capabilities=[], tasks=[])
+        entry.pop('task_priority', None)
+        changed_entries.append(str(entry.get('name') or ''))
+    if not changed_entries:
+        return {'changed': False, 'entries': []}
+    backup = path.with_name(path.name + '.pre-native-normalize.bak')
+    if not backup.exists():
+        try:
+            backup.write_bytes(path.read_bytes())
+        except OSError:
+            pass
+    Router._validate_config(None, config)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
+    temporary.replace(path)
+    if adapter is not None and hasattr(adapter, 'update_config'):
+        adapter.update_config(config)
+    return {'changed': True, 'entries': changed_entries, 'backup': str(backup)}
 
 
 def revoke(name, adapter, config_path):

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from backend.ollama_models import detect
-from backend.provider_capabilities import CapabilityTable
+from backend.provider_capabilities import CAPABILITIES, CapabilityTable
 from backend.tests.test_presentation_plan import MagicPenPresentationTests, plan
 
 SEES = 'Se ven una figura roja y un círculo azul en la imagen.'
@@ -34,7 +34,7 @@ class CapabilityTableTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'caps.json'
             table = CapabilityTable(path)
-            self.assertEqual(table.summary('c', 'm'), {k: 'sin_datos' for k in ('vision', 'json_estricto', 'scene_3d', 'diagram_2d', 'explicacion')})
+            self.assertEqual(table.summary('c', 'm'), dict.fromkeys(CAPABILITIES, 'sin_datos'))
             table.declare('c', 'm', 'vision', 'Declarada en la configuración.')
             self.assertEqual(table.level('c', 'm', 'vision'), 'declarado')
             table.verify('c', 'm', 'vision', True, 'Describió las figuras.')
@@ -72,7 +72,7 @@ class AptitudeTests(MagicPenPresentationTests):
     def test_a_valid_3d_answer_makes_the_model_apt_for_3d_and_stores_every_capability(self):
         result = self.verify(answer())
         self.assertEqual(result['verdict'], 'apto_3d')
-        self.assertEqual(result['capabilities'], {k: 'verificado' for k in ('vision', 'json_estricto', 'scene_3d', 'diagram_2d', 'explicacion')})
+        self.assertEqual(result['capabilities'], dict.fromkeys(CAPABILITIES, 'sin_datos') | {k: 'verificado' for k in ('vision', 'json_estricto', 'scene_3d', 'diagram_2d', 'explicacion')})
         self.assertTrue(self.service.capabilities()['vision'][0]['spatial_3d'])
         reduced = self.adapter.calls[-1]['messages'][0]['content']
         from backend.presentation_plan import PLAN_CONTRACT

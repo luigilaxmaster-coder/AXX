@@ -16,6 +16,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 mod resident;
 mod system_media;
 mod ambient;
+#[cfg(windows)]
+mod atmosphere;
 mod capture;
 #[cfg(windows)]
 #[allow(dead_code)]
@@ -25,6 +27,9 @@ mod realtime_chat;
 mod dictation;
 #[cfg(windows)]
 mod dictation_audio;
+#[cfg(windows)]
+mod native_drop;
+mod file_picker;
 mod dictation_shortcut;
 
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
@@ -223,6 +228,15 @@ fn native_status(app: AppHandle, state: State<HostState>) -> NativeStatusRespons
     }
 }
 
+/// The warning a person reads when Windows refuses a global shortcut; the code goes to the log.
+#[cfg(windows)]
+fn shortcut_taken(keys: &str, instead: &str) -> String {
+    let error = std::io::Error::last_os_error();
+    log::warn!("Global shortcut {keys} unavailable: {error}");
+    let why = if error.raw_os_error() == Some(1409) { "ya lo usa otro programa" } else { "no está disponible ahora" };
+    format!("{keys} {why}. {instead}")
+}
+
 /// Startup evidence contains no token, request body, or conversation data.
 pub fn write_runtime_snapshot(app: &AppHandle) {
     let state = app.state::<HostState>();
@@ -298,12 +312,15 @@ fn backend_timeout_seconds(path: &str) -> u64 {
         || path == "/axx-api/actions/cancel"
         || path == "/axx-api/commands/cancel"
         || path == "/axx-api/computer/stop"
+        || path == "/axx-api/live/shutdown"
     {
         3
     } else if matches!(path, "/axx-api/actions/execute" | "/axx-api/commands/execute" | "/axx-api/learning/propose") {
         150
     } else if matches!(path, "/axx-api/learning/execute" | "/axx-api/learning/resume") {
         1000
+    } else if path == "/axx-api/agents/v1/nexus/activation/models/install" {
+        1800
     } else {
         73
     }
@@ -381,6 +398,30 @@ fn request_backend(
         return Err(format!("{code}: {safe_message} (HTTP {status})"));
     }
     Ok(value)
+}
+
+#[tauri::command]
+fn live_socket_url(app: AppHandle, ticket: String) -> Result<String, String> {
+    if !(20..=160).contains(&ticket.len())
+        || !ticket
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid LIVE ticket".into());
+    }
+    let state = app.state::<HostState>();
+    let connection = state.backend.lock().unwrap().clone().ok_or_else(|| {
+        state
+            .backend_error
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| "Backend is starting".into())
+    })?;
+    Ok(format!(
+        "ws://127.0.0.1:{}/axx-api/live/socket?ticket={}",
+        connection.port, ticket
+    ))
 }
 
 #[tauri::command]
@@ -525,11 +566,7 @@ fn window_action(action: String, app: AppHandle) -> Result<(), String> {
             Ok(())
         }
         "quit" => {
-            app.state::<HostState>()
-                .quitting
-                .store(true, Ordering::Relaxed);
-            resident::persist(&app);
-            app.exit(0);
+            request_application_exit(&app);
             Ok(())
         }
         "close" => window.hide(),
@@ -537,6 +574,18 @@ fn window_action(action: String, app: AppHandle) -> Result<(), String> {
         _ => return Err("Unknown window action".into()),
     }
     .map_err(|e| e.to_string())
+}
+
+/// Request shutdown without waiting for a final native window-state query.
+///
+/// Position changes are checkpointed by the debounced `preferences_dirty` worker
+/// and by the ordinary close handler, so shutdown does not need another monitor query.
+pub(crate) fn request_application_exit(app: &AppHandle) {
+    app.state::<HostState>()
+        .quitting
+        .store(true, Ordering::Release);
+    log::info!("Axx shutdown requested by the owner");
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -1177,7 +1226,11 @@ fn supervise_backend(app: &AppHandle) {
 }
 
 fn terminate_backend(state: &HostState) {
-    *state.backend.lock().unwrap() = None;
+    let connection = state.backend.lock().unwrap().take();
+    if let Some(connection) = connection {
+        // Killing the backend mid-call leaves the Gemini spending hold open and Gemini blocked next time.
+        let _ = request_backend(&connection, "POST", "/axx-api/live/shutdown", Some(json!({})));
+    }
     if let Ok(session_path) = std::env::var("AXX_OWNER_SESSION_FILE") {
         if !session_path.trim().is_empty() {
             let _ = fs::remove_file(session_path);
@@ -1400,10 +1453,7 @@ fn start_global_hotkey_thread(app: AppHandle) {
                 0x41,
             ) == 0
             {
-                *app.state::<HostState>().shortcut_error.lock().unwrap() = Some(format!(
-                    "Alt+Shift+A unavailable: {}",
-                    std::io::Error::last_os_error()
-                ));
+                *app.state::<HostState>().shortcut_error.lock().unwrap() = Some(shortcut_taken("Alt+Mayús+A", "Llama a AXX desde su icono junto al reloj."));
             }
             if hook.is_null() {
                 log::warn!(
@@ -1412,7 +1462,7 @@ fn start_global_hotkey_thread(app: AppHandle) {
                 );
             }
             if RegisterHotKey(std::ptr::null_mut(), 1003, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x20) == 0 {
-                *app.state::<HostState>().restore_shortcut_error.lock().unwrap() = Some(format!("Ctrl+Alt+Espacio no disponible: {}. Use Alt+Mayús+A o la bandeja de Axx.", std::io::Error::last_os_error()));
+                *app.state::<HostState>().restore_shortcut_error.lock().unwrap() = Some(shortcut_taken("Ctrl+Alt+Espacio", "Usa Alt+Mayús+A o el icono de AXX junto al reloj."));
             } else {
                 app.state::<HostState>().restore_shortcut_available.store(true, Ordering::Relaxed);
             }
@@ -1563,6 +1613,7 @@ pub fn run() {
             dictation::dictation_control,
             dictation_shortcut::dictation_shortcut,
             native_status,
+            file_picker::pick_files,
             system_media::system_media_status,
             system_media::system_media_control,
             capture::capture_select,
@@ -1573,6 +1624,7 @@ pub fn run() {
             magic_pen::magic_pen_session,
             magic_pen::magic_pen_live_guide,
             backend_request,
+            live_socket_url,
             realtime_chat::ollama_realtime_chat,
             realtime_chat::ollama_realtime_cancel,
             realtime_chat::ollama_realtime_warmup,
@@ -1589,7 +1641,21 @@ pub fn run() {
             resident::desktop_move_body,
             resident::desktop_activity,
             ambient::ambient_perimeter_sync,
-            ambient::ambient_perimeter_hide
+            ambient::ambient_perimeter_hide,
+            #[cfg(windows)]
+            atmosphere::nimbus_get,
+            #[cfg(windows)]
+            atmosphere::nimbus_configure,
+            #[cfg(windows)]
+            atmosphere::nimbus_play,
+            #[cfg(windows)]
+            atmosphere::nimbus_stop,
+            #[cfg(windows)]
+            atmosphere::nimbus_refresh,
+            #[cfg(windows)]
+            atmosphere::nimbus_places,
+            #[cfg(windows)]
+            atmosphere::nimbus_clear_history
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1598,6 +1664,8 @@ pub fn run() {
             let state = app.state::<HostState>();
             *state.data_dir.lock().unwrap() =
                 data_directory(&handle).map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            atmosphere::start(&handle, &state.data_dir.lock().unwrap().clone());
             restore_window(&handle);
             resident::install_tray(&handle)?;
             let backend_handle = handle.clone();
@@ -1607,6 +1675,7 @@ pub fn run() {
                 start_instance_listener(handle.clone()).map_err(std::io::Error::other)?;
                 start_cursor_hit_test_loop(handle.clone());
                 start_global_hotkey_thread(handle.clone());
+                native_drop::install(handle.clone());
             }
             std::thread::spawn(move || {
                 loop {
@@ -1671,6 +1740,8 @@ pub fn run() {
     app.run(|app, event| {
         if let tauri::RunEvent::Exit = event {
             dictation::cancel();
+            #[cfg(windows)]
+            atmosphere::shutdown(app);
             let state = app.state::<HostState>();
             state.stopping.store(true, Ordering::Relaxed);
             terminate_backend(&state);
@@ -1715,6 +1786,8 @@ mod tests {
         assert!(backend_timeout_seconds("/axx-api/learning/execute") > 8 * 120);
         assert_eq!(backend_timeout_seconds("/axx-api/commands/cancel"), 3);
         assert_eq!(backend_timeout_seconds("/axx-api/status"), 3);
+        // A 208 MB voice model over a slow connection.
+        assert!(backend_timeout_seconds("/axx-api/agents/v1/nexus/activation/models/install") >= 1800);
     }
     #[test]
     fn hit_regions_validate_and_use_logical_coordinates() {

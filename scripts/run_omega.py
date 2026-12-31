@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -35,6 +36,13 @@ def main() -> int:
         budget_usd=args.budget_usd,
     )
     run_dir = Path(run_res['run_dir'])
+    # Preserve the explicit holdout workspace path so the independent verifier
+    # reads the same external project without changing the mission runner.
+    manifest_path = run_dir / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
+    manifest['workspace'] = str((args.workspace or (run_dir / 'workspace')).resolve())
+    manifest['workspace_verified_utc'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     acceptance = evaluate_run(run_dir)
     report_html, summary_md = _rep_mod.build_report(run_dir)
     print(json.dumps({

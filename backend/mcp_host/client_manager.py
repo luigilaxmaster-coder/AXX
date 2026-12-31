@@ -164,11 +164,25 @@ class McpHost:
             rows = []
             for key, item in self.connections.items():
                 config = item['config']
+                conn_tools = []
+                for t in self.catalog.values():
+                    if t['connection_id'] != key:
+                        continue
+                    row = copy.deepcopy(t)
+                    if item['status'] == 'connected' and row.get('enabled'):
+                        row['status'] = 'verified' if row.get('last_verified_at') else 'enabled'
+                    elif item['status'] == 'connected':
+                        row['status'] = 'available'
+                    else:
+                        row['status'] = 'blocked'
+                    conn_tools.append(row)
                 rows.append({'id': key, 'name': config['name'], 'context': config['context'], 'transport': config['transport'],
                     'endpoint': config.get('url', config.get('command')), 'status': item['status'],
                     'last_checked': item.get('last_checked'), 'diagnostic': item.get('diagnostic'),
                     'rejected_tools': copy.deepcopy(item.get('rejected_tools', [])),
-                    'protocol': item.get('protocol'), 'tools': [copy.deepcopy(t) for t in self.catalog.values() if t['connection_id'] == key]})
+                    'resources': copy.deepcopy(item.get('resources', [])),
+                    'prompts': copy.deepcopy(item.get('prompts', [])),
+                    'protocol': item.get('protocol'), 'tools': conn_tools})
             return {'connections': rows, 'storage_error': self.storage_error}
 
     def add(self, body):
@@ -226,16 +240,41 @@ class McpHost:
                 if self.probes.get(key) is not ticket: raise ValueError('Comprobación cancelada')
                 self.transports[key] = transport
             records = self._discover(key, transport)
+            resources, prompts = [], []
+            offers = transport.ready.get('capabilities') or {}
+            # A failed request closes the connection, so ask only for what the server says it has.
+            try:
+                res_page = transport.request('resources/list') if 'resources' in offers else {}
+                resources = [r for r in (res_page.get('resources') or []) if isinstance(r, dict)][:200]
+            except Exception:
+                resources = []
+            try:
+                pr_page = transport.request('prompts/list') if 'prompts' in offers else {}
+                prompts = [p for p in (pr_page.get('prompts') or []) if isinstance(p, dict)][:200]
+            except Exception:
+                prompts = []
             with self.lock:
                 if self.probes.get(key) is not ticket: raise ValueError('Comprobación cancelada')
+                # Schema, endpoint, or account/context changes invalidate prior policies cleanly.
+                prev_digest_set = {f"{t.get('schema_digest')}:{t.get('name')}" for t in self.catalog.values() if t['connection_id'] == key}
+                cur_digest_set = {f"{r['schema_digest']}:{r['name']}" for r in records}
+                binding_hash = digest({'endpoint': config.get('url', config.get('command')), 'context': config['context']})
+                if item.get('binding_hash') and item['binding_hash'] != binding_hash:
+                    item['policies'] = {}
+                else:
+                    for stale_key in list(item['policies']):
+                        if prev_digest_set and stale_key not in cur_digest_set:
+                            item['policies'].pop(stale_key, None)
+                item['binding_hash'] = binding_hash
                 for row in records:
                     policy = item['policies'].get(row['schema_digest'] + ':' + row['name'], {})
                     row.update(enabled=policy.get('enabled', False), read_only=policy.get('read_only', False))
                 self.catalog = {k:v for k,v in self.catalog.items() if v['connection_id'] != key} | {row['id']:row for row in records}
                 item.update(status='connected', protocol=transport.ready['protocol'], diagnostic=None,
-                            rejected_tools=transport.rejected_tools, last_checked=time.time())
+                            rejected_tools=transport.rejected_tools, resources=resources, prompts=prompts,
+                            last_checked=time.time())
                 self._save()
-                result = {'id':key,'status':item['status'],'tools':len(records),'protocol':item.get('protocol')}
+                result = {'id':key,'status':item['status'],'tools':len(records),'resources':len(resources),'prompts':len(prompts),'protocol':item.get('protocol')}
         except Exception as exc:
             if transport: transport.close()
             with self.lock:
@@ -319,6 +358,20 @@ class McpHost:
             self._publish()
             raise
         return result, row
+
+    def read_resource(self, connection_id, uri, cancelled=None):
+        with self.lock:
+            if connection_id not in self.connections or self.connections[connection_id]['status'] != 'connected':
+                raise ValueError('Conexión MCP desconectada')
+            transport = self.transports[connection_id]
+        return transport.request('resources/read', cancelled, uri=str(uri))
+
+    def get_prompt(self, connection_id, name, arguments=None, cancelled=None):
+        with self.lock:
+            if connection_id not in self.connections or self.connections[connection_id]['status'] != 'connected':
+                raise ValueError('Conexión MCP desconectada')
+            transport = self.transports[connection_id]
+        return transport.request('prompts/get', cancelled, name=str(name), arguments=arguments or {})
 
     def close(self):
         with self.lock:

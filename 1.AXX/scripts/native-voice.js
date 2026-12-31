@@ -150,7 +150,20 @@
             }
             Axx.stability20?.updateVoiceCards?.();
             Axx.voiceAudio?.refreshPanel?.();
-            state.prepareVoice(effectiveURI);
+            // Listing voices must stay lightweight: never preload the heavy MOSS
+            // ONNX model just because it is the saved choice. The worker starts on
+            // first playback/probe (or when LIVE explicitly prepares the voice).
+            const readyVoice = state.voices.find(item => item.name === effectiveURI);
+            if (readyVoice) {
+                const label = readyVoice.engine === 'piper-onnx'
+                    ? (readyVoice.label || readyVoice.name).split(' · ').slice(0, 3).join(' · ')
+                    : (readyVoice.label || readyVoice.name).split(' · ')[0];
+                showVoiceStatus(label + ' · Lista para hablar. Pulsa Probar voz para escucharla.', 'ready');
+            } else if (effectiveURI) {
+                showVoiceStatus('La voz seleccionada no está disponible. Revisa su instalación en Voces de Axx y pulsa Actualizar voces.', 'error');
+            } else {
+                showVoiceStatus('Voz rápida de Windows seleccionada. Pulsa Probar voz para escucharla.');
+            }
             return state.voices;
         }).catch(error => {
             state.voicePromise = null;
@@ -216,7 +229,7 @@
         return browserPause.call(this);
     };
     state.resolveLiveVoice = (voiceURI, forceLive = false) => {
-        if (!Axx.liveConversation?.fastVoice || (!forceLive && !Axx.symbiosis?.liveActive)) return voiceURI;
+        if (!Axx.liveConversation?.fastVoice || (!forceLive && !Axx.symbiosis?.liveActive && !Axx.freefallLive?.active)) return voiceURI;
         if (!voiceURI || !voiceURI.startsWith('moss:')) return voiceURI;
         if (voiceURI.startsWith('moss:axx-morcito') && state.voices.some(v => v.name === 'piper:axx-morcito-es'))
             return 'piper:axx-morcito-es';
@@ -318,9 +331,10 @@
                     || voices.find(v => v.engine !== 'moss-onnx' && v.engine !== 'piper-onnx' && v.language?.startsWith(lang.slice(0, 2)))
                     || voices.find(v => v.engine !== 'moss-onnx' && v.engine !== 'piper-onnx') || voices[0];
                 if (!voice) throw new Error('No hay una voz de Windows habilitada.');
+                // A cancel still on its way would silence this new phrase instead of the old one.
+                await state.cancelPromise;
+                if (generation !== this.generation) return;
                 if (voice.engine === 'moss-onnx' && Axx.CustomSpeechStream) {
-                    await state.cancelPromise;
-                    if (generation !== this.generation) return;
                     const stream = this.nativeStream = new Axx.CustomSpeechStream(this, voice, generation);
                     this.current = { engine: 'moss-onnx', streaming: true };
                     this.nativeVoiceName = voice.name;
@@ -348,6 +362,7 @@
                 audio.onended = () => { if (!valid()) return; if (state.playback) state.playback.ended_event = true; this.nativeAudioChain?.dispose(); this.nativeAudioChain = null; this.nativeAudio = null; this.current = null; URL.revokeObjectURL(url); this.nativeAudioUrl = null; this.offset = this.wordOffset = this.wordLength = 0; if (++this.index < this.chunks.length) this.speakCurrent(); else { this.index = Math.max(0, this.chunks.length - 1); this.state = this.awaitingText ? 'waiting' : 'ended'; this.onChange?.(); if (!this.awaitingText) this.onEnded?.(); } };
                 audio.onerror = () => { if (!valid()) return; this.cancelUtterance(); this.state = 'error'; this.onError?.('No se pudo reproducir el WAV de Windows. El texto se conserva.'); this.onChange?.(); };
                 if (this.nativeAudioChain) await this.nativeAudioChain.context.resume();
+                if (!valid()) return;
                 this.nativeVoiceName = voice.name;
                 this.prefetchNativeNext();
                 await audio.play();
@@ -663,6 +678,8 @@
                                 source_lang: src,
                                 selection_mode: Axx.companion.data.prefs.selection_mode || 'manual',
                                 target_lang: tgt,
+                                ...(Axx.companion.data.prefs.provider === 'bridge' && Axx.companion.data.prefs.apiConnection
+                                    ? { provider_name: Axx.companion.data.prefs.apiConnection, model: Axx.companion.data.prefs.model } : {}),
                                 request_id
                             });
                             if (destroyed || signal?.aborted) throw new DOMException('Traducción cancelada', 'AbortError');
@@ -688,11 +705,11 @@
     if (!window.__contractCalls && !window.__calls) {
         if (Axx.VoiceTranslation18?.prototype?.prepare) {
             const origPrepare = Axx.VoiceTranslation18.prototype.prepare;
-            Axx.VoiceTranslation18.prototype.prepare = async function (engine, from, to) {
+            Axx.VoiceTranslation18.prototype.prepare = async function (engine, from, to, ...rest) {
                 if (engine === 'provider' && !this.companion?.brain?.connected && this.companion?.connect) {
                     try { await this.companion.connect(); } catch {}
                 }
-                return origPrepare.call(this, engine, from, to);
+                return origPrepare.call(this, engine, from, to, ...rest);
             };
         }
         if (Axx.Symbiosis?.prototype?.translate) {

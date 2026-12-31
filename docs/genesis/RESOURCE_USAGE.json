@@ -1,0 +1,66 @@
+{
+ "fecha": "2026-12-21",
+ "proveedor": "Ollama Cloud, conexión del propietario con tope local de 1000 intentos al día",
+ "tope_diario": "AGOTADO; no se ha subido ni esquivado",
+ "compras": 0,
+ "ax_connect": "no usado",
+ "llamadas_por_modelo_y_resultado": {
+  "deepseek-v4.1-flash": {
+   "ok": 56,
+   "empty_content": 38,
+   "UPSTREAM_TEMPORARY": 3,
+   "NO_PROVIDER_AVAILABLE": 21
+  },
+  "mimo-v2.6-pro": {
+   "ok": 39,
+   "NO_PROVIDER_AVAILABLE": 15
+  },
+  "minimax-m3.1-flash": {
+   "ok": 215,
+   "UPSTREAM_TEMPORARY": 30,
+   "NO_PROVIDER_AVAILABLE": 72
+  },
+  "glm-5.3-flash": {
+   "ok": 96,
+   "NO_PROVIDER_AVAILABLE": 95,
+   "UPSTREAM_TEMPORARY": 14
+  },
+  "mimo-v2.6-flash": {
+   "empty_content": 3,
+   "ok": 63,
+   "NO_PROVIDER_AVAILABLE": 4
+  },
+  "glm-5.4": {
+   "ok": 1
+  },
+  "deepseek-v4-pro:0813": {
+   "NO_PROVIDER_AVAILABLE": 13
+  }
+ },
+ "tokens_estimados_por_caracteres": {
+  "entrada": 2056909,
+  "salida": 311245
+ },
+ "herramientas_por_act": {
+  "ATLAS": {
+   "ok": 75,
+   "error": 11
+  },
+  "OPERATOR": {
+   "error": 29,
+   "ok": 117
+  },
+  "PRISM": {
+   "error": 12,
+   "ok": 76
+  },
+  "ARCHIVE": {
+   "ok": 28,
+   "error": 31
+  },
+  "MUSE": {
+   "ok": 4
+  }
+ },
+ "nota": "NO_PROVIDER_AVAILABLE y BUSY no llegaron al proveedor. No incluye las pruebas individuales de los 12 Acts ni los lanzamientos cuya base de datos se borró."
+}

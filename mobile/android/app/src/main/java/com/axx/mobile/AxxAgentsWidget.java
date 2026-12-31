@@ -178,6 +178,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
 
     static void clear(Context context) {
         new AtomicFile(new File(context.getFilesDir(), STATE_FILE)).delete();
+        AxxCenterWidget.clear(context);
         AxxStatusWidget.clear(context);
         AxxAvatarWidget.clear(context);
         AxxLyricsStore.clear(context);
@@ -425,6 +426,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         if (data.optJSONObject("omnis") != null) payload.put("omnis", data.optJSONObject("omnis"));
         if (data.optJSONObject("provider_usage") != null) payload.put("provider_usage", data.optJSONObject("provider_usage"));
         store(context, payload);
+        AxxCenterWidget.storeFromBoard(context, data);
     }
 
     @Override public void onEnabled(Context context) { AxxRefreshReceiver.schedule(context, 5_000L); }

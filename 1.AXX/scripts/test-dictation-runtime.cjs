@@ -272,6 +272,8 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
     await page.evaluate(async()=>{failVoiceList=true;await Axx.nativeVoice.refreshVoices(true).catch(()=>{});});
     assert.match(await page.locator('#chat-voice-status').textContent(),/No se pudo consultar/);
     await page.evaluate(async()=>{failVoiceList=false;failVoicePrepare=true;fixtureVoices=[{name:'moss:axx-sam',label:'Xxx default',engine:'moss-onnx'}];await Axx.nativeVoice.refreshVoices(true);});
+    assert.equal(await page.locator('#chat-voice-status').getAttribute('data-phase'),'ready','Listing voices must stay lazy and not preload MOSS');
+    await page.evaluate(()=>Axx.nativeVoice.prepareVoice('moss:axx-sam'));
     await page.waitForFunction(()=>document.getElementById('chat-voice-status').textContent.includes('No se pudo preparar'));
     await page.evaluate(async()=>{
       failVoicePrepare=false;fixtureVoices=[];localStorage.setItem('axx.voice.uri','');await Axx.nativeVoice.refreshVoices(true);
@@ -345,6 +347,18 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
     assert.equal(await page.evaluate(()=>Axx.voice13.meter.active),false);
     assert.equal(await page.evaluate(()=>Axx.companion.data.messages.length),0,'Dictation must not send text');
     assert.equal(await page.evaluate(()=>requests.includes('/axx-api/actions/cancel')),false);
+    // The panel's own buttons: Hablar used to only open the dock, and Detener ignored it.
+    await page.evaluate(()=>{window.releaseTranscript=null;Axx.voice13.leave();Axx.voice13.newSession();Axx.voice13.leave();Axx.voice13.consent=false;
+      const pad=document.getElementById('dictation-pad');pad.value='';Axx.companion.openFeature('dictation');Axx.voice13.chooseTarget(pad);});
+    await page.evaluate(()=>document.getElementById('dictation-start').click());
+    assert.equal(await page.evaluate(()=>Axx.voice13.permit),true,'Hablar asks for the microphone at once');
+    await page.evaluate(()=>document.getElementById('v13-allow').click());
+    await page.waitForFunction(()=>Axx.voice13.status==='listening');
+    await page.evaluate(()=>document.getElementById('dictation-stop').click());
+    await page.waitForFunction(()=>typeof releaseTranscript==='function');
+    await page.evaluate(()=>releaseTranscript());
+    await page.waitForFunction(()=>document.getElementById('dictation-pad').value.includes('Hola desde el dictado'));
+    await page.evaluate(()=>{window.releaseTranscript=null;Axx.voice13.leave();});
     const states=await page.evaluate(async()=>{
       const values=[],owner={state:'idle',onState(){values.push(this.state);}};
       Axx.nativeVoice.attach(owner);const session=Axx.nativeVoice.sessions.at(-1);

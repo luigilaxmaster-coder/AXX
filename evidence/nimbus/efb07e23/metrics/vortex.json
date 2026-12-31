@@ -1,0 +1,52 @@
+{
+  "cold_start_ms": 218.3434,
+  "commit_playing_mib": 65.78125,
+  "cpu_pct_of_one_core": 5.201077137249918,
+  "cycles_80": {
+    "commit_mib": [
+      78.2265625,
+      138.6953125
+    ],
+    "handles": [
+      381,
+      409
+    ]
+  },
+  "foreground_stolen_samples": 0,
+  "idle": {
+    "cpu_pct_of_one_core": 0.0,
+    "overlay_window": false
+  },
+  "input": {
+    "clicks": 100,
+    "drag_moves": 31,
+    "sent": 100,
+    "wheel_of_20": 20
+  },
+  "quality": "auto",
+  "scene": "vortex",
+  "stats": {
+    "adapter": "Intel(R) Iris(R) Xe Graphics",
+    "cpu_ms": 0.27880239486694336,
+    "drops": 0,
+    "frames": 1035,
+    "gpu_ms": 16.603485107421875,
+    "late": 2,
+    "memory_mib": 20,
+    "p50_ms": 16.661298751831055,
+    "p95_ms": 16.808799743652344,
+    "p99_ms": 16.88249969482422,
+    "phase": "inform",
+    "refraction": false,
+    "repeated": 0,
+    "seconds": 17.249908447265625,
+    "tier": "ligera"
+  },
+  "stop_ms": {
+    "definition": "stop() until the overlay has opacity 0 or no window",
+    "max": 27.1339,
+    "n": 20,
+    "p50": 24.323,
+    "p95": 26.1086
+  }
+}

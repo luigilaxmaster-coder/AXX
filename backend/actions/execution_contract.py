@@ -23,7 +23,8 @@ BACKGROUND_TOOLS = frozenset({
     'ifc_inventory_csv',
     'obs_observe', 'obs_control',
     'application_catalog', 'application_windows', 'application_inspect', 'browser_space_control', 'spaces_cua_invoke',
-    'desktop_space_control',
+    'desktop_space_control', 'space_members_add',
+    'desktop_brightness', 'desktop_volume', 'desktop_radio', 'desktop_lock', 'desktop_minimize_all', 'desktop_chrome_profile', 'desktop_power',
 })
 
 

@@ -1,4 +1,5 @@
 import math
+import json
 import subprocess
 import sys
 import threading
@@ -20,18 +21,29 @@ from backend.actions.verification_engine import (
 def _spawn_fixture():
     fixture_script = Path(__file__).with_name('win32_button_fixture.py')
     proc = subprocess.Popen(
-        [sys.executable, str(fixture_script)],
+        # Windows' venv launcher creates another Python PID. This stdlib-only
+        # fixture must run as the owned Popen process for strict HWND/PID binding
+        # and deterministic kill/wait cleanup.
+        [getattr(sys, '_base_executable', None) or sys.executable, str(fixture_script)],
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
     deadline = time.monotonic() + 8.0
     while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            error = proc.stderr.read(2000).decode('utf-8', errors='replace')
+            proc.stderr.close()
+            proc.wait(timeout=3)
+            raise RuntimeError(f'Win32 fixture exited ({proc.returncode}): {error}')
         for row in uia.list_windows():
             if row['pid'] == proc.pid and 'AXX Act native fixture' in row['title']:
                 return proc, row
         time.sleep(0.05)
     proc.kill()
-    raise RuntimeError('Win32 fixture window did not appear in time')
+    proc.wait(timeout=3)
+    error = proc.stderr.read(2000).decode('utf-8', errors='replace')
+    proc.stderr.close()
+    raise RuntimeError('Win32 fixture window did not appear in time: ' + error)
 
 
 class NativeCaptureTests(unittest.TestCase):
@@ -60,6 +72,9 @@ class NativeCaptureTests(unittest.TestCase):
             self.assertTrue(all(reused_flags[1:]))
             warm = sorted(times_ms[1:])
             p95 = warm[math.ceil(0.95 * len(warm)) - 1]
+            print(json.dumps({'level': 'WIN32_FIXTURE', 'engine': 'win32_gdi_dib',
+                              'warm_p95_ms': round(p95, 3), 'samples': len(times_ms),
+                              'width': bounds['width'], 'height': bounds['height']}))
             self.assertLess(p95, 60.0)
 
             # Region capture over the fixture bounds
@@ -80,6 +95,7 @@ class NativeCaptureTests(unittest.TestCase):
         finally:
             proc.kill()
             proc.wait(timeout=3)
+            proc.stderr.close()
 
 
 class VerificationEngineTests(unittest.TestCase):

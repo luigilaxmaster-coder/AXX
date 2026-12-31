@@ -69,7 +69,9 @@ class CoordinatorFinalClosuresTests(unittest.TestCase):
                         conversation_id='conv-rev',
                         mode='command',
                         confirm_sensitive=True,
-                        context_refs={'allowed_roots': [str(w)], 'doc.studio': {'output_path': str(w / 'o.pdf'), 'kind': 'pdf', 'title': 'T', 'sections': ['a']}},
+                        # Context may narrow the runtime's existing root; it
+                        # cannot grant the parent temporary directory.
+                        context_refs={'allowed_roots': [str(rt.base_dir)], 'doc.studio': {'output_path': str(rt.base_dir / 'o.pdf'), 'kind': 'pdf', 'title': 'T', 'sections': ['a']}},
                     )
 
                 t = threading.Thread(target=_run)
@@ -78,6 +80,7 @@ class CoordinatorFinalClosuresTests(unittest.TestCase):
                 rev = rt.nexus.revoke_plan(pid, reason='concurrent_test')
                 self.assertEqual(rev['status'], 'revoked')
                 t.join(timeout=5.0)
+                self.assertFalse(t.is_alive(), 'Revoked execution must terminate before runtime cleanup')
                 self.assertEqual(out['res']['status'], 'revoked')
                 self.assertEqual(len(rt.nexus._revocation_events), 0)
             finally:

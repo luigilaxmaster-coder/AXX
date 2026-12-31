@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "level": "BROWSER_FIXTURE",
+  "environment": "Chromium headless, software GL, 1366x768, DPR 1, reduced motion",
+  "native_webview2": false,
+  "surfaces_opened": 42,
+  "baseline_idle": {
+    "seconds": 8.01,
+    "main_thread_busy_pct": 19.72,
+    "script_pct": 6.22,
+    "layouts": 0,
+    "fps": 60.5,
+    "worst_frame_ms": 16.8,
+    "js_heap_mb": 6.06,
+    "dom_nodes": 20265
+  },
+  "idle_after_all_surfaces": {
+    "seconds": 8.02,
+    "main_thread_busy_pct": 16.28,
+    "script_pct": 5.93,
+    "layouts": 0,
+    "fps": 60.5,
+    "worst_frame_ms": 16.8,
+    "js_heap_mb": 7.3,
+    "dom_nodes": 16120
+  },
+  "heap_growth_mb": 1.24,
+  "visible_canvas_megapixels": 2.18,
+  "canvases": [
+    {
+      "id": "avatar",
+      "px": 78400,
+      "visible": true
+    },
+    {
+      "id": "m15-spectrum",
+      "px": 83200,
+      "visible": false
+    },
+    {
+      "id": "m16-spectrum",
+      "px": 31320,
+      "visible": false
+    },
+    {
+      "id": "organic-tendrils-1",
+      "px": 1049088,
+      "visible": true
+    },
+    {
+      "id": "flow-tendrils",
+      "px": 1049088,
+      "visible": true
+    },
+    {
+      "id": "v13-wave",
+      "px": 54912,
+      "visible": false
+    },
+    {
+      "id": "m15-aura",
+      "px": 291600,
+      "visible": false
+    },
+    {
+      "id": "r19-halo",
+      "px": 45000,
+      "visible": false
+    },
+    {
+      "id": "mp-canvas",
+      "px": 45000,
+      "visible": false
+    },
+    {
+      "id": "mp-preview-canvas",
+      "px": 45000,
+      "visible": false
+    }
+  ],
+  "unlabeled_mapped_controls": [],
+  "page_errors": []
+}

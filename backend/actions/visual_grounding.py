@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import io
 import math
 import threading
 import time
 import uuid
 
+from PIL import ImageChops
+
 from . import windows_automation as uia
+
+MAX_UNSEEN_DIFFERENCE = 3  # of 255 per colour channel
 
 
 def _number(value):
@@ -52,8 +55,8 @@ def _check_monitor(source, image, identity):
         raise ValueError('STALE_OBSERVATION: cambió el monitor físico de la captura.')
 
 
-def verify_window_crop(observed, capture_service, crop, source, pixel_hash, cancelled):
-    """Revalidate physical origin, process, observation lifetime and exact pixels."""
+def verify_window_crop(observed, capture_service, crop, source, frame, cancelled):
+    """Revalidate physical origin, process, observation lifetime and visible pixels."""
     if cancelled.is_set():
         raise ValueError('Se canceló la verificación del recorte.')
     _current(observed)
@@ -61,9 +64,8 @@ def verify_window_crop(observed, capture_service, crop, source, pixel_hash, canc
     if (any(screen.get(k) != source[k] for k in ('id', 'x', 'y', 'width', 'height'))
             or fresh.size != (crop[2] - crop[0], crop[3] - crop[1])):
         raise ValueError('STALE_OBSERVATION: cambió el monitor seleccionado.')
-    if fresh.mode != 'RGB':
-        fresh = fresh.convert('RGB')
-    if hashlib.sha256(fresh.tobytes()).hexdigest() != pixel_hash:
+    # Windows 11 blends the window's edge with whatever is behind it, so identical windows differ by a level or two.
+    if max(high for _, high in ImageChops.difference(fresh.convert('RGB'), frame.convert('RGB')).getextrema()) > MAX_UNSEEN_DIFFERENCE:
         raise ValueError('STALE_OBSERVATION: la imagen cambió durante la lectura; observa de nuevo.')
     _current(observed)
     if cancelled.is_set():
@@ -92,7 +94,6 @@ def propose_grounding(window_id, expected_pid, observation_id, goal, *, capture_
     observed = uia.get_observation(observation_id, window_id, expected_pid)
     identity = observed['observation']
     frame, crop, source, shot = captured_window(observed, capture_service)
-    pixel_hash = hashlib.sha256(frame.tobytes()).hexdigest()
     image = frame.copy(); image.thumbnail((1280, 1280))
     transform = {'scale_x': frame.width/image.width, 'scale_y': frame.height/image.height,
                  'offset_x': source['x']+crop[0], 'offset_y': source['y']+crop[1]}
@@ -140,7 +141,7 @@ def propose_grounding(window_id, expected_pid, observation_id, goal, *, capture_
             result.update(status='ambiguous', point=None)
     elif point is not None:
         raise ValueError('Una propuesta incierta no puede incluir coordenadas accionables.')
-    verify_window_crop(observed, capture_service, crop, source, pixel_hash, cancelled)
+    verify_window_crop(observed, capture_service, crop, source, frame, cancelled)
     result.update(observation_id=observation_id, source_sha256=shot['sha256'], transform=transform,
                   image_width=image.width, image_height=image.height, proposal_only=True,
                   semantic_verification='indeterminate', effect_executed=False, confidence_calibrated=False,

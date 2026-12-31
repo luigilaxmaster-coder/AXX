@@ -76,6 +76,15 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   await page.evaluate(()=>Axx.commandLibrary.renderOperation({operation_id:'input-only',conversation_id:Axx.chatWorkspace.active.id,command_id:'axx.computer.act',state:'succeeded',postconditions_passed:true,output:{goal_verified:false}}));assert.match(await page.locator('#cw-operation').innerText(),/objetivo pendiente/);
   assert.equal(await page.locator('#cw-operation').evaluate(node=>{node.style.width='240px';const fits=node.scrollWidth<=node.clientWidth;node.style.removeProperty('width');return fits;}),true,'Pending visual goal label must fit a narrow card');
   await page.evaluate(()=>Axx.commandLibrary.renderOperation({operation_id:'normal-command',conversation_id:Axx.chatWorkspace.active.id,command_id:'axx.desktop.search',state:'succeeded',postconditions_passed:true,output:{goal_verified:false}}));assert.match(await page.locator('#cw-operation').innerText(),/Completado/);
+  // A long chat sends only the new message, so the next spoken question never waits for the whole transcript.
+  const travelled=await page.evaluate(async()=>{
+   await Axx.chatWorkspace.create();const w=Axx.chatWorkspace,before=Axx.companion.data.messages.length,d=Axx.companion.data,line=n=>({id:'long-chat-'+n,role:'user',source:'model',status:'complete',text:'line '+n,at:Date.now()});
+   for(let n=0;n<45;n++)d.messages.push(line(n));await w.flush();
+   const real=Axx.backendRequest,sent=[];Axx.backendRequest=(m,u,b)=>{if(u==='/axx-api/chat/save')sent.push(b.messages.length);return real(m,u,b);};
+   d.messages.push(line('new'));await w.flush();d.messages.at(-1).text='edited';await w.flush();await w.flush();Axx.backendRequest=real;
+   const row=await real('GET','/axx-api/chat/conversations?id='+w.active.id);return {sent,stored:row.messages.length-before,last:row.messages.some(m=>m.text==='edited')};
+  });
+  assert.deepEqual(travelled,{sent:[1,1,0],stored:46,last:true});
   assert.deepEqual(errors,[]);console.log('PASS: SQLite, context isolation, Ask/Auto policy, pending card and pause/resume controls');
  }finally{await browser?.close();child.kill();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

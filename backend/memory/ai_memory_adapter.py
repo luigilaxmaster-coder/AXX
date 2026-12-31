@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 from contextlib import closing
 
+from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
 from . import task_memory
 
 LOG = logging.getLogger('axx.ai_memory')
@@ -34,6 +35,7 @@ class AiMemoryAdapter:
             raise ValueError('Invalid explicit memory scope')
         self.workspace, self.project = workspace, project
         self.endpoint = self.token = self.process = self.server_version = None
+        self._job = None
         self.is_available = False
         self.error = 'Owned ai-memory service was not started'
         self.last_sync = None
@@ -108,8 +110,10 @@ class AiMemoryAdapter:
                        'serve', '--transport', 'http', '--bind', f'127.0.0.1:{port}', '--no-watcher']
             try:
                 with (self.data_dir / 'service.log').open('ab') as log:
-                    # Inherits the Windows host Job Object; no BREAKAWAY flag.
-                    self.process = subprocess.Popen(command, cwd=self.data_dir, env=environment,
+                    # Owned Job Object with kill-on-close (same infrastructure as ASR/MOSS):
+                    # the service ends with this process even when the backend exits abruptly
+                    # or runs outside the Tauri host, instead of staying behind as an orphan.
+                    self.process, self._job = spawn_managed_process(command, cwd=self.data_dir, env=environment,
                         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
                 deadline = time.monotonic() + self._startup_timeout
@@ -260,16 +264,13 @@ class AiMemoryAdapter:
     def close(self):
         with self._lifecycle_lock:
             self.is_available = False
-            process, self.process = self.process, None
-            if process is not None and process.poll() is None:
+            process, job, self.process, self._job = self.process, self._job, None, None
+            if process is not None:
                 # Console-free Windows has no portable graceful signal. Stop
-                # only our child, wait boundedly; committed WAL/wiki survives.
-                process.terminate()
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=1)
+                # only our owned child and its job, waiting boundedly; committed WAL/wiki survives.
+                terminate_process_tree(process, job)
+            elif job is not None:
+                job.close()
             self.token = self.endpoint = None
 
     def __enter__(self):

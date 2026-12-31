@@ -6,6 +6,8 @@
  const prefsKey='axx.interface.customization',hex=/^#[0-9a-f]{6}$/i;
  const fonts={system:'"Segoe UI Variable", "Segoe UI", sans-serif',rounded:'"Trebuchet MS", "Segoe UI", sans-serif',serif:'Georgia, serif'};
  const PALETTES=Object.freeze([
+  // VERTEX default: neutral Obsidian surfaces with AXX's original accent. Saved palettes are untouched.
+  {id:'obsidian',label:'Obsidian',light:{background:'#f3f4f6',text:'#17191d',icons:'#4f5f9b'},dark:{background:'#191b1f',text:'#f3f4f6',icons:'#b0baf0'}},
   {id:'indigo',label:'Índigo',light:{background:'#f2f3f9',text:'#242638',icons:'#4f5f9b'},dark:{background:'#21232e',text:'#eff0f8',icons:'#b0baf0'}},
   {id:'blue',label:'Azul',light:{background:'#eff4f8',text:'#202b34',icons:'#3c6d96'},dark:{background:'#1e2831',text:'#edf3f7',icons:'#a7c8e2'}},
   {id:'sage',label:'Salvia',light:{background:'#f4f6f1',text:'#202722',icons:'#496f55'},dark:{background:'#1d2421',text:'#edf1ee',icons:'#a6c9b1'}},
@@ -53,7 +55,7 @@
   const colors=Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,hex.test(p[k])?p[k]:v]));
   const body=document.body.style,accent=hex.test(previewAccent)?previewAccent:colors.icons,root=document.documentElement.style;
   for(const token of ['surface','surface-subtle','surface-raised','field','line','ink','secondary','quiet','accent','accent-fill','accent-soft','button','button-hover','danger','warning','success','shadow','scheme'])body.removeProperty('--'+token);
-  for(const [k,v] of Object.entries({surface:colors.background,'surface-subtle':mix(colors.background,colors.text,.035),'surface-raised':mix(colors.background,colors.text,.065),field:mix(colors.background,colors.text,.025),line:colors.text+(dark?'20':'18'),ink:colors.text,secondary:mix(colors.text,colors.background,.2),quiet:mix(colors.text,colors.background,.25),'accent-soft':mix(colors.background,accent,.12),button:mix(colors.background,colors.text,dark?.1:.04),'button-hover':mix(colors.background,colors.text,dark?.16:.08),danger:dark?'#efb4ab':'#a5443e',warning:dark?'#e1c784':'#805d18',success:dark?'#9fc7ad':'#376b49',shadow:dark?'0 20px 48px #00000050':'0 18px 46px #20254118',scheme:dark?'dark':'light'}))body.setProperty('--'+k,v);
+  for(const [k,v] of Object.entries({surface:colors.background,'surface-subtle':dark?mix(colors.background,colors.text,.035):mix(colors.background,'#ffffff',.8),'surface-raised':mix(colors.background,colors.text,.065),field:dark?mix(colors.background,colors.text,.025):mix(colors.background,'#ffffff',.85),line:colors.text+(dark?'20':'18'),ink:colors.text,secondary:mix(colors.text,colors.background,.2),quiet:mix(colors.text,colors.background,.25),'accent-soft':mix(colors.background,accent,.12),button:mix(colors.background,colors.text,dark?.1:.04),'button-hover':mix(colors.background,colors.text,dark?.16:.08),danger:dark?'#efb4ab':'#a5443e',warning:dark?'#e1c784':'#805d18',success:dark?'#9fc7ad':'#376b49',shadow:dark?'0 20px 48px #00000050':'0 18px 46px #20254118',scheme:dark?'dark':'light'}))body.setProperty('--'+k,v);
   let fillMix=dark?.5:.12,fill=mix(accent,dark?colors.background:colors.text,fillMix);
   while((1.05/(luminance(fill)+.05))<4.5&&fillMix<.92){fillMix=Math.min(.92,fillMix+.04);fill=mix(accent,dark?colors.background:colors.text,fillMix);}
   body.setProperty('--accent-fill',fill);root.setProperty('--accent',accent);

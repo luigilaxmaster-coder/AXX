@@ -185,9 +185,9 @@ class RemoteControlUI(unittest.TestCase):
     for held in ['button','key','missing']:
      with self.subTest(stage=stage,held=held):
       page=self.open(p)
-      page.evaluate('''kind=>{const old=Capacitor.Plugins.AxxTransport.request;window.sawHeldState=false;Capacitor.Plugins.AxxTransport.request=async o=>{const response=await old(o);if(o.path.endsWith('/renew')){if(kind==='button')response.data.native.buttons=['left'];else if(kind==='key')response.data.native.keys=['Control'];else{delete response.data.native.keys;delete response.data.native.buttons;}sawHeldState=true;}return response;};}''',held)
-      if stage=='before':page.wait_for_function('()=>sawHeldState')
-      page.evaluate('failRenew=1;controlCalls=[]')
+      # The page renews on its own timer: arm both parts at once, or a renewal between them turns 'recovery' into 'before'.
+      page.evaluate('''([kind,recovery])=>{if(recovery){failRenew=1;controlCalls=[];}const old=Capacitor.Plugins.AxxTransport.request;window.sawHeldState=false;Capacitor.Plugins.AxxTransport.request=async o=>{const response=await old(o);if(o.path.endsWith('/renew')){if(kind==='button')response.data.native.buttons=['left'];else if(kind==='key')response.data.native.keys=['Control'];else{delete response.data.native.keys;delete response.data.native.buttons;}sawHeldState=true;}return response;};}''',[held,stage=='recovery'])
+      if stage=='before':page.wait_for_function('()=>sawHeldState');page.evaluate('failRenew=1;controlCalls=[]')
       page.wait_for_function('()=>!inputActive',timeout=5000)
       self.assertFalse(page.evaluate('inputActive'))
       self.assertEqual(page.evaluate("controlCalls.filter(c=>c.path.endsWith('/renew')).length"),1 if stage=='before' else 2)

@@ -14,9 +14,15 @@ try {
     if ([AxxUiNative]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) -eq [IntPtr]::Zero) { throw 'No se pudo establecer geometría física en el worker UIA.' }
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
+    if (-not ('UIAutomationClientsideProviders.UIAutomationClientSideProviders' -as [type])) {
+        # Without these, classic Win32 and WinForms controls look like nameless panes that nobody can write to or press.
+        $providers = Add-Type -AssemblyName UIAutomationClientsideProviders -PassThru | Select-Object -First 1
+        $null = [System.Windows.Automation.AutomationElement]::RootElement  # the client must be initialised before it accepts providers
+        [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($providers.Assembly.GetName())
+    }
     if ($null -ne $ResidentRequest) {
         # Resident processes may only execute the exact same read-only code paths as one-shot workers.
-        if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture','inspect')) {
+        if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture','inspect','locate_tabs','find_named','focused_edit')) {
             throw 'Operación no permitida en el lector residente.'
         }
         if ($ResidentRequest.operation -ceq 'ping') { return @{success=$true;pong=$true} }
@@ -24,7 +30,7 @@ try {
     } else {
         $request = [Console]::In.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
     }
-    if ($null -eq $request -or $request.operation -notin @('clipboard', 'focused_edit', 'capture', 'inspect', 'inspect_browser', 'read_content', 'locate_edit', 'set_value', 'invoke', 'check_value', 'locate_folder', 'scrape_app', 'set_state', 'read_grid', 'read_value')) {
+    if ($null -eq $request -or $request.operation -isnot [string] -or $request.operation -cnotin @('clipboard', 'focused_edit', 'capture', 'inspect', 'inspect_browser', 'locate_tabs', 'read_content', 'locate_edit', 'set_value', 'invoke', 'check_value', 'locate_folder', 'scrape_app', 'set_state', 'read_grid', 'read_value', 'find_named', 'press', 'append_text')) {
         throw 'Operación UI Automation desconocida.'
     }
     if ($request.operation -eq 'clipboard') {
@@ -237,6 +243,26 @@ public static class AxxClipboardRead {
         exit 0
     }
 
+    if ($request.operation -eq 'locate_tabs') {
+        # A page draws tabs of its own: only the ones outside every document belong to the browser.
+        $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+        $found = [System.Collections.Generic.List[object]]::new()
+        foreach ($item in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem))) {
+            $parent = $walker.GetParent($item)
+            while ($null -ne $parent -and $parent.Current.ControlType -ne [System.Windows.Automation.ControlType]::Document -and
+                -not [System.Windows.Automation.Automation]::Compare($parent, $root)) { $parent = $walker.GetParent($parent) }
+            if ($null -ne $parent -and $parent.Current.ControlType -eq [System.Windows.Automation.ControlType]::Document) { continue }
+            $pattern = $null
+            $selected = $item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern) -and $pattern.Current.IsSelected
+            $found.Add(@{ control_id = (Get-ControlToken $item ([long]$request.window_id) ([int]$request.pid)); selected = [bool]$selected })
+        }
+        $answer = @{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;process_started=$processStarted;
+            tabs=@($found);verification='uia_browser_tabs_observed'}
+        if ($null -ne $ResidentRequest) { return $answer }
+        [Console]::Out.Write(($answer | ConvertTo-Json -Depth 4 -Compress)); exit 0
+    }
+
     if ($request.operation -eq 'focused_edit') {
         $focused=[System.Windows.Automation.AutomationElement]::FocusedElement
         if ($null -eq $focused) { throw 'No se pudo identificar el foco de la aplicación.' }
@@ -253,21 +279,111 @@ public static class AxxClipboardRead {
         $hasValuePattern=$focused.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$valuePattern)
         $patterns=Get-SupportedPatterns $focused
         $readonly=Get-ControlReadOnly $focused $hasValuePattern $valuePattern $controlType $patterns
-        $value=$null; $valueTruncated=$false
+        $value=$null; $valueTruncated=$false; $valueLength=$null; $valueTail=$null
         if ($controlType -in @('ControlType.Edit','ControlType.Document','ControlType.ComboBox') -and $readonly -eq $false) {
-            if ($hasValuePattern) { $value=[string]$valuePattern.Current.Value; $valueTruncated=$value.Length -gt 512; $value=$value.Substring(0,[Math]::Min(512,$value.Length)) }
+            if ($hasValuePattern) { $value=[string]$valuePattern.Current.Value; $valueLength=$value.Length; $valueTail=$value.Substring([Math]::Max(0,$value.Length-512)); $valueTruncated=$value.Length -gt 512; $value=$value.Substring(0,[Math]::Min(512,$value.Length)) }
+            elseif ($patterns -contains 'Text') {
+                $whole=$focused.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange; $end=$whole.Clone()
+                $end.MoveEndpointByRange([System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start,$whole,[System.Windows.Automation.Text.TextPatternRangeEndpoint]::End)
+                $null=$end.MoveEndpointByUnit([System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start,[System.Windows.Automation.Text.TextUnit]::Character,-512)
+                $valueTail=[string]$end.GetText(512)
+            }
         }
         $id=Get-ControlToken $focused ([long]$request.window_id) ([int]$request.pid)
         $name=[string]$info.Name; $name=$name.Substring(0,[Math]::Min(200,$name.Length))
-        $entry=@{control_id=$id;name=$name;value=$value;value_truncated=$valueTruncated;control_type=$controlType;read_only=[bool]$readonly;
+        $entry=@{control_id=$id;name=$name;value=$value;value_truncated=$valueTruncated;value_length=$valueLength;value_tail=$valueTail;control_type=$controlType;read_only=[bool]$readonly;
             enabled=[bool]$info.IsEnabled;offscreen=[bool]$info.IsOffscreen;patterns=$patterns}
-        [Console]::Out.Write((@{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;
+        $answer=@{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;
             window_title=[string]$root.Current.Name;process_started=$processStarted;focused_control_id=$id;
-            controls=@($entry);truncated=$true;focused_only=$true;verification='uia_focused_control_observed'} | ConvertTo-Json -Depth 6 -Compress))
+            controls=@($entry);truncated=$true;focused_only=$true;verification='uia_focused_control_observed'}
+        if ($null -ne $ResidentRequest) { return $answer }
+        [Console]::Out.Write(($answer | ConvertTo-Json -Depth 6 -Compress))
         exit 0
     }
 
-    if ($request.operation -in @('inspect', 'inspect_browser', 'read_content', 'scrape_app')) {
+    if ($request.operation -eq 'find_named') {
+        # One cross-process search for the kinds of control a person can use, so large trees need no 250-node walk.
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $automation = [System.Windows.Automation.AutomationElement]
+        $limit = [Math]::Max(1, [Math]::Min(80, [int]$request.limit))
+        $names = @($request.names | Where-Object { $_ })
+        $kinds = @('Edit','Document','ComboBox')
+        if (-not $request.editable) { $kinds += @('Button','SplitButton','CheckBox','RadioButton','MenuItem','TabItem','ListItem','TreeItem','DataItem','Hyperlink','Slider','Spinner') }
+        $conditions = [System.Collections.Generic.List[System.Windows.Automation.Condition]]::new()
+        foreach ($kind in $kinds) { $conditions.Add([System.Windows.Automation.PropertyCondition]::new($automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::$kind)) }
+        if (-not $request.editable) { $conditions.Add([System.Windows.Automation.PropertyCondition]::new($automation::IsInvokePatternAvailableProperty, $true)) }
+        $metadata = [System.Windows.Automation.CacheRequest]::new()
+        foreach ($property in @('IsPassword','ControlType','IsOffscreen','Name','BoundingRectangle','AutomationId','ClassName','IsEnabled','HasKeyboardFocus')) { $metadata.Add($automation::("${property}Property")) }
+        $active = $metadata.Activate()
+        try { $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.OrCondition]::new($conditions.ToArray())) } finally { $active.Dispose() }
+        $searchMs = $timer.Elapsed.TotalMilliseconds
+        # What the window says (errors, results, prices), only for whoever asked for the whole window.
+        $texts = [System.Collections.Generic.List[string]]::new(); $textLength = 0
+        if ($request.values -and $searchMs -lt 1500) {
+            $active = $metadata.Activate()
+            try { $labels = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new($automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)) } finally { $active.Dispose() }
+            foreach ($label in $labels) {
+                if ($texts.Count -ge 60 -or $textLength -ge 3000) { break }
+                $said = ([string]$label.Cached.Name).Trim()
+                if ($label.Cached.IsOffscreen -or $label.Cached.IsPassword -or $said.Length -lt 2 -or $texts.Contains($said)) { continue }
+                $said = $said.Substring(0, [Math]::Min(200, $said.Length)); $texts.Add($said); $textLength += $said.Length
+            }
+        }
+        $exact = [System.Collections.Generic.List[object]]::new(); $partial = [System.Collections.Generic.List[object]]::new()
+        $tree = [Text.StringBuilder]::new(); $cut = $false; $order = 0
+        foreach ($item in $all) {
+            if ($timer.ElapsedMilliseconds -gt 5000) { $cut = $true; break }
+            $info = $item.Cached
+            if ($info.IsPassword) { continue }
+            $kind = $info.ControlType.ProgrammaticName; $name = [string]$info.Name
+            # Clocks and counters change by themselves: only words tell that the window changed.
+            [void]$tree.Append($kind).Append('|').Append(($name -replace '\d+','#')).Append("`n")
+            $order++
+            if ($names.Count) {
+                if (-not $name -or $name.Length -gt 400) { continue }
+                $clean = ([regex]::Replace($name.ToLowerInvariant().Normalize([Text.NormalizationForm]::FormKD), '\p{M}+', '') -replace '[^\p{L}\p{N}]+', ' ').Trim()
+                if ($clean -cin $names) { $exact.Add(@{element=$item;rank=0;order=$order}) }
+                elseif ($partial.Count -le 200 -and @($names | Where-Object { $_.Length -ge 3 -and $clean.Contains($_) }).Count) { $partial.Add(@{element=$item;rank=1;order=$order}) }
+            } else {
+                $rect = $info.BoundingRectangle
+                if ($rect.IsEmpty -or $rect.Width -lt 1 -or $rect.Height -lt 1) { continue }
+                $exact.Add(@{element=$item;order=$order;rank=(8*[int]$info.IsOffscreen + 4*[int](-not $info.IsEnabled) + 2*[int](-not $name) + [int]($kind -in @('ControlType.ListItem','ControlType.DataItem','ControlType.TreeItem','ControlType.Document')))})
+            }
+        }
+        $more = $(if ($exact.Count) { $exact.Count } else { $partial.Count }) -gt $limit
+        $chosen = @(@($exact) + @($partial) | Sort-Object { $_.rank }, { $_.order } | Select-Object -First $limit)
+        # One bulk read per chosen control instead of a dozen.
+        $details = [System.Windows.Automation.CacheRequest]::new()
+        $offered = @('Invoke','Value','Toggle','SelectionItem','ExpandCollapse','Scroll','Text','RangeValue','Grid','Table','Selection')
+        foreach ($offer in $offered) { $details.Add($automation::("Is${offer}PatternAvailableProperty")) }
+        $states = @{Toggle=[System.Windows.Automation.TogglePattern]::ToggleStateProperty; ExpandCollapse=[System.Windows.Automation.ExpandCollapsePattern]::ExpandCollapseStateProperty; SelectionItem=[System.Windows.Automation.SelectionItemPattern]::IsSelectedProperty}
+        foreach ($property in $states.Values) { $details.Add($property) }
+        $details.Add([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
+        if ($request.values) { $details.Add([System.Windows.Automation.ValuePattern]::ValueProperty) }
+        $items = [System.Collections.Generic.List[object]]::new()
+        foreach ($row in $chosen) {
+            $item = $row.element; $info = $item.Cached; $kind = $info.ControlType.ProgrammaticName
+            $name = [string]$info.Name; $rect = $info.BoundingRectangle; $value = $null; $state = @{}
+            try { $now = $item.GetUpdatedCache($details) } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+            $supported = @($offered | Where-Object { $now.GetCachedPropertyValue($automation::("Is${_}PatternAvailableProperty")) -eq $true })
+            foreach ($key in $states.Keys) { if ($supported -contains $key) { $read = $now.GetCachedPropertyValue($states[$key]); $state[$key] = $(if ($read -is [bool]) { $read } else { $read.ToString() }) } }
+            $hasValue = $supported -contains 'Value'
+            $readOnly = if ($hasValue) { $now.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty) -ne $false } else { Get-ControlReadOnly $item $false $null $kind $supported }
+            if ($request.values -and $hasValue) { $value = [string]$now.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty); $value = $value.Substring(0, [Math]::Min(200, $value.Length)) }
+            $items.Add([ordered]@{
+                control_id = (Get-ControlToken $item ([long]$request.window_id) ([int]$request.pid)); automation_id = [string]$info.AutomationId
+                control_type = $kind; name = $name.Substring(0, [Math]::Min(200, $name.Length)); class_name = [string]$info.ClassName
+                enabled = [bool]$info.IsEnabled; offscreen = [bool]$info.IsOffscreen; focused = [bool]$info.HasKeyboardFocus
+                supports_value_pattern = $hasValue; supports_invoke_pattern = ($supported -contains 'Invoke'); patterns = $supported
+                state = $state; read_only = [bool]$readOnly; value = $value
+                bounds = [ordered]@{ x = (Convert-BoundedCoordinate $rect.X); y = (Convert-BoundedCoordinate $rect.Y); width = (Convert-BoundedCoordinate $rect.Width); height = (Convert-BoundedCoordinate $rect.Height) } })
+        }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($tree.ToString()))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+        $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid; window_title = [string]$root.Current.Name
+            texts = @($texts); controls = @($items); truncated = ($cut -or $more); searched = $all.Count; tree = $(if ($cut) { $null } else { $digest }); verification = 'uia_named_controls_observed'
+            worker_timings_ms = @{ search_ms = [Math]::Round($searchMs, 1); total_ms = [Math]::Round($timer.Elapsed.TotalMilliseconds, 1) } }
+    } elseif ($request.operation -in @('inspect', 'inspect_browser', 'read_content', 'scrape_app')) {
         $accessibilityTimer = [Diagnostics.Stopwatch]::StartNew()
         $reading = $request.operation -eq 'read_content'
         $scraping = $request.operation -eq 'scrape_app'
@@ -407,12 +523,18 @@ public static class AxxClipboardRead {
             $answer['limitation'] = 'Solo contenido expuesto por la aplicación; puede faltar texto, enlaces o elementos fuera de pantalla. No es acceso al DOM.'
         }
     } else {
-        if ($request.operation -in @('set_value','invoke','set_state') -and [AxxUiNative]::GetForegroundWindow().ToInt64() -ne [long]$request.window_id) {
+        if ($request.operation -in @('set_value','invoke','set_state','press','append_text') -and [AxxUiNative]::GetForegroundWindow().ToInt64() -ne [long]$request.window_id) {
             throw 'La aplicación perdió el foco antes de escribir.'
         }
         if ($request.control_id -notmatch '^[a-f0-9]{64}$') { throw 'control_id observado inválido.' }
-        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-            [System.Windows.Automation.Condition]::TrueCondition)
+        # Let the application filter by the observed name: hashing every node of a large tree takes many seconds.
+        $sameName = if ($request.expected_name -and $request.expected_name.Length -lt 200) {
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, [string]$request.expected_name)
+        } elseif ($request.operation -eq 'append_text') {
+            [System.Windows.Automation.OrCondition]::new(@('Edit','Document','ComboBox' | ForEach-Object {
+                [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::$_) }))
+        } else { [System.Windows.Automation.Condition]::TrueCondition }
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $sameName)
         $matches = @()
         for ($i = 0; $i -lt $all.Count; $i++) {
             $candidate = $all.Item($i)
@@ -526,16 +648,71 @@ public static class AxxClipboardRead {
             if ($request.pattern -eq 'Value') { $answer.value_sha256=$valueHash; $answer.value_length=$actual.Length; $answer.verification='uia_value_readback' }
             [Console]::Out.Write(($answer | ConvertTo-Json -Depth 8 -Compress)); exit 0
         }
+        if ($request.operation -eq 'press') {
+            Assert-StateTarget $element
+            $pattern = $null
+            $id = switch -CaseSensitive ($request.pattern) {
+                'Invoke' { [System.Windows.Automation.InvokePattern]::Pattern }
+                'Toggle' { [System.Windows.Automation.TogglePattern]::Pattern }
+                'SelectionItem' { [System.Windows.Automation.SelectionItemPattern]::Pattern }
+                'ExpandCollapse' { [System.Windows.Automation.ExpandCollapsePattern]::Pattern }
+                default { throw 'Patrón UIA no permitido.' }
+            }
+            if (-not $element.TryGetCurrentPattern($id, [ref]$pattern)) { throw 'El control ya no ofrece esa acción.' }
+            $before = Get-PatternState $element
+            $effectStarted = $true
+            switch -CaseSensitive ($request.pattern) {
+                'Invoke' { $pattern.Invoke() }
+                'Toggle' { $pattern.Toggle() }
+                'SelectionItem' { $pattern.Select() }
+                'ExpandCollapse' { if ($pattern.Current.ExpandCollapseState.ToString() -ceq 'Expanded') { $pattern.Collapse() } else { $pattern.Expand() } }
+            }
+            # The control may be gone once it did its work.
+            $after = try { Get-PatternState $element } catch { $null }
+            [Console]::Out.Write((@{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;control_id=[string]$request.control_id;
+                pattern=[string]$request.pattern;before=$before;after=$after;verification='uia_press_acknowledged'} | ConvertTo-Json -Depth 6 -Compress))
+            exit 0
+        }
+        if ($request.operation -eq 'append_text') {
+            Assert-StateTarget $element
+            $kind = $element.Current.ControlType.ProgrammaticName; $pattern = $null
+            if ($kind -notin @('ControlType.Edit','ControlType.Document','ControlType.ComboBox')) { throw 'Ese control no es un cuadro de texto.' }
+            $hasValue = $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)
+            if (Get-ControlReadOnly $element $hasValue $pattern $kind (Get-SupportedPatterns $element)) { throw 'Ese cuadro de texto es de solo lectura.' }
+            $old = if ($hasValue) { [string]$pattern.Current.Value } else { '' }
+            # SetValue replaces everything: in documents and web editors that loses format, so those are typed at the end instead.
+            if (-not $request.focus_only -and $hasValue -and $kind -ne 'ControlType.Document' -and $element.Current.FrameworkId -notin @('Chrome','Gecko') -and $old.Length -le 8192) {
+                $wanted = $old + $(if ($old -and $old -notmatch '\s$') { ' ' }) + [string]$request.text
+                Assert-StateTarget $element
+                $effectStarted = $true
+                $pattern.SetValue($wanted)
+                $matchesText = [String]::Equals(([string]$pattern.Current.Value -replace "`r`n|`r", "`n"), ($wanted -replace "`r`n|`r", "`n"), [StringComparison]::Ordinal)
+                if ($matchesText) { try { $element.SetFocus() } catch { } }
+                $answer = @{method='value';matches=$matchesText;verification='uia_value_readback'}
+            } else {
+                $element.SetFocus()
+                $answer = @{method='focus';verification='uia_focus_requested'}
+            }
+            $answer += @{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;control_id=[string]$request.control_id}
+            [Console]::Out.Write(($answer | ConvertTo-Json -Depth 4 -Compress))
+            exit 0
+        }
         if ($request.operation -eq 'invoke') {
             if ($root.Current.Name -cne $request.expected_title -or $element.Current.Name -cne $request.expected_name) { throw 'La ventana o el control cambió antes de la acción.' }
             if ($element.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button) { throw 'El control observado ya no es un botón.' }
             if ([AxxUiNative]::GetForegroundWindow().ToInt64() -ne [long]$request.window_id) { throw 'La aplicación perdió el foco antes de pulsar.' }
             $pattern = $null
             if (-not $element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { throw 'El botón no ofrece InvokePattern.' }
+            # Button centre in physical desktop pixels, read before the press (the control may vanish after it).
+            $pressed = $element.Current.BoundingRectangle
             $effectStarted = $true
             $pattern.Invoke()
             $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid;
                 control_id = [string]$request.control_id; verification = 'uia_invoke_acknowledged' }
+            if (-not $pressed.IsEmpty -and $pressed.Width -gt 0 -and $pressed.Height -gt 0) {
+                $answer['x'] = (Convert-BoundedCoordinate ($pressed.X + $pressed.Width / 2))
+                $answer['y'] = (Convert-BoundedCoordinate ($pressed.Y + $pressed.Height / 2))
+            }
             [Console]::Out.Write(($answer | ConvertTo-Json -Depth 4 -Compress))
             exit 0
         }

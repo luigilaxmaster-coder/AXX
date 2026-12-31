@@ -5,10 +5,18 @@ const http = require('node:http');
 const { createRequire } = require('node:module');
 const bundledRequire = createRequire(path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'));
 const { chromium } = bundledRequire('playwright');
+const { rendererPath } = require('../1.AXX/scripts/test-static-assets.cjs');
 const html = fs.readFileSync(path.join(__dirname, '../1.AXX/Axx.html'), 'utf8');
 
 (async () => {
   const server = http.createServer((req, res) => {
+    // Serve the real scripts and styles: without them the page under test is not the product.
+    if (/^\/(scripts|styles)\//.test(req.url)) {
+      const file = rendererPath(req.url);
+      if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': file.endsWith('.css') ? 'text/css' : 'application/javascript' });
+      res.end(fs.readFileSync(file)); return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(html);
   });
@@ -86,9 +94,9 @@ const html = fs.readFileSync(path.join(__dirname, '../1.AXX/Axx.html'), 'utf8');
       };
     });
     console.log('Persisted panel positions:', persistedPos);
-    assert(persistedPos.positions['panel'] !== undefined);
-    assert(persistedPos.storage['panel'] !== undefined);
-    assert.equal(persistedPos.storage['panel'].relX, persistedPos.positions['panel'].relX);
+    assert(persistedPos.positions['panel:chat'] !== undefined);
+    assert(persistedPos.storage['panel:chat'] !== undefined);
+    assert.equal(persistedPos.storage['panel:chat'].relX, persistedPos.positions['panel:chat'].relX);
 
     // 4. Verify spring smoothing map exists in OrganicDesk
     const hasSprings = await page.evaluate(() => {

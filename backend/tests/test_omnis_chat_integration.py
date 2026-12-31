@@ -39,24 +39,28 @@ def _make_env(include_omnis=True, selection_mode='manual'):
     return tmp, executor, commands, config, envelope, provider, tools
 
 
-def test_omnis_catalog_exposes_14_tools_supports_auto_routing_and_preserves_legacy_3():
+def test_omnis_catalog_exposes_26_tools_supports_auto_routing_and_preserves_legacy_3():
     tmp, executor, commands, config, envelope, provider, tools = _make_env(include_omnis=True)
     try:
         assert provider == 'axx 11'
-        assert len(tools) == 14
+        assert len(tools) == 26
         for expected in (
             'axx_system_telemetry', 'axx_architecture_status', 'axx_artifact_write',
             'axx_omnis_status', 'axx_sentinel_observe', 'axx_missions_status',
             'axx_autopilot_mission', 'axx_agents_overseer', 'axx_evolution_learnings',
             'axx_anticipation_opportunities', 'axx_magic_pen_guide', 'axx_computer_use_status',
             'axx_discover_capabilities', 'axx_execute_capability',
+            'axx_desktop_action', 'axx_nexus_plan_and_run', 'axx_nexus_search_knowledge',
+            'axx_nexus_maturity_action', 'axx_nexus_verify_claims', 'axx_nexus_world_state',
+            'axx_nexus_deep_research', 'axx_nexus_prompt_library', 'axx_nexus_blackboard',
+            'axx_nexus_health', 'axx_nexus_simulate', 'axx_nexus_creative',
         ):
             assert expected in tools
         _, legacy_tools = chat_tools.catalog(commands, config, envelope, include_omnis=False)
         assert set(legacy_tools) == {'axx_system_telemetry', 'axx_architecture_status', 'axx_artifact_write'}
         # Auto-routing compatibility (Priority #4)
         p_auto, t_auto = chat_tools.catalog(commands, config, {'selection_mode': 'automatic_free'}, include_omnis=True)
-        assert p_auto == 'axx 11' and len(t_auto) == 14
+        assert p_auto == 'axx 11' and set(t_auto) == set(tools)
     finally:
         commands.close()
         executor.close()

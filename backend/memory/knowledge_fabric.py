@@ -39,6 +39,34 @@ AUTHORIZED_SOURCE_KINDS = frozenset({
     'connector_item',
 })
 
+EXTENDED_SOURCE_KINDS = AUTHORIZED_SOURCE_KINDS | frozenset({
+    'notion_page',
+    'logseq_page',
+    'zotero_item',
+    'readwise_highlight',
+    'notebooklm_export',
+    'google_drive_doc',
+    'onedrive_doc',
+    'local_document',
+    'pdf_document',
+    'email_message',
+    'space_context',
+})
+
+MEMORY_PARTITIONS = frozenset({
+    'personal_memory',
+    'document_knowledge',
+    'procedural_memory',
+})
+
+VECTOR_STORE_BACKENDS: dict[str, dict[str, Any]] = {
+    'sqlite_fts5_numpy': {'default': True, 'local': True, 'bundled': True, 'description': 'Default zero-server SQLite FTS5 + NumPy hybrid engine'},
+    'qdrant': {'default': False, 'local': False, 'bundled': False, 'description': 'Optional external Qdrant vector store (opt-in)'},
+    'pgvector': {'default': False, 'local': False, 'bundled': False, 'description': 'Optional PostgreSQL pgvector extension (opt-in)'},
+    'chroma': {'default': False, 'local': False, 'bundled': False, 'description': 'Optional Chroma store (opt-in)'},
+    'lancedb': {'default': False, 'local': True, 'bundled': False, 'description': 'Optional LanceDB multimodal store (opt-in)'},
+}
+
 DEFAULT_VECTOR_DIM = 256
 DEFAULT_CHUNK_SIZE = 600
 DEFAULT_CHUNK_OVERLAP = 100
@@ -448,6 +476,12 @@ class KnowledgeFabricIndex:
                     PRIMARY KEY (project_id, scope)
                 )
             ''')
+            # Additive migration for memory_partition and account_id isolation (no auto-merge across accounts).
+            doc_cols = {r[1] for r in db.execute('PRAGMA table_info(kf_documents)')}
+            if 'memory_partition' not in doc_cols:
+                db.execute("ALTER TABLE kf_documents ADD COLUMN memory_partition TEXT NOT NULL DEFAULT 'document_knowledge'")
+            if 'account_id' not in doc_cols:
+                db.execute("ALTER TABLE kf_documents ADD COLUMN account_id TEXT NOT NULL DEFAULT 'default'")
 
     def close(self) -> None:
         """Close the underlying SQLite connection cleanly."""
@@ -550,6 +584,28 @@ class KnowledgeFabricIndex:
             'entities_purged': entities_purged,
         }
 
+    def revoke_source(self, source_ref: str, *, project_id: str = 'default') -> dict[str, int]:
+        """Purge every indexed document, chunk, FTS5 entry, vector, and edge for a revoked source."""
+        source_ref_val = _validate_identifier(source_ref, 'source_ref', max_len=1024)
+        project_val = _validate_identifier(project_id, 'project_id')
+        totals = {
+            'documents_purged': 0,
+            'chunks_purged': 0,
+            'vectors_purged': 0,
+            'edges_purged': 0,
+            'entities_purged': 0,
+        }
+        with self._write() as db:
+            rows = db.execute(
+                'SELECT doc_id FROM kf_documents WHERE project_id=? AND source_ref=?',
+                (project_val, source_ref_val),
+            ).fetchall()
+            for r in rows:
+                res = self._purge_document_locked(db, r['doc_id'])
+                for k, v in res.items():
+                    totals[k] = totals.get(k, 0) + int(v)
+        return totals
+
     def index_document(
         self,
         *,
@@ -563,13 +619,18 @@ class KnowledgeFabricIndex:
         doc_sha256: str | None = None,
         metadata: dict[str, Any] | None = None,
         force: bool = False,
+        memory_partition: str = 'document_knowledge',
+        account_id: str = 'default',
     ) -> dict[str, Any]:
         """Index or incrementally update a document across chunks, vectors, FTS5, and entities."""
         import numpy as np
 
         doc_id_val = _validate_identifier(doc_id, 'doc_id')
-        if source_kind not in AUTHORIZED_SOURCE_KINDS:
+        if source_kind not in EXTENDED_SOURCE_KINDS:
             raise ValueError(f'Unsupported source_kind: {source_kind}')
+        if memory_partition not in MEMORY_PARTITIONS:
+            raise ValueError(f'Unsupported memory_partition: {memory_partition}')
+        account_val = _validate_identifier(account_id, 'account_id')
         source_ref_val = _validate_identifier(source_ref, 'source_ref', max_len=1024)
         project_val = _validate_identifier(project_id, 'project_id')
         scope_val = _validate_identifier(scope, 'scope')
@@ -620,11 +681,13 @@ class KnowledgeFabricIndex:
             db.execute(
                 '''INSERT INTO kf_documents(
                        doc_id, source_kind, source_ref, project_id, scope, title,
-                       doc_sha256, metadata_json, chunk_count, created_at, updated_at
-                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+                       doc_sha256, metadata_json, chunk_count, created_at, updated_at,
+                       memory_partition, account_id
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                 (
                     doc_id_val, source_kind, source_ref_val, project_val, scope_val, title_val,
                     computed_sha, meta_json, len(chunks), created_at, now_iso,
+                    memory_partition, account_val,
                 ),
             )
 
@@ -1265,10 +1328,10 @@ class KnowledgeFabricIndex:
             if procedural_memory is not None and getattr(procedural_memory, 'db', None) is not None:
                 src_db = procedural_memory.db
             elif db_path is not None:
-                own_conn = sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False)
+                own_conn = sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
                 src_db = own_conn
             elif procedural_memory is not None and getattr(procedural_memory, 'db_path', None) is not None:
-                own_conn = sqlite3.connect(str(procedural_memory.db_path), timeout=10.0, check_same_thread=False)
+                own_conn = sqlite3.connect(str(procedural_memory.db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
                 src_db = own_conn
             else:
                 raise ValueError('Either procedural_memory or db_path must be provided')

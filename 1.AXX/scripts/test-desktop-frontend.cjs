@@ -154,7 +154,7 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
             return {request_id:body.request_id,choices:[{message:{content:'Texto del proveedor.',tool_calls:[{id:'t',type:'function',function:{name:'axx_system_telemetry',arguments:'{}'}}]},finish_reason:'tool_calls'}],
               axx_tools_status:'available',axx_tool_receipt:{operation_id:'fixture-tool',conversation_id:body.memory_scope.task_id,command_id:'axx.system.telemetry',state:'succeeded',postconditions_passed:true,output:{os:'LOCAL_ONLY_MARKER'}}};
           }
-          return { request_id: body.request_id, choices: [{ message: { content: 'Contract fixture response' }, finish_reason: 'stop' }], axx_router: { provider: 'contract-fixture', model: body.model, elapsed_ms: 17 } };
+          return { request_id: body.request_id, choices: [{ message: { content: 'Contract fixture response' }, finish_reason: 'stop' }], axx_router: { provider: 'contract-fixture', model: body.model, elapsed_ms: 17, ...(window.__contractRoute || {}) } };
         }
         throw new Error('Unsupported contract fixture route: ' + path);
       } }, event: { listen: async (name, fn) => { (window.__contractEvents[name] ||= []).push(fn); return () => {}; } } };
@@ -327,6 +327,24 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     assert.equal(inference.calls[0].args.body.stream, false);
     assert.equal(inference.result.route.elapsed_ms, 17);
     results.push('Chat sends exactly one native JSON request and preserves actual route metadata');
+    const switched = await page.evaluate(async () => {
+      const companion = Axx.companion, messages = structuredClone(companion.data.messages), toast = Axx.app.toast, toasts = [];
+      Axx.app.toast = text => { toasts.push(text); };
+      window.__contractRoute = { provider: 'Respaldo', model: 'modelo-b', fallback_used: true, requested_provider: 'Principal', requested_model: 'modelo-a', fallback_candidates_tried: [{ provider: 'Principal', model: 'modelo-a', code: 'UPSTREAM_AUTH' }] };
+      try {
+        await companion.send('contract provider switch');
+        const reply = companion.data.messages.at(-1);
+        return { text: reply.text, model: reply.model, status: document.getElementById('chat-request-status').textContent, toasts,
+          normal: Axx.routeSwitchNotice({ provider: 'Principal', model: 'modelo-a' }) };
+      } finally { delete window.__contractRoute; Axx.app.toast = toast; companion.data.messages = messages; companion.save(); companion.renderChat?.(); }
+    });
+    const switchNotice = 'Respondió Respaldo · modelo-b porque Principal · modelo-a rechazó la clave.';
+    assert.equal(switched.status, switchNotice);
+    assert.deepEqual(switched.toasts.filter(text => text.startsWith('Respondió')), [switchNotice]);
+    assert.equal(switched.text, 'Contract fixture response');
+    assert.equal(switched.model, 'modelo-b');
+    assert.equal(switched.normal, '');
+    results.push('A reply from another authorized provider names it and the reason without altering the reply');
     const localTool=await page.evaluate(async()=>{
       const {companion}=Axx;
       const checkbox=document.getElementById('ai-chat-tools');
@@ -409,7 +427,7 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
       assert.equal(turn.requests[0].model, model);
       assert.equal(turn.requests[0].provider_name, 'contract-fixture');
       assert.equal(turn.requests[0].stream, false);
-      assert.equal(turn.requests[0].max_tokens === 384, voice, name + ' must apply voice brevity only to an explicit voice turn');
+      assert.equal(turn.requests[0].max_tokens === 1200, voice, name + ' must apply voice brevity only to an explicit voice turn');
       assert.equal(turn.requests[0].messages[0].content, 'Controlled prompt contract: '+(voice?'voice':'conversation'));
       assert(turn.messages.some(message => message.role === 'user' && message.text === turn.text));
       assert(turn.messages.some(message => message.role === 'assistant' && message.text === 'Contract fixture response' && message.model === model && message.status === 'complete'), name + ' must finish with the actual model response');
@@ -431,11 +449,12 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
       assert.equal(turn.signature, conversationTurns.baseSignature);
       assert.equal(turn.connection, conversationTurns.baseConnection);
     }
-    assert.deepEqual(conversationTurns.changedConnection.requests, [], 'Another connection must be rejected before IPC dispatch');
-    assert.match(conversationTurns.changedConnection.error, /Conecta|verifica|conexión|modelo/);
+    // The backend owns named-connection admission: the exact name must reach it, never the one already connected.
+    assert.equal(conversationTurns.changedConnection.requests.length, 1);
+    assert.equal(conversationTurns.changedConnection.requests[0].args.body.provider_name, 'different-unverified-connection');
     assert.equal(conversationTurns.changedConnection.signature, conversationTurns.baseSignature);
     assert.equal(conversationTurns.changedConnection.connection, conversationTurns.baseConnection);
-    results.push('Voice rejects uncatalogued models, ignores legacy route overrides, and BrainClient rejects another connection before model dispatch');
+    results.push('Voice rejects uncatalogued models, ignores legacy route overrides, and another named connection reaches backend admission without being replaced by the connected one');
     const voiceAction = await page.evaluate(async () => {
       const c = Axx.companion, savedVoiceModel = c.data.prefs.voiceModel, savedMode = c.data.prefs.selection_mode;
       const savedModels = c.brain.models, savedConnected = c.brain.connected;
@@ -868,6 +887,51 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     assert.deepEqual(hiddenRaster.afterCalls,{pixels:0,mask:0});assert.equal(hiddenRaster.restoreMapped,true);
     assert(hiddenRaster.restored.pixels>100&&hiddenRaster.restored.mask>0);assert.equal(hiddenRaster.restored.stageHidden,false);assert.equal(hiddenRaster.identityPreserved,true);
     results.push('Hidden resident clears actual canvas/raster and native alpha, retains restore input, and redraws immediately without RAF or identity changes');
+    const dockedTool=await page.evaluate(async()=>{
+      const notch=Axx.notch,docked=notch.isDocked,transition=notch.isDockingOrDocked;
+      const hit=()=>{const r=document.getElementById('panel').getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return Axx.resident.interactiveRegions().some(g=>x>=g.x&&x<g.x+g.width&&y>=g.y&&y<g.y+g.height)};
+      Axx.app.closePanel();
+      notch.isDocked=notch.isDockingOrDocked=()=>true;
+      try{
+        const closed=Axx.resident.toolOpen();
+        Axx.companion.openFeature('notes');await new Promise(r=>setTimeout(r,400));
+        const open=hit();Axx.app.closePanel();
+        return {closed,open,after:Axx.resident.toolOpen()};
+      }finally{notch.isDocked=docked;notch.isDockingOrDocked=transition;}
+    });
+    assert.deepEqual(dockedTool,{closed:false,open:true,after:false});
+    results.push('A window opened outside the Notch while docked accepts clicks and releases them when closed');
+    const dictationPermit=await page.evaluate(async()=>{
+      const notch=Axx.notch,docked=notch.isDocked,transition=notch.isDockingOrDocked;
+      const geometry=Axx.resident.geometry;Axx.resident.geometry={workWidth:1536,workHeight:816,spaceLeft:768,spaceRight:768,spaceAbove:20,spaceBelow:796};
+      notch.isDocked=notch.isDockingOrDocked=()=>true;
+      try{
+        Axx.companion.openFeature('chat');await new Promise(r=>setTimeout(r,400));
+        Axx.companion.voiceDelegate.toggle();await new Promise(r=>setTimeout(r,600));
+        const allow=document.getElementById('v13-allow'),r=allow.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+        const out={chat:!document.getElementById('panel').hidden,visible:getComputedStyle(allow).visibility,onTop:!!document.elementFromPoint(x,y)?.closest('#v13-allow'),
+          clickable:Axx.resident.interactiveRegions().some(g=>x>=g.x&&x<g.x+g.width&&y>=g.y&&y<g.y+g.height)};
+        document.getElementById('v13-not-now').click();Axx.companion.clearExtra?.();Axx.app.closePanel();return out;
+      }finally{Axx.resident.geometry=geometry;notch.isDocked=docked;notch.isDockingOrDocked=transition;}
+    });
+    assert.deepEqual(dictationPermit,{chat:true,visible:'visible',onTop:true,clickable:true});
+    results.push('Dictation asks for the microphone in a visible, clickable panel even when the chat leaves no free space beside it');
+    const pressCard=await page.evaluate(()=>{
+      const lib=Axx.commandLibrary;
+      lib.renderOperation({operation_id:'press-card',command_id:'axx.desktop.window.invoke',state:'awaiting_approval',title:'Pulsar un control',inputs:{expected_name:'Guardar',expected_title:'Notas',window_id:7}});
+      const text=[...document.querySelectorAll('#cw-operation > p')].map(node=>node.textContent);lib.renderOperation(null);return text;
+    });
+    assert(pressCard.includes('Pulsar «Guardar» en la ventana «Notas»'),JSON.stringify(pressCard));
+    results.push('The approval card says in plain words which button it will press and in which window');
+    const styleUndo=await page.evaluate(()=>{
+      const prefs=Axx.prefs,edit=change=>{const id=prefs.beginTransaction();change();prefs.commitTransaction(id);};
+      const before=prefs.get('appearance.accent');
+      edit(()=>prefs.set('appearance.accent','#123456'));const applied=prefs.get('appearance.accent');
+      edit(()=>prefs.undo());
+      return {applied,restored:prefs.get('appearance.accent')===before};
+    });
+    assert.deepEqual(styleUndo,{applied:'#123456',restored:true});
+    results.push('A style already applied in Design Lab can still be undone after the editor is opened again');
     const glVisibility=await page.evaluate(()=>{
       const host=document.createElement('div'),canvas=document.createElement('canvas');host.style.cssText='position:fixed;left:20px;top:20px;width:160px;height:160px';canvas.style.cssText='width:160px;height:160px';host.append(canvas);document.body.append(host);
       if(!canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})){host.remove();return {available:false};}
@@ -925,6 +989,13 @@ assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',
     assert.equal(await page.evaluate(() => document.body.classList.contains('avatar-hidden')), false);
     assert.equal(await page.locator('#restore').isHidden(), true);
     results.push('A native summon event restores the hidden avatar');
+    const recentred = await page.evaluate(() => window.__contractCalls.filter(c => JSON.stringify(c).includes('recenter')).length);
+    await page.evaluate(() => { Axx.companion.openFeature('studio'); });
+    await page.locator('#view-appearance').waitFor({ state: 'visible' });
+    // The real window answers «recenter» by folding every panel, so this access must not ask for it.
+    assert.equal(await page.evaluate(() => window.__contractCalls.filter(c => JSON.stringify(c).includes('recenter')).length), recentred);
+    await page.evaluate(() => { Axx.companion.setMode('companion'); Axx.resident.fold(); });
+    results.push('Estudio 3D keeps its panel open');
     await page.evaluate(() => localStorage.setItem('contract.restore-conflict', '1'));
     await page.reload();
     await page.waitForFunction(() => window.Axx?.desktop?.ready && Axx.chatWorkspace?.ready);

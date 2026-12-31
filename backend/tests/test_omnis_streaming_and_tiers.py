@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from backend.inference.router import Router, RouterError, UpstreamError, http_stream_transport
 from backend.inference.tier_router import IntelligenceTierRouter
@@ -18,6 +19,22 @@ class StreamingAndTierTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name) / 'state.db'
+
+    def _start_server(self, handler):
+        srv = HTTPServer(('127.0.0.1', 0), handler)
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+
+        def stop_server():
+            # Closing the socket before shutdown races the Windows selector.
+            # One cleanup keeps the order explicit despite unittest's LIFO stack.
+            srv.shutdown()
+            thread.join(timeout=5)
+            self.assertFalse(thread.is_alive(), 'SSE fixture server did not stop')
+            srv.server_close()
+
+        self.addCleanup(stop_server)
+        return srv
 
     def test_openai_sse_streaming_and_complete_tool_calls(self):
         events = [
@@ -41,10 +58,7 @@ class StreamingAndTierTests(unittest.TestCase):
                     self.wfile.write(chunk)
                     self.wfile.flush()
 
-        srv = HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
+        srv = self._start_server(Handler)
 
         deltas = []
         os.environ['TEST_STREAM_KEY'] = 'synthetic-only'
@@ -73,6 +87,10 @@ class StreamingAndTierTests(unittest.TestCase):
         self.assertEqual(json.loads(msg['tool_calls'][0]['function']['arguments']), {'scope': 'ok'})
         self.assertGreaterEqual(len([d for d in deltas if d['type'] == 'text_delta']), 2)
         self.assertTrue(res['stream_metrics']['streamed'])
+        # A model of this PC is still loaded before its clock starts.
+        with patch('backend.inference.router._warm_load_ollama_model', return_value={'warmed': True, 'model_load_ms': 1.0, 'model_swap_detected': False}) as warm:
+            router.chat_stream({'provider_name': 'ollama-fixture', 'messages': [{'role': 'user', 'content': 'hi'}]})
+        self.assertTrue(warm.called)
 
     def test_incomplete_tool_json_in_stream_is_rejected(self):
         class Handler(BaseHTTPRequestHandler):
@@ -87,10 +105,7 @@ class StreamingAndTierTests(unittest.TestCase):
                 self.wfile.write(b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"bad","arguments":"{\\"cut\\":"}}]}}]}\n\n')
                 self.wfile.write(b'data: [DONE]\n\n')
 
-        srv = HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
+        srv = self._start_server(Handler)
 
         provider = {
             'base_url': f'http://127.0.0.1:{srv.server_port}/v1',
@@ -123,10 +138,7 @@ class StreamingAndTierTests(unittest.TestCase):
                     self.wfile.write(chunk)
                     self.wfile.flush()
 
-        srv = HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
+        srv = self._start_server(Handler)
 
         provider = {
             'base_url': f'http://127.0.0.1:{srv.server_port}/v1',

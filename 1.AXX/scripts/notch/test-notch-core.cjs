@@ -303,9 +303,19 @@ const {
   assert.equal(rows()[0].privacy, 'private');
   assert.match(rows()[0].subtitle, /2 gestos/);
   assert.doesNotMatch(JSON.stringify(rows()), /private-/);
+  assert.equal(rows()[0].actions[0].capabilityId, 'computer.stop');
+  Object.assign(activity, {actName:'Nova', last:'Paso 2: clic, comprobado'});
+  assert.equal(rows()[0].title, 'Nova usa el PC'); assert.equal(rows()[0].subtitle, 'Paso 2: clic, comprobado');
   activity.stopping = true;
-  assert.equal(rows()[0].status, 'pending');
+  assert.equal(rows()[0].status, 'pending'); assert.equal(rows()[0].actions[0].available, false);
   app.chatWorkspace.active.id = 'other';
+  assert.deepEqual(rows(), []);
+  app.freefallLive = {active:true, _state:{sessionId:'s1', ask:null, task:{text:'private-task', step:'pulso «private-button»', number:3, paused:false}}};
+  assert.equal(rows()[0].subtitle, 'Paso 3'); assert.equal(rows()[0].actions[0].capabilityId, 'live.task_stop');
+  assert.doesNotMatch(JSON.stringify(rows()), /private-/);
+  app.freefallLive._state.ask = {question:'private-question'};
+  assert.equal(rows()[0].status, 'awaiting_user'); assert.doesNotMatch(JSON.stringify(rows()), /private-/);
+  app.freefallLive.active = false;
   assert.deepEqual(rows(), []);
 }
 

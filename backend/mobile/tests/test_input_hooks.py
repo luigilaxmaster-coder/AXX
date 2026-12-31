@@ -1,9 +1,13 @@
 """Hook ownership without touching the machine's physical input path."""
+import ctypes
+import os
+import time
 import unittest
 import threading
 from types import SimpleNamespace
 from unittest.mock import Mock,patch
-from backend.mobile.windows_input import WindowsInput
+from backend.mobile.control import AutomationLease
+from backend.mobile.windows_input import KeyHook,MARKER,MouseHook,WindowsInput
 
 
 class InputHooksTests(unittest.TestCase):
@@ -59,6 +63,29 @@ class InputHooksTests(unittest.TestCase):
         self.assertEqual(installed,[(14,'mouse'),(13,'keyboard')])
         native._set_hooks(False);native._set_hooks(False)
         self.assertEqual(removed,[14,13]);self.assertEqual(native.hooks,[])
+
+    @unittest.skipUnless(os.name=='nt','Windows hooks')
+    def test_his_mouse_or_keys_cancel_the_action_and_the_input_of_axx_does_not(self):
+        native=WindowsInput();native.close()  # Only its real callbacks are wanted: no hook is ever installed.
+        native.hwnd=None;native.user=SimpleNamespace(CallNextHookEx=lambda *_:0)
+        native._set_hooks=Mock();native._send=Mock()
+        _,mouse,keyboard=native.callbacks
+        def move(x,extra):
+            event=MouseHook(extra=extra);event.point.x=x
+            mouse(0,0x200,ctypes.addressof(event))
+        def press(extra):event=KeyHook(vk=65,extra=extra);keyboard(0,0x100,ctypes.addressof(event))
+        def click(extra):event=MouseHook(extra=extra);mouse(0,0x201,ctypes.addressof(event))
+        for reason,act in (('local_mouse_move',lambda extra:(move(0,extra),move(200,extra))),('local_mouse',click),('local_keyboard',press)):
+            with self.subTest(reason=reason):
+                native.abort.clear();native.active=True;native.lease='lease';native.takeover.anchor=None
+                lease=AutomationLease(native,'lease',threading.Event())
+                act(MARKER)
+                self.assertFalse(lease.is_set())
+                started=time.monotonic();act(0)
+                self.assertTrue(lease.is_set())
+                last=native.last_cancel_metrics()
+                self.assertEqual(last['reason'],reason);self.assertGreaterEqual(last['cancelled_at_monotonic'],started)
+                with self.assertRaises(ValueError):lease.events([{'type':'text','text':'x'}])
 
     def test_partial_hook_installation_is_rolled_back(self):
         removed=[]

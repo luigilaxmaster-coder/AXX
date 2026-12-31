@@ -22,6 +22,14 @@ import uuid
 from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
 from .windows_tts import SpeechError
 from . import dictation_models
+try:
+    from .dominican_asr_lexicon import (
+        DOMINICAN_VOICE_CONTEXT as _DOMINICAN_VOICE_CONTEXT,
+        normalize_dominican_transcript as _normalize_dominican_transcript,
+    )
+except Exception:  # pragma: no cover - optional fallback for stripped workers
+    _DOMINICAN_VOICE_CONTEXT = None
+    _normalize_dominican_transcript = None
 
 SNAPSHOT = 'd90ca5fe260221311c53c58e660288d3deb8d356'
 MAX_AUDIO = 1400 * 1024
@@ -30,17 +38,49 @@ MAX_SECONDS = 60
 MAX_WORKER_OUTPUT = 256 * 1024
 MAX_REQUEST_IDS = 4096
 AUTO_REQUEST_PREFIX = 'asr-auto-'
-VOICE_CONTEXT = (
-    'Axx, Axxmorcito, Piper, MOSS, Spotify, Google Chrome, YouTube, ChatGPT, Obsidian, '
-    'WhatsApp, Telegram, Discord, Visual Studio Code, Blender. '
+VOICE_CONTEXT = _DOMINICAN_VOICE_CONTEXT or (
+    'Axx, Axxmorcito, Piper, MOSS, Spotify, Google Chrome, Excel, Calculadora, YouTube, '
+    'ChatGPT, Obsidian, WhatsApp, Telegram, Discord, Visual Studio Code, Blender. '
+    'Órdenes en español dominicano: abre Chrome, abre Excel, abre la calculadora, cierra Chrome, '
+    'baja un chin, sube un chin, cambia de ventana, interrumpe. '
     'Okay, vamos a ponernos serios. Hola Axx, ayúdame con esto, abre, busca, configura, '
     'transcribe en español claro y natural.'
 )
+# Whisper copies the style it is shown: orders spelled as orders. Measured on 72 short phrases (3 voices): 15 -> 47 exact.
+ORDERS_CONTEXT = (
+    'Axx, Spotify, WhatsApp, YouTube, Obsidian, Antigravity, Chrome, Excel, Blender, ChatGPT. '
+    'Órdenes y charla en español dominicano. Pulsa el tres. Pulsa más. Dale a aceptar. Haz clic en enviar. '
+    'Marca la casilla. Cierra Chrome. Abre la calculadora. Para. Sigue. Espera. Cancela. Borra eso. '
+    'Quita el sonido. Apaga el wifi. Pon música. Baja un chin. Sube el volumen. Maximiza la ventana. '
+    'Vuelve atrás. Escribe hola. Busca un hotel. Explícame por qué. ¿Qué hora es? No, la otra.'
+)
+# With that hint a bare noise comes out as an order, but the model scores it as «not speech»: noises >= 0.11, speech <= 0.03 even as loud as the noise.
+# shortcut: measured with the base model only; the other sizes keep VOICE_CONTEXT until they are measured.
+NOISE_LIMIT = .08
 SPANISH_CORRECTIONS = (
+    # Misheard verbs, only where nothing but the order makes sense.
+    (re.compile(r'^(\W*)(?:posa|poza|olsa|puesa|pulza|bulsa)(?=\s+(?:el|la|más|menos|igual|por|entre|\d)\b)', re.IGNORECASE), r'\1Pulsa'),
+    (re.compile(r'^(\W*)(?:c[eé]dra|sieda|sierra|si\s+era)(?=\s+(?:la|el)\s+(?:calculadora|ventana|pestaña|configuración|aplicación|bloc)\b)', re.IGNORECASE), r'\1Cierra'),
+    (re.compile(r'^(\W*pulsa\s+el\s+)siente\b', re.IGNORECASE), r'\1siete'),
+    (re.compile(r'\bporra(?=\s+(?:todo|eso|esto)\b)', re.IGNORECASE), 'borra'),
+    (re.compile(r'\b(?:blog|vlog|block|bloco)\s+de\s+notas\b', re.IGNORECASE), 'bloc de notas'),
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
     (re.compile(r'\b(?:abreme|ábreme)\b', re.IGNORECASE), 'abre'),
-    (re.compile(r'\b(?:espotifai|espotify|spotifai)\b', re.IGNORECASE), 'Spotify'),
+    # «Habré Chrome» is «abre Chrome»; «habré terminado» is what it says.
+    (re.compile(r'^(\W*)habré\b(?!\s+(?:\w+(?:ado|ido|ído)|hecho|dicho|visto|puesto|escrito|abierto|vuelto|sido)\b)', re.IGNORECASE), r'\1abre'),
+    # «Avril Spotify» is «abre Spotify»; «en abril» stays a month.
+    (re.compile(r'(?<!en )(?<!de )\b(?:avril|abril)(?=\s+(?:(?:el|la|mi)\s+)?(?:spotify|chrome|word|excel|chatgpt|claude|whatsapp|youtube|calculadora|configuración)\b)', re.IGNORECASE), 'abre'),
+    (re.compile(r'\b(?:dalenta|dale\s+enta|dale\s+entra)(?=[\s.!]*$)', re.IGNORECASE), 'dale enter'),
+    (re.compile(r'\b(?:cloude|clode)\b', re.IGNORECASE), 'Claude'),
+    (re.compile(r'\bchat\s+(?:hepat|jepet|yipiti|ye\s*pe\s*te)\b', re.IGNORECASE), 'ChatGPT'),
+    (re.compile(r'\b(?:espotifai|espotify|spotifai|spotifay|potifi|potifí|potify|potifay|espotifi|espotifay|espotifí)\b', re.IGNORECASE), 'Spotify'),
+    (re.compile(r'\b(?:encierva|encierba)\b', re.IGNORECASE), 'encierra'),
+    (re.compile(r'\ben\s+cierra\s+(?:me|mi)\b', re.IGNORECASE), 'encierra mi'),
+    (re.compile(r'\ben\s+(?:xiaomi|xiomi|siao\s*mi)\s+chrome\b', re.IGNORECASE), 'encierra mi Chrome'),
+    (re.compile(r'\b(?:croncil|cronchil|chorome)\b', re.IGNORECASE), 'Chrome'),
+    (re.compile(r'\b(?:baca|baja|bata|basta|bara|baya|pasta)\s+(?:on|un)\s+(?:tin|fin|chin)\b', re.IGNORECASE), 'Baja un chin'),
+    (re.compile(r'\b(?:sube|subi|sube|supe)\s+(?:on|un)\s+(?:tin|fin|chin)\b', re.IGNORECASE), 'Sube un chin'),
     (re.compile(r'\b(?:yutub|yutu|youtub)\b', re.IGNORECASE), 'YouTube'),
     (re.compile(r'\b(?:guasap|wasap|watsap)\b', re.IGNORECASE), 'WhatsApp'),
     (re.compile(r'\b(?:chat\s*ge\s*pe\s*te|chat\s*gpt)\b', re.IGNORECASE), 'ChatGPT'),
@@ -72,6 +112,8 @@ def _normalize_spanish_transcript(text: str) -> str:
     if not text:
         return text
     cleaned = re.sub(r'\s+', ' ', text).strip()
+    if _normalize_dominican_transcript is not None:
+        cleaned = _normalize_dominican_transcript(cleaned)
     for pattern, replacement in SPANISH_CORRECTIONS:
         cleaned = pattern.sub(replacement, cleaned)
     return cleaned
@@ -250,14 +292,16 @@ def worker_main(raw=None):
             load_ms=round((loaded-decoded)*1000)
             req_lang = request.get('language')
             use_es_prompt = (req_lang is None or str(req_lang).startswith('es')) and request['task'] == 'transcribe'
+            orders = use_es_prompt and Path(requested_model).name == 'faster-whisper-base'
             generated,info=model.transcribe(audio,language=req_lang,task=request['task'],
-                beam_size=1,best_of=1,temperature=(0.0, 0.2),
+                beam_size=2 if orders else 1,best_of=1,temperature=(0.0, 0.2),
                 compression_ratio_threshold=2.2,log_prob_threshold=-1.0,no_speech_threshold=0.55,
                 condition_on_previous_text=False,vad_filter=False,max_new_tokens=224,
-                initial_prompt=VOICE_CONTEXT if use_es_prompt else None)
+                initial_prompt=ORDERS_CONTEXT if orders else VOICE_CONTEXT if use_es_prompt else None)
             segments=[]
             for segment in generated:
                 if len(segments)>=128: raise SpeechError('INVALID_RESPONSE','Too many transcription segments')
+                if orders and segment.no_speech_prob > NOISE_LIMIT: continue
                 seg_text = segment.text.strip()[:4000]
                 if (info.language or req_lang or '').startswith('es'):
                     seg_text = _normalize_spanish_transcript(seg_text)
@@ -300,30 +344,106 @@ class OfflineTranscriptionService:
     def __init__(self,data_dir):
         self.data_dir=Path(data_dir)/'speech'
         self.model_path=model_path()
+        self.preferred=lambda:None  # the model the owner chose in Ajustes, when the app wires it
+        self._preferred_broken=None
         self._busy=threading.Lock();self._lock=threading.Lock();self._active=None
         self._io_lock=threading.Lock();self._worker=None;self._closed=False
         self._requests={};self._used_request_ids=set()
+        self._idle_timer=None;self._worker_pid=None;self._worker_started_at=None
+        self._last_activity=time.monotonic()
+        try:self._idle_timeout=max(0.0,float(os.environ.get('AXX_ASR_IDLE_SECONDS','180')))
+        except (TypeError,ValueError):self._idle_timeout=180.0
 
     def status(self):
-        return {'engine':'faster-whisper','model':self.model_path.name.removeprefix('faster-whisper-') if self.model_path else 'tiny','available':bool(self.model_path and importlib.util.find_spec('faster_whisper')),
+        with self._lock:
+            worker=self._worker;alive=bool(worker and worker[0].poll() is None)
+            pid=getattr(worker[0],'pid',None) if alive else None
+            started=self._worker_started_at if alive else None
+            idle=round(max(0.0,time.monotonic()-self._last_activity),3) if alive else 0.0
+        engine,chosen=self._chosen('es','transcribe')
+        return {'engine':engine,'model':chosen.name.removeprefix('faster-whisper-') if chosen else 'tiny','available':bool(self.model_path and importlib.util.find_spec('faster_whisper')),
                 'device':'cpu','compute_type':'int8','local_only':True,'external_calls':0,'max_duration_seconds':MAX_SECONDS,
                 'input_storage':'process_memory','input_transport':'bounded_worker_pipe',
                 'busy':self._busy.locked() or self._io_lock.locked(),
+                'worker_active':alive,'worker_pid':pid,'worker_started_at':started,
+                'last_activity_age_seconds':idle,'idle_release_seconds':self._idle_timeout,
                 'request_cancel_supported':True,'explicit_request_id_limit':MAX_REQUEST_IDS,
                 'context_deadline_max_seconds':60,'legacy_deadline_seconds':90}
+
+    def _chosen(self,language,task):
+        """The owner's recognizer when it is installed and fits; otherwise the one AXX ships."""
+        model=self.preferred()
+        if model and model!=self._preferred_broken:
+            try:return dictation_models.resolve(model,self.model_path,language,task)
+            except SpeechError:pass
+        return 'faster-whisper',self.model_path
 
     def warm(self):
         if not self.status()['available']: return
         def prepare():
-            try:self._execute({'model_path':str(self.model_path),'warmup':True})
+            engine,path=self._chosen('es','transcribe')
+            try:self._execute({'model_path':str(path),'engine':engine,'warmup':True})
             except Exception as exc:LOG.warning('Local transcription warmup failed: %s',exc)
         threading.Thread(target=prepare,name='axx-asr-warmup',daemon=True).start()
 
     def close(self):
-        with self._lock:self._closed=True
         self.cancel_active()
+        with self._lock:
+            self._closed=True
+            timer,self._idle_timer=self._idle_timer,None
+        if timer:timer.cancel()
         with self._io_lock:
             self._stop_worker()
+
+    def _arm_idle_timer(self):
+        with self._lock:
+            timer,self._idle_timer=self._idle_timer,None
+        if timer:timer.cancel()
+        if self._idle_timeout<=0 or self._closed:return
+        with self._lock:
+            if not self._worker or self._worker[0].poll() is not None:return
+            timer=threading.Timer(self._idle_timeout,self._idle_tick)
+            timer.daemon=True;timer.name='axx-asr-idle'
+            self._idle_timer=timer;timer.start()
+
+    def _touch_worker(self):
+        with self._lock:
+            self._last_activity=time.monotonic()
+            alive=bool(self._worker and self._worker[0].poll() is None)
+        if alive:self._arm_idle_timer()
+
+    def keep_warm(self):
+        """Count an active listener as activity so idle release defers.
+
+        It never starts or loads a worker and never interrupts a request; a
+        session that is merely listening keeps the next phrase warm.
+        """
+        with self._lock:
+            self._last_activity=time.monotonic()
+            alive=bool(self._worker and self._worker[0].poll() is None)
+        return alive
+
+    def _idle_tick(self):
+        with self._lock:self._idle_timer=None
+        if self._closed:return
+        try:released=self.release_idle()
+        except Exception:released=False
+        if not released:self._arm_idle_timer()
+
+    def release_idle(self,force=False):
+        """Release the idle ASR worker without interrupting an active request."""
+        if not self._io_lock.acquire(blocking=False):return False
+        try:
+            with self._lock:
+                worker=self._worker
+                active=self._busy.locked() or self._active is not None
+                idle=time.monotonic()-self._last_activity
+            if not worker:return False
+            if not force and (active or idle<self._idle_timeout):return False
+            self._stop_worker()
+            return True
+        finally:
+            self._io_lock.release()
 
     def prepare_model(self, body):
         if not isinstance(body, dict) or set(body) != {'model'}: raise SpeechError('INVALID_REQUEST', 'Model preparation requires one model ID')
@@ -392,7 +512,7 @@ class OfflineTranscriptionService:
                  or (mime.startswith('audio/ogg') and raw.startswith(b'OggS'))
                  or (mime.startswith('audio/mp4') and raw[4:8]==b'ftyp'))
         if not valid:raise SpeechError('INVALID_REQUEST','Audio signature does not match its MIME type')
-        engine, selected_model = dictation_models.resolve(body['model'], self.model_path, language, task) if 'model' in body else ('faster-whisper', self.model_path)
+        engine, selected_model = dictation_models.resolve(body['model'], self.model_path, language, task) if 'model' in body else self._chosen(language, task)
         if engine == 'faster-whisper' and not ('model' in body and importlib.util.find_spec('faster_whisper') or 'model' not in body and self.status()['available']):raise SpeechError('NOT_SUPPORTED','El modelo local de transcripción o su motor no está disponible.')
         if not self._busy.acquire(False):raise SpeechError('BUSY','Local transcription is busy')
         context=None
@@ -408,7 +528,13 @@ class OfflineTranscriptionService:
                 context=_ASRRequest(request_id,context_owner,deadline_mono,cancel_event=cancel_event)
                 self._requests[request_id]=context
             request={'audio_base64':encoded,'model_path':str(selected_model),'language':language,'task':task,'engine':engine}
-            result=self._execute(request,_context=context,wait_for_io=deadline_mono is None and cancel_event is None)
+            try:result=self._execute(request,_context=context,wait_for_io=deadline_mono is None and cancel_event is None)
+            except SpeechError as exc:
+                if 'model' in body or selected_model==self.model_path or exc.code not in ('PROCESS_FAILURE','INVALID_REQUEST','NOT_SUPPORTED'):raise
+                # A damaged download must not leave AXX deaf: use the shipped recognizer until the next start.
+                self._preferred_broken=self.preferred();LOG.warning('Chosen recognizer failed: %s',exc)
+                request.update(model_path=str(self.model_path),engine='faster-whisper');context.completed=False
+                result=self._execute(request,_context=context,wait_for_io=deadline_mono is None and cancel_event is None)
             if context.is_cancelled():raise SpeechError('CANCELLED','Local transcription was cancelled')
             result=dict(result)
             result['request_id']=request_id
@@ -439,7 +565,9 @@ class OfflineTranscriptionService:
                          else [sys.executable,'-m','backend.server','--transcribe-worker'])
                 env=os.environ.copy();env.pop('AXX_HOST_TOKEN',None)
                 env.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
-                process,job=spawn_managed_process(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                # Someone is waiting for these short decodes: a render at normal priority doubled their time on the owner's PC.
+                process,job=spawn_managed_process(command,creationflags=getattr(subprocess,'ABOVE_NORMAL_PRIORITY_CLASS',0),
+                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                     env=env,cwd=str(Path(__file__).resolve().parents[2]))
                 responses=queue.Queue()
                 def read_responses():
@@ -452,7 +580,11 @@ class OfflineTranscriptionService:
                         responses.put(b'')
                 reader=threading.Thread(target=read_responses,name='axx-asr-output',daemon=True)
                 reader.start()
-                self._worker=(process,job,responses,reader)
+                with self._lock:
+                    self._worker=(process,job,responses,reader)
+                    self._worker_pid=getattr(process,'pid',None)
+                    self._worker_started_at=time.monotonic()
+                    self._last_activity=time.monotonic()
             process,job,responses,reader=self._worker
             is_cancelled=context.is_cancelled;healthy=False
             with self._lock:
@@ -508,13 +640,20 @@ class OfflineTranscriptionService:
                         writer.join(1)
                         raise SpeechError('PROCESS_FAILURE','Local transcription worker input did not finish')
         finally:
-            with self._lock:context.completed=True
+            with self._lock:
+                context.completed=True
+                self._last_activity=time.monotonic()
+                alive=bool(self._worker and self._worker[0].poll() is None)
+            if alive and not self._closed:self._arm_idle_timer()
             self._io_lock.release()
 
     def _stop_worker(self):
-        if not self._worker:return
-        process,job,_,reader=self._worker
-        self._worker=None
+        with self._lock:
+            timer,self._idle_timer=self._idle_timer,None
+            worker=self._worker;self._worker=None;self._worker_pid=None
+        if timer:timer.cancel()
+        if not worker:return
+        process,job,_,reader=worker
         if process.poll() is None:terminate_process_tree(process,job)
         if job:job.close()
         reader.join(1)

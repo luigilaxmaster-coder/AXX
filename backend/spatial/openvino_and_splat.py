@@ -12,9 +12,9 @@ from __future__ import annotations
 import copy
 import importlib.util
 import math
-import platform
 import time
 from typing import Any
+from backend.host_environment import host_environment
 
 from backend.spatial.scene_document import SceneDocumentError, validate_scene_document_v2
 
@@ -47,7 +47,7 @@ def probe_openvino_runtime() -> dict[str, Any]:
         'installed': installed,
         'version': version_str,
         'available_devices': devices,
-        'host_arch': platform.machine(),
+        'host_arch': host_environment().machine,
         'replaces_manual_provider': False,
         'max_recommended_params_b': 7,
         'supports_50b_100b_on_iris_xe': False,

@@ -116,6 +116,33 @@ class SourceDispatchTests(unittest.TestCase):
         self.assertFalse(self.adapter.active_requests)
         self.assertFalse(self.adapter.conversation_locks)
 
+    def test_cancelling_between_two_tool_rounds_stops_the_next_one(self):
+        from backend.inference.adapter import ActiveRequest
+        over = ActiveRequest('ronda', time.monotonic() + 60); over.completed = True
+        self.adapter.active_requests['ronda'] = over
+        self.assertFalse(self.adapter.cancel('ronda'))
+        self.adapter.active_requests.pop('ronda')
+        with patch('backend.inference.adapter.spawn_managed_process') as spawn:
+            result = self.adapter.route({'request_id': 'ronda', 'messages': [{'role': 'user', 'content': 'synthetic'}]})
+        self.assertEqual(result['error']['code'], 'CANCELLED')
+        spawn.assert_not_called()
+
+    def test_a_question_waits_for_the_one_it_replaces_only_if_that_was_cancelled(self):
+        import threading
+        from backend.inference.adapter import ActiveRequest
+        ask = lambda: self.adapter.route({'conversation_id': 'voz', 'messages': [{'role': 'user', 'content': 'synthetic'}]})
+        old = ActiveRequest('vieja', time.monotonic() + 60)
+        self.adapter.active_requests['vieja'], self.adapter.conversation_locks['voz'] = old, 'vieja'
+        def leave():
+            self.adapter.active_requests.pop('vieja'); self.adapter.conversation_locks.pop('voz')
+        with patch('backend.inference.adapter.spawn_managed_process', side_effect=OSError('synthetic')) as spawn:
+            self.assertEqual(ask()['error']['code'], 'BUSY')
+            spawn.assert_not_called()
+            old.cancelled = True
+            threading.Timer(.3, leave).start()
+            self.assertNotEqual(ask()['error']['code'], 'BUSY')
+            spawn.assert_called_once()
+
     def test_source_backend_without_receipt_support_abstains_before_reservation(self):
         self.learning.adapter = self.fixture.model
         self.fixture.model.supports_dispatch_observer = False

@@ -25,8 +25,12 @@ MAX_WINDOWS = 512
 MAX_CONTROLS = 250
 MAX_UITEXT = 8192
 UIA_TIMEOUT_SECONDS = 8
+FIND_TIMEOUT_SECONDS = 9
+PRESS_TIMEOUT_SECONDS = 5
+SPARE_WRITER_SECONDS = 60
 OBSERVATION_SESSION_ID = str(uuid.uuid4())
 OBSERVATION_MAX_AGE = 15.0
+RESIDENT_READS = ('capture', 'read_content', 'inspect', 'locate_tabs', 'find_named', 'focused_edit')
 _observations = {}
 _observation_lock = threading.Lock()
 
@@ -75,7 +79,17 @@ def observe_geometry(window_id):
         thread = user.GetWindowThreadProcessId(wintypes.HWND(window_id), ctypes.byref(pid))
         info = GuiThreadInfo(); info.cbSize = ctypes.sizeof(info)
         focused = int(info.focus or 0) if user.GetGUIThreadInfo(thread, ctypes.byref(info)) else None
+        dpi = None
+        try:
+            user.GetDpiForWindow.argtypes = [wintypes.HWND]
+            user.GetDpiForWindow.restype = wintypes.UINT
+            measured = int(user.GetDpiForWindow(wintypes.HWND(window_id)))
+            if measured > 0:
+                dpi = measured
+        except (AttributeError, OSError):
+            pass
         return {'window_bounds': {'x': rect.left, 'y': rect.top, 'width': rect.right-rect.left, 'height': rect.bottom-rect.top},
+                'pid': pid.value, 'dpi': dpi,
                 'monitors': monitors(), 'focus_hwnd': focused, 'foreground_window_id': int(user.GetForegroundWindow() or 0),
                 'minimized': bool(user.IsIconic(wintypes.HWND(window_id)))}
 
@@ -112,6 +126,58 @@ def get_observation(observation_id, window_id, expected_pid, *, max_age=OBSERVAT
             or observed['window_id'] != window_id or observed['pid'] != expected_pid):
         raise ValueError('STALE_OBSERVATION: cambió la sesión, el objetivo o la observación venció.')
     return result
+
+
+def verified_pointing_metadata(pointing, observation):
+    """Revalidate backend UIA provenance; never capture or dispatch host input."""
+    if not isinstance(pointing, dict) or not isinstance(observation, dict):
+        raise ValueError('Se requiere un objetivo y observación UIA.')
+    hwnd = _positive_int(observation.get('window_id'), 'window_id')
+    pid = _positive_int(observation.get('pid'), 'pid')
+    result = get_observation(observation.get('observation_id'), hwnd, pid, max_age=10.0)
+    obs = result['observation']
+    if (pointing.get('status') != 'found' or pointing.get('source') != 'uia'
+            or result.get('truncated') or not obs.get('process_started')
+            or obs.get('coordinate_system') != 'physical_virtual_desktop_pixels'):
+        raise ValueError('La observación no acredita el objetivo UIA completo.')
+    current = observe_geometry(hwnd)
+    if (current.get('pid') != pid or current.get('minimized')
+            or process_started(pid) != obs['process_started']
+            or any(current.get(k) != obs.get(k) for k in ('window_bounds', 'monitors', 'dpi'))):
+        raise ValueError('STALE_OBSERVATION: identidad o geometría cambiaron.')
+    dpi = current.get('dpi')
+    if type(dpi) is not int or dpi <= 0:
+        raise ValueError('DPI de ventana no verificado.')
+    controls = [c for c in result.get('controls', []) if c.get('control_id') == pointing.get('control_id')]
+    if (not pointing.get('control_id') or len(controls) != 1 or not controls[0].get('enabled')
+            or controls[0].get('offscreen') or controls[0].get('is_password')
+            or controls[0].get('bounds') != pointing.get('bounds')):
+        raise ValueError('El control no está acreditado por la observación.')
+    point = pointing.get('point') or {}
+    if not all(type(point.get(k)) in (int, float) and math.isfinite(point[k]) for k in ('x', 'y')):
+        raise ValueError('Punto físico inválido.')
+    def contains(rect):
+        return (isinstance(rect, dict)
+                and all(type(rect.get(k)) in (int, float) and math.isfinite(rect[k]) for k in ('x', 'y', 'width', 'height'))
+                and rect['width'] > 0 and rect['height'] > 0
+                and rect['x'] <= point['x'] < rect['x'] + rect['width']
+                and rect['y'] <= point['y'] < rect['y'] + rect['height'])
+    if not contains(controls[0]['bounds']) or not contains(current.get('window_bounds')):
+        raise ValueError('Punto fuera del control o ventana observados.')
+    monitors = [m for m in current.get('monitors', []) if m.get('id') and contains(m)]
+    remaining = 10.0 - (time.monotonic() - obs['completed_monotonic'])
+    if len(monitors) != 1 or not 0 < remaining <= 10:
+        raise ValueError('Monitor ambiguo o referencia caducada.')
+    monitor = monitors[0]
+    return {'observation_id': obs['observation_id'], 'window_id': hwnd, 'pid': pid,
+            'monitor_id': monitor['id'], 'dpi': dpi,
+            'point': copy.deepcopy(point), 'bounds': copy.deepcopy(pointing['bounds']),
+            'monitor_origin': {'x': monitor['x'], 'y': monitor['y']},
+            'surface_width': monitor['width'], 'surface_height': monitor['height'],
+            'coordinate_system': 'physical_virtual_desktop_pixels',
+            'expires_at_ms': int(time.time() * 1000 + remaining * 1000),
+            'label': str(controls[0].get('name') or controls[0].get('label') or '')[:120],
+            'source': 'uia', 'verified_target': True}
 
 
 def validate_control_state(window_id, expected_pid, control_id, observation_id, pattern, value):
@@ -231,6 +297,16 @@ def _windows_api():
     user.GetWindowThreadProcessId.restype = wintypes.DWORD
     user.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
     user.AttachThreadInput.restype = wintypes.BOOL
+    user.BringWindowToTop.argtypes = [wintypes.HWND]
+    user.BringWindowToTop.restype = wintypes.BOOL
+    user.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
+    user.SwitchToThisWindow.restype = None
+    user.IsIconic.argtypes = [wintypes.HWND]
+    user.IsIconic.restype = wintypes.BOOL
+    user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.ShowWindow.restype = wintypes.BOOL
+    user.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p]
+    user.keybd_event.restype = None
     kernel.GetCurrentProcessId.argtypes = []
     kernel.GetCurrentProcessId.restype = wintypes.DWORD
     kernel.GetCurrentThreadId.argtypes = []
@@ -334,19 +410,24 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
     """Ask one observed window to close; never terminate its process."""
     window_id = _positive_int(window_id, 'window_id')
     expected_pid = _positive_int(expected_pid, 'pid')
-    birth = process_started(expected_pid) if expected_process_started is None else expected_process_started
-    if not isinstance(birth, str) or not 1 <= len(birth) <= 80:
-        raise ValueError('Falta la instancia observada del proceso.')
+    if (not isinstance(expected_process_started, str) or not expected_process_started.strip()
+            or len(expected_process_started) > 80 or '\x00' in expected_process_started):
+        raise ValueError('El cierre requiere la instancia observada del proceso; solicita una observación nueva.')
+    birth = expected_process_started
+    if expected_title is not None and (not isinstance(expected_title, str)
+            or not expected_title.strip() or len(expected_title) > 2048 or '\x00' in expected_title):
+        raise ValueError('El título observado de la ventana no es válido.')
     user, _ = _windows_api()
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.PostMessageW.restype = wintypes.BOOL
     current = next((row for row in list_windows() if row['window_id'] == window_id and row['pid'] == expected_pid), None)
     if not current:
         raise ValueError('La ventana observada ya no existe o cambió de proceso.')
-    if expected_title is not None:
-        if not isinstance(expected_title, str) or not expected_title.strip() or len(expected_title) > 2048:
-            raise ValueError('Falta el título observado de la ventana.')
-    if expected_pid == os.getpid() or process_name(expected_pid) in {'explorer.exe', 'axx.exe', 'axx-backend.exe'}:
+    process = process_name(expected_pid).casefold()
+    # File Explorer folder windows (CabinetWClass) are ordinary application windows:
+    # closing one with WM_CLOSE never terminates the shared shell process.
+    explorer_folder = process == 'explorer.exe' and str(current.get('class_name') or '') == 'CabinetWClass'
+    if expected_pid == os.getpid() or (process in {'explorer.exe', 'axx.exe', 'axx-backend.exe'} and not explorer_folder):
         raise ValueError('Esta ventana no se cierra mediante el comando general.')
     if cancelled is not None and cancelled.is_set():
         raise ValueError('Cierre cancelado antes de solicitarlo.')
@@ -361,7 +442,7 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
         raise ValueError('Cierre cancelado antes de solicitarlo.')
     if not user.PostMessageW(wintypes.HWND(window_id), 0x0010, 0, 0):
         raise ctypes.WinError(ctypes.get_last_error())
-    deadline = time.monotonic() + 3.0
+    deadline = time.monotonic() + 6.0
     while time.monotonic() < deadline:
         if not any(row['window_id'] == window_id and row['pid'] == expected_pid for row in list_windows()):
             return {'closed': True, 'window_id': window_id, 'pid': expected_pid}
@@ -369,11 +450,70 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
     return {'closed': False, 'window_id': window_id, 'pid': expected_pid}
 
 
-def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None):
+def _force_foreground_window(user, kernel, window_id):
+    """Best-effort focus for a window launched by Axx.
+
+    Windows foreground-lock rejects a plain SetForegroundWindow from a
+    background process. Attaching to the foreground thread and using the
+    documented ALT unlock lets Axx activate the window it just launched or
+    brought back (e.g. an already-running Chrome/Excel window).
+    """
+    hwnd = wintypes.HWND(window_id)
+    if user.IsIconic(hwnd):
+        try:
+            user.ShowWindow(hwnd, 9)  # SW_RESTORE
+        except Exception:
+            pass
+    if int(user.GetForegroundWindow() or 0) == window_id:
+        return True
+    current_tid = kernel.GetCurrentThreadId()
+    attached = []
+    try:
+        for _ in range(2):
+            foreground = int(user.GetForegroundWindow() or 0)
+            foreground_tid = user.GetWindowThreadProcessId(wintypes.HWND(foreground), None) if foreground else 0
+            if foreground_tid and foreground_tid != current_tid and foreground_tid not in attached:
+                if user.AttachThreadInput(current_tid, foreground_tid, True):
+                    attached.append(foreground_tid)
+            try:
+                user.BringWindowToTop(hwnd)
+            except Exception:
+                pass
+            user.SetForegroundWindow(hwnd)
+            if int(user.GetForegroundWindow() or 0) == window_id:
+                return True
+            # Classic foreground-lock unlock: a synthetic ALT press marks the
+            # calling thread as the last input owner for this activation.
+            try:
+                user.keybd_event(0x12, 0, 0, 0)
+                user.keybd_event(0x12, 0, 2, 0)
+            except Exception:
+                pass
+            user.SetForegroundWindow(hwnd)
+            if int(user.GetForegroundWindow() or 0) == window_id:
+                return True
+            try:
+                user.SwitchToThisWindow(hwnd, True)
+            except Exception:
+                pass
+            if int(user.GetForegroundWindow() or 0) == window_id:
+                return True
+            time.sleep(0.05)
+    finally:
+        for foreground_tid in attached:
+            try:
+                user.AttachThreadInput(current_tid, foreground_tid, False)
+            except Exception:
+                pass
+    return int(user.GetForegroundWindow() or 0) == window_id
+
+
+def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None, passive=False, processes=()):
     """Observe launch/focus state without inferring app readiness from dispatch."""
     if type(timeout) not in (int, float) or not 0.0 <= timeout <= 10.0:
         raise ValueError('Timeout de observación inválido')
-    before_ids = {int(row['window_id']) for row in (before or []) if isinstance(row, dict) and type(row.get('window_id')) is int}
+    before_ids = {row['window_id']: row.get('pid') for row in (before or [])
+                  if isinstance(row, dict) and type(row.get('window_id')) is int}
     expected_values = [_normalize(value) for value in (expected_title, *aliases) if isinstance(value, str) and value.strip()]
     deadline = time.monotonic() + timeout
     latest = None
@@ -382,25 +522,48 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
             raise ValueError('Observación cancelada antes de confirmar el foco.')
         windows = list_windows()
         if expected_process:
-            candidates = [row for row in windows if process_name(row['pid']) == expected_process]
-            fresh = [row for row in candidates if row['window_id'] not in before_ids]
-            selected = fresh if fresh else candidates
+            candidates = [row for row in windows if process_name(row['pid']).casefold() == expected_process.casefold()]
+            fresh = [row for row in candidates if row['window_id'] not in before_ids
+                     or before_ids[row['window_id']] not in (None, row['pid'])]
+            titled = [row for row in candidates if str(row.get('title') or '').strip()]
+            selected = fresh or titled or candidates
             active = [row for row in selected if row['foreground']]
-            target = active[0] if len(active) == 1 else selected[0] if len(selected) == 1 else None
+            target = (active[0] if active else fresh[0] if fresh else titled[0] if titled
+                      else selected[0] if selected else None)
             if target:
-                if not target['foreground'] and control is not None:
-                    focus_window(target['window_id'], target['pid'], control)
+                birth = process_started(target['pid'])
+                if process_name(target['pid']).casefold() != expected_process.casefold():
+                    raise ValueError('El proceso de la ventana cambió antes de confirmar el foco.')
+                if not target['foreground'] and not passive:
+                    try:
+                        focus_window(target['window_id'], target['pid'], control, expected_process_started=birth)
+                    except ValueError:
+                        if cancelled is not None and cancelled.is_set():
+                            raise
                 current = next((row for row in list_windows() if row['window_id'] == target['window_id'] and row['pid'] == target['pid']), None)
+                if current and process_started(current['pid']) != birth:
+                    current = None
+                if current:
+                    current = {**current, 'process_name': expected_process, 'process_started': birth}
                 ready = bool(current and current['foreground'])
-                return {'launch_requested': True, 'window_observed': True, 'foreground_verified': ready,
-                        'ready_for_action': ready, 'window': current, 'verification': 'process_window_readback' if ready else 'launch_handoff_only'}
-        matching = [] if expected_process else [row for row in windows if any(expected in _normalize(row['title']) for expected in expected_values)]
+                return {'launch_requested': True, 'window_observed': current is not None, 'foreground_verified': ready,
+                        'ready_for_action': ready, 'window': current,
+                        'verification': 'process_window_readback' if ready else 'visible_window_observation' if current else 'launch_handoff_only'}
+        # A player shows the song as its title, so the program itself counts too.
+        def belongs(row):
+            return (any(expected in _normalize(row['title']) for expected in expected_values)
+                    or bool(processes and str(row.get('title') or '').strip()) and process_name(row['pid']).casefold() in processes)
+        matching = [] if expected_process else [row for row in windows if belongs(row)]
         fresh = [row for row in matching if row['window_id'] not in before_ids]
-        selected = fresh if fresh else matching
-        active = [row for row in selected if row['foreground']]
-        latest = active[0] if len(active) == 1 else selected[0] if len(selected) == 1 else None
+        active = [row for row in matching if row['foreground']]
+        # Never pick an arbitrary background window when the requested title
+        # matches more than one target. A single foreground, newly opened, or
+        # matching window is enough to identify the intended application.
+        latest = (active[0] if len(active) == 1 else None if active else
+                  fresh[0] if len(fresh) == 1 else None if fresh else
+                  matching[0] if len(matching) == 1 else None)
         if latest:
-            if not latest['foreground'] and control is not None:
+            if not latest['foreground'] and not passive:
                 try:
                     focus_window(latest['window_id'], latest['pid'], control)
                 except ValueError:
@@ -415,8 +578,7 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
         elif cancelled.wait(0.15):
             raise ValueError('Observación cancelada antes de confirmar el foco.')
     window_observed = latest is not None
-    title = _normalize(latest.get('title', '')) if latest else ''
-    title_matches = any(expected in title for expected in expected_values)
+    title_matches = bool(latest and belongs(latest))
     window_observed = bool(latest and title_matches)
     foreground_verified = bool(latest and latest.get('foreground') and title_matches)
     ready = foreground_verified
@@ -425,17 +587,22 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
             'window': latest, 'verification': 'foreground_window_observation' if ready else 'visible_window_observation' if window_observed else 'launch_handoff_only'}
 
 
-def focus_window(window_id, expected_pid, control=None):
+def focus_window(window_id, expected_pid, control=None, expected_process_started=None):
     window_id = _positive_int(window_id, 'window_id')
     expected_pid = _positive_int(expected_pid, 'pid')
+    if expected_process_started is not None and (not isinstance(expected_process_started, str)
+            or not expected_process_started.strip() or len(expected_process_started) > 80):
+        raise ValueError('Falta la instancia observada del proceso.')
     user, kernel = _windows_api()
     hwnd = wintypes.HWND(window_id)
     pid = wintypes.DWORD()
     user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if not user.IsWindow(hwnd) or pid.value != expected_pid:
         raise ValueError('La ventana observada ya no existe o cambió de proceso.')
+    if expected_process_started is not None and process_started(expected_pid) != expected_process_started:
+        raise ValueError('La instancia del proceso cambió antes de enfocar la ventana.')
     if control is None:
-        if not user.SetForegroundWindow(hwnd):
+        if not _force_foreground_window(user, kernel, window_id):
             raise ValueError('Windows no concedió el foco; se requiere el dueño de entrada de Axx.')
     else:
         control.focus(window_id, expected_pid)
@@ -488,6 +655,44 @@ def find_control(window_id, expected_pid, name, cancelled=None):
             'window_title': observed.get('window_title'), 'truncated': bool(observed.get('truncated')),
             'reason': 'incomplete_observation' if observed.get('truncated') else status,
             'verification': 'semantic_control_selection', 'effect_executed': False}
+
+
+def find_named(window_id, expected_pid, names=(), *, editable=False, values=False, limit=20, cancelled=None):
+    """Usable controls anywhere in the window whose label is, or else contains, one of these cleaned names; all of them without names."""
+    if names or editable:
+        _warm_writer()
+    return _uia({'operation': 'find_named', 'window_id': _positive_int(window_id, 'window_id'), 'pid': _positive_int(expected_pid, 'pid'),
+                 'names': [str(name)[:200] for name in names][:4], 'editable': editable, 'values': values, 'limit': limit}, cancelled=cancelled, timeout=FIND_TIMEOUT_SECONDS)
+
+
+PRESS_ORDER = ('Invoke', 'Toggle', 'ExpandCollapse', 'SelectionItem')
+
+
+def press_pattern(control):
+    """The control's own way of being pressed, or None when only the mouse can do it."""
+    kind, patterns = control.get('control_type'), control.get('patterns') or []
+    if kind in ('ControlType.Edit', 'ControlType.Document'):
+        return None
+    order = (('SelectionItem', *PRESS_ORDER) if kind in ('ControlType.TabItem', 'ControlType.ListItem', 'ControlType.TreeItem', 'ControlType.RadioButton', 'ControlType.DataItem')
+             else ('Toggle', *PRESS_ORDER) if kind == 'ControlType.CheckBox' else PRESS_ORDER)
+    return next((name for name in order if name in patterns and (control.get('state') or {}).get(name) != 'LeafNode'), None)
+
+
+def _control_write(operation, observed, control, cancelled, **fields):
+    identity = observed['observation']
+    return _uia({'operation': operation, 'window_id': identity['window_id'], 'pid': identity['pid'], 'control_id': control['control_id'],
+                 'expected_title': observed['window_title'], 'expected_name': control.get('name', ''),
+                 'expected_process_started': identity['process_started'], 'expected_bounds': identity['window_bounds'],
+                 '_observation_deadline': identity['completed_monotonic'] + OBSERVATION_MAX_AGE, **fields}, cancelled=cancelled, timeout=PRESS_TIMEOUT_SECONDS)
+
+
+def press_control(observed, control, cancelled=None):
+    return _control_write('press', observed, control, cancelled, pattern=press_pattern(control))
+
+
+def append_control_text(observed, control, text, cancelled=None, *, focus_only=False):
+    """Add text to one observed box, or only put the cursor there when its value cannot be written safely."""
+    return _control_write('append_text', observed, control, cancelled, text=text, focus_only=focus_only)
 
 
 def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None, native_title=False,
@@ -546,6 +751,12 @@ def scrape_window_tree(window_id, expected_pid, cancelled=None):
                  'pid': _positive_int(expected_pid, 'pid')}, cancelled=cancelled)
 
 
+def locate_tabs(window_id, expected_pid, cancelled=None):
+    """The browser's own tabs and which one is in front; never the tabs a page draws, never their names."""
+    return _uia({'operation': 'locate_tabs', 'window_id': _positive_int(window_id, 'window_id'),
+                 'pid': _positive_int(expected_pid, 'pid')}, cancelled=cancelled)
+
+
 def locate_edit_controls(window_id, expected_pid, cancelled=None):
     return _uia({'operation': 'locate_edit', 'window_id': _positive_int(window_id, 'window_id'),
                  'pid': _positive_int(expected_pid, 'pid')}, cancelled=cancelled)
@@ -599,15 +810,66 @@ def invoke_control(window_id, expected_pid, control_id, expected_title, expected
                  'control_id': control_id, 'expected_title': expected_title, 'expected_name': expected_name}, cancelled=cancelled)
 
 
+_POWERSHELL = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+_WORKER = Path(__file__).with_name('uia_worker.ps1')
+_spare = []
+_spare_lock = threading.Lock()
+
+
+def _start_worker():
+    # Windows PowerShell execution policy applies to script files. Pass the
+    # fixed, packaged worker as a command payload instead of changing policy.
+    # Keep the Windows command line below 32K regardless of worker size/CRLF.
+    # This loader is constant; the bundled path is an environment value, and
+    # application arguments remain JSON on stdin, never script source.
+    loader = "& ([scriptblock]::Create([IO.File]::ReadAllText($env:AXX_UIA_WORKER, [Text.Encoding]::UTF8)))"
+    encoded_worker = base64.b64encode(loader.encode('utf-16-le')).decode('ascii')
+    runtime_names = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PSMODULEPATH'}
+    env = {key: value for key, value in os.environ.items() if key.upper() in runtime_names}
+    env['AXX_UIA_WORKER'] = str(_WORKER.resolve())
+    return subprocess.Popen([str(_POWERSHELL), '-NoLogo', '-NoProfile', '-NonInteractive', '-MTA',
+                             '-EncodedCommand', encoded_worker],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env)
+
+
+def _warm_writer():
+    """Loading PowerShell is most of what a press costs: start the next one-shot worker while its target is being looked for. It waits for its only request."""
+    with _spare_lock:
+        if os.name != 'nt' or _spare and _spare[0].poll() is None:
+            return
+        _spare.clear()
+        try:
+            process = _start_worker()
+        except OSError:
+            return
+        _spare.append(process)
+
+    def discard():
+        with _spare_lock:
+            if process not in _spare:
+                return
+            _spare.remove(process)
+        process.kill()
+        process.communicate()
+    timer = threading.Timer(SPARE_WRITER_SECONDS, discard)
+    timer.daemon = True
+    timer.start()
+
+
+def _take_spare():
+    with _spare_lock:
+        process = _spare.pop() if _spare else None
+    return process if process and process.poll() is None else None
+
+
 def _uia(payload, cancelled=None, timeout=None):
     if os.name != 'nt':
         raise ValueError('UI Automation requiere Windows.')
-    executable = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-    script = Path(__file__).with_name('uia_worker.ps1')
-    if not executable.is_file() or not script.is_file():
+    if not _POWERSHELL.is_file() or not _WORKER.is_file():
         raise ValueError('El worker UI Automation no está disponible en este runtime.')
     payload = dict(payload)
-    if payload['operation'] in ('set_state', 'read_grid', 'read_value'):
+    if payload['operation'] in ('set_state', 'read_grid', 'read_value', 'press', 'append_text'):
         remaining_ms = int((payload.pop('_observation_deadline', 0) - time.monotonic()) * 1000)
         if not 0 < remaining_ms <= OBSERVATION_MAX_AGE * 1000:
             raise ValueError('STALE_OBSERVATION: la observación caducó antes del worker.')
@@ -620,7 +882,7 @@ def _uia(payload, cancelled=None, timeout=None):
         error = UncertainEffect(message)
         error.target = {key: payload[key] for key in ('window_id', 'pid', 'control_id', 'expected_title') if key in payload}
         return error
-    error_type = write_error if payload['operation'] in ('set_value', 'invoke', 'set_state') else ValueError
+    error_type = write_error if payload['operation'] in ('set_value', 'invoke', 'set_state', 'press', 'append_text') else ValueError
     # Windows PowerShell execution policy applies to script files. Pass the
     # fixed, packaged worker as a command payload instead of changing policy.
     # Keep the Windows command line below 32K regardless of worker size/CRLF.
@@ -630,16 +892,16 @@ def _uia(payload, cancelled=None, timeout=None):
     encoded_worker = base64.b64encode(loader.encode('utf-16-le')).decode('ascii')
     runtime_names = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PSMODULEPATH'}
     env = {key: value for key, value in os.environ.items() if key.upper() in runtime_names}
-    env['AXX_UIA_WORKER'] = str(script.resolve())
+    env['AXX_UIA_WORKER'] = str(_WORKER.resolve())
     started_at = time.time()
     started_monotonic = time.monotonic()
-    observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit','focused_edit')
+    observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit', 'focused_edit', 'find_named')
     geometry = observe_geometry(payload['window_id']) if observing else None
-    timeout_sec = timeout or (15.0 if payload.get('operation') in ('inspect', 'scrape_app', 'read_content') else UIA_TIMEOUT_SECONDS)
+    timeout_sec = timeout or (15.0 if payload.get('operation') in ('inspect', 'scrape_app', 'read_content', 'locate_tabs') else UIA_TIMEOUT_SECONDS)
     deadline = time.monotonic() + timeout_sec
 
     def finish(response, source):
-        if payload['operation'] in ('capture', 'read_content', 'inspect'):
+        if payload['operation'] in RESIDENT_READS:
             if cancelled is not None and cancelled.is_set():
                 raise ValueError('UI Automation cancelada durante la observación.')
             if (response.get('window_id') != payload['window_id'] or response.get('pid') != payload['pid']
@@ -648,7 +910,7 @@ def _uia(payload, cancelled=None, timeout=None):
                 raise ValueError('STALE_OBSERVATION: cambió el destino de la lectura.')
         if observing:
             after = observe_geometry(payload['window_id'])
-            if any(after[k] != geometry[k] for k in ('window_bounds', 'monitors', 'minimized')):
+            if any(after.get(k) != geometry.get(k) for k in ('window_bounds', 'monitors', 'minimized', 'pid', 'dpi')):
                 raise ValueError('STALE_OBSERVATION: la ventana o los monitores cambiaron durante la observación.')
             response['observation'] = {'schema_version': 1, 'observation_id': str(uuid.uuid4()),
                                        'context_id': 'host', 'session_id': OBSERVATION_SESSION_ID,
@@ -666,7 +928,7 @@ def _uia(payload, cancelled=None, timeout=None):
             _remember_observation(response)
         return response
 
-    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in ('capture', 'read_content', 'inspect'):
+    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in RESIDENT_READS:
         try:
             from backend.actions.uia_resident_pool import get_resident_uia_pool
             res = get_resident_uia_pool().execute(payload, timeout_s=timeout_sec, cancelled=cancelled)
@@ -684,10 +946,7 @@ def _uia(payload, cancelled=None, timeout=None):
                 raise ValueError(str(reason or 'UI Automation no confirmó el resultado.')[:1000])
             return finish(res, 'windows_uia_resident')
     try:
-        process = subprocess.Popen([str(executable), '-NoLogo', '-NoProfile', '-NonInteractive', '-MTA',
-                                    '-EncodedCommand', encoded_worker],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env)
+        process = payload['operation'] in ('press', 'append_text', 'set_state') and _take_spare() or _start_worker()
         input_bytes = request.encode('utf-8')
         first_communicate = True
         while True:

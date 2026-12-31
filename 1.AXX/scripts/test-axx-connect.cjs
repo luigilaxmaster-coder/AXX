@@ -49,7 +49,7 @@ const root = path.resolve(__dirname, '..');
           const disconnected=window.__engineDisconnected || window.__localDisconnected;
           return {executor:'ready',ui_connected:true,engine:{state:disconnected?'disconnected':'authenticated',authenticated:!disconnected,
             account:disconnected?null:{type:'chatgpt',planType:'CONTROLLED'},model:'controlled-model',
-            models:window.__engineDisconnected?[]:window.__catalogModels,model_catalog:window.__catalogDetails,local_connection_enabled:!window.__localDisconnected,inference_verified:!!window.__engineVerified}};
+            models:window.__engineDisconnected?[]:window.__catalogModels,catalog_state:window.__catalogState,catalog_error:window.__catalogError,model_catalog:window.__catalogDetails,local_connection_enabled:!window.__localDisconnected,inference_verified:!!window.__engineVerified}};
         }
         if (route === '/axx-api/connect/disconnect') {window.__localDisconnected=true;return {local_connection_enabled:false,state:'disconnected'};}
         if (route === '/axx-api/connect/reconnect') {window.__localDisconnected=false;return {local_connection_enabled:true,state:'authenticated',inference_verified:false};}
@@ -130,6 +130,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.locator('#axx-connect-model option[value="offered-alternative"]').count(),1);
     checks.push('An empty model requires explicit selection from the catalog and never runs the runtime default');
     const beforeSelection=await page.evaluate(()=>window.__calls.filter(call=>call.args?.path==='/axx-api/connect/start').length);
+    await page.locator('#sp-advanced > summary').click(); // the selector lives in the advanced controls
     await page.selectOption('#axx-connect-model','offered-alternative');
     await page.waitForTimeout(200); // Catch accidental asynchronous auto-connect on change.
     const selected=await page.evaluate(()=>({model:Axx.companion.data.prefs.model,saved:JSON.parse(localStorage.getItem('axx.companion.v4')).prefs.model,
@@ -164,6 +165,18 @@ const root = path.resolve(__dirname, '..');
     assert.equal(modelProof.mismatch.connected,false);assert.notEqual(modelProof.mismatch.label,'Inferencia verificada');
     assert.equal(modelProof.matching,true);assert.equal(modelProof.changed,true);assert.equal(modelProof.starts,0);
     checks.push('Inference badge tracks the active proven model while a different catalog choice remains a draft');
+    const catalogStates=await page.evaluate(async()=>{
+      const models=window.__catalogModels,read=async()=>{await Axx.connect.refresh();return {status:document.getElementById('axx-connect-status').textContent,
+        badge:document.getElementById('chatgpt-badge-text').textContent,placeholder:document.getElementById('axx-connect-model').options[0].textContent};};
+      window.__catalogModels=[];window.__catalogState='unavailable';window.__catalogError={code:'RPC_TIMEOUT',message:'Sin respuesta del motor.'};
+      const empty=await read();
+      window.__catalogModels=models;window.__catalogState='stale';const stale=await read();
+      window.__catalogState='fresh';window.__catalogError=null;return {empty,stale,fresh:await read()};
+    });
+    assert.match(catalogStates.empty.status,/^Sesión iniciada, pero sin catálogo de modelos\. Sin respuesta del motor\./);
+    assert.equal(catalogStates.empty.badge,'Sesión sin catálogo de modelos');assert.equal(catalogStates.empty.placeholder,'Catálogo no disponible');
+    assert.match(catalogStates.stale.status,/^Catálogo sin actualizar/);assert.match(catalogStates.fresh.status,/^Motor:/);
+    checks.push('An empty or stale model catalog is explained and never presented as a working connection');
     const profiles=await page.evaluate(async()=>{
       window.__catalogModels=['controlled-model','offered-alternative'];
       window.__catalogDetails=[{model:'controlled-model',display_name:'Controlled model',input_modalities:['text','image'],description:'<img src=x onerror=alert(1)>'}];
@@ -716,6 +729,7 @@ const root = path.resolve(__dirname, '..');
       window.__engineDisconnected=true;Axx.companion.data.prefs.selection_mode='manual';Axx.companion.data.prefs.provider='chatgpt';Axx.companion.brain.reset();
       Axx.companion.syncPreferences();Axx.companion.openFeature('ai');await Axx.connect.refresh();
     });
+    await page.locator('#sp-advanced > summary').click();
     await page.locator('#axx-connect').scrollIntoViewIfNeeded();
     const evidenceRoot=path.resolve(root,'../build/chat-0.21.4');fs.mkdirSync(evidenceRoot,{recursive:true});
     const screenshotPath=path.join(evidenceRoot,'connect-settings-controlled.png');

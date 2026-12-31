@@ -61,7 +61,7 @@ class EngineeringSupervisor:
         self.state_path = Path(state_path)
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(str(self.state_path), timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(str(self.state_path), timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.execute('PRAGMA journal_mode=WAL')
         self.handoffs = MutableHandoffCoordinator(self.state_path)
         self.evolution = EvolutionEngine(self.state_path)

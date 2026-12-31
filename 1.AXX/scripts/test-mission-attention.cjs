@@ -13,7 +13,10 @@ function actualClass(name) {
 function element() {
     return { children: [], hidden: false, textContent: '', append(...nodes) { this.children.push(...nodes); }, replaceChildren(...nodes) { this.children = nodes; } };
 }
-const nodes = new Map(['activity-list', 'unread-count'].map(id => [id, element()]));
+const nodes = new Map(['activity-list', 'unread-count', 'mark-read'].map(id => {
+    assert.ok(html.includes('id="' + id + '"'), id + ' must exist in the real activity surface');
+    return [id, element()];
+}));
 const scopes = new Map(['A', 'B'].map(task_id => [task_id, { task_id, generation: 0 }]));
 const contexts = new Map([['A', 'ctxA0'], ['B', 'ctxB0']]);
 let serial = 0;

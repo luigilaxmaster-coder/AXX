@@ -1,6 +1,8 @@
+import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,10 @@ def _project(root: Path):
     return root
 
 
+def _partial(path: Path) -> Path:
+    return path.with_name(path.name + rm.PARTIAL_SUFFIX)
+
+
 def test_snapshot_block_manifest_and_legacy_digest(tmp_path, monkeypatch):
     monkeypatch.setattr(rm, 'BLOCK_SIZE', 4)
     source = _project(tmp_path / 'project')
@@ -29,7 +35,6 @@ def test_snapshot_block_manifest_and_legacy_digest(tmp_path, monkeypatch):
     for block in a['blocks']:
         data = (source / 'a.txt').read_bytes()[block['offset']:block['offset'] + block['length']]
         assert hashlib.sha256(data).hexdigest() == block['sha256']
-    # Digest remains the original path/kind/sha256 formula for stored resources.
     legacy_entries = []
     for entry in manifest['entries']:
         item = {'path': entry['path'], 'kind': entry['kind']}
@@ -41,27 +46,38 @@ def test_snapshot_block_manifest_and_legacy_digest(tmp_path, monkeypatch):
     assert manifest['sha256'] == expected_digest
 
 
-def test_copy_progress_blocks_and_resume(tmp_path, monkeypatch):
+def test_copy_progress_blocks_and_resume_uses_owned_partial(tmp_path, monkeypatch):
     monkeypatch.setattr(rm, 'BLOCK_SIZE', 4)
     source = _project(tmp_path / 'project')
     manifest = rm.snapshot(source)
     destination = tmp_path / 'copy'
-    progress = []
-    rm.copy_snapshot(source, destination, manifest, progress=lambda copied, total: progress.append((copied, total)))
+    progress, details = [], []
+    rm.copy_snapshot(source, destination, manifest,
+                     progress=lambda copied, total: progress.append((copied, total)),
+                     progress_detail=lambda detail: details.append(detail))
     assert (destination / 'a.txt').read_text(encoding='utf-8') == 'abcdefghij'
     assert (destination / 'nested' / 'b.txt').read_text(encoding='utf-8') == '0123456789ABCDEF'
     assert progress[-1][0] == progress[-1][1] == manifest['bytes']
+    assert details[-1]['reused'] == 0
+    assert details[-1]['copied'] == manifest['bytes']
 
-    # Simulate interruption: pre-create the destination with a verified block prefix.
+    # Simulate a real interruption: only the owned .axxpart has a verified
+    # prefix plus a partial second block that must be truncated.
     resumed = tmp_path / 'resumed'
     resumed.mkdir()
-    (resumed / 'a.txt').write_bytes(b'abcd')
-    progress2 = []
-    rm.copy_snapshot(source, resumed, manifest, progress=lambda c, t: progress2.append(c), resume=True)
+    _partial(resumed / 'a.txt').write_bytes(b'abcd' + b'ef')
+    progress2, details2 = [], []
+    report = rm.copy_snapshot(
+        source, resumed, manifest,
+        progress=lambda c, t: progress2.append(c),
+        progress_detail=lambda detail: details2.append(detail), resume=True)
     assert (resumed / 'a.txt').read_text(encoding='utf-8') == 'abcdefghij'
     assert (resumed / 'nested' / 'b.txt').read_text(encoding='utf-8') == '0123456789ABCDEF'
-    # Prefix block was reused rather than recopied.
-    assert progress2 and progress2[0] == 4
+    assert not list(resumed.rglob('*.axxpart'))
+    assert report['bytes_reused'] == 4
+    assert report['bytes_copied'] == manifest['bytes'] - 4
+    assert details2[-1]['reused'] == 4
+    assert details2[-1]['copied'] == manifest['bytes'] - 4
 
 
 def test_copy_rejects_corrupted_block_manifest(tmp_path, monkeypatch):
@@ -72,6 +88,114 @@ def test_copy_rejects_corrupted_block_manifest(tmp_path, monkeypatch):
     target['blocks'][1]['sha256'] = '0' * 64
     with pytest.raises(ValueError, match='block verification failed'):
         rm.copy_snapshot(source, tmp_path / 'copy', manifest)
+
+
+def test_manifest_validation_rejects_bad_offsets_lengths_and_structure(tmp_path, monkeypatch):
+    monkeypatch.setattr(rm, 'BLOCK_SIZE', 4)
+    source = _project(tmp_path / 'project')
+    base = rm.snapshot(source)
+    index = next(i for i, e in enumerate(base['entries']) if e['path'] == 'a.txt')
+
+    bad_offset = copy.deepcopy(base)
+    bad_offset['entries'][index]['blocks'][1]['offset'] = 5
+    with pytest.raises(ValueError, match='block manifest'):
+        rm.copy_snapshot(source, tmp_path / 'bad1', bad_offset)
+
+    bad_length = copy.deepcopy(base)
+    bad_length['entries'][index]['blocks'][0]['length'] = 5
+    with pytest.raises(ValueError, match='block manifest'):
+        rm.copy_snapshot(source, tmp_path / 'bad2', bad_length)
+
+    bad_size = copy.deepcopy(base)
+    bad_size['entries'][index]['size'] = 9
+    with pytest.raises(ValueError, match='block manifest'):
+        rm.copy_snapshot(source, tmp_path / 'bad3', bad_size)
+
+    bad_digest = copy.deepcopy(base)
+    bad_digest['sha256'] = 'f' * 64
+    with pytest.raises(ValueError, match='digest mismatch'):
+        rm.copy_snapshot(source, tmp_path / 'bad4', bad_digest)
+
+    duplicate = copy.deepcopy(base)
+    duplicate['entries'].append(copy.deepcopy(duplicate['entries'][index]))
+    duplicate['sha256'] = rm._digest_entries(duplicate['entries'])
+    with pytest.raises(ValueError, match='Duplicate'):
+        rm.copy_snapshot(source, tmp_path / 'bad5', duplicate)
+
+
+def test_destination_manipulation_rejected_without_deleting_user_data(tmp_path, monkeypatch):
+    monkeypatch.setattr(rm, 'BLOCK_SIZE', 4)
+    source = _project(tmp_path / 'project')
+    manifest = rm.snapshot(source)
+    destination = tmp_path / 'resumed'
+    destination.mkdir()
+    (destination / 'a.txt').write_text('tampered', encoding='utf-8')
+    with pytest.raises(ValueError, match='Destination file conflict'):
+        rm.copy_snapshot(source, destination, manifest, resume=True)
+    assert (destination / 'a.txt').read_text(encoding='utf-8') == 'tampered'
+
+
+def test_junction_destination_component_rejected(tmp_path, monkeypatch):
+    source = _project(tmp_path / 'project')
+    manifest = rm.snapshot(source)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    destination = tmp_path / 'resumed'
+    destination.mkdir()
+    link = destination / 'nested'
+    result = subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(outside)],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        pytest.skip('Directory junctions are not available in this environment')
+    with pytest.raises(ValueError, match='Linked'):
+        rm.copy_snapshot(source, destination, manifest, resume=True, destination_root=tmp_path)
+    assert not (outside / 'b.txt').exists()
+
+
+def test_concurrent_source_change_detected(tmp_path, monkeypatch):
+    monkeypatch.setattr(rm, 'BLOCK_SIZE', 4)
+    source = tmp_path / 'project'
+    source.mkdir()
+    (source / 'a.txt').write_text('abcdefghij', encoding='utf-8')
+    manifest = rm.snapshot(source)
+    changed = [False]
+
+    def tamper(detail):
+        if detail['copied'] >= 4 and not changed[0]:
+            changed[0] = True
+            (source / 'a.txt').write_text('zzzzzzzzzz', encoding='utf-8')
+
+    with pytest.raises(ValueError):
+        rm.copy_snapshot(source, tmp_path / 'copy', manifest, progress_detail=tamper)
+    assert not (tmp_path / 'copy').exists()
+
+
+def test_large_file_copy_is_incremental_without_read_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(rm, 'BLOCK_SIZE', 64 * 1024)
+    source = tmp_path / 'project'
+    source.mkdir()
+    payload = bytes(range(256)) * (16 * 1024)  # 4 MiB
+    (source / 'large.bin').write_bytes(payload)
+    manifest = rm.snapshot(source)
+    original = Path.read_bytes
+    calls = []
+
+    def forbidden(self):
+        calls.append(self)
+        raise AssertionError('Path.read_bytes must not be used for verification')
+
+    monkeypatch.setattr(Path, 'read_bytes', forbidden)
+    destination = tmp_path / 'copy'
+    report = rm.copy_snapshot(source, destination, manifest)
+    monkeypatch.setattr(Path, 'read_bytes', original)
+    assert not calls
+    assert (destination / 'large.bin').stat().st_size == len(payload)
+    assert report['bytes_copied'] == len(payload)
+    checksum = hashlib.sha256()
+    with (destination / 'large.bin').open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            checksum.update(chunk)
+    assert checksum.hexdigest() == manifest['entries'][0]['sha256']
 
 
 def test_disk_space_admission_blocks_copy_before_creating_destination(tmp_path, monkeypatch):

@@ -1,0 +1,1473 @@
+{
+  "schema_version": "1.0",
+  "project": "AXX",
+  "base_commit": "4f82d262",
+  "audit_branch": "audit/axx-sentinel-supply-chain",
+  "generated_at": "2026-12-18T17:45:00-04:00",
+  "scope": "Independent static supply-chain and code audit of AXX at 4f82d262 (feature/axx-freefall-parity), plus reference comparison with OMEGA ca603215; no builds, installs, executions or samples were run.",
+  "classification_legend": {
+    "REFERENCE_ONLY": "Inspiration/documentation only; no source or binary incorporated found.",
+    "SOURCE_IMPORTED": "Code/pattern/adapted source or vendored data incorporated into AXX; not necessarily byte-identical.",
+    "DEPENDENCY": "Installed through package manager/lockfile.",
+    "BINARY_IMPORTED": "Executable/library downloaded or committed as a binary artifact.",
+    "BUILD_ONLY": "Used only during build/CI; not distributed.",
+    "RUNTIME": "Distributed or executed/referenced by AXX at runtime (includes optional external services).",
+    "UNKNOWN_ORIGIN": "Provenance cannot be verified with available evidence."
+  },
+  "components": [
+    {
+      "id": "EXT-001",
+      "name": "Freefall",
+      "classification": "REFERENCE_ONLY",
+      "url": "https://github.com/walidboulanouar/freefall",
+      "maintainer": "walidboulanouar / Freefall contributors",
+      "license": "MIT",
+      "version_or_commit": "67d375713405aab12cea4bc5eadab121d822af71 (docs study pin); release v0.3.0 tag 8fc22dd0255aebf05d1aa777dd2920ebdcdd472a; PRESENCE review commit 2a563a4d4ed8cb9bc462d7e97de3753e4363d534",
+      "incorporated_date": "2026-12-18",
+      "axx_introduced_commit": "e329b191 (2026-12-18)",
+      "affected_files": [
+        "docs/hyperdrive/FREEFALL-PARITY.md",
+        "backend/live/protocol.py",
+        "backend/live/service.py",
+        "backend/tests/test_freefall_live.py"
+      ],
+      "hashes": {
+        "docs/FREEFALL-PARITY.md": "1a5283658a31d36a4a113d8829ab874a00b7ffbf298fc0a60bfbeb775b591aca"
+      },
+      "download_method": "Documentation/code study only; no automated download in build or runtime",
+      "required_permissions": [],
+      "transitive_dependencies": "none",
+      "included_in_installer": false,
+      "auto_executed": false,
+      "functional_justification": "MIT notice preserved in FREEFALL-PARITY.md; AXX states patterns were reimplemented on AXX authorities, not copied. Used for VAD/ASR/interrupt/stream-guard design.",
+      "security_status": "No upstream source/binary distributed; no network or execution path. Pattern-level similarity not independently diffed in this pass; documentation is the provenance record.",
+      "evidence": [
+        "docs/hyperdrive/FREEFALL-PARITY.md",
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ]
+    },
+    {
+      "id": "EXT-002",
+      "name": "Opensky",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://github.com/saadkamal/opensky",
+      "maintainer": "Saad Kamal / Opensky contributors",
+      "license": "MIT",
+      "version_or_commit": "681c344058454774bbb8d00927e08e4a4d6b3d6c (THIRD_PARTY_NOTICES); PRESENCE review observed e94a0f1e2f2aa6c7d9f093c74700654db13e12df",
+      "incorporated_date": "2026-10-22",
+      "axx_introduced_commit": "9a9d05de (2026-10-22)",
+      "affected_files": [
+        "THIRD_PARTY_NOTICES.md",
+        "backend/mobile/windows_input.py",
+        "backend/live/protocol.py"
+      ],
+      "hashes": {
+        "backend/mobile/windows_input.py": "fc6def21b6da7a6862de7313467e9d393b566d489ab12bbf9cec6cbdeb92b588"
+      },
+      "download_method": "Manual code adaptation; no installer download",
+      "required_permissions": [
+        "pointer/keyboard input when explicitly leased"
+      ],
+      "transitive_dependencies": "none",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Pointer takeover tolerance, input guard and deterministic local-command patterns; notice retained in THIRD_PARTY_NOTICES.md.",
+      "security_status": "Adapted patterns, not byte-identical upstream files; reviewed static code shows no keylogging/network in hooks; input only under explicit lease. Notice in THIRD_PARTY_NOTICES; no separate LICENSE copied.",
+      "evidence": [
+        "THIRD_PARTY_NOTICES.md",
+        "backend/mobile/windows_input.py:35-91",
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ]
+    },
+    {
+      "id": "EXT-003",
+      "name": "Spacedive",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://github.com/abuzar0013/spacedive",
+      "maintainer": "Abuzar Akhtar",
+      "license": "MIT",
+      "version_or_commit": "01903331d21f0cc3815e046718e47863a84d8f06",
+      "incorporated_date": "2026-10-22",
+      "axx_introduced_commit": "9a9d05de (2026-10-22)",
+      "affected_files": [
+        "THIRD_PARTY_NOTICES.md",
+        "backend/mobile/windows_input.py",
+        "backend/live/service.py"
+      ],
+      "hashes": {
+        "backend/mobile/windows_input.py": "fc6def21b6da7a6862de7313467e9d393b566d489ab12bbf9cec6cbdeb92b588"
+      },
+      "download_method": "Manual pattern adaptation; no installer download",
+      "required_permissions": [
+        "pointer/keyboard input under explicit lease"
+      ],
+      "transitive_dependencies": "none",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "TakeoverTracker combines Spacedive net-displacement pause reset/grace with Opensky tolerances; interruption/session patterns in LIVE service.",
+      "security_status": "Adapted patterns only; no upstream binary or Swift app copied; no network in hooks. Notice in THIRD_PARTY_NOTICES.md.",
+      "evidence": [
+        "THIRD_PARTY_NOTICES.md",
+        "backend/mobile/windows_input.py:35-91"
+      ]
+    },
+    {
+      "id": "EXT-004",
+      "name": "DeskDive",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://github.com/lymvista/DeskDive",
+      "maintainer": "lymvista / DeskDive contributors",
+      "license": "MIT OR Apache-2.0",
+      "version_or_commit": "0f887c1902eba29b71bb888ef03df11a0ab44753 (THIRD_PARTY_NOTICES); PRESENCE review observed 75aff0b9a1c6b59b391aae12839881ed974a10f8",
+      "incorporated_date": "2026-12-15",
+      "axx_introduced_commit": "e547162d (2026-12-15)",
+      "affected_files": [
+        "THIRD_PARTY_NOTICES.md",
+        "backend/actions/native_capture.py",
+        "src-tauri/src/native_capture.rs",
+        "backend/actions/artifact_verification.py",
+        "backend/actions/artifact_compensation.py"
+      ],
+      "hashes": {
+        "src-tauri/src/native_capture.rs": "4b44e72806c08a2cb6148099bcb0f9690f5dbba8c9b637dfae8eebb5ffd79887",
+        "backend/actions/native_capture.py": "14f81bce4d6a340286b2609457223009611ebad5bd0cbb3e1d0edcf57ba621ef"
+      },
+      "download_method": "Manual code adaptation; no installer download",
+      "required_permissions": [
+        "screen/window capture (authorized sessions)"
+      ],
+      "transitive_dependencies": "none",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Win32 per-monitor DPI/GDI DIB capture patterns and verification taxonomy adapted into existing capture/verification modules.",
+      "security_status": "Adapted native code; reviewed capture primitives only capture declared regions/windows; no network. License choice MIT/Apache-2.0 documented in THIRD_PARTY_NOTICES; no separate LICENSE-MIT/LICENSE-APACHE/LICENSE/NOTICE copied into packaged notices (LOW licensing gap).",
+      "evidence": [
+        "THIRD_PARTY_NOTICES.md",
+        "src-tauri/src/native_capture.rs",
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ]
+    },
+    {
+      "id": "EXT-005",
+      "name": "Valen-Team open-skydive",
+      "classification": "REFERENCE_ONLY",
+      "url": "https://github.com/Valen-Team/open-skydive",
+      "maintainer": "Valen-Team",
+      "license": "Apache-2.0",
+      "version_or_commit": "9d4fcc3f278af9ead422ca8507f4866eee8a7f69",
+      "incorporated_date": null,
+      "axx_introduced_commit": null,
+      "affected_files": [
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ],
+      "hashes": {},
+      "download_method": "Documentation review only",
+      "required_permissions": [],
+      "transitive_dependencies": "none",
+      "included_in_installer": false,
+      "auto_executed": false,
+      "functional_justification": "Design review of incremental voice/duplex/goal-check behavior; no source/binary found in AXX.",
+      "security_status": "Reference only; no embedded code verified.",
+      "evidence": [
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ]
+    },
+    {
+      "id": "EXT-006",
+      "name": "Rikinshah787 open-skydive",
+      "classification": "REFERENCE_ONLY",
+      "url": "https://github.com/Rikinshah787/open-skydive",
+      "maintainer": "Rikinshah787",
+      "license": "MIT OR Apache-2.0",
+      "version_or_commit": "d3ef452ad0248b5a934334bb3e7adc7c4c110af5",
+      "incorporated_date": null,
+      "axx_introduced_commit": null,
+      "affected_files": [
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ],
+      "hashes": {},
+      "download_method": "Documentation review only",
+      "required_permissions": [],
+      "transitive_dependencies": "none",
+      "included_in_installer": false,
+      "auto_executed": false,
+      "functional_justification": "Design review of cancellation/perception bounds; no source/binary found in AXX.",
+      "security_status": "Reference only; no embedded code verified.",
+      "evidence": [
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ]
+    },
+    {
+      "id": "EXT-007",
+      "name": "pesach/parachuting",
+      "classification": "REFERENCE_ONLY",
+      "url": "https://github.com/pesach/parachuting",
+      "maintainer": "pesach",
+      "license": "MIT",
+      "version_or_commit": "979f24f956bc1ff3a039a66e16fc63320fc5c341",
+      "incorporated_date": null,
+      "axx_introduced_commit": null,
+      "affected_files": [
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ],
+      "hashes": {},
+      "download_method": "Documentation review only",
+      "required_permissions": [],
+      "transitive_dependencies": "none",
+      "included_in_installer": false,
+      "auto_executed": false,
+      "functional_justification": "Design review of LiveSession/Media capture safety; no source/binary found in AXX.",
+      "security_status": "Reference only; no embedded code verified.",
+      "evidence": [
+        "docs/hyperdrive/PRESENCE-REFERENCES.md"
+      ]
+    },
+    {
+      "id": "EXT-008",
+      "name": "trycua/cua",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://github.com/trycua/cua",
+      "maintainer": "trycua / Cua contributors",
+      "license": "MIT root; component apps have FSL-1.1-MIT (not copied)",
+      "version_or_commit": "CuaReader observed commit bac0d71efae44f92a06211c9e1b9dc19f9d7df6c / PRESENCE review 81d16a230002b5e1b7c9c57c4b3ee5fd87e8b56c; optional driver release cua-driver-rs-v0.76.3 (driver SHA-256 pin 4187f16ab7e6cd3309261a29915fd0be2ab3ac550b863212b7b175bb6e33ba78)",
+      "incorporated_date": "2026-12-01",
+      "axx_introduced_commit": "0a532673 (2026-12-01)",
+      "affected_files": [
+        "backend/agents/cua_reader.py",
+        "backend/agents/cua_effects.py",
+        "backend/workspaces/cua_driver.py",
+        "scripts/setup-spaces-cua.py",
+        "scripts/omnis_dependency_inventory.py"
+      ],
+      "hashes": {
+        "cua-driver.exe": "4187f16ab7e6cd3309261a29915fd0be2ab3ac550b863212b7b175bb6e33ba78 (declared pin; binary not in repo)",
+        "cua_reader.py": "047d08b0637ce9c54cc075ceb2f321b065ca80c6d029d83edc278e2a6fc55672"
+      },
+      "download_method": "Selective code adaptation; optional external cua-driver downloaded by scripts/setup-spaces-cua.py from GitHub release with declared version/hash, not by installer",
+      "required_permissions": [
+        "UIA/input for explicitly admitted Spaces tasks"
+      ],
+      "transitive_dependencies": "optional cua-driver.exe/UIA binaries",
+      "included_in_installer": "Adapted Python modules yes; external driver binary no (optional local setup)",
+      "auto_executed": "No; only when Spaces CUA feature configured/authorized",
+      "functional_justification": "Optional Windows CUA driver adapter with policy file, fail-closed hash checks; no macOS Spaces/Lume.",
+      "security_status": "Adapted code reviewed; external binary not present in repo/installer so not independently hash-verified here; CuaReader pins three hashes and refuses unpinned path. Driver telemetry disabled by env (CUA_TELEMETRY=0, DO_NOT_TRACK=1).",
+      "evidence": [
+        "backend/agents/cua_reader.py:15-40",
+        "backend/workspaces/cua_driver.py",
+        "scripts/setup-spaces-cua.py",
+        "docs/nexus-audit/GENESIS_UPSTREAM_LOCK.json"
+      ]
+    },
+    {
+      "id": "EXT-009",
+      "name": "Laya System One (convaiinnovations/laya-multilingual)",
+      "classification": "RUNTIME",
+      "url": "https://huggingface.co/convaiinnovations/laya-multilingual",
+      "maintainer": "convaiinnovations",
+      "license": "Apache-2.0 (declared in systemone.py)",
+      "version_or_commit": "d271d5625fc09acfb6e28398584275fdbec9134f (docs NATIVE-INTELLIGENCE) / model 322M",
+      "incorporated_date": "2026-12-18",
+      "axx_introduced_commit": "73e4d4be (2026-12-18)",
+      "affected_files": [
+        "backend/inference/systemone.py",
+        "backend/live/unified.py",
+        "backend/live/service.py",
+        "backend/live/one_touch.py",
+        "backend/live/protocol.py"
+      ],
+      "hashes": {},
+      "download_method": "Optional external local service laya-serve at 127.0.0.1:8000/v1/systemone; no model weights or server downloaded by AXX installer",
+      "required_permissions": [
+        "loopback HTTP request only"
+      ],
+      "transitive_dependencies": "external laya-serve runtime (not installed)",
+      "included_in_installer": false,
+      "auto_executed": false,
+      "functional_justification": "Optional advisory System One classifier before Ollama; timeout 180 ms/circuit breaker; failure does not block REFLEX/Hybrid.",
+      "security_status": "Not installed in owner environment (BLOCKED evaluation); adapter only sends bounded text to loopback endpoint; no remote URL by default. License/model authenticity not independently verified; no weights in repo.",
+      "evidence": [
+        "backend/inference/systemone.py:1-45,385-386",
+        "docs/hyperdrive/NATIVE-INTELLIGENCE.md"
+      ]
+    },
+    {
+      "id": "EXT-010",
+      "name": "quick-liquid 0.2.0",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/amarnath3003/quickLiquid",
+      "maintainer": "Amarnath (npm package)",
+      "license": "MIT",
+      "version_or_commit": "0.2.0 (package-lock integrity sha512-2QvFpf6BHTa2BQp2xTrZ4iklYOybQ0ZGp+0N/8Xk7WeUzQP1JZ0H/cKH7B80qmCWdXu5cdsBKl5OhpK9smntPA==)",
+      "incorporated_date": "2026-12-11",
+      "axx_introduced_commit": "0be827b3 (2026-12-11)",
+      "affected_files": [
+        "package.json",
+        "package-lock.json",
+        "1.AXX/scripts/vendor/quickliquid.bundle.js"
+      ],
+      "hashes": {
+        "1.AXX/scripts/vendor/quickliquid.bundle.js": "e0cfcde3bf2c3fc4b72560620ce91f27e6d0865d8403328d6c7fbb967c85621d"
+      },
+      "download_method": "npm registry via package-lock; bundle vendored in repo on 2026-12-11",
+      "required_permissions": [],
+      "transitive_dependencies": "none (isolated bundle)",
+      "included_in_installer": true,
+      "auto_executed": "Browser UI only when liquid material used",
+      "functional_justification": "Liquid glass/refraction visual material for AXX UI.",
+      "security_status": "MIT; static scan found no network/eval/cookie/localStorage usage; only SVG data URLs; vendored bundle hash recorded.",
+      "evidence": [
+        "package-lock.json",
+        "1.AXX/scripts/vendor/quickliquid.bundle.js"
+      ]
+    },
+    {
+      "id": "EXT-011",
+      "name": "three.js r162 (GLTFLoader, BufferGeometryUtils)",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://github.com/mrdoob/three.js/tree/r162/examples/jsm",
+      "maintainer": "three.js authors / mrdoob",
+      "license": "MIT",
+      "version_or_commit": "r162; README lists upstream SHA256 for both files; local files change only module import paths",
+      "incorporated_date": "2026-11-23",
+      "axx_introduced_commit": "a13aecd2 (2026-11-23)",
+      "affected_files": [
+        "1.AXX/scripts/vendor/three-r162/GLTFLoader.js",
+        "1.AXX/scripts/vendor/three-r162/BufferGeometryUtils.js",
+        "1.AXX/scripts/vendor/three-r162/LICENSE",
+        "1.AXX/scripts/vendor/three-r162/README.md"
+      ],
+      "hashes": {
+        "GLTFLoader.js": "9a4619f842e9a07cd1272bcb5320093c64f0fde9cd336bfd15a79428dd75e91e",
+        "BufferGeometryUtils.js": "ba49c0f00ba66ab767d1eb1732f792390b076da92013431b8c264513b56b59ce"
+      },
+      "download_method": "Vendored source files; no runtime download",
+      "required_permissions": [],
+      "transitive_dependencies": "three.js r162 renderer already in 1.AXX/scripts/three.module.min.js",
+      "included_in_installer": true,
+      "auto_executed": "Browser UI/GLB rendering only",
+      "functional_justification": "GLB loader and geometry utilities for Magic Pen 3D scenes; backend validates bounded self-contained GLB first.",
+      "security_status": "MIT license included; imports localized. GLTFLoader standard resource loader can load URLs if invoked with external URL, but AXX admits bounded local/self-contained GLB; static review found no hidden network call beyond standard loader; no eval/obfuscated payload.",
+      "evidence": [
+        "1.AXX/scripts/vendor/three-r162/README.md",
+        "1.AXX/scripts/vendor/three-r162/LICENSE"
+      ]
+    },
+    {
+      "id": "EXT-012",
+      "name": "Monaco Editor 0.57.0",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/microsoft/monaco-editor",
+      "maintainer": "Microsoft Corporation",
+      "license": "MIT",
+      "version_or_commit": "0.57.0 (npm integrity sha512-5BkI9KGoqrNvBGUe15/QlZq3OooZ8WLg1AxTpaqHRCP3HNpzPPZKE2EDz8M7c+VRmCeUw1Brp4cx/PWm3kI/5A==)",
+      "incorporated_date": "2026-11-21",
+      "axx_introduced_commit": "b45d65e5 (2026-11-21)",
+      "affected_files": [
+        "package.json",
+        "package-lock.json",
+        "scripts/prepare-monaco.cjs",
+        "1.AXX/scripts/vendor/monaco-0.57.0-esm/ (generated, gitignored)"
+      ],
+      "hashes": {
+        "package-lock.json": "b47eaf6b7cc43b86bdeea4b78621f1d4b07c7992b87552745ef63cac583036bd",
+        "prepare-monaco.cjs": "5203c0547470f338f3c2571a60c3cc16d45ad52506bb861174fb0a5ab1ddcefd"
+      },
+      "download_method": "npm ci/lock package; esbuild bundles local node_modules at build time; generated files hashed by build receipt source inventory",
+      "required_permissions": [],
+      "transitive_dependencies": "esbuild build-time; DOMPurify 3.5.0 override",
+      "included_in_installer": true,
+      "auto_executed": "Browser UI Code Studio",
+      "functional_justification": "In-product code editor with local language services; no CDN/network resources.",
+      "security_status": "MIT; build script pins version and DOMPurify 3.5.0, asserts bundle version, removes stale outputs (commit 531fca67). Generated bundle not tracked in Git but covered by build receipt hashes.",
+      "evidence": [
+        "scripts/prepare-monaco.cjs",
+        "package-lock.json",
+        "docs/security/PRESENCE-INDEPENDENT-SUPPLY-CHAIN.md"
+      ]
+    },
+    {
+      "id": "EXT-013",
+      "name": "DOMPurify 3.5.0",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/cure53/DOMPurify",
+      "maintainer": "Dr.-Ing. Mario Heiderich / Cure53",
+      "license": "MPL-2.0 OR Apache-2.0",
+      "version_or_commit": "3.5.0 (npm integrity sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==)",
+      "incorporated_date": "2026-12-18",
+      "axx_introduced_commit": "531fca67 (2026-12-18)",
+      "affected_files": [
+        "package.json (overrides.dompurify)",
+        "package-lock.json",
+        "scripts/prepare-monaco.cjs"
+      ],
+      "hashes": {
+        "package-lock.json": "b47eaf6b7cc43b86bdeea4b78621f1d4b07c7992b87552745ef63cac583036bd"
+      },
+      "download_method": "npm registry; build override resolves Monaco vendored sanitizer to this package",
+      "required_permissions": [],
+      "transitive_dependencies": "bundled into Monaco editor bundle",
+      "included_in_installer": true,
+      "auto_executed": "Browser UI markdown/editor sanitization",
+      "functional_justification": "XSS sanitizer for rendered markdown/HTML in UI.",
+      "security_status": "Pinned to 3.5.0; prior audit documented override for GHSA-hrxw-jjj6-2g2j / CVE-2026-144292 (<3.5.0). OSV direct query returned no advisory for 3.5.0.",
+      "evidence": [
+        "package.json",
+        "scripts/prepare-monaco.cjs",
+        "docs/security/PRESENCE-INDEPENDENT-SUPPLY-CHAIN.md"
+      ]
+    },
+    {
+      "id": "EXT-014",
+      "name": "ai-memory 3.1.1",
+      "classification": "BINARY_IMPORTED",
+      "url": "https://github.com/akitaonrails/ai-memory/releases/tag/v3.1.1",
+      "maintainer": "Fabio Akita / ai-memory contributors",
+      "license": "MIT (src-tauri/resources/ai-memory-LICENSE, Copyright (c) 2026 Fabio Akita)",
+      "version_or_commit": "3.1.1; archive SHA-256 declared 26a295fd3268adc5774168c4b01d462c554d65deaa9cda59eba5d592c160ab4f",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "src-tauri/resources/ai-memory.exe",
+        "src-tauri/resources/ai-memory-LICENSE",
+        "resources/dependency-manifest.json",
+        "backend/memory/ai_memory_adapter.py"
+      ],
+      "hashes": {
+        "src-tauri/resources/ai-memory.exe": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11",
+        "archive (declared)": "26a295fd3268adc5774168c4b01d462c554d65deaa9cda59eba5d592c160ab4f",
+        "authenticode": "NotSigned (Get-AuthenticodeSignature, 2026-12-18 audit)"
+      },
+      "download_method": "Frozen upstream release binary committed to Git; dependency-manifest.json records source/archive hash; installer copies resources/ai-memory.exe",
+      "required_permissions": [
+        "local process; loopback HTTP MCP; local data dir"
+      ],
+      "transitive_dependencies": "none (frozen single executable)",
+      "included_in_installer": true,
+      "auto_executed": "Yes, backend starts local memory service on backend startup (observed log 15:46 local in installed run)",
+      "functional_justification": "Local memory/MCP helper used by backend memory adapter.",
+      "security_status": "Hash matches local dependency manifest and installed copy; archive/upstream release was not independently re-downloaded in this pass and no Authenticode signature exists -> upstream authenticity rests on manifest/source. Lifecycle fix cca8340e is in OMEGA ca603215 but absent from audit base 4f82d262; 9 orphan instances from prior dev runs observed. Not detected by Defender.",
+      "evidence": [
+        "resources/dependency-manifest.json",
+        "src-tauri/resources/ai-memory-LICENSE",
+        "backend/memory/ai_memory_adapter.py:112"
+      ]
+    },
+    {
+      "id": "EXT-015",
+      "name": "CLI-Anything Blender adapter",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://github.com/HKUDS/CLI-Anything",
+      "maintainer": "HKUDS/CLI-Anything contributors",
+      "license": "Apache-2.0",
+      "version_or_commit": "34f519533bc175d2fe287ab8316b0dd99bb9cc43 (blender/agent-harness); UPSTREAM.json modified_upstream_files=[]",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "vendor/cli_anything_blender/UPSTREAM.json",
+        "vendor/cli_anything_blender/LICENSE",
+        "vendor/cli_anything_blender/cli_anything/blender/**",
+        "axx-backend.spec"
+      ],
+      "hashes": {
+        "vendor/cli_anything_blender/UPSTREAM.json": "51be324e52dded8514367585117cf9adf7d77543d9590a05a0414f7c2dba2ed2",
+        "13 source blobs": "all 13 Git blob SHA-256 values match UPSTREAM.json; worktree CRLF explains whole-file hash mismatch"
+      },
+      "download_method": "Vendored source committed to Git; no runtime download",
+      "required_permissions": [
+        "Blender subprocess only when Blender actions requested"
+      ],
+      "transitive_dependencies": "none vendored; uses local Blender if enabled",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Blender scene generation/read-only capability scanning in AXX Hyperdrive/Blender workflows.",
+      "security_status": "Provenance verified against UPSTREAM.json in Git blobs (13/13); source scan shows only local subprocess to Blender and file writes to declared paths, no network/eval. License and UPSTREAM copied into package licenses/cli-anything. Build does not re-verify hashes automatically (LOW).",
+      "evidence": [
+        "vendor/cli_anything_blender/UPSTREAM.json",
+        "git show HEAD:vendor/cli_anything_blender/...",
+        "axx-backend.spec"
+      ]
+    },
+    {
+      "id": "EXT-016",
+      "name": "Procedure library / command recipe data",
+      "classification": "SOURCE_IMPORTED",
+      "url": "https://drive.google.com/file/d/1iFeY3CBb8GjEqeTJs-uBYq-gd110pG0T/view",
+      "maintainer": "Owner-provided archive; underlying recipe sources listed in archive",
+      "license": "Owner-provided data; third-party referenced content not independently licensed/verified",
+      "version_or_commit": "source AXX_2026-10-18_08-00_REVISADO_v1.zip; source_sha256 5d9445889c943cdfd22383ce43a719027c1c9698e218d487ba5ee7261f13d93d",
+      "incorporated_date": "2026-10-22",
+      "axx_introduced_commit": "76d569a9 (2026-10-22)",
+      "affected_files": [
+        "resources/procedure-library.zip",
+        "resources/command-library.json",
+        "resources/command-library.provenance.json",
+        "axx-backend.spec"
+      ],
+      "hashes": {
+        "resources/procedure-library.zip": "01e1f4a59d8c44c3247b4a14e85312aefcd1949f03546d5854e9ae797c88754a",
+        "resources/command-library.json": "05e4d65c8c2de746da4e922bdeb1516d455754518648a4dc8173b6f3c59a821c",
+        "command-library.provenance.json": "6c4835384e452dc1d7f8137c9bfbe2322c834837bf2f3833bedc932514d85aef"
+      },
+      "download_method": "Owner downloaded source archive from Google Drive; imported by scripts/import_command_library.py; archive/member hashes recorded; no runtime download",
+      "required_permissions": [],
+      "transitive_dependencies": "none executable; data only",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Command/procedure recipe catalog and reasoning reference docs; execution_enabled=false, 0 verified enabled.",
+      "security_status": "7,610 archive entries (7,596 json, 12 md, 1 sha256, 1 nested zip of 11 md/manifest); no .py/.ps1/.exe/.dll/scripts found; nested package is markdown docs. Text contains external URLs and words powershell/script only as recipe metadata; static import validation disables execution. License of underlying compiled content is not fully documented (LOW/MEDIUM data-provenance gap).",
+      "evidence": [
+        "resources/command-library.provenance.json",
+        "resources/procedure-library.zip inventory"
+      ]
+    },
+    {
+      "id": "EXT-017",
+      "name": "Piper runtime and voices (piper-tts 1.4.1 / rhasspy piper-voices)",
+      "classification": "BINARY_IMPORTED",
+      "url": "https://github.com/OHF-Voice/piper1-gpl / https://huggingface.co/rhasspy/piper-voices",
+      "maintainer": "OHF-Voice / rhasspy contributors",
+      "license": "GPL-3.0-or-later runtime; voice models under their own model cards",
+      "version_or_commit": "piper-tts==1.4.1; voices es_ES-carlfm-x_low, es_MX-ald-medium; no upstream commit pinned",
+      "incorporated_date": "2026-10-28",
+      "axx_introduced_commit": "ad4c9cb4 (2026-10-28)",
+      "affected_files": [
+        "scripts/setup-piper-voices.py",
+        "backend/speech/piper_tts.py",
+        "resources/piper_worker.py",
+        "docs/voice/piper.md"
+      ],
+      "hashes": {
+        "scripts/setup-piper-voices.py": "3b05a9d86884aa364803d9d7995d147a3f7a7a152b5e341368b81306b35b15fe",
+        "model hashes": "expected SHA-256 table in setup-piper-voices.py (models verified; .onnx.json config downloaded without hash)"
+      },
+      "download_method": "User-run script creates private venv, pip install piper-tts==1.4.1, downloads ONNX/model config from HuggingFace; not bundled in installer",
+      "required_permissions": [
+        "local subprocess/audio output; local files under %LOCALAPPDATA%\\Axx\\speech\\piper"
+      ],
+      "transitive_dependencies": "pip-resolved dependencies of piper-tts (not hash-locked)",
+      "included_in_installer": false,
+      "auto_executed": "No (optional; starts local persistent worker when Piper voice selected/fallback)",
+      "functional_justification": "Optional fallback/alternative local TTS; MOSS remains default in real profile.",
+      "security_status": "Model ONNX hashes checked; config JSON downloaded without hash; pip dependencies not hash-locked; GPL runtime kept outside installer. No malicious behavior observed.",
+      "evidence": [
+        "scripts/setup-piper-voices.py",
+        "docs/voice/piper.md",
+        "backend/speech/piper_tts.py"
+      ]
+    },
+    {
+      "id": "EXT-018",
+      "name": "MOSS-TTS-Nano / Axxmorcito local model",
+      "classification": "RUNTIME",
+      "url": "https://github.com/OpenMOSS/MOSS-TTS-Nano",
+      "maintainer": "OpenMOSS; local Axxmorcito fine-tune by owner",
+      "license": "UNKNOWN (not declared in AXX repo; upstream model license not verified)",
+      "version_or_commit": "MOSS-TTS-Nano-100M-ONNX local weights; owner-trained/private voice samples; no pinned upstream commit in AXX",
+      "incorporated_date": "2026-10-23",
+      "axx_introduced_commit": "28a76285 (2026-10-23)",
+      "affected_files": [
+        "backend/speech/moss_tts.py",
+        "backend/speech/moss_worker.py",
+        "docs/voice/axxmorcito.md",
+        "docs/releases/0.22.50.md"
+      ],
+      "hashes": {
+        "backend/speech/moss_tts.py": "0fd705f1738e5042e6164ddde54a2a574b472fa5ce10282bd36104a6a04a214f",
+        "models": "not in repo (privacy); local path via AXX_MOSS_TTS_ROOT or ~/Downloads/tts nano/MOSS-TTS-Nano"
+      },
+      "download_method": "Owner-provided local model/venv; installer excludes model weights; no runtime download by AXX",
+      "required_permissions": [
+        "local subprocess/audio output; reads local model files"
+      ],
+      "transitive_dependencies": "local venv/model (not in installer)",
+      "included_in_installer": false,
+      "auto_executed": "Only when MOSS voice used (real profile default voice=moss)",
+      "functional_justification": "Primary Hybrid voice using owner-trained/private model; worker lazily started/released.",
+      "security_status": "Private weights/samples kept outside Git; upstream license/version not verified here -> UNKNOWN provenance for redistribution; local runtime worker is own Python code, no network observed.",
+      "evidence": [
+        "backend/speech/moss_tts.py:46",
+        "docs/voice/axxmorcito.md"
+      ]
+    },
+    {
+      "id": "EXT-019",
+      "name": "faster-whisper / ctranslate2 / tokenizers",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/SYSTRAN/faster-whisper / https://github.com/OpenNMT/CTranslate2 / https://github.com/huggingface/tokenizers",
+      "maintainer": "SYSTRAN, OpenNMT, Hugging Face",
+      "license": "faster-whisper MIT; CTranslate2 MIT; tokenizers Apache-2.0",
+      "version_or_commit": "faster-whisper==1.2.1; ctranslate2==4.8.3; tokenizers==0.23.3",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-speech.txt",
+        "backend/speech/offline_asr.py",
+        "axx-backend.spec",
+        "src-tauri/resources/license-notices/faster-whisper",
+        "src-tauri/resources/license-notices/package-versions.json"
+      ],
+      "hashes": {
+        "requirements-speech.txt": "8e4bf2f8994540c2f62a51c49b8017b94af337ca3ce7231366bc933cf0d1e6b3"
+      },
+      "download_method": "pip from requirements-speech.txt into shared build environment; PyInstaller bundles libraries; model weights excluded from installer",
+      "required_permissions": [
+        "local CPU inference; model files read from local data dir"
+      ],
+      "transitive_dependencies": "ctranslate2/tokenizers/av/huggingface-hub/numpy etc. in build env",
+      "included_in_installer": true,
+      "auto_executed": "Local ASR worker only while LIVE/dictation active; models loaded from local files",
+      "functional_justification": "Local hybrid ASR/dictation without cloud.",
+      "security_status": "Pinned direct versions; no wheel hashes/lock in feature branch; bundled license notice versions for ctranslate2/tokenizers are stale (4.7.1/0.22.2 vs pinned 4.8.3/0.23.3) -> LOW licensing/provenance mismatch. Local models from %LOCALAPPDATA% not tracked.",
+      "evidence": [
+        "requirements-speech.txt",
+        "src-tauri/resources/license-notices/package-versions.json",
+        "docs/security/PRESENCE-INDEPENDENT-SUPPLY-CHAIN.md"
+      ]
+    },
+    {
+      "id": "EXT-020",
+      "name": "PyAV / FFmpeg native libraries",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/PyAV-Org/PyAV",
+      "maintainer": "PyAV contributors; FFmpeg project",
+      "license": "PyAV BSD-3-Clause; bundled FFmpeg libs under licenses in license-notices/av",
+      "version_or_commit": "av==19.0.2 (requirements-telegram.txt)",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-telegram.txt",
+        "src-tauri/resources/license-notices/av/av-17.0.1.dist-info/licenses/LICENSE.txt",
+        "backend/telegram/voice_note.py",
+        "backend/screen_recording.py",
+        "backend/spatial/render_jobs.py",
+        "backend/omega/recorder.py"
+      ],
+      "hashes": {
+        "requirements-telegram.txt": "9d2eb0076cb1dd731cbc185f4a3f59ff52c5ddb1b2a93710344ea3e402c3cfa3",
+        "license-notices/av/LICENSE.txt": "present for 17.0.1 (stale relative to av 19.0.2)"
+      },
+      "download_method": "pip wheel into build environment; PyInstaller collects av dynamic libs; installed version 19.0.2",
+      "required_permissions": [
+        "local media encode/decode"
+      ],
+      "transitive_dependencies": "numpy etc. in build env",
+      "included_in_installer": true,
+      "auto_executed": "Loaded by media/Telegram/video modules when used",
+      "functional_justification": "Video/audio decode/encode for screen recording, Telegram voice notes and media pipelines; no standalone ffmpeg.exe spawned in installer runtime.",
+      "security_status": "Pinned 19.0.2; license notice still labeled av-17.0.1 and package-versions.json 17.0.1 -> stale notice (LOW/MEDIUM compliance). No advisory match in direct OSV query for av 19.0.2.",
+      "evidence": [
+        "requirements-telegram.txt",
+        "src-tauri/resources/license-notices/av",
+        "src-tauri/resources/license-notices/package-versions.json"
+      ]
+    },
+    {
+      "id": "EXT-021",
+      "name": "FreeLLMAPI gateway (optional source build)",
+      "classification": "RUNTIME",
+      "url": "https://github.com/tashfeenahmed/freellmapi",
+      "maintainer": "tashfeenahmed / freellmapi contributors",
+      "license": "MIT (Copyright (c) 2026 Tashfeen Ahmed; LICENSE exists in local runtime install, not copied into AXX repo/installer or audited upstream)",
+      "version_or_commit": "0.16.9; revision 26484157fd15f5fb66f54d3a86f568997ea304de; archive SHA-256 0511c5372e3be30bf7013dd34285e0dae82d0a4fc0b00fe7eede203a1f8e9883",
+      "incorporated_date": "2026-10-23",
+      "axx_introduced_commit": "e3f5bba9 (2026-10-23)",
+      "affected_files": [
+        "scripts/setup-freellmapi.ps1",
+        "backend/inference/freellmapi.py",
+        "axx-backend.spec",
+        "%LOCALAPPDATA%\\Axx\\gateways\\freellmapi-26484157 (runtime install)"
+      ],
+      "hashes": {
+        "setup-freellmapi.ps1": "6449e618237ed08ad7910f37cfac7933d5df4b86ee6ce0f9d2557192b98ff2f1",
+        "source archive declared": "0511c5372e3be30bf7013dd34285e0dae82d0a4fc0b00fe7eede203a1f8e9883",
+        "real local source receipt": "1,275 files hashed; install metadata commit/archive hash match"
+      },
+      "download_method": "Optional script downloads GitHub codeload zip at pinned revision and verifies SHA-256, downloads Node 24.14.0 zip with hash or uses system Node 20.18-24, runs npm ci/build; backend spawns node server/dist/index.js on 127.0.0.1 when enabled",
+      "required_permissions": [
+        "loopback HTTP gateway; DPAPI-encrypted gateway secret; upstream provider network; node child process"
+      ],
+      "transitive_dependencies": "Upstream npm lock dependencies (not in AXX SBOM)",
+      "included_in_installer": "Setup script and Python client yes; Node/FreeLLM server no (runtime install)",
+      "auto_executed": "Yes when freellmapi.json enabled=true and install present (real owner profile enabled=true, port 50062; observed previous runtime state/DB writes)",
+      "functional_justification": "Optional local OpenAI-compatible gateway for keyless/free provider profiles; existing provider rows in real config depend on it.",
+      "security_status": "Source archive pinned/hash verified; package itself not bundled; system Node path accepted by version range without hash verification; npm deps not independently audited; upstream MIT LICENSE is present in local runtime install but not copied into AXX repo/installer. No malicious behavior found in Python integration or source metadata; MEDIUM/LOW supply-chain surface.",
+      "evidence": [
+        "scripts/setup-freellmapi.ps1",
+        "backend/inference/freellmapi.py:392-418,709-783",
+        "%LOCALAPPDATA%\\Axx\\gateways\\freellmapi-install.json (read-only audit)"
+      ]
+    },
+    {
+      "id": "EXT-022",
+      "name": "Playwright 1.64.1 Python + bundled driver node.exe",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/microsoft/playwright",
+      "maintainer": "Microsoft Corporation",
+      "license": "Apache-2.0",
+      "version_or_commit": "playwright==1.64.1; bundled driver node.exe hash d702daa815eabbff763c7d3808e235cf031cf2ca70211b56847bc72f51e240e5 (93,915,464 bytes)",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-computer-use.txt",
+        "requirements-companion-tests.txt",
+        "axx-backend.spec",
+        "_internal/playwright/driver/node.exe"
+      ],
+      "hashes": {
+        "node.exe (bundle manifest)": "d702daa815eabbff763c7d3808e235cf031cf2ca70211b56847bc72f51e240e5"
+      },
+      "download_method": "pip wheel into build environment; PyInstaller collects driver; browser binaries require separate setup (not in installer)",
+      "required_permissions": [
+        "local browser/CDP when browser tasks used"
+      ],
+      "transitive_dependencies": "pyee, greenlet; browser binaries external",
+      "included_in_installer": true,
+      "auto_executed": "Loaded only by browser automation modules when requested; node.exe not a persistent daemon",
+      "functional_justification": "Optional local browser automation/download/computer-use flows.",
+      "security_status": "Direct OSV query for 1.64.1 returned no advisory; 94MB node.exe bundled unconditionally though feature optional -> excessive attack surface (MEDIUM bloat); provenance PyPI wheel not hash-locked in feature branch.",
+      "evidence": [
+        "requirements-computer-use.txt",
+        "installed backend manifest backend-bundle.json"
+      ]
+    },
+    {
+      "id": "EXT-023",
+      "name": "JAX/JAXLIB and safetensors optional stack",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/jax-ml/jax / https://github.com/huggingface/safetensors",
+      "maintainer": "JAX authors / Hugging Face",
+      "license": "Apache-2.0 / Apache-2.0",
+      "version_or_commit": "jax 0.10.0; jaxlib 0.10.0 (25 files, 221.2 MB unpacked)",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "_internal/jaxlib/**",
+        "axx-backend.spec",
+        "requirements* (no direct reference)"
+      ],
+      "hashes": {
+        "backend-bundle manifest": "25 jaxlib entries; jax_common.dll 219.4 MB"
+      },
+      "download_method": "Present in build Python environment as transitive optional extra; included in PyInstaller bundle",
+      "required_permissions": [],
+      "transitive_dependencies": "scipy/numpy/ml_dtypes/opt_einsum",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "No static import of jax/jaxlib/safetensors found in backend/src-tauri runtime source; no functional justification identified in installer.",
+      "security_status": "LEGITIMATE_BUT_EXCESSIVE/UNNECESSARY until proven otherwise; no malicious behavior; adds ~221 MB DLL surface. Exclude from spec after dependency-graph confirmation.",
+      "evidence": [
+        "rg jax backend/src-tauri (0 runtime hits)",
+        "installed program tree audit (read-only)"
+      ],
+      "subclassification": "EXCESSIVE_OR_UNNECESSARY_PENDING_DEPENDENCY_GRAPH"
+    },
+    {
+      "id": "EXT-024",
+      "name": "CadQuery / OCP / VTK / casadi / numba / llvmlite / scipy",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/CadQuery/cadquery",
+      "maintainer": "CadQuery contributors and transitive projects",
+      "license": "CadQuery Apache-2.0; component licenses packaged under license-notices/cad",
+      "version_or_commit": "cadquery==2.8.0; transitive vtk 9.6.2, casadi 3.8.2, numba 0.68.1, llvmlite 0.50.0, scipy 1.17.1, OCP/ocp 7.9.x",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-cad.txt",
+        "backend/spatial/cad_contracts.py",
+        "axx-backend.spec",
+        "_internal/cadquery*",
+        "_internal/OCP",
+        "_internal/vtk.libs",
+        "_internal/casadi",
+        "_internal/llvmlite",
+        "_internal/scipy"
+      ],
+      "hashes": {
+        "requirements-cad.txt": "78356c31bca26301148954382a8d1dcd9ff07549916e03581bf9f551de58f28f"
+      },
+      "download_method": "pip from requirements-cad.txt into build environment; PyInstaller collects all; installed size >600 MB",
+      "required_permissions": [
+        "local CPU/memory when CAD workflows run"
+      ],
+      "transitive_dependencies": "large scientific stack",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Local CAD/STEP/DWG/IFC-adjacent geometry generation; optional feature shipped unconditionally.",
+      "security_status": "Pinned direct version, no hash lock; huge always-shipped surface; no vulnerability query for transitive versions; no malicious behavior; legitimate but excessive footprint.",
+      "evidence": [
+        "requirements-cad.txt",
+        "installed resources audit",
+        "axx-backend.spec"
+      ]
+    },
+    {
+      "id": "EXT-025",
+      "name": "ifcopenshell 0.9.0.post1",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/IfcOpenShell/IfcOpenShell",
+      "maintainer": "IfcOpenShell contributors",
+      "license": "LGPL-3.0 (notice present in license-notices/ifcopenshell)",
+      "version_or_commit": "0.9.0.post1",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-computer-use.txt",
+        "backend/actions/ifc_inventory.py",
+        "axx-backend.spec"
+      ],
+      "hashes": {
+        "requirements-computer-use.txt": "18937448135c4165c3f4d049e4e6bf3dbf24fea6f749cbe5c3f913afb9c9ef29"
+      },
+      "download_method": "pip wheel; PyInstaller collects dynamic libs",
+      "required_permissions": [
+        "local file parse only"
+      ],
+      "transitive_dependencies": "shapely,numpy,isodate,dateutil,lark,pyparsing",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Optional IFC inventory conversion actions.",
+      "security_status": "Pinned direct version; license notice present; no direct OSV advisory match; LGPL compliance requires source/relink offer review (not assessed legally).",
+      "evidence": [
+        "requirements-computer-use.txt",
+        "docs/security/PRESENCE-INDEPENDENT-SUPPLY-CHAIN.md"
+      ]
+    },
+    {
+      "id": "EXT-026",
+      "name": "RapidOCR / ONNX Runtime / OpenCV",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/RapidAI/RapidOCR / https://github.com/microsoft/onnxruntime / https://github.com/opencv/opencv",
+      "maintainer": "RapidAI, Microsoft, OpenCV team",
+      "license": "RapidOCR Apache-2.0; ONNX Runtime MIT; OpenCV Apache-2.0",
+      "version_or_commit": "rapidocr-onnxruntime==1.4.4; onnxruntime==1.31.0; opencv-python 4.13.0.92 (installed)",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-computer-use.txt",
+        "resources/ocr-model-manifest.json",
+        "backend/actions/local_ocr.py",
+        "_internal/cv2",
+        "_internal/onnxruntime"
+      ],
+      "hashes": {
+        "resources/ocr-model-manifest.json": "3fba92b895dd6eea35bd8312b26043df32756e23141f88a8a9188502af2d5c4d",
+        "OCR model SHA256s": "3 pinned models in manifest (det d2a7720d..., rec b20bd37c..., cls e47acedf...)"
+      },
+      "download_method": "pip pinned direct packages; OCR models not bundled; downloaded from pinned ModelScope URLs with SHA256 verification when needed",
+      "required_permissions": [
+        "local image OCR"
+      ],
+      "transitive_dependencies": "numpy/opencv/onnxruntime etc.",
+      "included_in_installer": true,
+      "auto_executed": false,
+      "functional_justification": "Local OCR for screenshots/documents without cloud.",
+      "security_status": "Direct OSV query clean for onnxruntime/rapidocr; opencv version not in direct query (transitive of rapidocr, installed 4.13.0.92) - advisory check pending; model URLs/hashes pinned in manifest; legit local feature.",
+      "evidence": [
+        "resources/ocr-model-manifest.json",
+        "backend/actions/local_ocr.py"
+      ]
+    },
+    {
+      "id": "EXT-027",
+      "name": "Telegram stack: telethon/py-tgcalls/ntgcalls",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/LonamiWebs/Telethon / https://github.com/pytgcalls/pytgcalls",
+      "maintainer": "Telethon/pytgcalls contributors",
+      "license": "Packaged license notices under license-notices (telegram licenses collected from installed dists)",
+      "version_or_commit": "telethon==1.45.0; py-tgcalls==3.0.0; ntgcalls==3.0.5",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "requirements-telegram.txt",
+        "backend/telegram/**",
+        "axx-backend.spec"
+      ],
+      "hashes": {
+        "requirements-telegram.txt": "9d2eb0076cb1dd731cbc185f4a3f59ff52c5ddb1b2a93710344ea3e402c3cfa3"
+      },
+      "download_method": "pip pinned direct packages; PyInstaller collects data/submodules and license notices",
+      "required_permissions": [
+        "Telegram account/network only when user configures Telegram service"
+      ],
+      "transitive_dependencies": "ntgcalls/av/etc.",
+      "included_in_installer": true,
+      "auto_executed": "Telegram worker only when configured/enabled",
+      "functional_justification": "Optional Telegram assistant voice/messaging integration.",
+      "security_status": "Direct OSV query clean for listed versions; license notices generated from installed distributions; network only to api.telegram.org/t.me per code; optional feature shipped unconditionally.",
+      "evidence": [
+        "requirements-telegram.txt",
+        "backend/telegram/bot.py",
+        "axx-backend.spec"
+      ]
+    },
+    {
+      "id": "EXT-028",
+      "name": "Android Companion / Capacitor 8.5.3 / Gradle",
+      "classification": "DEPENDENCY",
+      "url": "https://github.com/ionic-team/capacitor",
+      "maintainer": "Capacitor team / Ionic",
+      "license": "MIT (Capacitor); AndroidX/zxing via Maven/Google licenses",
+      "version_or_commit": "@capacitor/core/android/cli 8.5.3; Gradle wrapper jar SHA256 7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172 ; AGP 8.13.0; google-services 4.4.4; AndroidX versions in variables.gradle; zxing-android-embedded 4.3.0",
+      "incorporated_date": "2026-10-22",
+      "axx_introduced_commit": "9a9d05de (2026-10-22)",
+      "affected_files": [
+        "mobile/package.json",
+        "mobile/package-lock.json",
+        "mobile/android/**"
+      ],
+      "hashes": {
+        "mobile/package-lock.json": "fa2d7248fe43d90b9050a639981870f80f8ceba6f227937e8878f378552a667c",
+        "gradle-wrapper.jar": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+      },
+      "download_method": "npm lock for Capacitor JS; Gradle resolves Maven/Google artifacts at Android build time; jar committed",
+      "required_permissions": [
+        "Android app permissions: microphone/network/notifications (companion)"
+      ],
+      "transitive_dependencies": "AndroidX/Google Play services/zxing (no Gradle dependency lock)",
+      "included_in_installer": "No (separate Android APK; desktop installer only contains built mobile web assets)",
+      "auto_executed": false,
+      "functional_justification": "Android companion client to paired desktop gateway over TLS.",
+      "security_status": "Capacitor versions pinned/integrity in npm lock; Gradle has no dependency verification/lockfile and resolves network at build time (MEDIUM/LOW Android supply-chain gap); no APK built/validated here; test-host.pem is a test fixture, not a production key.",
+      "evidence": [
+        "mobile/package-lock.json",
+        "mobile/android/build.gradle",
+        "mobile/android/variables.gradle"
+      ]
+    },
+    {
+      "id": "EXT-029",
+      "name": "Node.js / npm build toolchain",
+      "classification": "BUILD_ONLY",
+      "url": "https://nodejs.org/",
+      "maintainer": "OpenJS Foundation / Node.js contributors",
+      "license": "MIT and third-party licenses",
+      "version_or_commit": "Build: installed system Node (>=20.18,<25 for FreeLLMAPI; CI node 24); optional FreeLLMAPI pinned 24.14.0 zip SHA256 313fa40c0d7b18575821de8cb17483031fe07d95de5994f6f435f3b345f85c66 when downloaded",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "scripts/build-windows.ps1",
+        "scripts/setup-freellmapi.ps1",
+        ".github/workflows/*.yml"
+      ],
+      "hashes": {
+        "setup-freellmapi.ps1": "6449e618237ed08ad7910f37cfac7933d5df4b86ee6ce0f9d2557192b98ff2f1"
+      },
+      "download_method": "Build uses local installed Node/npm; optional FreeLLMAPI uses system Node in version range or verified download",
+      "required_permissions": [
+        "build-time execution only; optional runtime gateway spawns node.exe"
+      ],
+      "transitive_dependencies": "npm lock packages",
+      "included_in_installer": false,
+      "auto_executed": "Build only; optional FreeLLMAPI node process at runtime",
+      "functional_justification": "Builds Tauri CLI/Monaco bundle; FreeLLMAPI runtime.",
+      "security_status": "Build toolchain version not pinned in build script (only >=20.18,<25 check in setup script); no hash verification of system Node; CI Node 24 pinned by setup-node; acceptable but improve build provenance.",
+      "evidence": [
+        "scripts/build-windows.ps1:158-172",
+        "scripts/setup-freellmapi.ps1"
+      ]
+    },
+    {
+      "id": "EXT-030",
+      "name": "Windows/PowerShell/UIA native OS surfaces",
+      "classification": "RUNTIME",
+      "url": "https://learn.microsoft.com/windows/win32/api/ (OS APIs, not external repo)",
+      "maintainer": "Microsoft Windows",
+      "license": "OS APIs; subject to Windows license",
+      "version_or_commit": "Windows 11 10.0.26300 x64; Windows SDK via Rust windows/windows-sys crates and PowerShell/.NET UIAutomation assemblies",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/native_capture.rs",
+        "backend/mobile/windows_input.py",
+        "backend/actions/uia_worker.ps1",
+        "backend/actions/uia_resident_worker.ps1",
+        "backend/actions/uia_observer.ps1",
+        "backend/actions/desktop.py",
+        "backend/actions/windows_automation.py"
+      ],
+      "hashes": {
+        "backend/actions/uia_worker.ps1": "ec86e45aadce2e8abbda1065742063fcbc7c3d3eba51b49e7544b67daeefab05",
+        "backend/actions/uia_resident_worker.ps1": "63f4ced80a851ec6bf3721ec510782adfc1f4584bfe64a879aea73395e0a5d47",
+        "backend/actions/uia_observer.ps1": "f0a5f989df622f9178d0a97555ee102944de5b0d349f93ade7d95b81ba86cdb1"
+      },
+      "download_method": "Built into OS; AXX calls documented Win32/UIA/WinRT APIs and PowerShell with static generated scripts",
+      "required_permissions": [
+        "screen capture; UIA; input injection; microphone; hotkeys; clipboard (opt-in); file access - each gated by session permissions/leases"
+      ],
+      "transitive_dependencies": "Windows OS/.NET",
+      "included_in_installer": false,
+      "auto_executed": "UI hooks registered at startup (keyboard/mouse low-level hooks; no logging), workers started on demand/authorized tasks",
+      "functional_justification": "Core AXX desktop assistant features: dictation, Magic Pen overlay, capture, UIA automation, remote pointer indicator, audio.",
+      "security_status": "Legitimate authorized capabilities; static review found hooks only route Esc/cancel and pointer takeover; no keylogging, clipboard exfiltration, registry/service persistence writes, or encoded remote download. HIGH heuristic sensitivity; not malicious evidence. UIA/desktop helpers spawned by bare Popen not always Job-owned in standalone backend (MEDIUM/LOW lifecycle).",
+      "evidence": [
+        "src-tauri/src/lib.rs:1380-1490",
+        "backend/mobile/windows_input.py",
+        "backend/actions/uia_worker.ps1",
+        "backend/actions/desktop.py:713-790"
+      ]
+    },
+    {
+      "id": "EXT-031",
+      "name": "PyInstaller / NSIS / Tauri CLI / Cargo / Git / GitHub Actions",
+      "classification": "BUILD_ONLY",
+      "url": "https://github.com/tauri-apps/tauri / https://pyinstaller.org / https://nsis.sourceforge.io",
+      "maintainer": "Tauri, PyInstaller, NSIS, Rust, Git, GitHub",
+      "license": "MIT/Apache-2.0/GPL with exceptions (tooling only, not redistributed)",
+      "version_or_commit": "@tauri-apps/cli 2.12.3, tauri 2.12.4; PyInstaller 6.22.3 observed in env; Cargo lock 435+21; GitHub Actions pinned by SHA",
+      "incorporated_date": "2026-10-21",
+      "axx_introduced_commit": "bab7bf5d (2026-10-21)",
+      "affected_files": [
+        "scripts/build-windows.ps1",
+        "scripts/install-verified-windows.ps1",
+        "axx-backend.spec",
+        "src-tauri/tauri.conf.json",
+        ".github/workflows/*.yml"
+      ],
+      "hashes": {
+        "scripts/build-windows.ps1": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+        "axx-backend.spec": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09"
+      },
+      "download_method": "Preinstalled local toolchain/pip/npm; CI workflow actions pinned to commit SHA",
+      "required_permissions": [
+        "build environment only"
+      ],
+      "transitive_dependencies": "build environment packages",
+      "included_in_installer": false,
+      "auto_executed": "Build/CI only",
+      "functional_justification": "Build, bundle, install verification and CI checks.",
+      "security_status": "Build enforces clean git tree, locked Cargo, hashes staged backend bundle, verifies installed files; prior audit SC-01..SC-05 fixes present. Remaining gaps: Python build env not isolated/hash-locked, PyInstaller version unpinned in script, FreeLLMAPI node/system toolchain unpinned; no malicious behavior.",
+      "evidence": [
+        "scripts/build-windows.ps1",
+        "docs/security/PRESENCE-INDEPENDENT-SUPPLY-CHAIN.md"
+      ]
+    }
+  ],
+  "dependency_groups": {
+    "npm_desktop": {
+      "count": 4,
+      "direct": [
+        {
+          "name": "monaco-editor",
+          "version": "0.57.0",
+          "license": "MIT",
+          "resolved": "https://registry.npmjs.org/monaco-editor/-/monaco-editor-0.57.0.tgz",
+          "integrity": "sha512-5BkI9KGoqrNvBGUe15/QlZq3OooZ8WLg1AxTpaqHRCP3HNpzPPZKE2EDz8M7c+VRmCeUw1Brp4cx/PWm3kI/5A==",
+          "direct": true
+        },
+        {
+          "name": "quick-liquid",
+          "version": "0.2.0",
+          "license": "MIT",
+          "resolved": "https://registry.npmjs.org/quick-liquid/-/quick-liquid-0.2.0.tgz",
+          "integrity": "sha512-2QvFpf6BHTa2BQp2xTrZ4iklYOybQ0ZGp+0N/8Xk7WeUzQP1JZ0H/cKH7B80qmCWdXu5cdsBKl5OhpK9smntPA==",
+          "direct": true
+        },
+        {
+          "name": "@tauri-apps/cli",
+          "version": "2.12.3",
+          "license": "Apache-2.0 OR MIT",
+          "resolved": "https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.12.3.tgz",
+          "integrity": "sha512-f7/LsY74SVb1ChmOPw1ajOpxii0GSzDAgmWHRci8JUYuuai04rXsSbFobpmB0sP2DdlvMD/B5ZotEn8GOGMRUg==",
+          "direct": true
+        },
+        {
+          "name": "esbuild",
+          "version": "0.28.2",
+          "license": "MIT",
+          "resolved": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz",
+          "integrity": "sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==",
+          "direct": true
+        }
+      ],
+      "transitive_count": 40,
+      "lockfile": "package-lock.json",
+      "lockfile_sha256": "b47eaf6b7cc43b86bdeea4b78621f1d4b07c7992b87552745ef63cac583036bd",
+      "registry_origins": "all resolved URLs registry.npmjs.org; esbuild hasInstallScript=true"
+    },
+    "npm_mobile": {
+      "count": 3,
+      "direct": [
+        {
+          "name": "@capacitor/core",
+          "version": "8.5.3",
+          "license": "MIT",
+          "resolved": "https://registry.npmjs.org/@capacitor/core/-/core-8.5.3.tgz",
+          "integrity": "sha512-oBE1oGuYE4ZzYYrulC75OuHdSsD6zLUy7d5o1tFwDLG4govGoubY15cxpiI5l0+q87Lm5p0bhbehMdzJg4aFag==",
+          "direct": true
+        },
+        {
+          "name": "@capacitor/android",
+          "version": "8.5.3",
+          "license": "MIT",
+          "resolved": "https://registry.npmjs.org/@capacitor/android/-/android-8.5.3.tgz",
+          "integrity": "sha512-ilH4gSSz3DrketMkzDVAvY9JsWJ//rCQnECLTdcFRO7xXDogwAbUvQAnIAbiqefwV/D1xfjEL4Gw1MJXEcaA9g==",
+          "direct": true
+        },
+        {
+          "name": "@capacitor/cli",
+          "version": "8.5.3",
+          "license": "MIT",
+          "resolved": "https://registry.npmjs.org/@capacitor/cli/-/cli-8.5.3.tgz",
+          "integrity": "sha512-/G6xwna+p4GS3lthSdWN3OThCH2F85O0Ukdy8rv3oAXvgEMeyFgPEIA3PMAS++IkHwUuBYBAKOQJnZfcrh1n0w==",
+          "direct": true
+        }
+      ],
+      "transitive_count": 95,
+      "lockfile": "mobile/package-lock.json",
+      "lockfile_sha256": "fa2d7248fe43d90b9050a639981870f80f8ceba6f227937e8878f378552a667c",
+      "registry_origins": "all resolved URLs registry.npmjs.org; no install scripts"
+    },
+    "python_requirements": {
+      "pins_count": 25,
+      "pins": [
+        {
+          "name": "mcp",
+          "version": "1.30.0",
+          "marker": null,
+          "file": "requirements-axx-connect.txt"
+        },
+        {
+          "name": "cadquery",
+          "version": "2.8.0",
+          "marker": null,
+          "file": "requirements-cad.txt"
+        },
+        {
+          "name": "debugpy",
+          "version": "1.8.22",
+          "marker": null,
+          "file": "requirements-code-tools.txt"
+        },
+        {
+          "name": "claude-agent-sdk",
+          "version": "0.2.189",
+          "marker": null,
+          "file": "requirements-coding-agents.txt"
+        },
+        {
+          "name": "Pillow",
+          "version": "12.1.1",
+          "marker": null,
+          "file": "requirements-companion-tests.txt"
+        },
+        {
+          "name": "playwright",
+          "version": "1.64.1",
+          "marker": null,
+          "file": "requirements-companion-tests.txt"
+        },
+        {
+          "name": "websocket-client",
+          "version": "1.9.2",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "pywin32",
+          "version": "311",
+          "marker": "; sys_platform == 'win32'",
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "playwright",
+          "version": "1.64.1",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "ifcopenshell",
+          "version": "0.9.0.post1",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "mcp",
+          "version": "1.30.0",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "jsonschema",
+          "version": "4.26.0",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "rapidocr-onnxruntime",
+          "version": "1.4.4",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "onnxruntime",
+          "version": "1.31.0",
+          "marker": null,
+          "file": "requirements-computer-use.txt"
+        },
+        {
+          "name": "pypdf",
+          "version": "6.1.3",
+          "marker": null,
+          "file": "requirements-converter.txt"
+        },
+        {
+          "name": "cryptography",
+          "version": "49.0.0",
+          "marker": null,
+          "file": "requirements-mobile.txt"
+        },
+        {
+          "name": "qrcode",
+          "version": "8.2",
+          "marker": null,
+          "file": "requirements-mobile.txt"
+        },
+        {
+          "name": "faster-whisper",
+          "version": "1.2.1",
+          "marker": null,
+          "file": "requirements-speech.txt"
+        },
+        {
+          "name": "ctranslate2",
+          "version": "4.8.3",
+          "marker": null,
+          "file": "requirements-speech.txt"
+        },
+        {
+          "name": "tokenizers",
+          "version": "0.23.3",
+          "marker": null,
+          "file": "requirements-speech.txt"
+        },
+        {
+          "name": "telethon",
+          "version": "1.45.0",
+          "marker": null,
+          "file": "requirements-telegram.txt"
+        },
+        {
+          "name": "py-tgcalls",
+          "version": "3.0.0",
+          "marker": null,
+          "file": "requirements-telegram.txt"
+        },
+        {
+          "name": "ntgcalls",
+          "version": "3.0.5",
+          "marker": null,
+          "file": "requirements-telegram.txt"
+        },
+        {
+          "name": "av",
+          "version": "19.0.2",
+          "marker": null,
+          "file": "requirements-telegram.txt"
+        }
+      ],
+      "hashes_in_requirements": false,
+      "files_sha256": {
+        "requirements-axx-connect.txt": "2f9f9350b0c21b16bb1e394fbb39d634a923aa85d57a28e73bce2e4edfbdddb6",
+        "requirements-cad.txt": "78356c31bca26301148954382a8d1dcd9ff07549916e03581bf9f551de58f28f",
+        "requirements-code-tools.txt": "dbb1963e9d695401c3b625015221df49673590ee55ab92cef04cc34937bf6469",
+        "requirements-coding-agents.txt": "6f28ca7b7fddb2a2f0bb2dd02dab32e763a7d7a80f5399bdf88506a3c17b05e3",
+        "requirements-companion-tests.txt": "e190576a548a32e26d77473898adde72a9b72af6f6bd449b51c51efb93aac2a3",
+        "requirements-computer-use.txt": "18937448135c4165c3f4d049e4e6bf3dbf24fea6f749cbe5c3f913afb9c9ef29",
+        "requirements-converter.txt": "b9e5f7d58bfd5bf8682f8d177ee2afd95395411a32c3258f8d12e784a73237f4",
+        "requirements-mobile.txt": "1a2d153868e7db7a9f720b52bd7d478e39f5e7bd0eaaa1bba58042ac74e3004b",
+        "requirements-speech.txt": "8e4bf2f8994540c2f62a51c49b8017b94af337ca3ce7231366bc933cf0d1e6b3",
+        "requirements-telegram.txt": "9d2eb0076cb1dd731cbc185f4a3f59ff52c5ddb1b2a93710344ea3e402c3cfa3"
+      }
+    },
+    "cargo_desktop": {
+      "packages": 435,
+      "registry_origins": "434 crates.io + 1 workspace",
+      "all_registry_have_checksum": true,
+      "direct": [
+        {
+          "name": "tauri",
+          "resolved_version": "2.12.4",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "serde_json",
+          "resolved_version": "1.0.154",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "serde",
+          "resolved_version": "1.0.229",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "log",
+          "resolved_version": "0.4.34",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "reqwest",
+          "resolved_version": "0.13.5",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "tokio",
+          "resolved_version": "1.54.0",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "uuid",
+          "resolved_version": "1.28.0",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "windows",
+          "resolved_version": "0.62.2",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "windows-sys",
+          "resolved_version": "0.61.2",
+          "manifest": "src-tauri/Cargo.toml"
+        },
+        {
+          "name": "windows-core",
+          "resolved_version": "0.62.2",
+          "manifest": "src-tauri/Cargo.toml"
+        }
+      ],
+      "lockfile": "src-tauri/Cargo.lock",
+      "lockfile_sha256": "789187bf528194fadae406ae9d9a282bacf0bb5ffe560068d24a349bef32e3d3"
+    },
+    "cargo_worker": {
+      "packages": 21,
+      "registry_origins": "20 crates.io + 1 workspace",
+      "all_registry_have_checksum": true,
+      "direct": [
+        {
+          "name": "serde",
+          "resolved_version": "1.0.229",
+          "manifest": "workers/dictation-asr/Cargo.toml"
+        },
+        {
+          "name": "serde_json",
+          "resolved_version": "1.0.154",
+          "manifest": "workers/dictation-asr/Cargo.toml"
+        },
+        {
+          "name": "transcribe-cpp",
+          "resolved_version": "0.4.0",
+          "manifest": "workers/dictation-asr/Cargo.toml"
+        },
+        {
+          "name": "transcribe-cpp-sys",
+          "resolved_version": "0.4.0",
+          "manifest": "workers/dictation-asr/Cargo.toml"
+        }
+      ],
+      "lockfile": "workers/dictation-asr/Cargo.lock",
+      "lockfile_sha256": "b45db14fe9071c26094b443aad8ee47ef2141117d7df344d839b1622bcd2e802"
+    },
+    "python_build_environment": {
+      "installed_distributions_observed": 283,
+      "counts_from_generated_sbom": {
+        "npm_desktop": 44,
+        "npm_companion": 98,
+        "cargo_desktop": 435,
+        "cargo_worker": 21,
+        "python_installed": 283
+      },
+      "sbom_generated_path": "build/audit-sentinel-sbom/sbom.cyclonedx.json",
+      "sbom_sha256": "c397d0df5590041590652ab04b49fa73570fb991422ef9fcac0f3d3ceb7f1479",
+      "existing_repo_sbom": "docs/nexus-audit/GENESIS_SOURCE_SBOM.cdx.json (Nexus/genesis scope, not Windows installer SBOM)",
+      "note": "Feature branch build_integrity_manifest.py lists all 283 installed dists; OMEGA commit cca8340e adds distinction of 74 shipped packages (1694 files) vs 209 build-only"
+    }
+  },
+  "binaries_and_archives": [
+    {
+      "path": "src-tauri/resources/ai-memory.exe",
+      "bytes": 58050560,
+      "sha256": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11",
+      "provenance": "declared ai-memory v3.1.1 release; manifest archive hash 26a295fd...",
+      "classification": "BINARY_IMPORTED",
+      "verified": "local hash matches manifest; upstream archive not re-downloaded"
+    },
+    {
+      "path": "resources/procedure-library.zip",
+      "bytes": 17604972,
+      "sha256": "01e1f4a59d8c44c3247b4a14e85312aefcd1949f03546d5854e9ae797c88754a",
+      "provenance": "owner Google Drive archive; member hashes in command-library.provenance.json",
+      "classification": "SOURCE_IMPORTED",
+      "verified": "no executable members; execution_enabled=false"
+    },
+    {
+      "path": "1.AXX/scripts/vendor/quickliquid.bundle.js",
+      "bytes": 30376,
+      "sha256": "e0cfcde3bf2c3fc4b72560620ce91f27e6d0865d8403328d6c7fbb967c85621d",
+      "provenance": "quick-liquid 0.2.0 MIT",
+      "classification": "SOURCE_IMPORTED"
+    },
+    {
+      "path": "1.AXX/scripts/vendor/three-r162/GLTFLoader.js",
+      "bytes": 113198,
+      "sha256": "9a4619f842e9a07cd1272bcb5320093c64f0fde9cd336bfd15a79428dd75e91e",
+      "provenance": "three.js r162, import paths localized",
+      "classification": "SOURCE_IMPORTED"
+    },
+    {
+      "path": "1.AXX/scripts/vendor/three-r162/BufferGeometryUtils.js",
+      "bytes": 32945,
+      "sha256": "ba49c0f00ba66ab767d1eb1732f792390b076da92013431b8c264513b56b59ce",
+      "provenance": "three.js r162, import paths localized",
+      "classification": "SOURCE_IMPORTED"
+    },
+    {
+      "path": "mobile/android/gradle/wrapper/gradle-wrapper.jar",
+      "bytes": 43764,
+      "sha256": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172",
+      "provenance": "Gradle wrapper; no independent Gradle checksum verification in repo",
+      "classification": "BUILD_ONLY"
+    },
+    {
+      "path": "src-tauri/resources/license-notices/package-versions.json",
+      "sha256": "68e7a737e7f0f52371b59566d634c35e1b32e0909cbd1d8553d4b8d09c0c3b38",
+      "provenance": "generated license-notice inventory; stale versions for av 17.0.1 vs installed 19.0.2, ctranslate2 4.7.1 vs 4.8.3, tokenizers 0.22.2 vs 0.23.3",
+      "classification": "INFORMATIONAL"
+    }
+  ],
+  "external_reference_locks": {
+    "docs/evolution-3/records/upstream-lock.json": {
+      "sha256": "a67107845e2ec1b8202c654e3582814d6c6ee307818ab8516dfd514f9cc5cae4",
+      "entries": "29 documentation entries; all marked not_imported; not an executable lock"
+    },
+    "docs/nexus-audit/GENESIS_UPSTREAM_LOCK.json": {
+      "sha256": "9804804bd0006ac067c3447101508f2e8fff3fc024b52eae4731617e7ef7fee2",
+      "entries": "15 upstream entries; decisions ADAPT_*/REFERENCE/METHODOLOGY; no dependencies_added"
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "sha256": "8023acd6bc8f17dd136423dcf5071d0164f1c50bc0a9503d7ad4506dd1584f83",
+      "entries": [
+        "DeskDive",
+        "Opensky",
+        "Spacedive"
+      ]
+    },
+    "docs/hyperdrive/PRESENCE-REFERENCES.md": {
+      "sha256": "07bda14a65cf79eb784decc5a68d289778f4734ca47a34b89d00262522dce36c",
+      "note": "8 review references with pinned commits, no third-party code/weights incorporated in that review"
+    }
+  },
+  "limits": [
+    "GitHub upstream contents were not re-downloaded; provenance comparisons use pinned commits/hashes recorded in repository manifests and docs.",
+    "OSV direct query was performed for direct declared packages only (39 queries); transitive packages not exhaustively queried in this pass.",
+    "Android APK was not built or signed; Gradle artifacts resolved only at Android build time.",
+    "Binary hashes for installed bundle come from existing build receipt backend-bundle.json (2,724 entries) and read-only inspection of installed files."
+  ]
+}

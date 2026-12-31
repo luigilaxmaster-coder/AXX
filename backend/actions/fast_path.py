@@ -44,6 +44,14 @@ def resolve_fast_path(
             'intent': intent,
         }
 
+    if kind == 'system':
+        return {'match': 'exact', 'tier': 'fast', 'command_id': intent['command_id'], 'inputs': dict(intent['inputs']),
+                'model_calls': 0, 'intent': intent}
+
+    if kind in ('unsupported', 'close_tabs'):
+        return {'match': 'unsupported' if kind == 'unsupported' else 'needs_observation', 'tier': 'fast', 'intent': intent,
+                'message': intent.get('message') or 'Observa la ventana del navegador antes de cerrar sus pestañas.', 'model_calls': 0}
+
     if kind == 'file_find':
         if not workspace_root:
             return {'match': 'needs_input', 'tier': 'fast', 'message': 'Indica una carpeta autorizada para buscar archivos.', 'model_calls': 0}
@@ -161,12 +169,25 @@ def resolve_fast_path(
             }
         obs = observed_window['observation']
         action = intent['action']
+        moved = None
+        if action == 'other_monitor':
+            monitors, wb = obs.get('monitors') or [], obs.get('window_bounds') or {}
+            if len(monitors) < 2:
+                return {'match': 'unsupported', 'tier': 'fast', 'message': 'Solo veo una pantalla conectada.', 'model_calls': 0}
+            cx, cy = int(wb.get('x', 0)) + int(wb.get('width', 0)) // 2, int(wb.get('y', 0)) + int(wb.get('height', 0)) // 2
+            here = next((i for i, m in enumerate(monitors) if m['x'] <= cx < m['x'] + m['width'] and m['y'] <= cy < m['y'] + m['height']), 0)
+            mon = monitors[(here + 1) % len(monitors)]
+            width, height = min(int(wb.get('width', 0)), int(mon['width'])), min(int(wb.get('height', 0)), int(mon['height']))
+            moved = {'x': int(mon['x']) + (int(mon['width']) - width) // 2, 'y': int(mon['y']) + (int(mon['height']) - height) // 2,
+                     'width': max(64, width), 'height': max(64, height)}
         inputs: dict[str, Any] = {
             'window_id': int(obs['window_id']),
             'pid': int(obs['pid']),
             'observation_id': str(obs['observation_id']),
         }
-        if action in ('snap_left', 'snap_right'):
+        if moved:
+            inputs.update(action='move_resize', bounds=moved)
+        elif action in ('snap_left', 'snap_right'):
             monitors = obs.get('monitors') or []
             wb = obs.get('window_bounds') or {}
             cx = int(wb.get('x', 0)) + max(1, int(wb.get('width', 0))) // 2

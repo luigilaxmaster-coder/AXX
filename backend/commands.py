@@ -25,8 +25,10 @@ from .actions.desktop import APPS, ENGINES, resolve_desktop, validate_inputs as 
 from .actions.command_language import LocalFollowUpState, command_text, command_sequence, voice_suggestion
 from .actions.fast_path import resolve_fast_path
 from .actions.executor import ActionExecutionError
+from .agents.syndicate_catalog import PACKS as SPACE_ACTS
 from .actions.execution_contract import delivery_policy, resolve_mode
 from .actions.computer_tools import ADAPTERS as COMPUTER_ADAPTERS
+from .actions.windows_system import ADAPTERS as SYSTEM_ADAPTERS
 from .actions.application_tools import ADAPTERS as APPLICATION_ADAPTERS, resolve_application_command
 from .computer_use import ADAPTERS as COMPUTER_USE_ADAPTERS
 from .actions.creative_studio_tool import ADAPTERS as CREATIVE_STUDIO_ADAPTERS
@@ -35,6 +37,18 @@ from .procedure_library import ProcedureLibrary
 from .memory import task_memory
 
 TERMINAL = {'succeeded', 'failed', 'blocked', 'cancelled', 'expired', 'unknown'}
+
+
+# Only the owner's own yes runs these, every time: not a chat mode, a mission's approval or a learned routine.
+ALWAYS_CONFIRM = frozenset({'axx.desktop.power', 'axx.desktop.radio', 'axx.desktop.tabs.close'})
+
+
+def always_confirm(command_id, inputs):
+    """True unless the order is not listed, stops a shutdown or switches a radio on."""
+    given = inputs if isinstance(inputs, dict) else {}
+    return command_id in ALWAYS_CONFIRM and not (
+        command_id == 'axx.desktop.power' and given.get('action') == 'cancel'
+        or command_id == 'axx.desktop.radio' and given.get('on') is True)
 
 
 class CommandPending(ValueError):
@@ -79,6 +93,12 @@ ADAPTERS = {
             'selector': {'type': 'string', 'required': False, 'maxLength': 122},
             'value': {'type': 'string', 'required': False, 'maxLength': 8192},
             'expect': {'type': 'object', 'required': False}}},
+    'axx.spaces.members.add': {
+        'title': 'Asignar un especialista a un Space', 'tool': 'space_members_add', 'risk': 'local_state', 'requires_approval': False,
+        'description': 'Añade un Act al equipo de un Space por su nombre. Solo decide a quién se enruta el trabajo del Space; no concede herramientas ni permisos.',
+        'aliases': [],
+        'parameters': {'act': {'type': 'string', 'required': True, 'maxLength': 40},
+                       'space': {'type': 'string', 'required': True, 'maxLength': 160}}},
     'axx.correspondence.analyze': {
         'title': 'Revisar correos locales y preparar respuesta', 'tool': 'correspondence_analyze',
         'risk': 'local_file_read', 'requires_approval': True, 'aliases': [],
@@ -161,7 +181,8 @@ ADAPTERS = {
         'description': 'Solicita el foco para una ventana observada y verifica el foreground real de Windows.',
         'aliases': [], 'parameters': {
             'window_id': {'type': 'string', 'required': True, 'maxLength': 18},
-            'pid': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 4294967295}}},
+            'pid': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 4294967295},
+            'expected_process_started': {'type': 'string', 'required': False, 'maxLength': 80}}},
     'axx.desktop.pointer.move': {
         'title': 'Mover mouse a coordenadas de pantalla', 'tool': 'desktop_move_pointer', 'risk': 'local_state', 'requires_approval': False,
         'description': 'Mueve el cursor a un punto físico explícito de una pantalla activa, sin hacer clic; comprueba la posición final.',
@@ -169,10 +190,10 @@ ADAPTERS = {
                                     'y': {'type': 'integer', 'required': True, 'minimum': -32768, 'maximum': 32767}}},
     'axx.desktop.media_key': {
         'title': 'Controlar volumen o reproducción multimedia', 'tool': 'desktop_media_key', 'risk': 'local_state', 'requires_approval': False,
-        'description': 'Envía una tecla multimedia tipada (VolumeUp, VolumeDown, VolumeMute o MediaPlayPause) mediante el dueño único de entrada.',
+        'description': 'Envía una tecla multimedia tipada (VolumeUp, VolumeDown, VolumeMute, MediaPlayPause, MediaNext o MediaPrevious) mediante el dueño único de entrada.',
         'aliases': [], 'parameters': {
-            'key': {'type': 'string', 'required': True, 'enum': ['VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause']},
-            'repeat': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 8}}},
+            'key': {'type': 'string', 'required': True, 'enum': ['VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause', 'MediaNext', 'MediaPrevious']},
+            'repeat': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 50}}},
     'axx.desktop.pointer.first_video': {
         'title': 'Poner mouse sobre el primer video de YouTube', 'tool': 'desktop_first_video_pointer', 'risk': 'local_state', 'requires_approval': False,
         'description': 'Observa el primer video visible en una ventana única de YouTube en Chrome, la enfoca y mueve el cursor sin hacer clic.',
@@ -181,8 +202,8 @@ ADAPTERS = {
                                      'expected_title': {'type': 'string', 'required': True, 'maxLength': 2048}}},
     'axx.desktop.spotify.play': {
         'title': 'Reproducir Spotify abierto', 'tool': 'desktop_spotify_play', 'risk': 'local_state', 'requires_approval': False,
-        'description': 'Enfoca la ventana única de Spotify y activa su botón de reproducción observado; comprueba que cambia a Pausar.',
-        'aliases': [], 'parameters': {}},
+        'description': 'Enfoca la ventana única de Spotify y activa su botón de reproducción observado; comprueba que cambia a Pausar. Con liked abre y reproduce las canciones que le gustan al usuario.',
+        'aliases': [], 'parameters': {'liked': {'type': 'boolean', 'required': False}}},
     'axx.desktop.window.set_value': {
         'title': 'Escribir en un control observado', 'tool': 'desktop_set_window_value', 'risk': 'workspace_write',
         'description': 'Escribe texto exacto en un control único con ValuePattern, ligado a HWND, PID y AutomationId observados. Requiere aprobación por operación.',
@@ -259,6 +280,7 @@ ADAPTERS = {
 
 # Explicit implementation bindings; imported prose cannot add to this map.
 ADAPTERS.update(COMPUTER_ADAPTERS)
+ADAPTERS.update(SYSTEM_ADAPTERS)
 for _reminder_action in ('create', 'cancel'):
     ADAPTERS['axx.reminder.' + _reminder_action] = {
         'title': 'Crear recordatorio' if _reminder_action == 'create' else 'Cancelar recordatorio',
@@ -690,6 +712,11 @@ class CommandService:
                 key = candidates[0]
                 return {'match': 'exact', 'command_id': key, 'inputs': {}, 'parameters': self.commands[key]['parameters']}
             return {'match': 'ambiguous' if candidates else 'none', 'candidates': candidates}
+        member = re.fullmatch(r'(?:asigna|anade|agrega|suma|mete|pon) (?:a |al act )?([a-z]+) (?:al|en el|a el) space (?:de |del )?(.{1,160})', phrase)
+        if member and member[1].upper() in SPACE_ACTS:
+            return understood({'match': 'exact', 'command_id': 'axx.spaces.members.add',
+                               'inputs': {'act': member[1].upper(), 'space': member[2].strip()},
+                               'parameters': self.commands['axx.spaces.members.add']['parameters']})
         matches = [command_id for command_id, adapter in self.adapters.items()
                    if phrase in [normalized(s) for s in adapter['aliases']] or phrase == normalized(command_id)]
         if len(matches) == 1:
@@ -1037,7 +1064,7 @@ class CommandService:
 
     def operations(self):
         with self.lock:
-            return [compensation.project_relationship(self.db, self._recovery_view(json.loads(row[0]))) for row in self.db.execute('SELECT result_json FROM command_runs ORDER BY created_at DESC LIMIT 50')]
+            return [compensation.project_relationship(self.db, self._recovery_view(json.loads(row[0]))) for row in self.db.execute('SELECT result_json FROM command_runs ORDER BY created_at DESC, rowid DESC LIMIT 50')]
 
     def compensation_preview(self, source_operation_id):
         if not isinstance(source_operation_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', source_operation_id):
@@ -1123,9 +1150,9 @@ class CommandService:
             result['document_references'] = self.procedures.resolve_references(document_references)
         return ref
 
-    def _local_autonomy(self, command_id, conversation_id):
+    def _local_autonomy(self, command_id, conversation_id, inputs=None):
         command = self.commands.get(command_id, {})
-        if not conversation_id or (command_id != 'axx.artifact.write'
+        if always_confirm(command_id, inputs) or not conversation_id or (command_id != 'axx.artifact.write'
                 and command.get('risk') not in ('read', 'local_state', 'desktop_open')):
             return False
         if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='chat_conversations'").fetchone():
@@ -1187,40 +1214,60 @@ class CommandService:
                 pending = self.db.execute('''SELECT operation_id FROM command_runs
                     WHERE state IN ('prepared','awaiting_approval','running') AND expires_at>?
                     AND coalesce(json_extract(result_json,'$.channel'),'desktop')=?
-                    AND json_extract(result_json,'$.conversation_id') IS ? LIMIT 1''',
-                    (time.time(), channel, conversation_id)).fetchone()
+                    AND json_extract(result_json,'$.conversation_id') IS ?
+                    AND (state='running' OR ? IS NULL OR coalesce(json_extract(result_json,'$.memory_context_id'),?)=?) LIMIT 1''',
+                    # One left waiting under a renewed context can no longer be approved: it does not hold the next.
+                    (time.time(), channel, conversation_id, *[memory_context_id] * 3)).fetchone()
                 if pending:
                     raise CommandPending('Hay un comando pendiente en esta conversación. Revísalo antes de preparar otra.')
             command = self.commands[command_id]
             enabled = command['execution_enabled']
             if enabled:
                 inputs = self._validate_inputs(command_id, inputs)
-                if command_id not in READ_ONLY_COMMANDS:
+                # Volume/media keys are bounded, non-destructive and user-reversible;
+                # an uncertain prior keypress must not permanently block adjusting volume.
+                # So is putting the brightness, a radio or the lock where he already asked for them.
+                # Opening an application again is equally harmless: one unverified launch must not lock it out forever.
+                # A page scrolled by mistake is scrolled back, and what the owner says out loud key by key is
+                # a new order each time; clicks and everything from other channels still need a review.
+                spoken_input = command_id == 'axx.desktop.input' and channel == 'desktop' and (
+                    inputs.get('action') == 'scroll' or source == 'voice' and inputs.get('action') in ('hotkey', 'type_text', 'type_into', 'paste_into') and not inputs.get('send'))
+                if command_id not in READ_ONLY_COMMANDS and command_id not in (
+                        'axx.desktop.media_key', 'axx.desktop.open_app', 'axx.desktop.installed_app', 'axx.desktop.brightness',
+                        'axx.desktop.volume', 'axx.desktop.radio', 'axx.desktop.lock', 'axx.desktop.minimize_all', 'axx.desktop.chrome_profile', 'axx.desktop.settings'):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
                         previous = json.loads(row[0])
                         if (previous.get('evidence') or {}).get('manual_reviewed') is True:
                             continue
                         if previous['inputs'] == inputs:
                             raise ValueError('Hay un efecto desconocido de esta operación. Revisa su resultado antes de repetirla.')
-                if command_id in ('axx.desktop.notepad.text', 'axx.desktop.window.set_value', 'axx.desktop.window.invoke',
+                if not spoken_input and command_id in ('axx.desktop.notepad.text', 'axx.desktop.window.set_value', 'axx.desktop.window.invoke',
                                    'axx.desktop.input', 'axx.desktop.state', 'axx.desktop.window.state', 'axx.browser.navigate'):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
                         previous = json.loads(row[0])
                         if (previous.get('evidence') or {}).get('manual_reviewed') is True:
                             continue
+                        if previous['inputs'].get('action') == 'scroll':
+                            continue
                         identity = ('window_title',) if command_id == 'axx.desktop.notepad.text' else ('window_id', 'pid', 'control_id')
                         if command_id in ('axx.desktop.input', 'axx.desktop.window.state'): identity = ('window_id', 'pid')
+                        if command_id == 'axx.desktop.input' and channel == 'desktop' and source == 'voice':
+                            # One press without a visible result must not lock the rest of the window; the same press, or sending the same words again, still waits for a review.
+                            identity = ('window_id', 'pid', 'control_id', 'action', 'text', 'send')
+                            # Drawn words are read again each time and move a few pixels.
+                            if not inputs.get('control_id') and any(abs((previous['inputs'].get(axis) or 0) - (inputs.get(axis) or 0)) > 40 for axis in ('x', 'y')):
+                                continue
                         if command_id == 'axx.browser.navigate': identity = ('browser_session', 'tab_id')
                         if all(previous['inputs'].get(key) == inputs.get(key) for key in identity):
                             raise ValueError('Hay una escritura incierta en ese destino. Usa Revisar efecto antes de preparar otra.')
             elif inputs != {}:
                 raise ValueError('El comando documental no admite parámetros ejecutables')
-            autonomy = command_mode == 'unrestricted' and self._local_autonomy(command_id, conversation_id)
+            autonomy = command_mode == 'unrestricted' and self._local_autonomy(command_id, conversation_id, inputs)
             # Computer Use verifies its separate owner grant and single-use ticket at dispatch.
             computer_use = channel == 'model' and command_id in COMPUTER_USE_ADAPTERS
             explicit_review = (channel in ('mobile', 'telegram', 'model')
                 and command['risk'] not in ('read', 'desktop_open') and not computer_use)
-            approval = enabled and (explicit_review or command_mode == 'ask'
+            approval = enabled and (explicit_review or always_confirm(command_id, inputs) or command_mode == 'ask'
                 or (command_mode == 'unrestricted' and not autonomy)
                 or (command.get('requires_approval', False) and not autonomy))
             state = ('awaiting_approval' if approval else 'prepared') if enabled else 'blocked'
@@ -1378,7 +1425,7 @@ class CommandService:
                 if time.time() > expiry:
                     return self._save(result | {'state': 'expired', 'error': {'code': 'EXPIRED', 'message': 'La preparación caducó; revisa y prepara otra vez.'}})
                 if (result.get('command_mode') == 'unrestricted' and not result['requires_approval']
-                        and not self._local_autonomy(result['command_id'], result.get('conversation_id'))):
+                        and not self._local_autonomy(result['command_id'], result.get('conversation_id'), result['inputs'])):
                     result = self._save(result | {'state': 'awaiting_approval', 'requires_approval': True})
                 if result['requires_approval'] and approved is not True:
                     raise ApprovalRequired('Confirma los parámetros en la aplicación')
@@ -1453,10 +1500,15 @@ class CommandService:
                                 raise ValueError('COMMAND_ADMISSION_CHANGED')
                             if durable.get('conversation_id') is not None:
                                 from .agents.context import validate
+                                scope, dependencies = durable.get('memory_scope'), durable.get('memory_dependencies', [])
+                                # Stored dependencies name other memories only; the binding check also needs the
+                                # command's own (still re-checked as current), else a reused recipe is refused.
+                                if isinstance(scope, dict) and scope not in dependencies:
+                                    dependencies = [*dependencies, scope]
                                 validate(db, durable['conversation_id'], {
-                                    'memory_scope': durable.get('memory_scope'),
+                                    'memory_scope': scope,
                                     'memory_context_id': durable.get('memory_context_id'),
-                                    'memory_dependencies': durable.get('memory_dependencies', [])})
+                                    'memory_dependencies': dependencies})
                             _validate_admission(db)
 
                         mode_args.update(_task_owner=owner, _validate_admission=admit)

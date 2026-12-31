@@ -82,7 +82,55 @@ def should_decompose(question: str, blueprint=None) -> bool:
     return bool(quality and complexity)
 
 
+def normalize_design_ids(raw):
+    """Map model-named subsystem keys and step ids to the bounded ones. They are labels: nothing else is changed."""
+    raw = copy.deepcopy(raw)
+    systems, steps = (raw.get('subsystems'), raw.get('steps')) if isinstance(raw, dict) else (None, None)
+    if not isinstance(systems, list) or not isinstance(steps, list) or not all(isinstance(x, dict) for x in [*systems, *steps]):
+        return raw
+    keys = [s.get('key') for s in systems]
+    if all(isinstance(k, str) for k in keys) and len(set(keys)) == len(keys) and not all(re.fullmatch(r'a[1-8]', k) for k in keys):
+        mapping = {k: f'a{i}' for i, k in enumerate(keys, 1)}
+        for s in systems:
+            s['key'] = mapping[s['key']]
+        for step in steps:
+            if isinstance(step.get('focus_groups'), list):
+                step['focus_groups'] = [mapping.get(g, g) if isinstance(g, str) else g for g in step['focus_groups']]
+    if not all(re.fullmatch(r's[0-9]{1,3}', str(step.get('id', ''))) for step in steps):
+        for i, step in enumerate(steps, 1):
+            step['id'] = f's{i}'
+    return raw
+
+
+def normalize_subsystem_ids(raw, index, previous=()):
+    """Move uniquely named parts outside the stage's range into it, with every reference to them."""
+    objects = raw.get('objects') if isinstance(raw, dict) else None
+    if not isinstance(objects, list) or not all(isinstance(o, dict) for o in objects):
+        return raw
+    ids, allowed = [o.get('id') for o in objects], {f'o{n}' for n in range(index*100+1, index*100+100)}
+    bad = [i for i in ids if i not in allowed] if all(isinstance(i, str) for i in ids) else []
+    # Steps of ten leave room for the consecutive ids that assembly skills reserve.
+    free = [f'o{n}' for n in range(index*100+10, index*100+100, 10) if f'o{n}' not in ids]
+    if not bad or len(set(ids)) != len(ids) or {o['id'] for o in previous} & set(bad):
+        return raw
+    # Stage 4 numbered from o401 instead of o301: keep the last two digits.
+    shifted = [f'o{index*100+int(i[1:]) % 100}' if re.fullmatch(r'o[0-9]{1,3}', i) else '' for i in bad]
+    if set(shifted) <= allowed and len({*shifted, *(i for i in ids if i in allowed)}) == len(ids):
+        free = shifted
+    if len(bad) > len(free):
+        return raw
+    mapping = dict(zip(bad, free))
+    def swap(value, key=''):
+        if isinstance(value, dict):
+            return {k: swap(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [swap(v, key) for v in value]
+        return mapping.get(value, value) if isinstance(value, str) and key not in ('label', 'name', 'description') else value
+    return swap(raw)
+
+
 def validate_design(raw):
+    raw = normalize_design_ids(raw)
     _closed(raw, ('title', 'summary', 'subsystems', 'steps'), ('category',), name='assembly design')
     from backend.spatial.generation_presets import VARIANTS
     category = raw.get('category', 'product')
@@ -130,7 +178,7 @@ def subsystem_contract(index: int, budget: int, skill_contract: str = ''):
 ETAPA DE CONSTRUCCIÓN DE UN SUBSISTEMA: devuelve SOLO
 {{"objects":[…],"component_bindings":{{"nombre exacto del componente":["oID"]}},"geometry_library":{{…}},"simulation":{{…}},"constraints":[…],"connections":[…]}}.
 component_bindings es obligatorio: incluye cada nombre de `components` del subsistema, enlazado a IDs que existan tras compilar los skills. No enlaces por semejanza textual ni omitas requisitos. geometry_library, simulation, constraints y connections son opcionales. No devuelvas steps ni otra escena.
-Las restricciones y conexiones de esta etapa solo pueden referir piezas del subsistema actual. Sus IDs deben ser únicos en todo el ensamblaje: usa el prefijo a{index+1}- para cada ID. Declara conexiones entre subsistemas en la etapa posterior de coordinación. Un anclaje o ruta declarada no certifica contacto ni funcionamiento físico.
+Las restricciones de esta etapa solo pueden referir piezas del subsistema actual. Una conexión recorre una pieza de este subsistema (object_id) y sus extremos pueden ser piezas de este subsistema o de las ya construidas. Sus IDs deben ser únicos en todo el ensamblaje: usa el prefijo a{index+1}- para cada ID. Las conexiones con piezas aún no construidas se declaran en la etapa posterior de coordinación. Un anclaje o ruta declarada no certifica contacto ni funcionamiento físico.
 Construye únicamente el subsistema asignado, con sus componentes y detalles, en
 las coordenadas GLOBALES del diseño compartido. Máximo {budget} objetos semánticos;
 los IDs deben estar entre o{low} y o{high}. Conserva ese rango sin reutilizar IDs de
@@ -148,7 +196,7 @@ apariencia en una afirmación de propiedades físicas certificadas.
 ''' + skill_contract
 
 
-def validate_subsystem(raw, design, subsystem, index, budget, *, require_bindings=False):
+def validate_subsystem(raw, design, subsystem, index, budget, *, require_bindings=False, previous=()):
     _closed(raw, ('objects',), ('component_bindings', 'geometry_library', 'simulation', 'constraints', 'connections'), name='subsystem build')
     bindings = raw.get('component_bindings')
     if bindings is None and not require_bindings:
@@ -162,10 +210,17 @@ def validate_subsystem(raw, design, subsystem, index, budget, *, require_binding
     for obj in raw['objects']:
         match = re.fullmatch(r'o([0-9]{1,3})', str(obj.get('id', '')))
         if not match or not index*100+1 <= int(match[1]) <= index*100+99:
-            raise PlanError('Pieza fuera del rango de IDs asignado al subsistema.')
+            raise PlanError(f"Pieza {str(obj.get('id'))[:20]} fuera del rango de IDs asignado al subsistema: usa de o{index*100+1} a o{index*100+99}.")
     # Validate/expand reusable geometry now so libraries from independent stages
     # cannot accidentally share or overwrite identifiers.
     scene_data = {k: copy.deepcopy(v) for k, v in raw.items() if k != 'component_bindings'}
+    # A pipe between subsystems ends on a part built in an earlier stage: route those against both sets.
+    connections, earlier = raw.get('connections'), {o['id'] for o in previous}
+    crossing = isinstance(connections, list) and any(
+        isinstance(c, dict) and any(isinstance(c.get(k), dict) and str(c[k].get('object_id')) in earlier for k in ('from', 'to'))
+        for c in connections)
+    if crossing:
+        del scene_data['connections']
     scene = {'fidelity': 'conceptual', 'profile': 'balanced', 'style': 'studio', **scene_data}
     from backend.spatial.visual_intelligence import normalize_authored_shapes
     normalize_authored_shapes(scene)
@@ -183,6 +238,17 @@ def validate_subsystem(raw, design, subsystem, index, budget, *, require_binding
         obj['group'] = subsystem['name'][:80]
         obj['assembly_path'] = [subsystem['name'], *obj.get('assembly_path', [])][:5]
     available = {o['id'] for o in validated['objects']}
+    if crossing:
+        from backend.spatial.connection_routing import resolve_connections
+        from backend.spatial.visual_intelligence import validate_geometry
+        validated['connections'], routed = resolve_connections(connections, [*validated['objects'], *previous])
+        carriers = {c['object_id'] for c in validated['connections']}
+        if not carriers <= available:
+            raise PlanError('Una conexión solo puede recorrer una pieza del subsistema actual.')
+        validated['objects'] = routed[:len(validated['objects'])]
+        for obj in validated['objects']:
+            if obj['id'] in carriers:
+                obj['geometry'], _ = validate_geometry(obj['geometry'])
     checked_bindings = {}
     for component, object_ids in bindings.items():
         if not isinstance(object_ids, list) or not 1 <= len(object_ids) <= 32 or any(oid not in available for oid in object_ids):

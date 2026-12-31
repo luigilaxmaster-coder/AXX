@@ -340,10 +340,23 @@
 
   /* ── Unified Capability Activation Center & Model Manager (AXX Nexus) ──────────────── */
   let nxOverviewCache = null;
+  let nxOverviewPending = null, nxOverviewUpdatedAt = 0;
   async function loadNxOverview(force = false) {
-    if (nxOverviewCache && !force) return nxOverviewCache;
-    try { nxOverviewCache = await Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/overview'); } catch { nxOverviewCache = null; }
-    return nxOverviewCache;
+    if (!force && nxOverviewPending) return nxOverviewPending;
+    if (!force && nxOverviewUpdatedAt && Date.now() - nxOverviewUpdatedAt < 15000) return nxOverviewCache;
+    const pending = Promise.resolve().then(() => Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/overview'))
+      .then(value => value && Array.isArray(value.capabilities)
+        ? { ...value, capabilities: value.capabilities.filter(c => c && typeof c.id === 'string' && typeof c.state === 'string') } : null)
+      .catch(() => null);
+    nxOverviewPending = pending;
+    try {
+      const value = await pending;
+      if (nxOverviewPending === pending) { nxOverviewCache = value; nxOverviewUpdatedAt = Date.now(); }
+      return value;
+    } catch {
+      if (nxOverviewPending === pending) { nxOverviewCache = null; nxOverviewUpdatedAt = Date.now(); }
+      return null;
+    } finally { if (nxOverviewPending === pending) nxOverviewPending = null; }
   }
   function nxBadge(state, label) {
     const span = make('span', 'nx-state-badge', label || state || 'Disponible');
@@ -510,7 +523,9 @@
   new MutationObserver(list => { for (const m of list) if (m.target.classList.contains('panel-view') && !m.target.hidden) show(m.target.id.slice(5)); })
     .observe($('panel'), { attributes: true, attributeFilter: ['hidden'], subtree: true });
   const all = () => { for (const view of Object.keys(arrange)) show(view); show([...$('panel').querySelectorAll(':scope>.panel-view')].find(v => !v.hidden)?.id.slice(5)); };
-  Axx.phase7 = { arrange, personalize: go };
+  Axx.phase7 = { arrange, personalize: go, loadCapabilityOverview: loadNxOverview,
+    get capabilityOverview() { return nxOverviewCache; },
+    get capabilityOverviewFresh() { return nxOverviewUpdatedAt > 0 && Date.now() - nxOverviewUpdatedAt < 15000; } };
   /* ── Slash Prompt Library Bridge (B-019) ─────────────────────────────────────────── */
   Axx.promptLibrary = {
     async list() { return Axx.backendRequest?.('GET', '/axx-api/agents/v1/nexus/prompts') || { prompts: [] }; },

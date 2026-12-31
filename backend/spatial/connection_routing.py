@@ -7,7 +7,8 @@ from __future__ import annotations
 import copy
 import heapq
 import math
-from backend.presentation_plan import PlanError, _closed, _vector, _rotation_matrix
+import re
+from backend.presentation_plan import PlanError, UnbuiltConnection, _closed, _vector, _rotation_matrix
 
 
 def local_to_world(obj, point):
@@ -108,28 +109,37 @@ def resolve_connections(raw, objects):
     for c in raw:
         _closed(c, ('id', 'object_id', 'from', 'to', 'radius'), ('waypoints', 'avoid', 'clearance', 'bend_radius', 'kind', 'bounds'), name='connection')
         name, oid = c['id'], c['object_id']
-        if not isinstance(name, str) or not 1 <= len(name) <= 80 or name in names or oid in routed or oid not in by_id:
-            raise PlanError('Ruta requiere ID y pieza existentes únicos.')
+        if not isinstance(name, str) or not 1 <= len(name) <= 80 or name in names:
+            raise PlanError(f'La conexión {str(name)[:80]} necesita un id propio y único.')
+        if not isinstance(oid, str) or oid not in by_id:
+            raise UnbuiltConnection(f'La conexión {name} recorre la pieza {str(oid)[:20]}, que no está en objects: añade ese tubo a objects (procedural, op sweep) o quita la conexión.', name, str(oid))
+        if oid in routed:
+            raise PlanError(f'La pieza {oid} ya lleva otra conexión: crea en objects un tubo distinto para {name}, o quita esa conexión.')
         obj = by_id[oid]
-        if obj.get('instances') or obj.get('shape') != 'procedural' or obj.get('geometry', {}).get('op') != 'sweep':
-            raise PlanError('La pieza de conexión requiere un barrido independiente sin instancias.')
+        # The route below replaces this geometry, so a pipe authored as a straight extrusion is as good as a sweep.
+        if obj.get('instances') or obj.get('shape') != 'procedural' or obj.get('geometry', {}).get('op') not in ('sweep', 'extrude'):
+            raise PlanError(f'La pieza de conexión {oid} debe ser un tubo o cable propio (barrido o extrusión) sin instancias.')
         scale = obj.get('scale', [1, 1, 1])
         if max(scale) - min(scale) > 1e-6:
             raise PlanError('Una conexión circular requiere escala uniforme.')
         names.add(name); routed.add(oid)
-        endpoints = []
+        endpoints = []  # an end anchored on the pipe itself is a free end: the anchor is relative to the pipe's own position
         for key in ('from', 'to'):
             ep = c[key]
             _closed(ep, ('object_id', 'anchor'), ('connector_type',), name='connection endpoint')
-            if ep['object_id'] not in by_id or ep['object_id'] == oid:
-                raise PlanError('Extremo de conexión inexistente o autorreferente.')
+            if ep['object_id'] not in by_id:
+                raise UnbuiltConnection(f"Extremo de conexión inexistente: {name[:80]} → {str(ep['object_id'])[:20]}.", name, str(ep['object_id']))
             anchor = _vector(ep['anchor'], 'connector anchor', -20, 20)
             if 'connector_type' in ep and (not isinstance(ep['connector_type'], str) or not 1 <= len(ep['connector_type']) <= 80):
                 raise PlanError('Tipo de conector inválido.')
             endpoints.append(local_to_world(by_id[ep['object_id']], anchor))
-        types = [c[k].get('connector_type') for k in ('from', 'to')]
+        if c['from']['object_id'] == oid == c['to']['object_id']:
+            raise PlanError(f'La conexión {name[:80]} debe unir al menos una pieza distinta de {oid}.')
+        # fluid_out → fluid_in is a matching pair: the direction is not part of the type.
+        types = [re.sub(r'(^|[ _-])(in|out|input|output|inlet|outlet|suction|discharge|entrada|salida|succi[oó]n|descarga)$', '', c[k].get('connector_type', '').strip().lower())
+                 for k in ('from', 'to')]
         if all(types) and types[0] != types[1]:
-            raise PlanError('Los conectores declaran tipos incompatibles.')
+            raise PlanError(f'La conexión {name[:80]} une conectores de tipos distintos: {types[0]} y {types[1]}. Usa el mismo connector_type en ambos extremos.')
         radius, clearance, bend = c['radius'], c.get('clearance', .02), c.get('bend_radius', .1)
         for value, lo, hi in ((radius, .001, 1), (clearance, 0, 2), (bend, .001, 2)):
             if type(value) not in (int, float) or not math.isfinite(value) or not lo <= value <= hi:
@@ -170,8 +180,10 @@ def resolve_connections(raw, objects):
             if math.dist(a,b) < 1e-8:
                 continue
             path.extend(route_segment(a, b, obstacles, bounds=bounds)[1:])
-        if not 2 <= len(path) <= 64:
-            raise PlanError('Ruta sin longitud o con más de 64 puntos.')
+        if len(path) < 2:
+            raise PlanError(f"La conexión {name[:80]} empieza y termina en el mismo punto global {[round(v, 3) for v in points[0]]}: separa los anchors de {c['from']['object_id']} y {c['to']['object_id']}, o quita la conexión si las piezas ya se tocan.")
+        if len(path) > 64:
+            raise PlanError(f'La conexión {name[:80]} supera 64 puntos; usa menos waypoints u obstáculos.')
         local = [world_to_local(obj, p) for p in path]
         if any(abs(v) > 20 for p in local for v in p):
             raise PlanError('La ruta requiere coordenadas locales fuera de límites.')

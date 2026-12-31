@@ -40,8 +40,8 @@ class ZeroInferenceAndFastPathTests(unittest.TestCase):
 
     def test_media_window_pointing_and_file_commands(self):
         state = LocalFollowUpState()
-        self.assertEqual(resolve_zero_inference_intent('mutéalo')['key'], 'VolumeMute')
-        self.assertEqual(resolve_zero_inference_intent('quita el silencio')['key'], 'VolumeMute')
+        self.assertEqual(resolve_zero_inference_intent('mutéalo')['inputs'], {'muted': True})
+        self.assertEqual(resolve_zero_inference_intent('quita el silencio')['inputs'], {'muted': False})
         sube = resolve_zero_inference_intent('sube un chin el volumen')
         self.assertEqual((sube['key'], sube['repeat']), ('VolumeUp', 1))
         self.assertEqual(resolve_zero_inference_intent('minimiza la ventana')['action'], 'minimize')
@@ -90,7 +90,7 @@ class ZeroInferenceAndFastPathTests(unittest.TestCase):
                 try:
                     resolved_media = svc.resolve('mutéalo', source='voice')
                     self.assertEqual(resolved_media['match'], 'exact')
-                    self.assertEqual(resolved_media['command_id'], 'axx.desktop.media_key')
+                    self.assertEqual(resolved_media['command_id'], 'axx.desktop.volume')
                     self.assertEqual(resolved_media['model_calls'], 0)
 
                     resolved_find = svc.resolve('busca el archivo nota.txt', source='text')

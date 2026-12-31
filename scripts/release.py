@@ -15,8 +15,12 @@ import tomllib
 from pathlib import Path
 from backend_bundle import verify as verify_backend_bundle
 from companion_contract import validate_receipt as validate_companion_receipt
+from python_build_lock import packages as locked_packages, lock_text, check_input_pins
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.workspaces.coordination import OperationLock
 REPO = "luigilaxmaster-coder/AXX"
 BASE = f"https://github.com/{REPO}/releases"
 
@@ -152,7 +156,10 @@ def check(root: Path) -> str:
 
 def source_inventory(root: Path) -> set[Path]:
     paths = {root / p for p in ("LICENSE", "axx-backend.spec", "scripts/backend_bundle.py", "scripts/build-windows.ps1", "scripts/setup-freellmapi.ps1", "scripts/configure-native-gateway.py", "scripts/anythingmcp-local.py", "src-tauri/tauri.conf.json",
-                                "src-tauri/Cargo.toml", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt",
+                                "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/build.rs", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt",
+                                "requirements-computer-use.txt", "requirements-mobile.txt", "requirements-converter.txt", "requirements-axx-connect.txt",
+                                "requirements-build.txt", "scripts/python_build_lock.py",
+                                "scripts/install-verified-windows.ps1", "scripts/windows-security-preflight.ps1", "scripts/verify-installed-files.py", "scripts/release.py",
                                 "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js",
                                 "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js",
                                 "requirements-cad.txt", "requirements-coding-agents.txt", "scripts/prepare-monaco.cjs", "package-lock.json")}
@@ -168,12 +175,61 @@ def source_inventory(root: Path) -> set[Path]:
                      p.suffix in (".ps1", ".py", ".rs", ".json", ".bin", ".txt", ".zip") and
                      not {"tests", "__pycache__"}.intersection(p.relative_to(root).parts) and
                      not p.name.startswith("test_"))
+    nimbus = root / "src-tauri/nimbus"
+    paths.update(p for p in (nimbus / "Cargo.toml", nimbus / "build.rs") if p.is_file())
+    paths.update(p for p in (nimbus / "src").rglob("*") if p.is_file())
     return {p.resolve() for p in paths}
+
+
+PYTHON_REQUIREMENTS = ('requirements-build.txt', 'requirements-converter.txt', 'requirements-mobile.txt',
+                       'requirements-cad.txt', 'requirements-speech.txt', 'requirements-computer-use.txt',
+                       'requirements-telegram.txt', 'requirements-coding-agents.txt', 'requirements-axx-connect.txt')
+
+
+def validate_python_environment(build: dict, built_root: Path) -> None:
+    """Verify private build evidence in its original checkout, not a public clone."""
+    evidence = build.get('python_environment')
+    if (not isinstance(evidence, dict) or set(evidence) != {'schema', 'result', 'files'}
+            or evidence.get('schema') != 1 or evidence.get('result') != 'PASS'
+            or not isinstance(evidence.get('files'), dict)
+            or set(evidence['files']) != {'lock', 'manifest', 'install_report'}):
+        raise ValueError('Missing complete Python environment evidence')
+    paths = {}
+    for role, entry in evidence['files'].items():
+        if not isinstance(entry, dict) or set(entry) != {'path', 'sha256'}:
+            raise ValueError('Invalid Python environment evidence entry')
+        name = entry['path']
+        if (not isinstance(name, str) or not name or '\\' in name or ':' in name
+                or Path(name).is_absolute() or '..' in Path(name).parts
+                or not re.fullmatch('[0-9a-f]{64}', str(entry['sha256']))):
+            raise ValueError('Invalid Python environment evidence path/hash')
+        path = (built_root / name).resolve()
+        if not path.is_relative_to(built_root.resolve()) or not path.is_file() or digest(path) != entry['sha256']:
+            raise ValueError('Python environment evidence missing or changed outside its checkout')
+        paths[role] = path
+    if (paths['manifest'] != Path(str(paths['lock']) + '.json')
+            or len(set(paths.values())) != 3):
+        raise ValueError('Python lock manifest path mismatch')
+    manifest = read_json(paths['manifest'])
+    expected_inputs = {name: digest(built_root / name) for name in PYTHON_REQUIREMENTS}
+    if (manifest.get('schema') != 1 or manifest.get('inputs') != expected_inputs
+            or manifest.get('lock_sha256') != digest(paths['lock'])
+            or locked_packages(read_json(paths['install_report'])) != manifest.get('packages')
+            or paths['lock'].read_text(encoding='utf-8') != lock_text(manifest['packages'])):
+        raise ValueError('Python lock/report/source input evidence mismatch')
+    check_input_pins([built_root / name for name in PYTHON_REQUIREMENTS], manifest['packages'])
 
 
 def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Path:
     current = check(root)
     build, installed = read_json(build_path), read_json(installed_path)
+    if build.get("analysis_only") is True:
+        raise ValueError("Analysis-only build receipt: the candidate was never executed or verified")
+    if (build.get("source_tree_clean") is not True
+            or not re.fullmatch(r"[0-9a-f]{40}", str(build.get("source_commit", "")))
+            or installed.get("source_tree_clean") is not True
+            or installed.get("source_commit") != build["source_commit"]):
+        raise ValueError("Build and installed receipts require the same clean source commit")
     artifacts = build["artifacts"]
     installers = [a for a in artifacts if Path(a["path"]).name == f"Axx_{current}_x64-setup.exe"]
     if len(installers) != 1 or not build.get("source_hashes") or not build.get("steps"):
@@ -208,6 +264,7 @@ def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Pat
                 or not built.is_file() or digest(built) != sha.lower()
                 or (root / name).read_bytes().replace(b'\r\n', b'\n') != built.read_bytes().replace(b'\r\n', b'\n')):
             raise ValueError(f"Source changed since build: {name}")
+    validate_python_environment(build, built_root)
     item = installers[0]
     if (installed.get("result") != "INSTALLED_RUNTIME_STARTED" or installed.get("version") != current
             or installed.get("installer_sha256", "").lower() != item["sha256"].lower()
@@ -215,8 +272,35 @@ def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Pat
             or not installed.get("backend", {}).get("authenticated_by_native_host")
             or installed.get("backend", {}).get("unauthenticated_http_status") != 401):
         raise ValueError("Installer has no matching successful installed runtime receipt")
+    validate_native_delivery(build, installed, installed_path)
     validate_backend_delivery(root, built_root, build, installed, installed_path)
     return Path(item["path"])
+
+
+def validate_native_delivery(build: dict, installed: dict, installed_path: Path) -> None:
+    native = [item for item in build["artifacts"] if Path(item["path"]).name == "Axx.exe"]
+    proof_path = installed_path.with_name("installed-files.json")
+    if len(native) != 1 or not proof_path.is_file():
+        raise ValueError("Native delivery requires one Axx.exe and installed-files.json proof")
+    proof = read_json(proof_path)
+    executable = installed.get("executable")
+    expected_hash = str(installed.get("executable_sha256", "")).lower()
+    if (not re.fullmatch(r"[0-9a-f]{64}", expected_hash)
+            or proof.get("result") != "PASS"
+            or proof.get("version") != installed.get("version")
+            or not executable or not proof.get("installed_directory")
+            or Path(executable).name != "Axx.exe"
+            or Path(proof["installed_directory"]).resolve() != Path(executable).resolve().parent
+            or str(proof.get("installed_exe_sha256", "")).lower() != expected_hash
+            or str(proof.get("release_exe_sha256", "")).lower() != native[0]["sha256"].lower()
+            or digest(Path(executable)) != expected_hash):
+        raise ValueError("Installed native executable does not match its verified runtime proof")
+    release_bytes = Path(native[0]["path"]).read_bytes()
+    actual = Path(executable).read_bytes()
+    old, new = b"BUNDLE_TYPE_VAR_UNK", b"BUNDLE_TYPE_VAR_NSS"
+    if actual != release_bytes and (release_bytes.count(old) != 1
+                                   or actual != release_bytes.replace(old, new, 1)):
+        raise ValueError("Installed native executable differs outside the exact NSIS marker")
 
 
 def validate_backend_delivery(root: Path, built_root: Path, build: dict,
@@ -232,6 +316,8 @@ def validate_backend_delivery(root: Path, built_root: Path, build: dict,
     backend_receipt = built_root / "build/backend-build-receipt.json"
     if not backend_receipt.is_file() or read_json(backend_receipt).get("bundle") != bundle:
         raise ValueError("Backend build receipt does not match the complete bundle manifest")
+    if read_json(backend_receipt).get('python_environment') != build.get('python_environment'):
+        raise ValueError('Backend Python environment evidence differs from build receipt')
     # Verify both the packaged build output and the resources actually fed to
     # Tauri. When publishing from another checkout, check its staging too.
     for directory in {built_root / "dist/axx-backend", built_root / "src-tauri/resources",
@@ -280,17 +366,24 @@ def verify_asset(asset, path: Path):
         raise ValueError(f"GitHub asset differs from verified local file: {path.name}")
 
 
+def validate_publication_source(root: Path, build: dict) -> None:
+    if run("git", "status", "--porcelain", root=root):
+        raise ValueError("Commit source and release tooling before publishing; working tree must be clean")
+    if run("git", "rev-parse", "HEAD", root=root) != build["source_commit"]:
+        raise ValueError("Publish the exact source commit used for the verified build")
+
+
 def publish(args):
     current = check(ROOT)
     installer = validate_receipts(ROOT, args.build_result.resolve(), args.install_result.resolve())
     validate_companion_receipt(ROOT, args.companion_result.resolve())
     if not args.notes.is_file() or not args.notes.read_text(encoding="utf-8").strip():
         raise ValueError("A nonempty release notes file is required")
+    build = read_json(args.build_result.resolve())
+    validate_publication_source(ROOT, build)
     if args.dry_run:
         print(f"PASS: v{current} build, installed runtime and desktop/mobile compatibility receipts match. No publication performed.")
         return
-    if run("git", "status", "--porcelain"):
-        raise ValueError("Commit source and release tooling before publishing; working tree must be clean")
     if run("git", "branch", "--show-current") != "main":
         raise ValueError("Publish from main")
     if run("git", "remote", "get-url", "origin") not in (f"https://github.com/{REPO}.git", f"git@github.com:{REPO}.git"):
@@ -299,50 +392,51 @@ def publish(args):
     commit = run("git", "rev-parse", "HEAD")
     if commit != run("git", "rev-parse", "origin/main"):
         raise ValueError("Push the verified source to origin/main before publishing")
-    tag = "v" + current
-    staging = ROOT / "build" / f"publish-{tag}"
-    staging.mkdir(parents=True, exist_ok=True)
-    sums = staging / "SHA256SUMS.txt"
-    sums.write_text(f"{digest(installer)}  {installer.name}\n", encoding="utf-8")
-    release = remote_release(tag)
-    if release is None:
-        run("gh", "release", "create", tag, "--repo", REPO, "--target", commit,
-            "--draft", "--prerelease", "--title", f"Axx {current} - Windows x64 test release",
-            "--notes-file", str(args.notes.resolve()))
+    with OperationLock(ROOT, "publish", revision=commit):
+        tag = "v" + current
+        staging = ROOT / "build" / f"publish-{tag}"
+        staging.mkdir(parents=True, exist_ok=True)
+        sums = staging / "SHA256SUMS.txt"
+        sums.write_text(f"{digest(installer)}  {installer.name}\n", encoding="utf-8")
         release = remote_release(tag)
-    if release is None:
-        raise RuntimeError("GitHub has not returned the new draft; retry after confirming it exists")
-    if release["draft"] and release["target_commitish"] != commit:
-        raise ValueError("Existing draft points to different source; inspect it before continuing")
-    if not release["draft"]:
-        resolved = json.loads(run("gh", "api", f"repos/{REPO}/commits/{tag}"))["sha"]
-        if resolved != commit:
-            raise ValueError("Existing release points to a different commit; use a new version")
-    for path in (installer, sums):
-        asset = next((a for a in release["assets"] if a["name"] == path.name), None)
-        if asset:
-            verify_asset(asset, path)
-        elif release["draft"]:
-            print(f"Uploading {path.name}", flush=True)
-            run("gh", "release", "upload", tag, str(path), "--repo", REPO)
-        else:
-            raise ValueError("Published release is missing an expected asset")
-    release = remote_release(tag)
-    for path in (installer, sums):
-        verify_asset(next(a for a in release["assets"] if a["name"] == path.name), path)
-    if release["draft"]:
-        run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--prerelease")
-    release = remote_release(tag)
-    if release["draft"]:
-        raise RuntimeError("GitHub still reports a draft; README was not changed")
-    write_json(ROOT / "release.json", {"version": current, "sha256": digest(installer),
-                                       "prerelease": True, "source_commit": commit})
-    (ROOT / "README.md").write_text(render_readme(ROOT, current), encoding="utf-8")
-    check(ROOT)
-    run("git", "add", "--", "README.md", "release.json")
-    run("git", "commit", "-m", f"docs: point Windows download to verified {tag} release")
-    run("git", "push", "origin", "main")
-    print(f"Published and README pushed: {release['html_url']}")
+        if release is None:
+            run("gh", "release", "create", tag, "--repo", REPO, "--target", commit,
+                "--draft", "--prerelease", "--title", f"Axx {current} - Windows x64 test release",
+                "--notes-file", str(args.notes.resolve()))
+            release = remote_release(tag)
+        if release is None:
+            raise RuntimeError("GitHub has not returned the new draft; retry after confirming it exists")
+        if release["draft"] and release["target_commitish"] != commit:
+            raise ValueError("Existing draft points to different source; inspect it before continuing")
+        if not release["draft"]:
+            resolved = json.loads(run("gh", "api", f"repos/{REPO}/commits/{tag}"))["sha"]
+            if resolved != commit:
+                raise ValueError("Existing release points to a different commit; use a new version")
+        for path in (installer, sums):
+            asset = next((a for a in release["assets"] if a["name"] == path.name), None)
+            if asset:
+                verify_asset(asset, path)
+            elif release["draft"]:
+                print(f"Uploading {path.name}", flush=True)
+                run("gh", "release", "upload", tag, str(path), "--repo", REPO)
+            else:
+                raise ValueError("Published release is missing an expected asset")
+        release = remote_release(tag)
+        for path in (installer, sums):
+            verify_asset(next(a for a in release["assets"] if a["name"] == path.name), path)
+        if release["draft"]:
+            run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--prerelease")
+        release = remote_release(tag)
+        if release["draft"]:
+            raise RuntimeError("GitHub still reports a draft; README was not changed")
+        write_json(ROOT / "release.json", {"version": current, "sha256": digest(installer),
+                                           "prerelease": True, "source_commit": commit})
+        (ROOT / "README.md").write_text(render_readme(ROOT, current), encoding="utf-8")
+        check(ROOT)
+        run("git", "add", "--", "README.md", "release.json")
+        run("git", "commit", "-m", f"docs: point Windows download to verified {tag} release")
+        run("git", "push", "origin", "main")
+        print(f"Published and README pushed: {release['html_url']}")
 
 
 def main():

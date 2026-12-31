@@ -1,0 +1,45 @@
+[
+  {
+    "file": "Axx-0.37.0-release.exe",
+    "bytes": 18217472,
+    "sha256": "83c3f29d4ecd774ad622f55863f5939e5df5842f97fee2c392328692a65d4212",
+    "source": "C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\src-tauri\\target\\release\\Axx.exe",
+    "role": "original release artifact, unsigned"
+  },
+  {
+    "file": "axx-backend-0.37.0.exe",
+    "bytes": 48008068,
+    "sha256": "b5d09979a2c05a32196b7bbdc2d3520ee5779f328fb33b080730b9466bac440d",
+    "source": "dist\\axx-backend\\axx-backend.exe",
+    "role": "original backend onedir entrypoint, unsigned"
+  },
+  {
+    "file": "axx-dictation-asr-0.37.0.exe",
+    "bytes": 3707392,
+    "sha256": "83db972cabe2cd65b80c3e4a799a5c3882afa96c4517a18079741765b930b37c",
+    "source": "workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+    "role": "original dictation worker, unsigned"
+  },
+  {
+    "file": "ai-memory-3.1.1.exe",
+    "bytes": 58050560,
+    "sha256": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11",
+    "source": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\src-tauri\\resources\\ai-memory.exe",
+    "role": "frozen ai-memory dependency (hash equals build receipt)"
+  },
+  {
+    "file": "Axx-0.37.0-installed-equivalent.exe",
+    "bytes": 18217472,
+    "sha256": "d213f79dd84c13c3b23dc3530d46c0b94c5f7f0ae19edb6a344b7bf1fca56551",
+    "source": "deterministic 3-byte Tauri NSIS marker patch (BUNDLE_TYPE_VAR_UNK -> BUNDLE_TYPE_VAR_NSS) of release Axx.exe, per scripts/verify-installed-files.py",
+    "role": "byte-identical to the installed/detected sample (hash from build/release-current/installed-files.json)",
+    "status": "BLOCKED_BY_DEFENDER_ON_ACCESS at 2026-12-18T16:30:56-04:00; detection EE9AE7EE-C52A-4187-9EA2-926519DB977F; file not restored or accessed further"
+  },
+  {
+    "file": "Axx_0.37.0_x64-setup.exe",
+    "bytes": 577648366,
+    "sha256": "93959b13cbb177b879ac6cf87fd8ec46b0f7e0e79ac95b3ce1721f6ec90d9af7",
+    "source": "C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\src-tauri\\target\\release\\bundle\\nsis\\Axx_0.37.0_x64-setup.exe",
+    "role": "original installer kept in build output (not duplicated into submission folder)"
+  }
+]

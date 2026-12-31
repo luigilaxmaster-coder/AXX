@@ -34,7 +34,7 @@ const { chromium } = runtime('playwright');
       try { await fn(); passed.push(name); } catch (e) { failed.push({ name, error: e.message }); }
     };
     await check('Saved sound permission resumes audio on the next real interaction', async () => {
-      await page.evaluate(() => Axx.flow.showQuick());
+      await page.evaluate(() => { Axx.companion.audio.profile = 'expressive'; Axx.flow.showQuick(); });
       await page.locator('#flow-all').click();
       await page.waitForFunction(() => Axx.companion.audio.ctx?.state === 'running');
       assert.ok(await page.evaluate(() => Axx.companion.audio.played.some(s => s.name === 'dock2')));
@@ -57,7 +57,7 @@ const { chromium } = runtime('playwright');
       await page.locator('#sound-volume').click();
       await page.waitForFunction(() => Axx.companion.audio.ctx.state === 'running');
       await page.locator('#sound-off-settings').click();
-      assert.equal(await page.evaluate(() => Axx.companion.audio.play('click', 'ui')), false);
+      assert.equal(await page.evaluate(() => Axx.companion.audio.play('confirm', 'ui')), false);
     });
     await check('A real Web Audio graph carries the preview signal; capture and mute block effects', async () => {
       await page.locator('#sound-enable-settings').click();
@@ -76,10 +76,10 @@ const { chromium } = runtime('playwright');
         }
         audio.master.disconnect(analyser);
         audio.setContext(false, true);
-        const duringCapture = audio.play('click', 'ui');
+        const duringCapture = audio.play('confirm', 'ui');
         audio.setContext(false, false);
         audio.muteAll(true);
-        const whileMuted = audio.play('dock1', 'ui');
+        const whileMuted = audio.play('confirm', 'ui');
         audio.muteAll(false);
         return { played, peak, duringCapture, whileMuted };
       });
@@ -88,6 +88,21 @@ const { chromium } = runtime('playwright');
       assert.equal(result.duringCapture, false);
       assert.equal(result.whileMuted, false);
       console.log('Measured Web Audio peak:', result.peak);
+    });
+    await check('Resonance palette preset persists and plays stereo cues; Notch taps respect the master mute', async () => {
+      await page.evaluate(() => Axx.flow.select('sound'));
+      await page.locator('#sound-enable-settings').click();
+      await page.selectOption('#sound-palette', 'soft');
+      const result = await page.evaluate(async () => {
+        const audio = Axx.companion.audio;
+        const played = await audio.preview('dive-in', 'state');
+        const channels = audio.buffer('dive-in').numberOfChannels;
+        audio.muteAll(true);
+        const muted = Axx.resonance.cue('confirm', { surface: 'notch' });
+        audio.muteAll(false);
+        return { pref: Axx.companion.data.prefs.soundPalette, palette: audio.palette, played, channels, muted, previews: document.querySelectorAll('#sound-previews [data-sound="live-start"]').length };
+      });
+      assert.deepEqual(result, { pref: 'soft', palette: 'soft', played: true, channels: 2, muted: false, previews: 1 });
     });
     await check('Every synthesized cue produces non-clipped PCM with clean start/end and bounded DC', async () => {
       const stats = await page.evaluate(() => Object.keys(Axx.SIGNALS).map(name => {

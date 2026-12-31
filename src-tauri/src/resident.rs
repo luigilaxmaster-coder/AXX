@@ -775,11 +775,7 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
             "resident-quit" => {
-                app.state::<HostState>()
-                    .quitting
-                    .store(true, Ordering::Relaxed);
-                persist(app);
-                app.exit(0);
+                crate::request_application_exit(app);
             }
             _ => {}
         })

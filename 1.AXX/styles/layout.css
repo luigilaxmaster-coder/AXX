@@ -88,4 +88,8 @@
 
   /* Keyboard scrolling stays inside the focused pane. */
   [data-axx-scroll]:focus-visible { outline: none; box-shadow: var(--axx-depth-focus); }
+
+  /* Destructive chat actions follow the active AXX danger role (AA in both themes). */
+  #view-chat[data-layout=messages] :is(#cw-delete,#cw-group-delete) { color: #9f3d37; }
+  body.native.axx-resident[data-ui-theme] #view-chat[data-layout=messages] :is(#cw-delete,#cw-group-delete) { color: var(--danger); }
 }

@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 
-from .commands import ADAPTERS, ApprovalRequired, normalized, parse_command_json
+from .commands import ADAPTERS, ALWAYS_CONFIRM, ApprovalRequired, normalized, parse_command_json
 from .actions.plan_contract import validate_bindings, resolve_inputs
 from .memory.procedural_memory import APPLICATION_BOUND_TOOLS, get_action_env_fingerprint
 from .memory.skill_memory import SkillMemory, NeedsInput, PARAMETER, bind, bounded_object, project_key, validate_schema, read_context_state, read_skill_state
@@ -81,6 +81,7 @@ class MemoryCancellation(threading.Event):
 ALLOWED = {key: value for key, value in ADAPTERS.items()
            if not key.startswith(('axx.shell.','axx.computer.')) and key != 'axx.process.run'
            and not key.startswith('axx.desktop.pointer.')
+           and key not in ALWAYS_CONFIRM  # a plan runs every step with one approval
            and key not in ('axx.desktop.window.close', 'axx.desktop.window.invoke', 'axx.desktop.window.set_value')}
 CONTEXT_REPEATS = {'hazlo otra vez', 'repite lo anterior', 'otra vez', 'repeat that', 'haz lo mismo', 'repite eso', 'usa la estructura de la ultima vez'}
 
@@ -1189,6 +1190,65 @@ class ActionLearning:
                     memory_scope=memory_scope, memory_context_id=memory_context_id)
             return self.skills.get(action_id)
 
+    def rollback_verified_version(self, action_id, target_version, *, expected_current_version,
+                                   approved=False, memory_scope=None, memory_context_id=None):
+        """Restore a prior verified skill as a new immutable version after explicit approval.
+
+        Candidate edits never inherit old receipts. This operation requires a
+        compare-and-swap against the current version, then copies the selected
+        historical payload and reattaches only its original journal-backed
+        evidence. It changes no command permissions and dispatches no action.
+        """
+        if approved is not True:
+            raise ApprovalRequired('Revisa y aprueba la reversión de la habilidad.')
+        if (type(target_version) is not int or target_version < 1
+                or type(expected_current_version) is not int or expected_current_version < 1):
+            raise ValueError('Selecciona versiones enteras y explícitas para la reversión.')
+        with self.lock:
+            task_memory.assert_context(self.db, memory_scope, memory_context_id)
+            current = self.skills.get(action_id, project_id=None,
+                                      task_id=(memory_scope or {}).get('task_id') if isinstance(memory_scope, dict) else None)
+            if current['version'] != expected_current_version:
+                raise ValueError('La versión actual cambió; revisa la reversión de nuevo.')
+            if target_version >= current['version']:
+                raise ValueError('La reversión debe señalar una versión anterior exacta.')
+            target = self.skills.get(action_id, target_version, project_id=current.get('project_id', ''),
+                                     task_id=(memory_scope or {}).get('task_id') if isinstance(memory_scope, dict) else None)
+            if (target.get('effect_verified') is not True or target.get('status') != 'verified'
+                    or not target.get('environment_matches') or target.get('quarantined')
+                    or target.get('requires_review') or target.get('selection_policy', {}).get('retired')):
+                raise ValueError('La versión anterior no conserva evidencia vigente para una reversión segura.')
+            row = self.db.execute('SELECT payload FROM skill_versions WHERE id=? AND version=?',
+                                  (action_id, target_version)).fetchone()
+            if not row:
+                raise ValueError('La versión seleccionada ya no existe.')
+            restored = json.loads(row[0])
+            restored['version'] = current['version'] + 1
+            restored['created_at'] = time.time()
+            provenance = restored.get('provenance') if isinstance(restored.get('provenance'), dict) else {}
+            restored['provenance'] = provenance | {
+                'rollback': {'from_version': current['version'], 'restored_version': target_version}
+            }
+            self.skills.insert(restored)
+            try:
+                self.skills._inherit_evidence(action_id, restored['version'], target_version,
+                                              memory_scope=memory_scope, memory_context_id=memory_context_id)
+            except Exception:
+                # Keep the immutable history consistent if evidence cannot be
+                # rebound to the current scope; the new row is not selectable.
+                with self.db:
+                    self.db.execute('DELETE FROM skill_evidence WHERE id=? AND version=?',
+                                    (action_id, restored['version']))
+                    self.db.execute('DELETE FROM skill_versions WHERE id=? AND version=?',
+                                    (action_id, restored['version']))
+                    prior = self.db.execute('SELECT payload FROM skill_versions WHERE id=? ORDER BY version DESC LIMIT 1',
+                                            (action_id,)).fetchone()
+                    if prior:
+                        self.skills._index(json.loads(prior[0]))
+                raise
+            return self.skills.get(action_id, restored['version'], project_id=current.get('project_id', ''),
+                                   task_id=(memory_scope or {}).get('task_id') if isinstance(memory_scope, dict) else None)
+
     def _validate_steps(self, steps, allow_shell=False):
         if not isinstance(steps, list) or not 1 <= len(steps) <= 8:
             raise ValueError('El plan debe contener de uno a ocho pasos concretos.')
@@ -1343,11 +1403,23 @@ class ActionLearning:
         messages[1]['content'] = compact(payload)
         remaining = 24576 - len(json.dumps(messages, ensure_ascii=False).encode())
         required = {'axx.artifact.write','axx.file.sha256','axx.shell.cmd','axx.process.run'}
+        # Keep the exact capability built for this goal ahead of unrelated
+        # catalog entries. Activation changes neither admission nor permissions.
+        bound_command = None
+        ref = (plan or {}).get('capability_build') or {}
+        if self.workshop and ref.get('status') == 'available' and ref.get('id'):
+            built = self.workshop.get(ref['id'])
+            if (built and built.get('state') == 'active'
+                    and built.get('revision') == ref.get('revision')
+                    and built.get('active_revision') == ref.get('revision')
+                    and built.get('digest') == ref.get('digest')):
+                bound_command = built.get('generated_command_id') or built.get('command_id')
         query = normalized(text)
         def relevance(item):
             key = item['command_id']
             words = set(normalized(key.replace('.', ' ') + ' ' + item['description']).split())
-            return (key in required, key in query, len(words & terms), key.startswith('axx.mcp.'))
+            return (key == bound_command or key in required, key == bound_command,
+                    key in query, len(words & terms), key.startswith('axx.mcp.'))
         for item in sorted(capabilities, key=relevance, reverse=True):
             cost = len(json.dumps(compact(item), ensure_ascii=False).encode()) + 1
             if cost <= remaining or item['command_id'] in required:
@@ -1444,6 +1516,7 @@ class ActionLearning:
         if matches:
             skill = matches[0]
             if skill['project_id'] not in ('', project_id): raise NeedsInput('La acción pertenece a otro proyecto')
+            # A candidate is never offered by itself (_candidates); asked for by name it waits for the owner's approval like every plan, and only that run's receipts verify it.
             if not skill['environment_matches']: raise ValueError('La acción requiere un adaptador o entorno que no está disponible')
             if skill.get('quarantined') or skill.get('context_matches') is False:
                 raise NeedsInput('La habilidad requiere revisión o revalidación de su contexto antes de reutilizarla.')
@@ -2385,7 +2458,8 @@ class ActionLearning:
             return self._save(plan)
     def _candidates(self, text, project_id, task_id=None):
         # FTS only proposes candidates; _select still requires an exact, authorized skill.
-        rows = [row for row in self.skills.search(text, project_id, task_id=task_id) if row['environment_matches']]
+        rows = [row for row in self.skills.search(text, project_id, task_id=task_id)
+                if row['environment_matches'] and row.get('effect_verified') is True and row.get('status') == 'verified']
         folder = self._planning_context(project_id, task_id).get('current_folder')
         rows.sort(key=lambda row: not selection_policy.preferred(row.get('selection_policy', {}), project_id, folder))
         return [{key: row[key] for key in ('id', 'version', 'title', 'objective', 'examples', 'schema')}

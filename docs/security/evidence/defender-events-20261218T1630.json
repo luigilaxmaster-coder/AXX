@@ -1,0 +1,5 @@
+﻿{
+    "TimeCreated":  "\/Date(1797625857753)\/",
+    "Id":  1116,
+    "Message":  "Microsoft Defender Antivirus detectó malware u otro software potencialmente no deseado.\r\n Para más información, consulta lo siguiente:\r\nhttps://go.microsoft.com/fwlink/?linkid=37020\u0026name=Trojan:Win32/Bearfoos.A!ml\u0026threatid=2147731250\u0026enterprise=0\r\n \tNombre: Trojan:Win32/Bearfoos.A!ml\r\n \tId.: 2147731250\r\n \tGravedad: Grave\r\n \tCategoría: Trojan\r\n \tRuta de acceso: file:_C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\build\\security-20261218\\samples\\Axx-0.37.0-installed-equivalent.exe\r\n \tOrigen de detección: Computer locale\r\n \tTipo de detección: Percorso rapido\r\n \tOrigen de detección: Protezione in tempo reale\r\n \tUsuario: LAPTOP-9CJBQB83\\luigi\r\n \tNombre de proceso: C:\\Users\\luigi\\AppData\\Local\\Programs\\Python\\Python312\\python.exe\r\n \tVersión de inteligencia de seguridad: AV: 1.467.57.0, AS: 1.467.57.0, NIS: 1.467.57.0\r\n \tVersión de motor: AM: 1.1.26110.10, NIS: 1.1.26110.10"
+}

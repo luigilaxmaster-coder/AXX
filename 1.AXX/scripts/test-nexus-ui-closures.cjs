@@ -9,8 +9,8 @@ const { chromium } = require('playwright');
   const html = fs.readFileSync(path.join(root, 'Axx.html'), 'utf8');
   const staticHelper = require('./test-static-assets.cjs');
   const server = http.createServer((req, res) => {
-    if (req.url.startsWith('/scripts/')) {
-      const file = staticHelper.scriptPath(req.url);
+    if (/^\/(scripts|styles)\//.test(req.url)) {
+      const file = staticHelper.rendererPath(req.url);
       if (fs.existsSync(file)) {
         res.writeHead(200, { 'Content-Type': req.url.includes('.css') ? 'text/css' : 'application/javascript' });
         return res.end(fs.readFileSync(file));
