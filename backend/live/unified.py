@@ -30,9 +30,12 @@ FAST_TASK_RE = re.compile(
     r'corrige|corregir|extrae|extraer|ordena|ordenar|convierte|convertir)\b', re.I)
 
 VISION_RE = re.compile(
-    r'\b(?:pantalla|seleccionado|selecci[oó]n|ventana\s+actual|mira(?:r)?\s+(?:la\s+)?(?:pantalla|imagen|foto)|'
+    r'\b(?:pantalla|seleccionado|selecci[oó]n|ventana\s+actual|mira(?:r)?\s+(?:eso|esto|aqu[ií]|ah[ií]|(?:la\s+)?(?:pantalla|imagen|foto|ventana))|'
+    r'chequea\s+(?:eso|esto|la\s+pantalla)|qu[eé]\s+(?:t[uú]\s+)?(?:crees|opinas|piensas)\s+de\s+(?:eso|esto)|'
+    r'qu[eé]\s+ves(?:\s+(?:ah[ií]|aqu[ií]|en\s+pantalla))?|'
     r'observa(?:r)?\s+(?:la\s+)?(?:pantalla|ventana|imagen)|describe\s+(?:la\s+)?(?:pantalla|imagen)|'
-    r'qu[eé]\s+(?:hay|tengo)\s+(?:en\s+pantalla|seleccionado))\b', re.I)
+    r'qu[eé]\s+(?:hay|tengo)\s+(?:en\s+pantalla|seleccionado)|'
+    r'abre\s+eso\s+y\s+ponlo\s+del\s+otro\s+lado)\b', re.I)
 
 TASK_ROUTES = {
     'classification': 'R1', 'classify': 'R1', 'chat': 'R1', 'fast': 'R1',

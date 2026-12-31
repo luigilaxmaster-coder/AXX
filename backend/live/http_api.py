@@ -153,6 +153,12 @@ def get(handler: Any, path: str) -> bool:
         _query(handler, set())
         handler._send_json(200, live.snapshot_metrics())
         return True
+    if path == '/axx-api/live/traces':
+        query = _query(handler, {'live_session_id', 'limit'})
+        sid = query.get('live_session_id')
+        limit = int(query.get('limit') or 40)
+        handler._send_json(200, live.trace_report(sid, limit=limit))
+        return True
     if path == '/axx-api/live/budget':
         query = _query(handler, {'live_session_id'})
         handler._send_json(200, live.budget(query.get('live_session_id')))
@@ -273,6 +279,20 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
             raise ValueError('Indica live_session_id y text.')
         result = live.handle_text(body['live_session_id'], body.get('text'), source=str(body.get('source') or 'text'))
         handler._send_json(200, result)
+        return True
+    if path == '/axx-api/live/traces/mark':
+        allowed = {'live_session_id', 'stage', 'turn_id', 'execution_id', 'bridge_phrase', 'meta'}
+        if set(body) - allowed or not isinstance(body.get('live_session_id'), str) or not isinstance(body.get('stage'), str):
+            raise ValueError('Indica live_session_id y stage.')
+        result = live.mark_trace(
+            body['live_session_id'],
+            body['stage'],
+            turn_id=body.get('turn_id') if isinstance(body.get('turn_id'), str) else None,
+            execution_id=body.get('execution_id') if isinstance(body.get('execution_id'), str) else None,
+            bridge_phrase=bool(body.get('bridge_phrase')),
+            meta=body.get('meta') if isinstance(body.get('meta'), dict) else None,
+        )
+        handler._send_json(200, {'ok': True, 'mark': result})
         return True
     if path == '/axx-api/live/ticket':
         if set(body) != {'live_session_id'} or not isinstance(body.get('live_session_id'), str):

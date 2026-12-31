@@ -1908,13 +1908,17 @@ class LiveHttpWsTests(unittest.TestCase):
                 code, started = self._request('POST', '/axx-api/live/session/start', {'conversation_id': 'conv-rest'})
                 self.assertEqual(code, 200)
                 sid = started['session']['live_session_id']
-                # Text enters the same session; unsupported text becomes followup, never action.
-                code, text = self._request('POST', '/axx-api/live/session/text', {'live_session_id': sid, 'text': '¿Qué hora es?', 'source': 'text'})
+                # Local deterministic query answers without cloud followup; open-ended question becomes followup.
+                code, local_q = self._request('POST', '/axx-api/live/session/text', {'live_session_id': sid, 'text': '¿Qué hora es?', 'source': 'text'})
+                self.assertEqual(code, 200)
+                self.assertTrue(local_q['ok'])
+                code, text = self._request('POST', '/axx-api/live/session/text', {'live_session_id': sid, 'text': '¿Cuál es la capital de Japón?', 'source': 'text'})
                 self.assertEqual(code, 200)
                 self.assertTrue(text['ok'])
                 code, status = self._request('GET', f'/axx-api/live/status?live_session_id={sid}')
                 self.assertEqual(code, 200)
-                self.assertTrue(any(f['text'] == '¿Qué hora es?' for f in status['session']['followups']))
+                self.assertFalse(any(f['text'] == '¿Qué hora es?' for f in status['session']['followups']))
+                self.assertTrue(any(f['text'] == '¿Cuál es la capital de Japón?' for f in status['session']['followups']))
                 code, attention = self._request('POST', '/axx-api/live/presence/attention', {'live_session_id': sid, 'mode': 'listening', 'human_speaking': False})
                 self.assertEqual(code, 200)
                 code, cycle = self._request('POST', '/axx-api/live/presence/cycle', {'live_session_id': sid})

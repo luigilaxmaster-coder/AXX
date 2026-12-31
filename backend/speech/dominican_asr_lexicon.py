@@ -14,17 +14,23 @@ from typing import Any
 from . import dictation_models
 
 DOMINICAN_VOICE_CONTEXT = (
-    'Axx, Axxmorcito, DIVE, Piper, MOSS, Spotify, Google Chrome, Antigravity, Obsidian, '
-    'Blender, FreeCAD, GitHub, Figma, Notion, Excel, Calculadora, YouTube, WhatsApp, ChatGPT, '
-    'Visual Studio Code. '
-    'Español dominicano natural: qué lo qué, klk, un chin, pa\', tá bien, espérate, ábreme Spotify, '
-    'ciérrame Chrome, cámbiame de pestaña, baja un chin, sube un chin, para un segundo, '
-    'revisa mis notas en Obsidian, abre Antigravity, Okay, vamos a ponernos serios.'
+    'Axx, Axxmorcito, DIVE, SkyDive, Spaces, FORGE, SCOUT, SENTINEL, ATLAS, Piper, MOSS, Spotify, '
+    'Google Chrome, Antigravity, Obsidian, Blender, FreeCAD, GitHub, Figma, Notion, Excel, '
+    'Calculadora, YouTube, WhatsApp, ChatGPT, Visual Studio Code, OpenCode. '
+    'Español dominicano natural: qué lo qué, klk, un chin, bájale un chin, súbele un chin, '
+    'qué tú crees de esto, mira eso, hazlo de nuevo, no el otro, dale eso a FORGE, '
+    'espera déjame explicarte, sigue con lo que estabas haciendo, pa\', tá bien, espérate, '
+    'ábreme Spotify, ciérrame Chrome, cámbiame de pestaña, baja un chin, sube un chin, '
+    'para un segundo, revisa mis notas en Obsidian, abre Antigravity, Okay, vamos a ponernos serios.'
 )
 
 # Ambiguity-safe corrections ordered from specific multi-word phrases to single tokens.
 DOMINICAN_CORRECTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
+    (re.compile(r'\b(?:forch|forje|forsch)\b', re.IGNORECASE), 'FORGE'),
+    (re.compile(r'\b(?:escaut|escautt|scaut)\b', re.IGNORECASE), 'SCOUT'),
+    (re.compile(r'\b(?:b[aá]jale|b[aá]hale|s[uú]bele)\s+(?:on|un)\s+(?:tin|chin)\b', re.IGNORECASE),
+     lambda m: ('bájale' if m.group(0).lower().startswith('b') else 'súbele') + ' un chin'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex|aks|ax)\b(?=\s*[,.:!?]|\s+(?:abre|ábreme|cierra|ciérrame|busca|revisa|para|baja|sube|dime|ayúdame|estás|por))', re.IGNORECASE), 'Axx'),
     (re.compile(r'\babre\s+mest\b[,]?', re.IGNORECASE), 'ábreme'),
     (re.compile(r'\b(?:abre\s*me|abreme)\b', re.IGNORECASE), 'ábreme'),

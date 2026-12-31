@@ -1244,12 +1244,26 @@
     }
   }
 
+  function markTrace(stage, extra = {}) {
+    const sid = extra.liveSessionId || S.sessionId;
+    if (!sid || !stage) return;
+    const payload = { live_session_id: sid, stage };
+    if (extra.turnId) payload.turn_id = extra.turnId;
+    if (extra.bridgePhrase) payload.bridge_phrase = true;
+    if (extra.meta && typeof extra.meta === 'object') payload.meta = extra.meta;
+    try { void request('POST', '/axx-api/live/traces/mark', payload).catch(() => {}); } catch {}
+  }
+
   function onReaderChange(reader) {
     if (!S.tts.active || S.reader !== reader) return;
     if (['speaking', 'starting'].includes(reader.state) && !S.tts.firstAudioSent && reader.state === 'speaking') {
       S.tts.firstAudioSent = true;
+      const firstMs = roundMs(now() - S.tts.startedAt);
+      const isBridge = ['progress', 'ack', 'bridge'].includes(S.tts.kind);
+      markTrace('tts.first_audio', { bridgePhrase: isBridge, meta: { first_audio_ms: firstMs } });
+      markTrace('playback.started', { bridgePhrase: isBridge, meta: { first_audio_ms: firstMs } });
       sendControl('tts.started', {
-        first_audio_ms: roundMs(now() - S.tts.startedAt),
+        first_audio_ms: firstMs,
         engine: reader.current?.engine || 'existing_reader',
         streaming: reader.current?.streaming === true,
         tts_generation: S.tts.serverGeneration
@@ -1266,6 +1280,7 @@
     S.tts.phrases = [];
     S.tts.ducking = false;
     restoreLocalChains();
+    markTrace('playback.completed');
     sendControl('tts.done', { tts_generation: generation });
     setState(S.active ? 'listening' : 'idle', S.active ? 'Te escucho.' : '');
   }
@@ -1368,6 +1383,7 @@
     activeVoiceChains.clear();
     S.local.voiceRun = 0;
     if (notifyBackend && wasActive) {
+      markTrace('playback.cancelled', { meta: { latency_ms: roundMs(latency), reason } });
       sendControl('barge_in.stopped', {
         latency_ms: roundMs(latency), local_stop_apply_ms: roundMs(elapsed),
         tts_generation: generation, reason
@@ -1872,13 +1888,13 @@
     try {
       // A newer spoken turn replaces one still waiting; send() drops a question while the old one is still closing.
       S.lastFollowup = key;
-      // shortcut: LIVE's own short confirmation is not cut; the question waits for it.
-      for (let i = 0; i < 50 && S.tts.active && S.tts.audible; i++) await new Promise(resolve => setTimeout(resolve, 100));
+      // shortcut: LIVE's own short confirmation is not cut; poll responsively (25 ms) so followups start immediately.
+      for (let i = 0; i < 120 && S.tts.active && S.tts.audible; i++) await new Promise(resolve => setTimeout(resolve, 25));
       // An Act at work in this chat keeps going: it steps aside, he gets his answer, and it takes its place back. «para» does stop it.
       const actWorks = () => Axx.companion.pendingKind === 'act' && !S.actAside;
       if (Axx.companion.pending && !actWorks()) { try { Axx.companion.cancelRequest(); } catch {} }
       const busy = () => Axx.companion.pending && !actWorks() || Axx.companion.connecting || Axx.companion.externalBusy;
-      for (let i = 0; i < 80 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 100));
+      for (let i = 0; i < 200 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 25));
       if (S.lastFollowup !== key) {
         // The newer question may lean on this one («¿y su capital?»): the model has to see it.
         if (S.active) Axx.companion.message?.('user', text, 'model');
@@ -1888,7 +1904,14 @@
       if (busy()) { sayUnanswered('Todavía estoy terminando lo anterior. Repítemelo en un momento.'); return; }
       Axx.companion._forceVoiceReplyOnce = key;
       if (Axx.companion.pending) { S.actAside = Axx.companion.pending; Axx.companion.pending = null; }
-      await Axx.companion.send(text, { source: 'voice', ...(event.local ? { local: event.local } : {}), ...(manualConnect ? {} : { liveRoute: event.routing }) });
+      await Axx.companion.send(text, {
+        source: 'voice',
+        liveSessionId: event.live_session_id || S.sessionId,
+        turnId: event.turn_id || null,
+        liveContext: event.live_context || null,
+        ...(event.local ? { local: event.local } : {}),
+        ...(manualConnect ? {} : { liveRoute: event.routing })
+      });
     } catch (error) {
       sayUnanswered(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {

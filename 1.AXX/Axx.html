@@ -7900,6 +7900,15 @@ var Axx;
                 context.push({ role: m.role, content: !m.text || m.status !== 'complete' && /^(Solicitud interrumpida|No se pudo obtener una respuesta)\./.test(m.text) ? '(Esto quedó sin contestar.)' : m.text + (m.heard ? '\n(Me interrumpió: en voz alta solo oyó hasta «…' + m.heard + '».)' : '') });
             // Its own note: the native prompt contract replaces the first system message and keeps the others.
             context.push({ role: 'system', content: 'Ahora es ' + new Date().toLocaleString('es-DO', { dateStyle: 'full', timeStyle: 'short' }) + ' en este equipo.' });
+            if (options?.liveContext && typeof options.liveContext === 'object') {
+                const lc = options.liveContext;
+                const bits = [];
+                if (lc.active_window?.title) bits.push('ventana activa: ' + String(lc.active_window.title).slice(0, 140));
+                if (Array.isArray(lc.active_missions) && lc.active_missions.length) {
+                    bits.push('misiones activas: ' + lc.active_missions.map(m => `${m.act || 'Act'}(${m.state}): ${m.title || m.mission_id}`).join('; '));
+                }
+                if (bits.length) context.push({ role: 'system', content: '[Contexto en vivo real: ' + bits.join(' | ') + '. Usa esto solo como referencia factual.]' });
+            }
             if (liveRoute) context.push({ role: 'system', content: Axx.voiceConversation.nothingDone });
             this.sayStatus('Esperando al modelo · puedes detener la solicitud.');
             const row = node('chat-log').querySelector('[data-message-id="' + response.id + '"]');
@@ -7992,8 +8001,20 @@ var Axx;
                 if (liveRoute) Object.assign(chatPrefs, { provider: 'bridge', selection_mode: 'manual', allow_fallback: false, max_tokens: 1200 });
                 if (memoryToken && (this.chatToolsEnabled() || Axx.simplicity?.allowsTools?.(Axx.chatWorkspace?.active?.id))) chatPrefs.axx_tools = true;
                 Axx.sentinel?.prepare(chatPrefs, Axx.chatWorkspace?.active?.id);
+                let firstTokenMarked = false;
+                const markLiveStage = (stage, meta) => {
+                    if (!options?.liveSessionId || !Axx.nativeRequest) return;
+                    try {
+                        void Axx.nativeRequest('POST', '/axx-api/live/traces/mark', {
+                            live_session_id: options.liveSessionId,
+                            stage,
+                            ...(options.turnId ? { turn_id: options.turnId } : {}),
+                            ...(meta ? { meta } : {})
+                        }).catch(() => {});
+                    } catch {}
+                };
                 const result = await this.brain.chat(chatPrefs, context, ctrl.signal, text => { if (this.pending !== ctrl)
-                    return; if (text) clearTimeout(leadTimer); response.text = text; if (this.streamElement)
+                    return; if (text) { clearTimeout(leadTimer); if (!firstTokenMarked && text.trim().length > 0) { firstTokenMarked = true; markLiveStage('model.first_token', { model: effectiveModel }); markLiveStage('model.first_useful_content', { model: effectiveModel }); } } response.text = text; if (this.streamElement)
                     this.streamElement.textContent = response.text; receiveSpeech(text); this.sayStatus('Recibiendo respuesta de ' + effectiveModel + '…'); this.scrollChat(); });
                 if (ctrl.signal.aborted)
                     throw new DOMException('Solicitud cancelada', 'AbortError');

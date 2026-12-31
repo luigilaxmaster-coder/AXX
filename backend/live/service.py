@@ -22,6 +22,7 @@ from backend.simplicity import _trusted_authorization_target, verified_command_r
 
 import base64
 import copy
+from datetime import datetime
 import hashlib
 import io
 import json
@@ -44,6 +45,7 @@ from . import native_live as native_proto
 from . import unified as unified_policy
 from . import one_touch
 from . import task as tasks
+from .turn_trace import TurnTracer
 from .credentials import make_lazy_resolver, resolve_vault_secret, vault_entry_status
 from backend.inference import systemone as systemone_adapter
 
@@ -82,7 +84,7 @@ def default_profile() -> dict[str, Any]:
             'R1': {'name': 'Rápida', 'candidate': 'deepseek-v4.1-flash:1214', 'model': '', 'inference': True},
             'R2': {'name': 'Razonamiento', 'candidate': 'mimo-v2.6-pro', 'model': '', 'inference': True},
             'R3': {'name': 'Visión y herramientas',
-                   'candidates': ['gemma4:31b', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'kimi-k2.7-code'],
+                   'candidates': ['gemma4:31b', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro'],
                    'model': '', 'inference': True},
         },
         'features': {'auto_window': True, 'live_context': True, 'computer_use': True,
@@ -99,12 +101,12 @@ def default_profile() -> dict[str, Any]:
         'audio': {'streaming': True, 'transport': 'websocket_binary', 'sample_rate': proto.SAMPLE_RATE,
                   'frame_ms': proto.FRAME_MS, 'pre_roll_ms': proto.PRE_ROLL_MS,
                   'ring_ms': proto.RING_MS, 'channels': 1, 'format': 'pcm_s16le',
-                  'vad': {'speculative_ms': 140, 'endpoint_ms': 300, 'extended_endpoint_ms': 600},
+                  'vad': {'speculative_ms': 140, 'endpoint_ms': 350, 'extended_endpoint_ms': 600},
                   'full_duplex': True, 'aec_required_for_voice_barge_in': True,
                   'barge_in_attenuation_target_ms': 50, 'barge_in_stop_target_ms': 150},
         'tts': {'streaming': True, 'semantic_phrases': True, 'reuse_existing_voices': True,
                 'speak_only_verified_success': True, 'silent_mode': False,
-                'voice': 'moss', 'fallback_voice': 'piper', 'speed': 1.0, 'volume': 0.8},
+                'voice': 'piper', 'fallback_voice': 'auto', 'speed': 1.0, 'volume': 0.8},
         'perception': {'rest_fps': PERCEPTION_FPS['rest'], 'interaction_fps': PERCEPTION_FPS['interaction'],
                        'action_fps': PERCEPTION_FPS['action'], 'dedupe': True,
                        'backpressure': True, 'adaptive_resolution': True,
@@ -539,6 +541,7 @@ class LiveService:
         self._sessions: dict[str, LiveSession] = {}
         self._tickets: dict[str, dict[str, Any]] = {}
         self._metrics = proto.LatencyRecorder()
+        self.turn_tracer = TurnTracer(clock=self.clock)
         self._last_asr_activity = self.clock()
         self._last_asr_keepalive = 0.0
         self._asr_released = False
@@ -853,8 +856,8 @@ class LiveService:
                 'R2': {'name': 'Razonamiento', 'inference': True, 'candidate': 'mimo-v2.6-pro',
                        **pick((selected_models['R2'], 'mimo-v2.6-pro', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash'))},
                 'R3': {'name': 'Visión y herramientas', 'inference': True,
-                       'candidates': ['gemma4:31b', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'kimi-k2.7-code'],
-                       **pick((selected_models['R3'], 'gemma4:31b', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'deepseek-v4.1-flash:1214', 'kimi-k2.7-code'))},
+                       'candidates': ['gemma4:31b', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro'],
+                       **pick((selected_models['R3'], 'gemma4:31b', 'deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro'))},
             },
             'manual_selection_preserved': True, 'ax_connect_reserve_percent': 30,
             'auto_purchase_credits': False,
@@ -2469,8 +2472,16 @@ class LiveService:
                        client: dict[str, Any] | None = None, level: str | None = None) -> dict[str, Any]:
         if not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 160 or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}', conversation_id):
             raise ValueError('conversation_id inválido.')
+        t0 = self.clock()
         profile = self._effective_profile()
-        self._live_cloud_access(profile)  # warm the private check outside the control lock
+        # Keep One-Touch LIVE activation non-blocking: warm cloud preflight, ASR and TTS in background daemon threads.
+        if not self._closed:
+            threading.Thread(target=self._live_cloud_access, args=(profile,),
+                             name='axx-live-cloud-warm', daemon=True).start()
+            if self.transcription is not None:
+                threading.Thread(target=self._warm_asr, name='axx-live-asr-warm', daemon=True).start()
+            threading.Thread(target=self._warm_tts, args=(profile,),
+                             name='axx-live-tts-warm', daemon=True).start()
         with self._lock:
             if resume_session_id:
                 existing = self._sessions.get(resume_session_id)
@@ -2478,10 +2489,12 @@ class LiveService:
                     raise ValueError('La sesión Live pertenece a otra conversación.')
                 if existing and not existing.closed:
                     ticket = self.issue_ticket(existing.live_session_id)
+                    self.turn_tracer.mark_session_ready(existing.live_session_id, activation_ms=(self.clock() - t0) * 1000.0, cold=False)
                     return {'session': existing.snapshot(), 'profile': profile, 'resumed': True, **ticket}
                 restored = self._restore_session_locked(resume_session_id, conversation_id, profile)
                 if restored is not None:
                     ticket = self.issue_ticket(restored.live_session_id)
+                    self.turn_tracer.mark_session_ready(restored.live_session_id, activation_ms=(self.clock() - t0) * 1000.0, cold=False)
                     return {'session': restored.snapshot(), 'profile': profile, 'resumed': True, **ticket}
             now_mono, now_wall = self.clock(), self.wall_clock()
             live_id = 'live-' + uuid.uuid4().hex[:16]
@@ -2500,9 +2513,13 @@ class LiveService:
                 session.duplex_degraded = True
             self._sessions[live_id] = session
             self._persist_session(session)
+            activation_ms = max(0.0, (self.clock() - t0) * 1000.0)
+            self.metric('session_activation_ms', activation_ms)
+            self.turn_tracer.mark_session_ready(live_id, activation_ms=activation_ms, cold=True)
             self._emit(session, 'session.started', {
                 'conversation_id': conversation_id, 'mission_id': session.mission_id,
                 'presence_session_id': session.presence_session_id,
+                'activation_ms': round(activation_ms, 2),
                 'profile': {'id': profile['id'], 'name': profile['name'],
                             'assistant_active': profile['assistant_active'],
                             'audio': profile['audio'], 'routing': profile['routing']},
@@ -2788,7 +2805,23 @@ class LiveService:
                                            'FAIL' if item.get('sufficient_samples') else 'UNKNOWN_INSUFFICIENT_SAMPLES')}
         return {'schema_version': 1, 'clock': 'monotonic', 'latency': summary,
                 'targets': comparison,
+                'turn_traces': self.turn_tracer.summary(),
                 'note': 'UNKNOWN_INSUFFICIENT_SAMPLES is never reported as PASS.'}
+
+    def trace_report(self, live_session_id: str | None = None, *, limit: int = 40) -> dict[str, Any]:
+        return {
+            'schema_version': 1,
+            'session_id': live_session_id,
+            'summary': self.turn_tracer.summary(session_id=live_session_id),
+            'turns': self.turn_tracer.export_turns(session_id=live_session_id, limit=limit),
+        }
+
+    def mark_trace(self, live_session_id: str, stage: str, *, turn_id: str | None = None,
+                   execution_id: str | None = None, bridge_phrase: bool = False,
+                   meta: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        return self.turn_tracer.mark(
+            live_session_id, stage, turn_id=turn_id, execution_id=execution_id,
+            bridge_phrase=bridge_phrase, meta=meta)
 
     # ------------------------------------------------------------------
     # Socket controls
@@ -3030,6 +3063,40 @@ class LiveService:
         except Exception:
             return False
 
+    def _warm_tts(self, profile: dict[str, Any] | None = None) -> bool:
+        """Pre-warm the configured local TTS engine (Piper or MOSS) without blocking activation."""
+        if self._closed:
+            return False
+        prof = profile if isinstance(profile, dict) else self._effective_profile()
+        tts_cfg = prof.get('tts') if isinstance(prof.get('tts'), dict) else {}
+        if tts_cfg.get('silent_mode') is True:
+            return False
+        voice_pref = str(tts_cfg.get('voice') or 'piper').lower()
+        speech = None
+        if self.speech_getter is not None:
+            try:
+                speech = self.speech_getter()
+            except Exception:
+                speech = None
+        if voice_pref in ('piper', 'auto') and speech is not None and getattr(speech, 'piper', None) is not None:
+            piper = speech.piper
+            try:
+                if getattr(piper, 'available', False):
+                    voices = [v.get('name') for v in (piper.voices() or []) if isinstance(v, dict) and v.get('name')]
+                    chosen = next((v for v in ('piper:axx-morcito-es', 'piper:es_MX-ald-medium', 'piper:es_ES-carlfm-x_low') if v in voices), voices[0] if voices else None)
+                    if chosen:
+                        piper.prepare({'voice': chosen})
+                        return True
+            except Exception:
+                pass
+        if self.speech_keepalive is not None:
+            try:
+                self.speech_keepalive()
+                return True
+            except Exception:
+                pass
+        return False
+
     def _control_audio_stop(self, session: LiveSession) -> dict[str, Any]:
         with self._lock:
             session.audio_active = False
@@ -3092,6 +3159,8 @@ class LiveService:
                                              'memory_recorded': bool(heard)})
             if session.audio_active and not session.paused and not session.closed:
                 self._emit(session, 'listening_resumed', {'reason': 'tts_done'})
+            self.turn_tracer.mark(session.live_session_id, 'playback.completed')
+            self.turn_tracer.mark(session.live_session_id, 'turn.completed')
             self._persist_session(session)
             return {'ok': True, 'heard_text': heard}
 
@@ -3101,6 +3170,7 @@ class LiveService:
             raise ValueError('latency_ms inválido.')
         with self._lock:
             self.metric('tts_stop_latency_ms', float(latency))
+            self.turn_tracer.mark(session.live_session_id, 'playback.cancelled', meta={'latency_ms': round(float(latency), 2)})
             if session.barge_in_event_at is not None:
                 self.metric('barge_in_to_ack_ms', max(0.0, (self.clock() - session.barge_in_event_at) * 1000.0))
             self._emit(session, 'barge_in_stopped', {
@@ -3111,6 +3181,7 @@ class LiveService:
 
     def _control_manual_barge_in(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            self.turn_tracer.mark(session.live_session_id, 'interruption.detected', meta={'source': 'manual'})
             old_tts = session.tts_generation
             session.tts_active = False
             session.tts_generation += 1
@@ -3552,7 +3623,12 @@ class LiveService:
             if owed['barge_in'] and session.barge_in_pending:
                 session.barge_in_pending['utterance_id'] = utterance_id
         session.utterance = utterance
+        turn_id = self.turn_tracer.start_turn(session.live_session_id, source='voice')
+        utterance['turn_id'] = turn_id
+        self.turn_tracer.mark(session.live_session_id, 'speech.started', turn_id=turn_id)
+        self.turn_tracer.mark(session.live_session_id, 'audio.first_frame', turn_id=turn_id)
         if barge_in:
+            self.turn_tracer.mark(session.live_session_id, 'interruption.detected', turn_id=turn_id, meta={'source': 'vad_double_talk'})
             self._begin_barge_in(session, utterance, event, now)
             # This turn owns the generation created by its own interruption.
             # Later cancellations must still invalidate its decoder callbacks.
@@ -4226,6 +4302,11 @@ class LiveService:
             'early_reused': bool(early_reused or utterance.get('early_reused')),
             'analysis': update['analysis'], 'semantic_kind': (update.get('semantic') or {}).get('kind') if isinstance(update.get('semantic'), dict) else None,
             'preview_kind': update.get('preview', {}).get('kind') if isinstance(update.get('preview'), dict) else None})
+        turn_id = utterance.get('turn_id') or self.turn_tracer.start_turn(
+            session.live_session_id, source='text' if from_control else 'voice')
+        utterance['turn_id'] = turn_id
+        self.turn_tracer.mark(session.live_session_id, 'asr.final', turn_id=turn_id, meta={'asr_ms': round(asr_ms, 2)})
+        self.turn_tracer.mark(session.live_session_id, 'intent.resolved', turn_id=turn_id)
         if not utterance.get('barge_in'):
             priority = self.priority_text(text)
             if priority == 'CORRECTION' and self._refuses(session, text):
@@ -4327,6 +4408,18 @@ class LiveService:
             self._unified_plan_event(session, text, update, systemone_decision)
         except Exception:
             pass
+        # Deterministic instant answers (<15 ms, zero cloud calls): clock, date, spoken math, active window query.
+        local_answer = self._answer_local_deterministic(session, text)
+        if local_answer is not None:
+            turn_id = utterance.get('turn_id') or self.turn_tracer.active_turn_id(session.live_session_id)
+            self.turn_tracer.mark(session.live_session_id, 'context.ready', turn_id=turn_id, meta={'route': 'R0_local'})
+            self.turn_tracer.mark(session.live_session_id, 'model.first_useful_content', turn_id=turn_id, meta={'route': 'R0_local', 'kind': local_answer['kind']})
+            self.budget_action_without_inference(session)
+            self._speak(session, local_answer['reply'], kind='assistant')
+            self.turn_tracer.mark(session.live_session_id, 'turn.completed', turn_id=turn_id)
+            session.utterance = None
+            self._resume_listening(session, 'local_answer')
+            return update
         if not analysis['executable']:
             self._invalidate_prepared(session, reason='non_executable:' + str(analysis['reason']))
             if analysis['reason'] == 'backchannel':
@@ -4584,12 +4677,132 @@ class LiveService:
                        'No hay una conexión autorizada de Ollama para este modelo.'}
         return routing
 
+    def _current_active_window_info(self, session: LiveSession) -> dict[str, Any] | None:
+        """Return fresh active-window metadata from session context or live OS foreground window (never fabricated)."""
+        win = session.context.get('current_window')
+        if isinstance(win, dict) and (win.get('title') or win.get('app') or win.get('process')):
+            return {
+                'title': str(win.get('title') or '')[:160],
+                'app': str(win.get('app') or win.get('process') or '')[:80],
+                'pid': win.get('pid'),
+                'source': 'session_context',
+            }
+        if os.name == 'nt':
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                hwnd = user32.GetForegroundWindow()
+                if hwnd:
+                    length = user32.GetWindowTextLengthW(hwnd)
+                    buf = ctypes.create_unicode_buffer(max(1, length + 1))
+                    user32.GetWindowTextW(hwnd, buf, len(buf))
+                    pid = ctypes.c_ulong(0)
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    title = buf.value.strip()[:160]
+                    if title:
+                        return {'title': title, 'app': title.split(' - ')[-1][:80], 'pid': int(pid.value), 'source': 'win32_foreground'}
+            except Exception:
+                pass
+        return None
+
+    def _answer_local_deterministic(self, session: LiveSession, text: str) -> dict[str, str] | None:
+        """Answer simple local queries deterministically (<15 ms, zero inference cost)."""
+        clean = str(text or '').strip()
+        low = proto.plain(clean).strip(' ?!¿¡.,;:')
+        if not low:
+            return None
+        # 1) Local clock / time
+        if re.fullmatch(r'(?:dime\s+)?(?:que|cual)\s+hora\s+(?:es|son|tienes)(?:\s+(?:ahora|en\s+este\s+momento|por\s+favor))?|(?:dime\s+)?la\s+hora(?:\s+por\s+favor)?', low):
+            now_dt = datetime.fromtimestamp(self.wall_clock())
+            h12 = now_dt.strftime('%I').lstrip('0') or '12'
+            ampm = 'de la mañana' if now_dt.hour < 12 else ('de la tarde' if now_dt.hour < 19 else 'de la noche')
+            return {'kind': 'clock', 'reply': f'Son las {h12}:{now_dt.minute:02d} {ampm}.'}
+        # 2) Local date
+        if re.fullmatch(r'(?:que|cual)\s+(?:dia|fecha)\s+es\s+hoy|dime\s+la\s+fecha(?:\s+de\s+hoy)?', low):
+            now_dt = datetime.fromtimestamp(self.wall_clock())
+            days = ('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo')
+            months = ('', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre')
+            return {'kind': 'date', 'reply': f'Hoy es {days[now_dt.weekday()]} {now_dt.day} de {months[now_dt.month]} de {now_dt.year}.'}
+        # 3) Active window / app query (SkyDive local awareness)
+        if re.fullmatch(r'(?:que|cual)\s+(?:app|aplicacion|programa|ventana)\s+(?:tengo\s+abiert[ao]|estoy\s+usando|esta\s+activ[ao])(?:\s+ahora)?|en\s+que\s+(?:app|aplicacion|ventana|programa)\s+estoy(?:\s+ahora)?', low):
+            info = self._current_active_window_info(session)
+            if info and info.get('title'):
+                return {'kind': 'active_window', 'reply': f"Tienes activa la ventana «{info['title']}»."}
+            return {'kind': 'active_window', 'reply': 'Ahora mismo no detecto una ventana activa registrada.'}
+        # 4) Spoken arithmetic & percentages (safe parser, zero eval)
+        pct_match = re.fullmatch(r'(?:cuanto\s+es\s+|calcula\s+)?(?:el\s+)?(-?\d+(?:[.,]\d+)?)\s*(?:%|por\s+ciento)\s+de\s+(-?\d+(?:[.,]\d+)?)', low)
+        if pct_match:
+            p = float(pct_match.group(1).replace(',', '.'))
+            base = float(pct_match.group(2).replace(',', '.'))
+            res = (p / 100.0) * base
+            fmt = str(int(res)) if abs(res - round(res)) < 1e-9 else f'{res:.4f}'.rstrip('0').rstrip('.')
+            return {'kind': 'math', 'reply': f'El {pct_match.group(1)} por ciento de {pct_match.group(2)} es {fmt}.'}
+        math_match = re.fullmatch(
+            r'(?:cuanto\s+es\s+|calcula\s+)?(-?\d+(?:[.,]\d+)?)\s*(mas|\+|menos|-|por|\*|x|entre|dividido\s+(?:por|entre)|/)\s*(-?\d+(?:[.,]\d+)?)',
+            low,
+        )
+        if math_match:
+            a = float(math_match.group(1).replace(',', '.'))
+            op = math_match.group(2)
+            b = float(math_match.group(3).replace(',', '.'))
+            if op in ('mas', '+'):
+                res = a + b
+            elif op in ('menos', '-'):
+                res = a - b
+            elif op in ('por', '*', 'x'):
+                res = a * b
+            else:
+                if abs(b) < 1e-12:
+                    return {'kind': 'math', 'reply': 'No se puede dividir entre cero.'}
+                res = a / b
+            if math.isfinite(res):
+                fmt = str(int(round(res))) if abs(res - round(res)) < 1e-9 else f'{res:.4f}'.rstrip('0').rstrip('.')
+                return {'kind': 'math', 'reply': f'Son {fmt}.'}
+        return None
+
+    def _build_live_context(self, session: LiveSession, text: str) -> dict[str, Any]:
+        """Assemble bounded, factual SkyDive context (active window, recent turns, active Acts, visual flag)."""
+        active_window = self._current_active_window_info(session)
+        needs_visual = bool(unified_policy.VISION_RE.search(text or ''))
+        active_missions: list[dict[str, Any]] = []
+        runtime = self.runtime_getter() if self.runtime_getter else None
+        spaces = getattr(runtime, 'spaces', None)
+        if spaces is not None and hasattr(spaces, 'list_missions'):
+            try:
+                for row in (spaces.list_missions(limit=6) or []):
+                    if isinstance(row, dict) and row.get('state') in ('running', 'pending', 'human_control', 'waiting_approval'):
+                        active_missions.append({
+                            'mission_id': str(row.get('mission_id') or '')[:40],
+                            'act': str(row.get('act_id') or row.get('act') or '')[:32],
+                            'state': str(row.get('state') or '')[:24],
+                            'title': str(row.get('title') or row.get('goal') or '')[:80],
+                        })
+            except Exception:
+                pass
+        return {
+            'active_window': active_window,
+            'recent_turns': list(session.said_before[-3:]),
+            'active_missions': active_missions[:4],
+            'needs_visual_frame': needs_visual,
+            'perception_age_ms': (round((self.clock() - session.perception_last_at) * 1000.0, 1)
+                                  if session.perception_last_at is not None else None),
+            'captured_at': self.wall_clock(),
+        }
+
     def _request_followup(self, session: LiveSession, text: str, *, source: str,
                           intent_revision: int, primary: Any = None, local: dict[str, Any] | None = None) -> None:
         routing = self._followup_routing(session, text)
+        turn_id = self.turn_tracer.active_turn_id(session.live_session_id)
+        live_context = self._build_live_context(session, text)
+        self.turn_tracer.mark(session.live_session_id, 'context.ready', turn_id=turn_id,
+                              meta={'route': routing.get('route'), 'model': routing.get('model'),
+                                    'needs_visual': live_context['needs_visual_frame']})
+        self.turn_tracer.mark(session.live_session_id, 'model.request.started', turn_id=turn_id,
+                              meta={'model': routing.get('model'), 'provider': routing.get('provider_name')})
         followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
                     'primary': primary, 'conversation_id': session.conversation_id,
-                    'live_session_id': session.live_session_id, 'at': self.wall_clock(), 'routing': routing,
+                    'live_session_id': session.live_session_id, 'turn_id': turn_id,
+                    'live_context': live_context, 'at': self.wall_clock(), 'routing': routing,
                     **({'local': local} if local else {})}
         session.followups = (session.followups + [followup])[-8:]
         session.state = 'understanding'
@@ -5308,6 +5521,9 @@ class LiveService:
                 self._write_action_receipt(session, plan, receipt, clause_text, verified=True)
                 elapsed = (finished - started) * 1000.0
                 self.metric('simple_action_verified_ms', elapsed)
+                self.turn_tracer.mark(session.live_session_id, 'tool.dispatched', execution_id=real_operation, mono_ms=started * 1000.0)
+                self.turn_tracer.mark(session.live_session_id, 'tool.first_effect', execution_id=real_operation, mono_ms=finished * 1000.0)
+                self.turn_tracer.mark(session.live_session_id, 'tool.completed', execution_id=real_operation, mono_ms=finished * 1000.0)
                 self._emit(session, 'action_verified', {
                     'plan_id': plan['plan_id'], 'operation_id': real_operation,
                     'stale': stale,
@@ -5578,6 +5794,11 @@ class LiveService:
             'tts_active': session.tts_active,
             'voice_mode': 'existing_axx_reader_or_webaudio',
             'semantic_phrases': True})
+        self.turn_tracer.mark(
+            session.live_session_id, 'tts.request.started',
+            bridge_phrase=kind in ('progress', 'ack', 'bridge'),
+            meta={'kind': kind, 'chars': len(session.tts_text)},
+        )
         return {'spoken': session.tts_active, 'tts_generation': tts_generation,
                 'phrases': phrases, 'text': session.tts_text}
 
