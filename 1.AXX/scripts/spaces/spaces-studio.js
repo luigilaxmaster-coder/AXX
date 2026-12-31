@@ -912,7 +912,8 @@
   }
   function refreshDelay() {
     const s = current(), busy = !!(s?.occupancy?.active_runs || S.cursors.length);
-    const baseMs = S.view === 'live' || S.view === 'desk' ? (busy ? 850 : 4000) : 6000;
+    const terminal = S.view === 'desk' && busy && desktop?.root.querySelector('.axx-win:not([hidden]) [data-pane="Consola"][aria-pressed="true"]');
+    const baseMs = terminal ? 850 : S.view === 'live' || S.view === 'desk' ? (busy ? 2000 : 4000) : 6000;
     return Math.min(15000, Math.max(baseMs, (S.loadMs || 0) * 3));
   }
   function ensureStylesheet() {

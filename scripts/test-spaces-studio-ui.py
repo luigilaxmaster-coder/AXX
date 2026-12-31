@@ -118,8 +118,9 @@ def check_manage(page, out):
             else:
                 field.fill('borrador')
         elif pane == 'Escritorio':
+            win.get_by_text('La captura no se pudo leer.', exact=True).wait_for()
             assert win.locator('img.axx-win-frame').count() == 0
-            assert 'sin escritorio' in win.inner_text()
+            assert 'Escritorio vinculado' in win.inner_text()
     assert field.input_value() == 'borrador'
     page.screenshot(path=str(out / 'workstation-prism-1366.png'))
     page.locator('#axx-spaces-studio .ss-tab[data-view=focus]').click()

@@ -170,7 +170,11 @@
       if (w.pane === 'Escritorio') {
         const label = {WINDOW: 'Ventana nativa del equipo', REMOTE: 'Sesión remota', DESKTOP: 'Escritorio vinculado', BROWSER: 'Navegador del Space'}[space.space_type];
         const img = el('img', 'axx-win-frame');
-        if (frame) { img.alt = 'Última captura · ' + label; img.src = frame; }
+        if (frame) {
+          img.alt = 'Última captura · ' + label;
+          img.onerror = () => img.replaceWith(note('La captura no se pudo leer.'));
+          img.src = frame;
+        }
         w.body.replaceChildren(el('p', 'axx-win-goal', 'Ventana interna · ' + (label || 'Space sin escritorio')),
           frame ? img : note('No hay una superficie visual disponible.'),
           ...(label ? [button('Abrir entorno', context.environment)] : []));
