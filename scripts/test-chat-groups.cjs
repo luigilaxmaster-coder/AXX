@@ -194,9 +194,22 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     assert.equal(result.failed && result.retried, true);
     assert.deepEqual(result.saves, ['before', 'during', 'retry', 'retry']);
     assert.equal((await row(result.id)).draft, 'retry');
+    // Saving «Personalizar agente» renews every chat's context: the open one adopts it, so the next command is accepted.
+    await page.evaluate(() => {
+      for (const [tag, id] of [['div', 'panel'], ['section', 'view-settings'], ['section', 'command-library']])
+        if (!document.getElementById(id)) { const e = document.createElement(tag); e.id = id; document.body.append(e); }
+      Axx.companion.openFeature ||= () => {};
+    });
+    const contextOf = () => page.evaluate(() => Axx.chatWorkspace.active.memory_context_id), contextBefore = await contextOf();
+    await page.addScriptTag({ path: '1.AXX/scripts/agent-profile.js' });
+    await page.evaluate(() => { document.getElementById('agent-name').value = 'Prueba'; document.getElementById('agent-profile-form').requestSubmit(); });
+    await page.waitForFunction(() => /guardada/.test(document.getElementById('agent-profile-status').textContent));
+    assert.notEqual(await contextOf(), contextBefore);
+    assert.equal((await row(result.id)).connect_id, await contextOf());
+    assert.equal((await row(result.id)).draft, 'retry');
     assert.deepEqual(pageErrors, []);
     assert.equal(failures.length, 2, 'only the deliberate stale write and the deliberate invalid group were rejected: ' + JSON.stringify(failures));
-    console.log(JSON.stringify({ result: 'PASS', checks: 10, rejected_by_design: failures.map(f => f.body.error.message) }));
+    console.log(JSON.stringify({ result: 'PASS', checks: 11, rejected_by_design: failures.map(f => f.body.error.message) }));
   } catch (e) {
     console.error(e && e.stack || e); console.error(JSON.stringify(failures)); process.exitCode = 1;
   } finally { if (browser) await browser.close(); child.kill(); }

@@ -1214,8 +1214,10 @@ class CommandService:
                 pending = self.db.execute('''SELECT operation_id FROM command_runs
                     WHERE state IN ('prepared','awaiting_approval','running') AND expires_at>?
                     AND coalesce(json_extract(result_json,'$.channel'),'desktop')=?
-                    AND json_extract(result_json,'$.conversation_id') IS ? LIMIT 1''',
-                    (time.time(), channel, conversation_id)).fetchone()
+                    AND json_extract(result_json,'$.conversation_id') IS ?
+                    AND (state='running' OR ? IS NULL OR coalesce(json_extract(result_json,'$.memory_context_id'),?)=?) LIMIT 1''',
+                    # One left waiting under a renewed context can no longer be approved: it does not hold the next.
+                    (time.time(), channel, conversation_id, *[memory_context_id] * 3)).fetchone()
                 if pending:
                     raise CommandPending('Hay un comando pendiente en esta conversación. Revísalo antes de preparar otra.')
             command = self.commands[command_id]

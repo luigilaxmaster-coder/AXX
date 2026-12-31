@@ -237,6 +237,8 @@ class DesktopCommandTests(unittest.TestCase):
             pressed=self.service.resolve('pulsa Nueva nota en Obsidian', source='voice')
             self.assertEqual(named['inputs'],pressed['inputs'])
             written=self.service.resolve('escribe en Obsidian: hola desde Axx', source='text')
+            self.assertEqual(self.service.resolve('pulsa el botón Nueva nota en el Obsidian')['inputs'],pressed['inputs'])
+            self.assertEqual(self.service.resolve('escribe en el Obsidian: hola desde Axx')['inputs'],written['inputs'])
         self.assertEqual(pressed['command_id'],'axx.desktop.window.invoke')
         self.assertEqual(pressed['inputs']['expected_name'],'Nueva nota')
         self.assertEqual(written['command_id'],'axx.desktop.window.set_value')
@@ -250,6 +252,7 @@ class DesktopCommandTests(unittest.TestCase):
              patch('backend.actions.windows_automation.process_name',return_value='Obsidian.exe'):
             inspect=self.service.resolve('inspecciona controles de Obsidian')
             read=self.service.resolve('lee la ventana de Obsidian')
+            self.assertEqual(self.service.resolve('lee la ventana Obsidian'),read)
             focus=self.service.resolve('enfoca Obsidian')
         self.assertEqual(inspect['command_id'],'axx.desktop.window.inspect')
         self.assertEqual(read['inputs']['expected_title'],window['title'])

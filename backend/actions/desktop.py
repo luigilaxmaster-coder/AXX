@@ -268,7 +268,7 @@ def resolve_desktop(text, source, context=None):
         raw = 'abre ' + desktop_app[1]
     if plain(raw).strip(' .!?') in ('mis aplicaciones', 'aplicaciones instaladas', 'lista de aplicaciones', 'muestra mis aplicaciones'):
         return {'match': 'exact', 'command_id': 'axx.desktop.list_apps', 'inputs': {}}
-    window_request = re.fullmatch(r'(observa|inspecciona|lee|leer|enfoca|enfocar)\s+(?:(?:(?:los\s+)?controles|la\s+ventana)\s+de\s+)?([\w .-]{2,100})[.!?]*', raw, re.I)
+    window_request = re.fullmatch(r'(observa|inspecciona|lee|leer|enfoca|enfocar)\s+(?:(?:(?:los\s+)?controles\s+de|la\s+ventana(?:\s+del?)?)\s+)?([\w .-]{2,100})[.!?]*', raw, re.I)
     if window_request:
         from .windows_automation import list_windows, process_name
         verb, app = plain(window_request[1]), plain(target_name(window_request[2], source)).strip(' .!?')
@@ -285,7 +285,7 @@ def resolve_desktop(text, source, context=None):
     if button_request:
         from .windows_automation import inspect_controls, list_windows, process_name
         label=plain(button_request[1].strip(' "“”\''))
-        app=plain(button_request[2]).strip(' .!?')
+        app=re.sub(r'^(?:el|la|los|las)\s+','',plain(button_request[2])).strip(' .!?')
         windows=[row for row in list_windows() if app in plain(row['title']) or app in plain(process_name(row['pid']))]
         if len(windows)!=1:
             return {'match':'ambiguous' if windows else 'unsupported','message':'Indica una única ventana abierta de '+button_request[2]+'.'}
@@ -304,7 +304,7 @@ def resolve_desktop(text, source, context=None):
         first,second=writing[1],writing[2]
         app,text=(first,second) if plain(first) in ('chatgpt','antigravity') or raw.lower().startswith(('escribe en ', 'pega en ')) else (second,first)
         from .windows_automation import list_windows, locate_edit_controls, process_name
-        app=app.strip(' .!?')
+        app=re.sub(r'^(?:el|la|los|las)\s+','',app,flags=re.I).strip(' .!?')
         windows=[row for row in list_windows() if plain(app) in plain(row['title']) or plain(app) in plain(process_name(row['pid']))]
         if len(windows)!=1:
             return {'match':'ambiguous' if windows else 'unsupported','message':'Indica una única ventana abierta de '+app+'.'}
