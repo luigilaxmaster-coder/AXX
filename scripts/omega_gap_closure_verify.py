@@ -625,10 +625,10 @@ def main():
                 st_m, m_doc, m_ms = http_json(base, 'POST', '/axx-api/chat', token, {
                     'conversation_id': cid, 'request_id': req_id, 'partials': True,
                     'provider': 'bridge', 'selection_mode': 'manual', 'allow_fallback': False,
-                    'provider_name': 'AXX Ultra Geometry', 'model': 'gemma4:31b', 'max_tokens': 520,
+                    'provider_name': 'AXX Ultra Geometry', 'model': 'gemma4:31b', 'max_tokens': 950,
                     'messages': [
-                        {'role': 'system', 'content': 'Responde en español natural en exactamente diez oraciones breves y claras de unas doce palabras cada una, separadas por punto y seguido. Sin listas ni viñetas.'},
-                        {'role': 'user', 'content': 'Explica paso a paso cómo funciona un asistente de voz en tiempo real con captura de audio, transcripción incremental, síntesis por segmentos, interrupción instantánea, control de herramientas y recuperación ante fallos en Windows.'},
+                        {'role': 'system', 'content': 'Responde en español natural en tres párrafos extensos y muy detallados (al menos dieciocho oraciones completas en total). Cada oración debe terminar con punto y seguido, empezando con una primera oración breve de diez palabras. Sin listas ni viñetas.'},
+                        {'role': 'user', 'content': 'Explica con gran profundidad técnica la arquitectura completa de un asistente de voz en tiempo real en Windows: captura de audio PCM16 con ring buffer y VAD adaptativo, reconocimiento incremental con Canary, streaming de respuesta con segmentación semántica, síntesis concurrente con Piper y cachés de frases, interrupción acústica con cancelación de generación, percepción visual selectiva con UI Automation y recuperación automática tras fallos de red o de procesos.'},
                     ],
                 }, timeout=60.0)
                 chat_res.update(status=st_m, doc=m_doc, ms=m_ms, text=extract_chat_text(m_doc))
@@ -789,7 +789,7 @@ def main():
             handoff_ok = False
             handoff_sha = None
             if f_deliv_path.is_file():
-                st_in, in_doc, _ = http_json(base, 'POST', f'/axx-api/workspaces/v1/spaces/{f_sid}/intake', token, {'path': str(f_deliv_path)})
+                st_in, in_doc, _ = http_json(base, 'POST', f'/axx-api/workspaces/v1/spaces/{f_sid}/resources', token, {'path': str(f_deliv_path)})
                 _, f_det, _ = http_json(base, 'GET', f'/axx-api/workspaces/v1/spaces/{f_sid}', token)
                 res_obj = in_doc.get('resource') or {}
                 if st_in == 200 and res_obj.get('resource_id'):
@@ -798,7 +798,7 @@ def main():
                         'resource_id': res_obj['resource_id'],
                         'revision': f_det['space']['revision'],
                     })
-                    handoff_sha = ho_doc.get('sha256') or (ho_doc.get('resource') or {}).get('sha256') or ho_doc.get('verified_sha256')
+                    handoff_sha = (ho_doc.get('resource') or {}).get('sha256') or ho_doc.get('sha256') or ho_doc.get('verified_sha256')
                     handoff_ok = st_ho == 200 and handoff_sha == res_obj.get('sha256')
 
             acts_ok = (
