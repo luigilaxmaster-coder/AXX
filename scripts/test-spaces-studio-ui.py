@@ -340,6 +340,18 @@ def main() -> int:
                     post = page.evaluate("() => __ss.posts.find(p => p.path.endsWith('/sp-prism/members')).body")
                     assert post == {'member_act_ids': ['PRISM', 'SENTINEL'], 'revision': 2}, post
                     page.wait_for_function("() => document.querySelector('.ss-tile[data-space-id=\"sp-prism\"] .ss-members').textContent.includes('SENTINEL')")
+                    page.wait_for_function('() => !Axx.spacesStudio.state.busy')
+                    # Dropping who is already there says so, and a drop while another ends waits its turn instead of being lost.
+                    page.drag_and_drop('#axx-spaces-studio .ss-act[data-act="SENTINEL"]', '#axx-spaces-studio .ss-tile[data-space-id="sp-prism"]')
+                    page.wait_for_function("() => /SENTINEL ya está en/.test(document.querySelector('.ss-status').textContent)")
+                    page.evaluate('() => { Axx.spacesStudio.state.busy = true; }')
+                    page.drag_and_drop('#axx-spaces-studio .ss-act[data-act="FORGE"]', '#axx-spaces-studio .ss-tile[data-space-id="sp-prism"]')
+                    page.wait_for_timeout(300)
+                    assert page.evaluate("() => __ss.posts.filter(p => p.path.endsWith('/members')).length") == 1
+                    page.evaluate('() => { Axx.spacesStudio.state.busy = false; }')
+                    page.wait_for_function("() => __ss.posts.filter(p => p.path.endsWith('/members')).length === 2")
+                    assert page.evaluate("() => __ss.posts.filter(p => p.path.endsWith('/members'))[1].body") == {'member_act_ids': ['PRISM', 'SENTINEL', 'FORGE'], 'revision': 3}
+                    page.wait_for_function('() => !Axx.spacesStudio.state.busy')
                     # Keyboard: arrows move between the five views; each renders real data.
                     page.locator('#axx-spaces-studio .ss-tab[aria-selected="true"]').focus()
                     page.keyboard.press('ArrowRight')

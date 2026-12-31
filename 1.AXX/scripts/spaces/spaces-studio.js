@@ -173,8 +173,11 @@
     'Space revision conflict': 'El Space cambió mientras tanto; vuelve a intentarlo.', 'Archived space cannot be resumed': 'Un Space archivado no se puede reanudar.'};
   const said = e => SAY[e?.message] || e?.message || String(e);
 
-  async function perform(fn, done) {
-    if (S.busy || previewing || A.designLabPreview) return;
+  // What he drops or picks waits its turn; any other press while something is ending says so instead of doing nothing.
+  async function perform(fn, done, waits) {
+    while (waits && S.busy) await new Promise(r => setTimeout(r, 120));
+    if (previewing || A.designLabPreview) return;
+    if (S.busy) { S.message = 'Un momento: Spaces está terminando lo anterior.'; render(); return; }
     const epoch = S.lifecycle;
     S.busy = true; S.message = ''; render();
     try { await fn(); if (done && isCurrent(epoch)) S.message = typeof done === 'function' ? done() : done; } catch (e) { if (isCurrent(epoch)) S.message = said(e); }
@@ -268,12 +271,14 @@
     S.detail = detailFor(detail, id); render();
   }
   async function assign(spaceId, act) {
-    const space = S.spaces.find(s => s.space_id === spaceId);
-    if (!space || (space.member_act_ids || []).includes(act)) return;
+    const known = S.spaces.find(s => s.space_id === spaceId);
+    if (!known) return;
+    if ((known.member_act_ids || []).includes(act)) { S.message = act + ' ya está en ' + (known.display_name || 'el Space') + '.'; render(); return; }
     await perform(async () => {
+      const space = S.spaces.find(s => s.space_id === spaceId) || known;  // its revision may be newer after waiting
       await api('POST', base + '/' + spaceId + '/members', {member_act_ids: [...(space.member_act_ids || [space.owner_act_id]), act], revision: space.revision});
       await load();
-    }, act + ' se unió a ' + (space.display_name || 'el Space') + '.');
+    }, act + ' se unió a ' + (known.display_name || 'el Space') + '.', true);
   }
   async function unassign(space, act) {
     await perform(async () => {
@@ -301,10 +306,10 @@
           if (!resource.prepared) await api('POST', base + '/' + spaceId + '/prepare-resource', {resource_id: resource.resource_id, revision: space.revision});
         }
       } finally { await load(); }
-    }, plural(paths.length, 'archivo copiado', 'archivos copiados') + ' en ' + name + '.');
+    }, plural(paths.length, 'archivo copiado', 'archivos copiados') + ' en ' + name + '.', true);
   }
   async function pick(spaceId, folder = false) {
-    if (S.busy || previewing || A.designLabPreview) return;
+    if (previewing || A.designLabPreview) return;
     try {
       if (!A.isNative?.()) throw Error('Los archivos se eligen desde AXX en Windows.');
       await intake(spaceId, await A.nativeInvoke('pick_files', {folder}));

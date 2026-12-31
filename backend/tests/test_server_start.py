@@ -20,6 +20,15 @@ class ServerStartTests(unittest.TestCase):
         self.assertNotIn('backend.live', done.stderr)
         self.assertNotIn('backend.agents', done.stderr)
 
+    @unittest.skipUnless(sys.platform == 'win32', 'holds the interpreter with a Windows call')
+    def test_a_call_that_holds_the_interpreter_is_named_in_the_log(self):
+        code = ('import ctypes,sys,time; from backend.server import watch_stalls; watch_stalls(sys.stderr, .4); time.sleep(1); print("quiet", flush=True)\n'
+                'def holder(): ctypes.PyDLL("kernel32").Sleep(1500)\nholder()')
+        done = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        self.assertEqual(done.stderr.count('Timeout'), 1, done.stderr[-2000:])
+        self.assertIn('in holder', done.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

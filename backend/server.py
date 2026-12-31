@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import copy
 from contextlib import contextmanager
+import faulthandler
 import base64
 import datetime as dt
 import hashlib
@@ -181,10 +182,21 @@ SCOPED_ROUTES = {
 }
 
 
+def watch_stalls(stream, limit=2.0):
+    """One call that holds the interpreter silences every route at once and leaves no trace: name it in the log.
+
+    The timer is a C thread, so it writes every stack (function names only) while Python itself cannot run."""
+    def beat():
+        while True:
+            faulthandler.dump_traceback_later(limit, file=stream)
+            time.sleep(limit / 4)
+    threading.Thread(target=beat, daemon=True, name='axx-stall-watch').start()
+
+
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = False
-    request_queue_size = 16
+    request_queue_size = 128  # Windows refuses whoever does not fit; a short stall must be a wait, not an error
 
     def __init__(self, *args, **kwargs):
         self.serving = threading.Event()
@@ -3089,6 +3101,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
                                              'instance_id': server.instance_id}), encoding='utf-8')
             os.replace(temporary, ready_path)
         LOG.info('Private Axx backend ready on loopback port %s', server.server_port)
+        if sys.stderr is not None:
+            watch_stalls(sys.stderr)
         learning.start_recovery()
         if getattr(provider, 'local_enabled', False):
             def _warm_connect():
