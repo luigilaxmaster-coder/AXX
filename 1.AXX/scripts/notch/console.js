@@ -24,7 +24,7 @@
 
   /** `space` fixes the folder to the one of that Space. */
   function create({space = ''} = {}) {
-    let id = '', timer = 0, picking = false, at = -1, draft = '', note = '', flight = false;
+    let id = '', timer = 0, picking = false, at = -1, draft = '', note = '', flight = false, lastSize = '', resizeTimer = 0, ro = null;
     const root = el('section', 'axx-con'); root.setAttribute('aria-label', 'Consola');
     const bar = el('div', 'axx-con-bar'), tabs = el('div', 'axx-con-tabs'), log = el('div', 'axx-con-log'), pick = el('div', 'axx-con-pick'), form = el('form', 'axx-con-form');
     tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Consolas abiertas');
@@ -33,10 +33,21 @@
     field.rows = 1; field.spellcheck = false; field.autocapitalize = 'off'; field.autocomplete = 'off'; field.setAttribute('aria-label', 'Comando');
     go.type = 'submit'; mark.setAttribute('aria-hidden', 'true'); form.append(mark, field, halt, go);
     const say = el('p', 'axx-con-say'); say.setAttribute('role', 'status');
+    const meta = el('span', 'axx-con-meta');
     root.append(bar, tabs, pick, log, form, say);
 
     const state = () => shown.get(id) || null;
     function tell(text = '') { note = text; say.textContent = text; say.hidden = !text; }
+    function syncSize() {
+      if (!id || !log.isConnected || !log.clientWidth) return;
+      const cols = Math.max(20, Math.min(400, Math.floor((log.clientWidth - 28) / 8)));
+      const rows = Math.max(5, Math.min(120, Math.floor((log.clientHeight - 24) / 20)));
+      const key = id + ':' + cols + 'x' + rows;
+      if (key === lastSize) return;
+      lastSize = key;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { if (id) void call('POST', '/' + id + '/resize', {cols, rows}).catch(() => {}); }, 250);
+    }
 
     function head() {
       const s = state(), kinds = el('div', 'axx-con-kinds'); kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Tipo de consola');
@@ -47,7 +58,13 @@
       }
       const where = button(short(s?.cwd || saved.path) || 'Elegir carpeta', 'folder', () => { picking ? closePick() : browse(state()?.cwd || saved.path); }, true);
       where.classList.add('axx-con-where'); where.title = 'Cambiar de carpeta · ' + (s?.cwd || saved.path || ''); where.setAttribute('aria-expanded', String(picking));
-      bar.replaceChildren(kinds, where,
+      const parts = [];
+      if (s?.pid) parts.push('PID ' + s.pid);
+      if (s?.exit_code != null) parts.push('salida ' + s.exit_code);
+      meta.textContent = parts.join(' · ');
+      meta.dataset.error = String(s?.exit_code != null && s.exit_code !== 0);
+      meta.hidden = !parts.length;
+      bar.replaceChildren(kinds, where, meta,
         button('Nueva consola', 'plus', () => open(state()?.cwd || saved.path)),
         button('Copiar la salida', 'copy', () => navigator.clipboard?.writeText(log.innerText).then(() => tell('Copiado.'), () => tell('Windows no dejó copiar.'))),
         button('Abrir en una ventana de Windows', 'window', () => id && call('POST', '/' + id + '/window', {}).catch(e => tell(said(e)))),
@@ -59,6 +76,7 @@
 
     function line(item) {
       const s = state(), row = el('div', 'axx-con-line'); row.dataset.kind = item.kind;
+      if (item.stream) row.dataset.stream = item.stream;
       if (item.kind === 'command') row.append(el('span', 'axx-con-cwd', (s.shell === 'powershell' ? 'PS ' : '') + short(item.cwd) + '> '), document.createTextNode(item.text));
       else row.textContent = item.text.replace(/\n+$/, '');
       return row;
@@ -79,8 +97,8 @@
     }
     function take(r) {
       const old = shown.get(r.id), s = old || {id: r.id, items: new Map(), rows: new Map(), fresh: new Set(), rev: 0, space};
-      const moved = !old || s.cwd !== r.cwd || s.busy !== r.busy || s.open !== r.open;
-      Object.assign(s, {shell: r.shell, cwd: r.cwd, busy: r.busy, open: r.open, rev: r.rev, first: r.first}); shown.set(r.id, s);
+      const moved = !old || s.cwd !== r.cwd || s.busy !== r.busy || s.open !== r.open || s.exit_code !== r.exit_code || s.pid !== r.pid;
+      Object.assign(s, {shell: r.shell, pid: r.pid, cwd: r.cwd, busy: r.busy, open: r.open, exit_code: r.exit_code, rev: r.rev, first: r.first}); shown.set(r.id, s);
       for (const i of r.items || []) { s.items.set(i.seq, i); s.fresh.add(i.seq); }
       return moved;
     }
@@ -144,10 +162,13 @@
     return {
       root,
       async mount(host) {
-        host.append(root); if (id && state()) { head(); paint(true); controls(); beat(); return; }
+        host.append(root);
+        if (!ro && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(syncSize); ro.observe(log); }
+        if (id && state()) { head(); paint(true); controls(); beat(); syncSize(); return; }
         const mine = [...shown.values()].filter(c => c.space === space), alive = await call('GET', '').catch(() => ({consoles: []}));
         for (const c of mine) if (!alive.consoles.some(a => a.id === c.id)) shown.delete(c.id);
         const last = [...shown.values()].filter(c => c.space === space).pop(); last ? show(last.id) : await open(saved.path);
+        syncSize();
       }
     };
   }

@@ -53,11 +53,26 @@
 .axx-win-send input { min-width: 0; flex: 1 1 100px; }
 .axx-win-frame { min-height: 60px; flex: 1; width: 100%; object-fit: contain; }
 
-.axx-win[data-kind="internal"] { container-type: inline-size; }
-@container (max-width: 480px) {
-  .axx-win-nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.axx-win[data-kind="internal"] { container-type: size; }
+.axx-win-surface { flex: none; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--ss-inset); color: var(--ss-muted); }
+.axx-win-surface[data-surface="native"] { background: color-mix(in srgb, var(--desk-accent) 18%, var(--ss-card)); color: inherit; }
+.axx-win-surface[data-surface="remote"] { background: color-mix(in srgb, var(--warning, #e0a33e) 22%, var(--ss-card)); color: inherit; }
+.axx-win-surface:empty { display: none; }
+.axx-win[data-surface="native"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--desk-accent) 36%, var(--ss-hair)), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win[data-surface="remote"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #e0a33e) 42%, var(--ss-hair)), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win-tools { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.axx-win-tools li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--ss-inset); font-size: 12px; }
+.axx-tool-tier { font-size: 11px; color: var(--ss-muted); text-transform: uppercase; letter-spacing: .03em; }
+.axx-win-res { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@container (max-width: 520px) {
+  .axx-win-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }
   .axx-win-nav button { padding: 0 2px; }
 }
 #axx-spaces-studio .ss-archive-item { display: grid; gap: 6px; min-width: 0; }
 #axx-spaces-studio .ss-archive-item label { display: flex; align-items: center; gap: 6px; min-height: 40px; }
 #axx-spaces-studio .ss-archive-actions { padding: 12px 0; }
+
+/* A short tile still needs a visible way to return control or answer a permission. */
+@container (max-height: 360px) {
+  .axx-win-body > .axx-hand { order: -1; }
+}

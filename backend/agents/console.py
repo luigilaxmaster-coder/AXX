@@ -19,9 +19,12 @@ from .act_shell import SHELLS
 
 MAX_CONSOLES, MAX_ITEMS, ITEM_CHARS = 6, 1500, 4000
 PROMPT = re.compile(r'\x1b\]axx;([^\x1b]*)\x1b\\')
+EXIT_MARK = re.compile(r'\x1b\]axx_ec;(-?\d+)\x1b\\')
+CMD_INTERACTIVE_FOR = re.compile(r'(?:^|[&|(\s])for\s+(?:/\w+\s+)*%[a-zA-Z]\b', re.I)
 CONTROL = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f]')
 PS_START = ("[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false); "
-            "function prompt { [string][char]27+']axx;'+$PWD.ProviderPath+[char]27+'\\' }")
+            "function prompt { $c = if ($LASTEXITCODE) { $LASTEXITCODE; $global:LASTEXITCODE = 0 } elseif (-not $?) { 1 } else { 0 }; "
+            "[string][char]27+']axx;'+$c+';'+$PWD.ProviderPath+[char]27+'\\' }")
 
 
 def owner_environment() -> dict[str, str]:
@@ -71,24 +74,43 @@ def folders(path='') -> dict:
 
 
 class Console:
-    def __init__(self, shell: str, where: Path):
+    def __init__(self, shell: str, where: Path, *, cols: int = 120, rows: int = 32):
         self.id, self.shell, self.cwd = uuid.uuid4().hex, shell, str(where)
+        self.cols, self.rows = self._clamp_size(cols, rows)
+        self.exit_code: int | None = None
         self.lock, self.items, self.rev, self.seq = threading.RLock(), [], 0, 0
         self.scratch = Path(os.environ.get('TEMP', '.')) / f'axx-consola-{self.id}.cmd'
         self.process = None
         self._start()
 
+    @staticmethod
+    def _clamp_size(cols, rows) -> tuple[int, int]:
+        try:
+            c, r = int(cols), int(rows)
+        except (TypeError, ValueError):
+            raise ValueError('Tamaño de consola inválido.') from None
+        return max(20, min(400, c)), max(5, min(120, r))
+
+    def resize(self, cols: int, rows: int) -> dict:
+        c, r = self._clamp_size(cols, rows)
+        with self.lock:
+            if (self.cols, self.rows) != (c, r):
+                self.cols, self.rows, self.rev = c, r, self.rev + 1
+            return {'id': self.id, 'cols': self.cols, 'rows': self.rows}
+
     def _start(self):
         env = owner_environment()
+        env['COLUMNS'], env['LINES'] = str(self.cols), str(self.rows)
         if self.shell == 'cmd':
             env['PROMPT'] = '$E]axx;$P$E\\'
             args = ['/D', '/Q', '/K', 'chcp 65001>nul']
         else:
             args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', PS_START]
-        self.queue, self.started, self.ready, self.echo, self.tail = [], False, False, None, ''
+        self.queue, self.started, self.ready, self.echo, self.tail, self.err_tail = [], False, False, None, '', ''
         self.process, self.job = spawn_managed_process([program(self.shell), *args], cwd=self.cwd, env=env, stdin=subprocess.PIPE,
-                                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+                                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         threading.Thread(target=self._collect, args=(self.process,), name='axx-console', daemon=True).start()
+        threading.Thread(target=self._collect_err, args=(self.process,), name='axx-console-err', daemon=True).start()
 
     def _collect(self, process):
         decode = codecs.getincrementaldecoder('utf-8')('replace')
@@ -102,28 +124,55 @@ class Console:
                 self.ready = False
                 self._add('note', 'La consola se cerró.')
 
+    def _collect_err(self, process):
+        decode = codecs.getincrementaldecoder('utf-8')('replace')
+        try:
+            while chunk := os.read(process.stderr.fileno(), 16384):
+                with self.lock:
+                    if process is self.process:
+                        self._take_err(decode.decode(chunk))
+        except OSError:
+            pass
+
+    def _take_err(self, text):
+        text, self.err_tail = self.err_tail + text, ''
+        cut = text.rfind('\x1b')
+        if cut >= 0 and len(text) - cut < 600 and not CONTROL.match(text, cut):
+            text, self.err_tail = text[:cut], text[cut:]
+        if text:
+            self._write(text, stream='stderr')
+
     def _add(self, kind, text, **extra):
         self.seq, self.rev = self.seq + 1, self.rev + 1
         self.items.append({'seq': self.seq, 'rev': self.rev, 'kind': kind, 'text': text, **extra})
         del self.items[:-MAX_ITEMS]
 
-    def _write(self, text):
+    def _write(self, text, *, stream='stdout'):
         if not text:
             return
-        last = self.items[-1] if self.items and self.items[-1]['kind'] == 'output' and len(self.items[-1]['text']) < ITEM_CHARS else None
+        last = (self.items[-1]
+                if self.items and self.items[-1]['kind'] == 'output'
+                and self.items[-1].get('stream', 'stdout') == stream
+                and len(self.items[-1]['text']) < ITEM_CHARS else None)
         text = CONTROL.sub('', ((last['text'] if last else '') + text).replace('\r\n', '\n'))
         whole = re.sub(r'[^\n]*\r(?!$)', '', text)  # a progress bar rewrites its own line
         if last:
             self.rev += 1
             last.update(text=whole, rev=self.rev)
         elif whole.strip():
-            self._add('output', whole)
+            self._add('output', whole, stream=stream)
 
     def _take(self, text):
         text, self.tail = self.tail + text, ''
         cut = text.rfind('\x1b')
-        if cut >= 0 and len(text) - cut < 600 and not PROMPT.match(text, cut) and not CONTROL.match(text, cut):
+        if cut >= 0 and len(text) - cut < 600 and not PROMPT.match(text, cut) and not EXIT_MARK.match(text, cut) and not CONTROL.match(text, cut):
             text, self.tail = text[:cut], text[cut:]  # half of a mark: the rest is on its way
+        for m in EXIT_MARK.finditer(text):
+            try:
+                self.exit_code = int(m[1])
+            except ValueError:
+                pass
+        text = EXIT_MARK.sub('', text)
         while text:
             if self.echo is not None:  # PowerShell repeats what it read
                 if len(text) < len(self.echo) + 1 and self.echo.startswith(text):
@@ -135,9 +184,18 @@ class Console:
             mark = PROMPT.search(text)
             if not mark and self.queue and self.shell == 'powershell' and text.endswith('>> '):  # it wants the next line of the block
                 text, self.ready = text[:-3], True
-            self._write(text[:mark.start()] if mark else text)
+            self._write(text[:mark.start()] if mark else text, stream='stdout')
             if mark:
-                self.cwd, self.started, self.ready, self.rev = mark[1], True, True, self.rev + 1
+                payload = mark[1]
+                if self.shell == 'powershell' and ';' in payload:
+                    code_s, _, cwd_s = payload.partition(';')
+                    if self.started:
+                        try:
+                            self.exit_code = int(code_s)
+                        except ValueError:
+                            pass
+                    payload = cwd_s
+                self.cwd, self.started, self.ready, self.rev = payload, True, True, self.rev + 1
                 text = text[mark.end():]
             else:
                 text = ''
@@ -150,8 +208,10 @@ class Console:
                 self._add('command', line, cwd=self.cwd)
             if self.shell == 'powershell':
                 self.echo = line
-            elif not line.isascii():  # cmd garbles accents that arrive by pipe, not the ones it reads from a file
-                self.scratch.write_bytes(('@' + line + '\r\n').encode('utf-8'))
+            elif not line.isascii() or (line.strip() and not CMD_INTERACTIVE_FOR.search(line) and not line.rstrip().endswith('^')):
+                # A batch file keeps UTF-8 intact and reports %errorlevel% without interfering with stdin or cd.
+                marker = '@<nul set /p "=\x1b]axx_ec;%errorlevel%\x1b\\"\r\n'
+                self.scratch.write_bytes(('@' + line + '\r\n' + marker).encode('utf-8'))
                 line = f'call "{self.scratch}"'
             self._send(line)
 
@@ -199,8 +259,10 @@ class Console:
 
     def read(self, since=0):
         with self.lock:
-            return {'id': self.id, 'pid': self.process.pid, 'shell': self.shell, 'cwd': self.cwd, 'busy': not self.ready, 'open': self.process.poll() is None,
-                    'rev': self.rev, 'first': self.items[0]['seq'] if self.items else 0, 'items': [dict(i) for i in self.items if i['rev'] > since]}
+            return {'id': self.id, 'pid': self.process.pid, 'shell': self.shell, 'cwd': self.cwd, 'busy': not self.ready,
+                    'open': self.process.poll() is None, 'exit_code': self.exit_code, 'cols': self.cols, 'rows': self.rows,
+                    'backend': 'pipes', 'rev': self.rev, 'first': self.items[0]['seq'] if self.items else 0,
+                    'items': [dict(i) for i in self.items if i['rev'] > since]}
 
     def close(self):
         terminate_process_tree(self.process, self.job)

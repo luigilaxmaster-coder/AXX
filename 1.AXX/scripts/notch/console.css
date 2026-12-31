@@ -18,6 +18,9 @@
 .axx-con-line[data-kind="command"] { margin-top: 8px; font-weight: 600; }
 .axx-con-line[data-kind="input"] { color: var(--con-accent); }
 .axx-con-line[data-kind="note"] { opacity: .7; }
+.axx-con-line[data-stream="stderr"] { color: var(--warning, #e0a33e); }
+.axx-con-meta { font-size: 11px; opacity: .72; white-space: nowrap; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.axx-con-meta[data-error="true"] { color: var(--warning, #e0a33e); opacity: 1; }
 .axx-con-cwd { color: var(--con-accent); font-weight: 400; }
 .axx-con-form { display: flex; align-items: flex-end; gap: 6px; flex: none; padding: 4px 4px 4px 14px; border-radius: 16px; background: color-mix(in srgb, currentColor 8%, transparent); }
 .axx-con-mark { flex: none; font-size: 16px; line-height: 36px; color: var(--con-accent); font-weight: 700; }

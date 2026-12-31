@@ -558,12 +558,18 @@ def _diagram(value, steps, object_ids=(), *, max_nodes=16, max_edges=24, auto_la
             raise PlanError('Nodo duplicado, identificador inválido o paso desconocido.')
         clean = {**node, 'label': _text(node['label'], 'label', 100)}
         if 'bounds' in node:
-            x, y, width, height = _normalized(node['bounds'], 4, 'bounds')
-            if width < .03 or height < .03 or x + width > 1 or y + height > 1:
-                raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
-            clean['bounds'] = [x, y, width, height]
+            clean['bounds'] = _normalized(node['bounds'], 4, 'bounds')
         ids.add(node['id'])
         nodes.append(clean)
+    placed = [node for node in nodes if 'bounds' in node]
+    fits = lambda box: box[2] >= .03 and box[3] >= .03 and box[0] + box[2] <= 1 and box[1] + box[3] <= 1
+    if not all(fits(node['bounds']) for node in placed):
+        # Some models write opposite corners instead of width and height, always for the whole diagram.
+        for node in placed:
+            left, top, right, bottom = node['bounds']
+            node['bounds'] = [left, top, right - left, bottom - top]
+        if not all(fits(node['bounds']) for node in placed):
+            raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
     if not isinstance(value['edges'], list) or len(value['edges']) > max_edges:
         raise PlanError(f'El diagrama admite hasta {max_edges} enlaces.')
     edges = []

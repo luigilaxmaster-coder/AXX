@@ -210,6 +210,8 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
         self._workers_started = False
         self._worker_lock = threading.Lock()
         self._active = self._peak = self._rejected = 0
+        self._slow_starts = 0
+        self._max_start_ms = 0.0
         super().__init__(*args, **kwargs)
         self.host_token = os.environ.get('AXX_HOST_TOKEN') or secrets.token_hex(32)
         self.telegram_token = secrets.token_hex(32)
@@ -227,8 +229,30 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
             return dict(active=self._active, peak=self._peak, queued=self._waiting.qsize(),
                         rejected=self._rejected, limit=self.worker_limit)
 
+    def health_metrics(self):
+        with self._worker_lock:
+            return dict(active=self._active, peak=self._peak, queued=self._waiting.qsize(),
+                        rejected=self._rejected, limit=self.worker_limit,
+                        waiting_limit=self.waiting_limit, queue_timeout=self.queue_timeout,
+                        threads=threading.active_count(), slow_starts=self._slow_starts,
+                        max_start_ms=round(self._max_start_ms, 1))
+
+    def _ensure_workers(self):
+        with self._worker_lock:
+            if self._workers_started or self._closing.is_set():
+                return True
+            self._workers_started = True
+        try:
+            threading.Thread(target=self._warm_workers, daemon=True, name='axx-http-start').start()
+            return True
+        except RuntimeError:
+            with self._worker_lock:
+                self._workers_started = False
+            LOG.exception('Cannot start HTTP worker pool')
+            return False
+
     def _warm_workers(self):
-        # Thread creation can stall on Windows. Never create a thread per accepted socket.
+        # Thread creation can stall on Windows. Pre-warm once instead of per accepted socket.
         for i in range(self.worker_limit):
             if self._closing.is_set():
                 break
@@ -239,6 +263,10 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
                 LOG.exception('Cannot start HTTP worker %d', i)
                 continue
             elapsed = time.monotonic() - started
+            with self._worker_lock:
+                self._max_start_ms = max(self._max_start_ms, elapsed * 1000.0)
+                if elapsed > .5:
+                    self._slow_starts += 1
             if elapsed > .5:
                 LOG.warning('HTTP worker %d took %.3fs to start', i, elapsed)
 
@@ -246,22 +274,22 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
         with self._worker_lock:
             self._rejected += 1
         try:
-            request.setblocking(False)
-            request.send(b'HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+            # Drain buffered request bytes before writing 503 so Windows TCP sends FIN rather than RST.
+            request.settimeout(0.05)
+            try:
+                request.recv(4096)
+            except OSError:
+                pass
+            request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
         except OSError:
             pass
         finally:
             self.shutdown_request(request)
 
     def process_request(self, request, client_address):
-        if not self._workers_started:
-            self._workers_started = True
-            try:
-                threading.Thread(target=self._warm_workers, daemon=True, name='axx-http-start').start()
-            except RuntimeError:
-                self._workers_started = False
-                self._reject(request)
-                return
+        if not self._ensure_workers():
+            self._reject(request)
+            return
         try:
             self._waiting.put_nowait((time.monotonic(), request, client_address))
         except queue.Full:
@@ -289,6 +317,7 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
                 self._waiting.task_done()
 
     def serve_forever(self, poll_interval=0.5):
+        self._ensure_workers()
         self.serving.set()
         try:
             super().serve_forever(poll_interval=poll_interval)
@@ -617,6 +646,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     'platform': sys.platform}, 'details': inference_status,
                     'chatgpt_auth': self.chatgpt_auth.get_status() if self.chatgpt_auth else {'authenticated': False},
                     'memory': self.memory.ai_memory.status() if self.memory and self.memory.ai_memory else {'backend': 'sqlite', 'available': False},
+                    'http_workers': self.server.health_metrics() if hasattr(self.server, 'health_metrics') else None,
                     'features': {'actions': True, 'command_library': bool(self.commands), 'procedural_memory': True, 'spotify': False,
                                  'chatgpt_subscription': bool(self.chatgpt_auth and self.chatgpt_auth.is_authenticated()),
                                  'remote_inference_configured': any(p.get('enabled') for p in self.adapter.config.get('providers', []))}})

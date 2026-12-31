@@ -35,7 +35,8 @@ async function desktop(page,width,theme){
   return Axx.spacesStudio.open('overview');});
  await page.locator('.ss-tile').first().click();
  const win=name=>page.getByRole('region',{name:'Ventana de '+name,exact:true}),posts=()=>page.evaluate(()=>window.__sent);
- await win('FORGE').getByText('listo en 1.2 s').first().waitFor();assert.equal(await page.locator('.axx-win').count(),4);
+ await win('FORGE').getByText('listo en 1.2 s').first().waitFor();assert.equal(await page.locator('.axx-win').count(),5);
+ for(const name of ['ATLAS','FORGE','PRISM','SCOUT','SENTINEL'])assert.equal(await win(name).count(),1);
  await page.waitForTimeout(300);await page.screenshot({path:path.join(out,`desk-${theme}-${width}.png`)});
  // How it worked: a step opens and shows what came out of it.
  await win('FORGE').locator('summary').first().click();assert.ok(await win('FORGE').locator('details[open] pre').first().innerText());
@@ -50,6 +51,8 @@ async function desktop(page,width,theme){
  // Also on his laptop screen the line to type in is whole inside its window.
  if(width>=720){await page.setViewportSize({width:1536,height:816});await page.waitForTimeout(300);const w=await con.boundingBox(),f=await con.locator('.axx-con-form').boundingBox();await page.screenshot({path:path.join(out,`desk-laptop-${theme}.png`)});assert.ok(f.y+f.height<=w.y+w.height,`the command line is cut: ${f.y+f.height} > ${w.y+w.height}`);const v=await win('FORGE').boundingBox(),g=await win('FORGE').getByRole('button',{name:'Devolver a FORGE'}).boundingBox();assert.ok(g.y+g.height<=v.y+v.height,'the button to give the work back is cut');await page.setViewportSize({width,height:900});}
  if(width>=720)await page.getByRole('button',{name:'Minimizar la ventana de Consola'}).click();
+ await win('FORGE').locator('[data-pane=Control]').click();
+ assert.equal(await win('FORGE').locator('.axx-screen,.axx-win-steps').count(),0);
  await say.fill('Sigue tú');await win('FORGE').getByRole('button',{name:'Devolver a FORGE'}).click();await win('FORGE').getByRole('button',{name:'Tomar control'}).waitFor();
  assert.deepEqual((await posts()).filter(x=>x[0]==='run-direct').at(-1),['run-direct',{mission_id:'m1',act_id:'FORGE',action:'give',text:'Sigue tú'}]);
  // A permission waits in its own window; an error is told in words.

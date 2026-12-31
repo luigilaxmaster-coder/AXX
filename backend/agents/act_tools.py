@@ -57,6 +57,15 @@ HELPERS = ('console {"command","shell":"powershell|cmd"} (tu consola, en la carp
            'ask_model {"model","question"} (pregunta a otro modelo de Ollama Cloud) · helpers {} (qué modelos y conexiones tienes ahora) · '
            'connection {"id","arguments":{...}} (usa una conexión MCP de las que da helpers; si cambia algo fuera, espera el permiso del dueño)')
 EXTRA = ('console', 'opencode', 'ask_model', 'helpers', 'connection')
+READONLY_TOOLS = frozenset({'list_files', 'read_file', 'checksum', 'measure', 'helpers'})
+TOOL_TIERS = {
+    'list_files': 'deterministic', 'read_file': 'deterministic', 'checksum': 'deterministic', 'measure': 'deterministic',
+    'write_file': 'native', 'run_python': 'native', 'render_html': 'native', 'capture_axx': 'native',
+    'act_forms': 'native', 'ffmpeg': 'native', 'look': 'native', 'ask_act': 'native',
+    'web_search': 'native', 'web_read': 'native',
+    'helpers': 'mcp', 'connection': 'mcp',
+    'console': 'console', 'opencode': 'opencode', 'ask_model': 'model',
+}
 
 
 class ToolError(ValueError):
@@ -118,6 +127,7 @@ class ActToolbox:
         self.act, self.ws, self.budget_state = act, Path(ws).resolve(), budget_state
         self.extra = bool((getattr(engine, '_space_policies', {}).get(mission_id) or {}).get('console'))
         self.completed_delegations = {}
+        self._last_readonly: tuple[str, dict] | None = None
         self.swapped = False  # the Act's second model leads after the first one keeps failing the same way
 
     def _infer(self, act, messages, max_tokens=8192, task='chat'):
@@ -145,7 +155,11 @@ class ActToolbox:
         while not self.stopped():
             with self.engine.lock:
                 if self.act not in control.get('held', {}):
-                    return control.get('notes', {}).pop(self.act, [])
+                    control.get('resuming', set()).discard(self.act)
+                    notes = control.get('notes', {}).pop(self.act, [])
+                    if notes:
+                        self._last_readonly = None
+                    return notes
             time.sleep(.1)
         return []
 
@@ -161,6 +175,15 @@ class ActToolbox:
                 raise ToolError('Este Act ya está ejecutando un paso.')
             active.add(self.act)
         try:
+            if name in READONLY_TOOLS:
+                sig = json.dumps([name, {k: v for k, v in call.items() if k != 'tool'}], sort_keys=True, ensure_ascii=False)
+                if self._last_readonly and self._last_readonly[0] == sig:
+                    return {**self._last_readonly[1], 'cached': True,
+                            'note': 'Sin cambios desde la consulta anterior; avanza al siguiente paso o usa finish.'}
+                out = getattr(self, name)(call)
+                self._last_readonly = (sig, out)
+                return out
+            self._last_readonly = None
             return getattr(self, name)(call)
         finally:
             with self.engine.lock:
@@ -168,6 +191,9 @@ class ActToolbox:
                 if self.act in ctrl.get('taking', ()):
                     ctrl['taking'].remove(self.act)
                     ctrl.setdefault('held', {})[self.act] = time.time()
+                    snap = getattr(self.engine, '_workspace_snapshot', None)
+                    if callable(snap):
+                        ctrl.setdefault('snapshots', {})[self.act] = snap(self.ws)
 
     def list_files(self, call):
         base = (self.ws / str(call.get('path') or '.')).resolve()
@@ -438,7 +464,8 @@ def run_local(box, plan, task_id):
         text = json.dumps(result, ensure_ascii=False, indent=2)
         box.engine._log_event(mission_id=box.mission_id, trace_id=box.trace_id, act_id=box.act,
             event_type='act.tool', provenance='deterministic_tool', verification_status='CONFIRMED' if ok else 'CONTRADICTED',
-            details={'task_id': task_id, 'tool': name, 'ok': ok, 'args': {'command': command, 'path': arg},
+            details={'task_id': task_id, 'tool': name, 'tool_tier': TOOL_TIERS.get(name, 'deterministic'), 'ok': ok,
+                     'args': {'command': command, 'path': arg},
                      'result': text[:4000], 'sha256': hashlib.sha256(text.encode()).hexdigest()})
         with box.engine.lock:
             if box.addressed() or ctrl['pause'].is_set():
@@ -547,7 +574,7 @@ def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, hand
         engine._log_event(mission_id=mission_id, trace_id=trace_id, act_id=act, event_type='act.tool', model_id=model,
                           provenance='deterministic_tool', verification_status='CONFIRMED' if ok else 'CONTRADICTED',
                           latency_ms=round((time.monotonic() - started) * 1000, 1),
-                          details={'task_id': task_id, 'step': step, 'tool': name, 'ok': ok,
+                          details={'task_id': task_id, 'step': step, 'tool': name, 'tool_tier': TOOL_TIERS.get(name, 'other'), 'ok': ok,
                                    'args': {k: str(v)[:200] for k, v in (call.items() if name != 'reply' else ()) if k not in ('tool', 'body', 'content', 'unclosed')},
                                    **({} if ok else {'reply': r['content'][:500] + ' … ' + r['content'][-200:]}), 'result': text[:4000 if name in EXTRA else 600], 'sha256': hashlib.sha256(text.encode()).hexdigest()})
         history.append({'role': 'user', 'content': f'Resultado de {name} (paso {step}/{max_steps}):\n{text[:14000]}' +

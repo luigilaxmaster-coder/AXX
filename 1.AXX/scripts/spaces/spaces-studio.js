@@ -435,7 +435,17 @@
 
   /* ---------------- views ---------------- */
   const archiveSelection = new Set();
-  let archiveReview = null;
+  let archiveReview = null, mcpCatalog = null, mcpCatalogAt = 0;
+  function mcpToolsFor(space) {
+    if (!previewing && !A.designLabPreview && Date.now() - mcpCatalogAt > 30000) {
+      mcpCatalogAt = Date.now();
+      api('GET', '/axx-api/commands/catalog').then(r => {
+        if (Array.isArray(r?.commands)) { mcpCatalog = r.commands.filter(c => c.source_kind === 'mcp'); render(); }
+      }).catch(() => {});
+    }
+    const allowed = Array.isArray(space?.connection_bindings) ? space.connection_bindings : null;
+    return (mcpCatalog || []).filter(c => allowed === null || allowed.includes(c.id));
+  }
   function archiveTools(visible) {
     const selected = visible.filter(s => archiveSelection.has(s.space_id));
     const items = selected.map(({space_id, revision}) => ({space_id, revision}));
@@ -450,8 +460,14 @@
       archiveSelection.clear(); archiveReview = null; await load();
       S.message = action === 'restore' ? 'Spaces restaurados.' : 'Registros eliminados. Los archivos se conservaron.';
     });
+    const allSelected = visible.length > 0 && selected.length === visible.length;
     return el('div', {class: 'ss-archive-actions'},
-      el('div', {class: 'ss-row'}, el('span', {class: 'ss-sub', text: selected.length + ' seleccionados en el filtro'}),
+      el('div', {class: 'ss-row'}, el('span', {class: 'ss-sub', text: selected.length + ' de ' + visible.length + ' seleccionados'}),
+        visible.length ? btn(allSelected ? 'Quitar selección' : 'Seleccionar todos', () => {
+          if (allSelected) visible.forEach(s => archiveSelection.delete(s.space_id));
+          else visible.forEach(s => archiveSelection.add(s.space_id));
+          archiveReview = null; render();
+        }) : null,
         btn('Ver dependencias', change('inspect')), btn('Restaurar', change('restore')),
         review?.length && review.every(r => r.removable) ? btn('Eliminar registros', change('delete_records'), 'ss-danger') : null),
       (review || []).map(r => el('p', {class: 'ss-sub', text: selected.find(s => s.space_id === r.space_id)?.display_name +
@@ -752,6 +768,7 @@
     desktop.update(s, id => face(id, 'desk', 24) || actBadge(id, true), {
       detail: detailFor(S.detail, s.space_id), active: Boolean(running), paused: Boolean(paused),
       pause: control(paused ? 'resume' : 'pause'), frame: () => thumb(s),
+      mcpTools: mcpToolsFor,
       environment: () => void perform(() => openEnvironment(s)),
       thread: id => S.talk.get(s.space_id + ':' + id) || [],
       ask: (id, text) => converse(s, text, running, id)

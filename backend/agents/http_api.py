@@ -2332,12 +2332,17 @@ class EvolutionHTTP:
             return True
         if path.startswith('/axx-api/workspaces/v1/consoles/'):
             key, _, action = path.removeprefix('/axx-api/workspaces/v1/consoles/').partition('/')
-            if action not in ('input', 'stop', 'close', 'window'):
+            if action not in ('input', 'stop', 'close', 'window', 'resize'):
                 raise ValueError('Acción de consola desconocida')
             console = self.rt.consoles.get(key)
-            if action in ('input', 'stop'):
-                console.send(body.get('text')) if action == 'input' else console.stop()
+            if action == 'input':
+                console.send(body.get('text'))
                 result = {'id': key}
+            elif action == 'stop':
+                console.stop()
+                result = {'id': key}
+            elif action == 'resize':
+                result = console.resize(body.get('cols'), body.get('rows'))
             else:
                 result = getattr(self.rt.consoles, 'end' if action == 'close' else 'window')(key)
             self.handler._send_json(200, result)

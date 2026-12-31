@@ -15,7 +15,9 @@
 
   function create() {
     const root = el('div', 'axx-desk'), area = el('div', 'axx-desk-area'), bar = el('div', 'axx-desk-bar');
-    const panes = ['Escritorio', 'Consola', 'Chat', 'Actividad', 'Archivos', 'Control'];
+    const panes = ['Escritorio', 'Consola', 'Chat', 'Herramientas', 'Actividad', 'Archivos', 'Control'];
+    const SURFACE = {WINDOW: ['native', 'Ventana nativa del host'], DESKTOP: ['native', 'Escritorio del host'], REMOTE: ['remote', 'Sesión remota'], BROWSER: ['browser', 'Navegador del Space']};
+    const CONTROL_LABEL = {RUNNING: 'En marcha (RUNNING)', TAKEOVER_REQUESTED: 'Cediendo control (TAKEOVER_REQUESTED)', HUMAN_CONTROL: 'En tus manos (HUMAN_CONTROL)', RESUME_REQUESTED: 'Reconciliando (RESUME_REQUESTED)'};
     const drafts = new Map(), sending = new Set();
     let context = {};
     const wins = new Map(); let space = null, places = {}, front = 1, look = null;
@@ -64,7 +66,8 @@
       const push = (label, sign, fn) => { const b = el('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label + ' ' + name); b.append(icon(sign)); b.addEventListener('click', fn); return b; };
       const big = () => { if (narrow()) return; const p = place(name); p.max = !p.max; keep(); arrange(); raise(w); };
       const face = el('span', 'axx-win-face'); w.face = face;
-      head.append(face, title, state, push('Minimizar', 'min', () => hide(w)), push('Ampliar o restaurar', 'max', big)); if (name === CONSOLE) head.append(push('Cerrar', 'close', () => { node.remove(); wins.delete(name); tasks(); arrange(); }));
+      const badge = el('span', 'axx-win-surface'); w.surface = badge;
+      head.append(face, title, badge, state, push('Minimizar', 'min', () => hide(w)), push('Ampliar o restaurar', 'max', big)); if (name === CONSOLE) head.append(push('Cerrar', 'close', () => { node.remove(); wins.delete(name); tasks(); arrange(); }));
       head.addEventListener('pointerdown', ev => follow(w, ev, drag)); head.addEventListener('dblclick', ev => { if (!ev.target.closest('button')) big(); });
       grip.addEventListener('pointerdown', ev => follow(w, ev, size)); node.addEventListener('pointerdown', () => raise(w));
       head.addEventListener('keydown', ev => {
@@ -155,29 +158,47 @@
       w.row = row; w.act = act;
       for (const b of w.nav.children) b.setAttribute('aria-pressed', String(b.dataset.pane === w.pane));
       const S = A.actScreens, state = act ? S.stateOf(row, act) : 'idle';
-      const hand = act && S.controls(space, row, act), now = JSON.stringify([state, row?.mission_id, act?.goal, act?.screen, act?.steps, !!hand]);
+      const surf = SURFACE[space.space_type] || ['internal', 'Ventana interna'];
+      w.node.dataset.surface = surf[0];
+      if (w.surface) { w.surface.textContent = surf[0] === 'internal' ? 'Interna' : surf[0] === 'native' ? 'Host' : surf[0] === 'remote' ? 'Remota' : 'Web'; w.surface.title = surf[1]; w.surface.dataset.surface = surf[0]; }
+      const hand = act && S.controls(space, row, act), now = JSON.stringify([state, row?.mission_id, act?.goal, act?.screen, act?.steps, act?.held, act?.control_state, act?.pending?.operation_id, !!hand]);
       w.ask = !!act?.pending; w.node.dataset.ask = String(w.ask); w.node.dataset.held = String(act?.held === true);
-      w.state.dataset.state = state; w.state.textContent = act?.taking ? 'Cediendo control' : act?.held ? 'En tus manos' : act?.pending ? 'Pide tu permiso' : act ? S.STATE[state] : 'Listo';
+      w.state.dataset.state = state; w.state.textContent = act?.taking ? 'Cediendo control' : act?.held ? 'En tus manos' : act?.resuming ? 'Reconciliando' : act?.pending ? 'Pide tu permiso' : act ? S.STATE[state] : 'Listo';
       const detail = context.detail, sid = space.space_id;
       const mission = detail?.missions?.find(m => m.mission_id === row?.mission_id);
       const frame = w.pane === 'Escritorio' ? context.frame() : null;
-      const signature = JSON.stringify([w.pane, now, act?.console, act?.taking, space.revision, mission?.artifacts, detail?.missions?.length, context.paused, context.active]);
+      const mcpList = w.pane === 'Herramientas' && context.mcpTools ? context.mcpTools(space) : null;
+      const signature = JSON.stringify([w.pane, now, act?.console, act?.taking, act?.resuming, space.revision, space.space_type, mission?.artifacts, detail?.missions?.length, mcpList?.length, context.paused, context.active]);
       if (w.pane === 'Chat') { w.seen = ''; chat(w); return; }
       if (signature === w.seen && frame === w.frame && detail?.resources?.length === w.resourceCount) return;
       w.seen = signature; w.frame = frame; w.resourceCount = detail?.resources?.length;
       const note = text => el('p', 'axx-win-rest', text);
       const button = (text, click) => { const b = el('button', 'ss-btn', text); b.type = 'button'; b.addEventListener('click', click); return b; };
       if (w.pane === 'Escritorio') {
-        const label = {WINDOW: 'Ventana nativa del equipo', REMOTE: 'Sesión remota', DESKTOP: 'Escritorio vinculado', BROWSER: 'Navegador del Space'}[space.space_type];
+        const label = {WINDOW: 'Ventana nativa del host', REMOTE: 'Sesión remota', DESKTOP: 'Escritorio vinculado', BROWSER: 'Navegador del Space'}[space.space_type];
         const img = el('img', 'axx-win-frame');
         if (frame) {
           img.alt = 'Última captura · ' + label;
           img.onerror = () => img.replaceWith(note('La captura no se pudo leer.'));
           img.src = frame;
         }
-        w.body.replaceChildren(el('p', 'axx-win-goal', 'Ventana interna · ' + (label || 'Space sin escritorio')),
-          frame ? img : note('No hay una superficie visual disponible.'),
+        w.body.replaceChildren(el('p', 'axx-win-goal', 'Ventana interna · ' + (label || 'Sin escritorio independiente vinculado')),
+          frame ? img : note(label ? 'No hay una captura reciente de la superficie vinculada.' : 'Este Space trabaja sin escritorio independiente; usa Consola o Actividad para ver su ejecución real.'),
           ...(label ? [button('Abrir entorno', context.environment)] : []));
+        return;
+      }
+      if (w.pane === 'Herramientas') {
+        const ul = el('ul', 'axx-win-tools');
+        const add = (tier, title, desc) => { const li = el('li'); li.append(el('span', 'axx-tool-tier', tier), el('strong', '', title), el('span', 'ss-sub', desc)); ul.append(li); };
+        add('1 · Determinista', 'Archivos y verificación', 'list_files, read_file, checksum SHA-256, measure');
+        add('2 · Nativa AXX', 'Edición y medios del Space', 'write_file, run_python (sandbox), render_html, capture_axx, ffmpeg, look, ask_act');
+        const mcp = mcpList || [];
+        add('3 · MCP', mcp.length ? mcp.length + ' herramientas autorizadas' : 'Sin conexiones MCP activas en este Space',
+          mcp.length ? mcp.slice(0, 8).map(c => c.title + (c.risk !== 'external_content' ? ' (confirmación)' : '')).join(' · ') : 'Actívalas en Conexiones MCP y vincúlalas al Space.');
+        add('4 · Consola Act', 'CMD / PowerShell en AppContainer', 'Aislada a la carpeta del Space con Job Object (salida a internet, sin acceso local ni a otros Spaces).');
+        add('5 · OpenCode', 'Ejecución supervisada (copia temporal)', 'Política de archivos sin shell ni red; no es un sandbox completo del SO.');
+        add('6 · Modelo', 'Inferencia bajo demanda', 'Escala solo cuando las herramientas deterministas y nativas no bastan.');
+        w.body.replaceChildren(el('p', 'axx-win-goal', 'Jerarquía adaptativa de herramientas para ' + w.name), ul);
         return;
       }
       if (w.pane === 'Consola') {
@@ -200,15 +221,29 @@
         return;
       }
       if (w.pane === 'Archivos') {
+        const missions = (detail?.missions || []).slice(0, 6);
         const delivered = (detail?.missions || []).flatMap(m => m.artifacts || []).filter(f => f.act_id === w.name || (!f.act_id && w.name === space.owner_act_id));
         const files = S.files(sid, [...new Set(delivered.map(f => typeof f === 'string' ? f : f.path || f.name).filter(Boolean))]);
-        const resources = (detail?.resources || []).filter(r => r.path).map(r => S.fileButton(sid, r.path));
+        const rootDir = String(space.workspace_root || '').toLowerCase();
+        const resources = (detail?.resources || []).filter(r => r.path).map(r => {
+          const own = rootDir && String(r.path).toLowerCase().startsWith(rootDir);
+          const wrap = el('div', 'axx-win-res');
+          wrap.append(S.fileButton(sid, r.path), el('span', 'ss-sub', (own ? 'Propio' : 'Externo') + (r.sha256 ? ' · ' + String(r.sha256).slice(0, 10) : '')));
+          return wrap;
+        });
+        const missionNodes = missions.length ? [el('strong', '', 'Misiones y evidencias'), ...missions.map(m =>
+          el('p', 'ss-sub', (m.status || m.observed_status || '—') + ' · ' + String(m.instruction || m.mission_id).split('\n')[0].slice(0, 90) +
+            ((m.artifacts || []).length ? ' · ' + m.artifacts.length + ' entregable(s)' : '')))] : [];
         w.body.replaceChildren(...(files ? [el('strong', '', 'Entregables de ' + w.name), files] : [note('Sin entregables de este Act.')]),
-          ...(resources.length ? [el('strong', '', 'Recursos del Space'), ...resources] : []));
+          ...(resources.length ? [el('strong', '', 'Recursos del Space'), ...resources] : []), ...missionNodes);
         return;
       }
       if (w.pane === 'Control') {
-        if (!hand || !w.body.contains(hand)) w.body.replaceChildren(hand || note('Sin un paso activo que puedas intervenir.'));
+        const cState = act?.control_state || (act?.taking ? 'TAKEOVER_REQUESTED' : act?.held ? 'HUMAN_CONTROL' : act?.resuming ? 'RESUME_REQUESTED' : act ? 'RUNNING' : '');
+        if (hand && w.body.contains(hand)) {
+          for (const child of [...w.body.children]) if (child !== hand) child.remove();
+        } else w.body.replaceChildren(hand || note('Sin un paso activo que puedas intervenir.'));
+        if (cState) w.body.prepend(el('p', 'axx-win-goal', 'Estado de control: ' + (CONTROL_LABEL[cState] || cState)));
         w.body.querySelector('.axx-win-actions')?.remove();
         const actions = el('div', 'axx-win-actions');
         if (context.active) actions.append(button(context.paused ? 'Reanudar misión' : 'Pausar misión', context.pause));

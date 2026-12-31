@@ -68,7 +68,12 @@ const server=http.createServer((req,res)=>{try{const f=req.url==='/'?path.join(r
   if(tag!=='before'){
    // Each Act's working screen: on its card, and one tap away in full, inside the Notch.
    const card=page.locator('.axx-space-card[data-space-id="space-forge"]');await card.locator('.axx-screen').waitFor();
-   assert.match(await card.innerText(),/384\.400 km/);assert.equal(await page.locator('.axx-space-card[data-space-id="space-scout"] .axx-screen').count(),1,'SCOUT shows what it did in the team');
+   assert.match(await card.innerText(),/384\.400 km/);
+   const scoutCard=page.locator('.axx-space-card[data-space-id="space-scout"]');
+   await scoutCard.waitFor();
+   assert.equal(await scoutCard.locator('.axx-screen').count(),0,'a custom Space cannot show work from another Space');
+   assert.doesNotMatch(await scoutCard.innerText(),/NASA|384\.400/);
+   assert.equal(await page.evaluate(()=>Axx.actScreens.mini({space_id:'own-scout',owner_act_id:'SCOUT',display_name:'SCOUT'})?.textContent.includes('NASA')),true,'SCOUT still has its team result in its own default Space');
    await page.screenshot({path:path.join(out,`${tag}-spaces-wall-${theme}-${width}.png`),animations:'disabled'});
    await card.click();await page.locator('.axx-screen[data-big="true"]').waitFor();
    assert.equal(await page.locator('.axx-space-gallery').count(),0,'one tap goes into the Space');
