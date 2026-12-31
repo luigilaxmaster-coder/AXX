@@ -105,7 +105,9 @@ def exercise(page, port):
     assert ev("localStorage.getItem('axx-studio-v2')") == before
     assert len(requested)==24
     assert ev('Axx.liveUiBridge.applyRecipe("linen")') and ev("Axx.interfaceTheme.value")=='light'
+    ev("Axx.prefs.set('appearance',{...Axx.prefs.get('appearance'),textScale:'large',fontScale:1.15})")
     assert ev('Axx.liveUiBridge.applyRecipe("zero-essential")')
+    assert ev("Axx.prefs.get('appearance').textScale")=='normal'  # otherwise «Amplio» stays shown and cannot be chosen again
     for width, height in [(390,844),(820,620),(1440,900)]:
         page.set_viewport_size({'width':width,'height':height})
         page.reload(wait_until='domcontentloaded')

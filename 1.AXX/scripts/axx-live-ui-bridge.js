@@ -352,6 +352,7 @@
       density: r.density, radius: r.radius, fontFamily: r.fontFamily, illumination: r.illumination };
     if (!r.legacy) {
       for (const key of ['fontScale','shadow','spacing','opacity','iconScale','iconWeight','scrollbar']) values[key] = r[key];
+      values.textScale = r.fontScale >= 1.1 ? 'large' : 'normal';  // the selector tells the size the style brings
       values.shapeEdited = true;
     }
     return values;
