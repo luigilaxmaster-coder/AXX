@@ -1,6 +1,6 @@
 {
   "schema": "axx.restore.product_function_matrix/v1",
-  "updated": "2026-12-21",
+  "updated": "2026-12-30",
   "source_commit_base": "claude/awesome-noether-yjnto2@3cc947d (PR #13) + PR #12",
   "states": [
     "PASS_REAL",
@@ -33,12 +33,13 @@
         "scripts/restore/test-axx-connect-diagnostics.cjs",
         "evidence/restore/g1/transport-linux-*.json"
       ],
-      "status": "PARTIAL",
+      "status": "PASS_REAL",
       "status_detail": {
         "linux_transport": "PASS_REAL",
         "ui": "PASS_FIXTURE",
-        "windows_host": "BLOCKED"
-      }
+        "windows_host": "PASS_REAL (2bf02fe8)"
+      },
+      "installed_app": "2bf02fe8: Codex 0.178.0 arrancado en Windows"
     },
     {
       "id": "axconnect.protocol_contract",
@@ -75,11 +76,12 @@
         "transport-linux-0.160.0 (8)",
         "transport-linux-0.178.0 (12)"
       ],
-      "status": "PARTIAL",
+      "status": "PASS_REAL",
       "status_detail": {
         "unauthenticated_catalog": "PASS_REAL (Linux)",
-        "authenticated_catalog": "BLOCKED (requiere login en el host)"
-      }
+        "authenticated_catalog": "PASS_REAL (2bf02fe8)"
+      },
+      "installed_app": "2bf02fe8: catálogo vigente con 9 modelos"
     },
     {
       "id": "axconnect.authentication",
@@ -87,10 +89,11 @@
       "purpose": "Sesión ChatGPT gestionada por Codex",
       "handler": "account/read, account/login/start",
       "expected": "Estado autenticado real",
-      "status": "BLOCKED",
+      "status": "PASS_REAL",
       "status_detail": {
         "reason": "Requiere la cuenta del propietario en su PC"
-      }
+      },
+      "installed_app": "2bf02fe8: sesión iniciada por el propietario"
     },
     {
       "id": "axconnect.inference_turn",
@@ -98,10 +101,11 @@
       "purpose": "Turno real con el modelo elegido",
       "handler": "thread/start + turn/start",
       "expected": "Respuesta en streaming, cancelable",
-      "status": "BLOCKED",
+      "status": "NOT_TESTED",
       "status_detail": {
         "reason": "Requiere login y cuota del plan; prueba del propietario con 'Probar respuesta'"
-      }
+      },
+      "installed_app": "2bf02fe8: sesión disponible; no se gastó ningún turno"
     },
     {
       "id": "axconnect.quota_reserve",
@@ -113,7 +117,8 @@
         "backend/connect/tests/test_act_quota.py",
         "test_act_inference_has_its_own_response_contract_and_no_tools"
       ],
-      "status": "PASS_FIXTURE"
+      "status": "PARTIAL",
+      "installed_app": "2bf02fe8: ventanas de 5 h y 7 días leídas al 100 %, reserva 30 %, compra automática desactivada; el corte al llegar a la reserva sigue siendo PASS_FIXTURE"
     },
     {
       "id": "axconnect.project_worker_admission",

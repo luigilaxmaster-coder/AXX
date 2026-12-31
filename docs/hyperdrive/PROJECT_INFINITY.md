@@ -6,12 +6,12 @@ Fuente integrada en `claude/axx-vertex` y `codex/axx-skyline-final`. Niveles de 
 
 | Elemento | Valor |
 |---|---|
-| Fuente | `80adb5e888b89f49b8d7d364791030cc7ffd42a9` |
-| Instalador | `DB1B9E2DE1775DC990111B8142712DA733F077C68720D0AECAF8AA82BB742DA0` |
-| `Axx.exe` instalado | `2cf608737c974450c0e4d9296a4bf063ff4112b28b908bea051da4d7332b28e8` |
-| `axx-backend.exe` instalado | `890e9f3fdddae02afd07acda6b77d4c62c25e0490c328b80b63d6cc553028d5b` |
+| Fuente | `2bf02fe8960a1670cbda9f36a5755e11192169bc` |
+| Instalador | `555B42D349FE611FCAE90850F25448F3BA2EF41C184C7C5D5747704DA04BEFDC` |
+| `Axx.exe` instalado | `d21f10f2d72dac0e0e4d00920099b63bc6b6db53814c1b12a80c955739246024` |
+| `axx-backend.exe` instalado | `03a3e879edc91498cdfa6ddce946972c14ecda86bb299743a9d9162036662d8d` |
 | Archivos instalados = compilados | PASS |
-| Defender | activo, tiempo real, firmas 1.469.44.0, sin amenazas nuevas en el instalador |
+| Defender | activo, tiempo real, firmas 1.469.46.0, sin amenazas nuevas en el instalador |
 | Companion | `validate_companion.py` PASS sobre esta fuente |
 
 ## Latencia de LIVE instalado
@@ -30,7 +30,7 @@ Desde el texto reconocido hasta el efecto comprobado: abrir Calculadora 1,5 y 2,
 
 ## Matriz
 
-En `80adb5e8` se repitieron en la app instalada solo las filas de Spaces y la consola del Notch. Las demás filas PASS_REAL vienen de `99c5f595` y `757889ca` y no se han repetido.
+En `2bf02fe8` se repitieron en la app instalada las filas que lo citan, Spaces y el estado de AX Connect. La consola se comprobó en `80adb5e8`; las demás filas PASS_REAL vienen de `99c5f595` y `757889ca` y no se han repetido. Los 51 accesos abren sin errores; abrir no cuenta como función probada. El detalle por acceso está en `docs/recovery/PRODUCT_FUNCTION_MATRIX.json`.
 
 | Función | Estado | Evidencia |
 |---|---|---|
@@ -50,7 +50,14 @@ En `80adb5e8` se repitieron en la app instalada solo las filas de Spaces y la co
 | Micrófono y altavoces reales | PARTIAL | 17/18 frases en silencio; 5–6/12 hablando encima de AXX |
 | Conversación larga, arranque frío y carga con Acts en esta compilación | NOT_TESTED | medidos solo en compilaciones anteriores o sin medir |
 | Tomar el control con el ratón real | NOT_TESTED | solo pruebas UNIT |
-| Magic Pen, música, dictado, Code Studio, Design Studio y Companion en esta compilación | NOT_TESTED | sin repetir en la app instalada |
+| Orden escrita a LIVE, sin modelo | PASS_REAL | `2bf02fe8`: abrir y cerrar la Calculadora, comprobado, 0 llamadas a modelo; la respuesta a «qué hora es» no se leyó |
+| Notch: hora y cuentas dichas con palabras | PASS_REAL | `2bf02fe8`: «125 por 4» = 500, «15 por ciento de 200» = 30 |
+| Cuadernos con el Notch acoplado, Alcance, convertidor, imágenes, texto, notas, tareas, cronómetro, temporizador, calculadora | PASS_REAL | `2bf02fe8`: efecto leído después de cada acción |
+| Code Studio: abrir proyecto, pruebas, Git | PASS_REAL | `2bf02fe8` |
+| Magic Pen: capturar, dibujar, deshacer, rehacer | PASS_REAL | `2bf02fe8`, 0 consultas al modelo |
+| Magic Pen: análisis y dibujo con modelo | NOT_TESTED | gastaría la conexión del propietario |
+| Música, Telegram, Companion | PARTIAL | `2bf02fe8`: estado real a la vista; sin música sonando, mensajes ni teléfono |
+| Dictado, voces, lector, traductor | NOT_TESTED | necesitan sonido, micrófono o modelo |
 
 ## Otras medidas
 
