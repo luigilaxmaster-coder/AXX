@@ -1,0 +1,413 @@
+{
+  "version": "0.40.0",
+  "commit": "e61465a763613f94d753eda690ef1ae6e7d4d3ce",
+  "build_id": "2026-12-31T04:04:23.2589115-04:00",
+  "installer_sha256": null,
+  "installed_executable_sha256": "3E27F31E8BD7BE1CDE379549A8F826CEF8479D9E098F708C72CF75354E74A160",
+  "backend_sha256": "4F3B2116F2E9CB94475D95B490AAB076A7976543FACCD7B04F3F39D43F2066BF",
+  "configuration_verified": true,
+  "owner_configuration": {
+    "ollama_providers": [
+      {
+        "name": "AXX Ultra Geometry",
+        "model": "gemma4:31b",
+        "enabled": true,
+        "candidate_only": null,
+        "capabilities": [
+          "text",
+          "vision",
+          "tools"
+        ],
+        "tasks": [
+          "vision",
+          "plan",
+          "repair",
+          "code",
+          "chat"
+        ],
+        "task_priority": {
+          "chat": 100,
+          "vision": 100,
+          "plan": 85,
+          "code": 85,
+          "repair": 85
+        }
+      },
+      {
+        "name": "axx1.1",
+        "model": "deepseek-v4.1-flash:1214",
+        "enabled": true,
+        "candidate_only": null,
+        "capabilities": [
+          "text",
+          "vision",
+          "tools"
+        ],
+        "tasks": [
+          "chat",
+          "vision"
+        ],
+        "task_priority": {
+          "chat": 85,
+          "vision": 80,
+          "plan": 95,
+          "code": 90,
+          "repair": 90
+        }
+      },
+      {
+        "name": "axxx3",
+        "model": "gemma4:31b",
+        "enabled": true,
+        "candidate_only": true,
+        "capabilities": [
+          "text"
+        ],
+        "tasks": [
+          "chat"
+        ],
+        "task_priority": {
+          "chat": 10,
+          "vision": 10
+        }
+      }
+    ],
+    "axxx3_excluded_from_auto": true,
+    "personal_profile": {
+      "profile_id": "personal",
+      "name": "AXX LIVE — PERSONAL",
+      "preset": "P6",
+      "initiative": "I2",
+      "status": "ACTIVE"
+    },
+    "live_profile": {
+      "provider_connection": "AXX Ultra Geometry",
+      "R1": {
+        "name": "Rápida",
+        "candidate": "gemma4:31b",
+        "model": "gemma4:31b",
+        "inference": true
+      },
+      "R2": {
+        "name": "Razonamiento",
+        "candidate": "mimo-v2.6-pro",
+        "model": "mimo-v2.6-pro",
+        "inference": true
+      },
+      "R3": {
+        "name": "Visión y herramientas",
+        "candidates": [
+          "gemma4:31b",
+          "deepseek-v4.1-flash:1214",
+          "mimo-v2.6-flash",
+          "mimo-v2.6-pro"
+        ],
+        "model": "gemma4:31b",
+        "inference": true
+      },
+      "kimi_present": false,
+      "tts_voice": "piper",
+      "vad": {
+        "speculative_ms": 140,
+        "endpoint_ms": 350,
+        "extended_endpoint_ms": 600
+      },
+      "requested_level": "P6",
+      "initiative": "I2",
+      "engine_mode": "hybrid",
+      "paid_usage_authorized": false
+    },
+    "omnis_dictation_prefs": [
+      {
+        "task": "dictation",
+        "model_id": "canary-180m-flash",
+        "engine": "transcribe-cpp",
+        "sha256_verified": 1,
+        "updated_at": 1798699318.552691
+      }
+    ],
+    "gemini_unresolved_holds": 0
+  },
+  "opencode_detected": "opencode v2.5.1",
+  "tests": [
+    {
+      "id": "L01/SD-01",
+      "name": "One-Touch LIVE + honest WARMING->READY",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "session_activation_ms": 44.31,
+        "asr_model": "canary-180m-flash-Q8_0.gguf",
+        "cold_all_warm": false,
+        "warm_component_readiness": {
+          "session_ready": true,
+          "mic_ready": false,
+          "asr_available": true,
+          "asr_warm": true,
+          "asr_engine": "transcribe-cpp",
+          "asr_model": "canary-180m-flash-Q8_0.gguf",
+          "tts_available": true,
+          "tts_warm": true,
+          "tts_preferred": "piper",
+          "all_warm": true
+        },
+        "asr_warm_wall_ms": 114.39,
+        "tts_warm_wall_ms": 114.39
+      }
+    },
+    {
+      "id": "L02/P14",
+      "name": "Canary-180M-Flash real audio transcription",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "engine": "transcribe-cpp",
+        "model": "canary-180m-flash-Q8_0.gguf",
+        "latency_ms": 404.64,
+        "transcript": "mira eso, ¿qué código aparece en la pantalla?",
+        "piper_synth_ms": 8826.08
+      }
+    },
+    {
+      "id": "L09/L10/SD-05",
+      "name": "Real random-content visual comprehension + verified click",
+      "status": "REAL_PROVIDER",
+      "evidence": {
+        "status": "REAL_PROVIDER",
+        "random_code": "OM-MV7E",
+        "random_colors": [
+          "AMARILLO",
+          "VERDE",
+          "MORADO",
+          "AZUL"
+        ],
+        "capture_method": "print_window",
+        "capture_size": [
+          870,
+          599
+        ],
+        "model_http_status": 200,
+        "model_latency_ms": 1158.0,
+        "model_reply": "El código exacto es **OM-MV7E**. Las cuatro figuras son: un círculo amarillo, un cuadrado verde, un triángulo púrpura y un rectángulo azul.",
+        "code_accurately_read_from_pixels": true,
+        "button_click_verified": true
+      }
+    },
+    {
+      "id": "L06/SD-09",
+      "name": "Contextual memory recall (ALFA-742) + Piper segment streaming",
+      "status": "REAL_PROVIDER",
+      "evidence": {
+        "reply": "El código del proyecto es ALFA-742. El archivo correspondiente se encuentra ubicado en la carpeta de reportes.",
+        "streaming": {
+          "first_partial_ms": 1139.72,
+          "first_segment_audio_ms": 1584.19,
+          "first_segment_synth_ms": 425.09,
+          "started_before_full_reply": false,
+          "first_segment_text": "El código del proyecto es ALFA-742.",
+          "full_reply_ms": 1417.22,
+          "bridge_phrase_counted": false
+        }
+      }
+    },
+    {
+      "id": "A01/12-ACTS",
+      "name": "12 Acts registry available",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "count": 13,
+        "names": [
+          "Dev",
+          "ATLAS",
+          "FORGE",
+          "PRISM",
+          "SCOUT",
+          "LEDGER",
+          "CHRONOS",
+          "SENTINEL",
+          "ARCHIVE",
+          "OPERATOR",
+          "PULSE",
+          "MUSE",
+          "FLOW"
+        ]
+      }
+    },
+    {
+      "id": "C01/MCP",
+      "name": "MCP host catalog & readiness",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "http_status": 200,
+        "mcp_info": null
+      }
+    },
+    {
+      "id": "P02/MAGIC-PEN",
+      "name": "Magic Pen geometric skills & recipes runtime",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "skills_count": 25,
+        "recipes_http": 200
+      }
+    },
+    {
+      "id": "L11/SD-10",
+      "name": "Concurrent LIVE response during running FORGE task",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "concurrent_live_ms": 20.03,
+        "forge_still_running_during_live": true,
+        "live_reply": "Son 120."
+      }
+    },
+    {
+      "id": "A07/SD-11/SD-12",
+      "name": "FORGE real execution, console supervision, and deliverable",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "space_id": "e000cdcfd1a64e69b7c81c45f2283047",
+        "deliverable": "﻿OMEGA_FORGE_DELIVERABLE_OK PID=17368",
+        "console_observed": true,
+        "space_detail_ok": true
+      }
+    },
+    {
+      "id": "S10/S11/SD-13",
+      "name": "PERSONAL P6 takeover & release fence",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "takeover_http": 200,
+        "release_ok": true
+      }
+    },
+    {
+      "id": "L15/SD-19",
+      "name": "LIVE shutdown without orphan workers",
+      "status": "NATIVE_REAL_EFFECT"
+    },
+    {
+      "id": "L14/SD-18/P15",
+      "name": "Restart persistence of PERSONAL owner config",
+      "status": "NATIVE_REAL_EFFECT"
+    },
+    {
+      "id": "L04/SD-03",
+      "name": "Acoustic microphone/speaker barge-in & AEC",
+      "status": "PHYSICAL_HUMAN"
+    },
+    {
+      "id": "L07/SD-17",
+      "name": "Live spoken Dominican Spanish recognition",
+      "status": "PHYSICAL_HUMAN"
+    },
+    {
+      "id": "SD-14",
+      "name": "Interactive multi-app switching during live voice/screen session",
+      "status": "PHYSICAL_HUMAN"
+    },
+    {
+      "id": "P12",
+      "name": "Physical Android Companion device validation",
+      "status": "PHYSICAL_HUMAN"
+    }
+  ],
+  "performance": {
+    "activation_and_readiness": {
+      "session_activation_ms": 44.31,
+      "asr_model": "canary-180m-flash-Q8_0.gguf",
+      "cold_all_warm": false,
+      "warm_component_readiness": {
+        "session_ready": true,
+        "mic_ready": false,
+        "asr_available": true,
+        "asr_warm": true,
+        "asr_engine": "transcribe-cpp",
+        "asr_model": "canary-180m-flash-Q8_0.gguf",
+        "tts_available": true,
+        "tts_warm": true,
+        "tts_preferred": "piper",
+        "all_warm": true
+      },
+      "asr_warm_wall_ms": 114.39,
+      "tts_warm_wall_ms": 114.39
+    },
+    "canary_asr_sample": {
+      "engine": "transcribe-cpp",
+      "model": "canary-180m-flash-Q8_0.gguf",
+      "latency_ms": 404.64,
+      "transcript": "mira eso, ¿qué código aparece en la pantalla?",
+      "piper_synth_ms": 8826.08
+    },
+    "streaming_first_useful_audio": {
+      "first_partial_ms": 1139.72,
+      "first_segment_audio_ms": 1584.19,
+      "first_segment_synth_ms": 425.09,
+      "started_before_full_reply": false,
+      "first_segment_text": "El código del proyecto es ALFA-742.",
+      "full_reply_ms": 1417.22,
+      "bridge_phrase_counted": false
+    },
+    "local_deterministic_n10": {
+      "n": 10,
+      "p50_ms": 26.24,
+      "p95_ms": 36.26,
+      "samples_ms": [
+        31.38,
+        36.26,
+        11.05,
+        28.79,
+        11.13,
+        11.51,
+        26.37,
+        10.66,
+        26.24,
+        17.04
+      ]
+    },
+    "installed_backend_resources": {
+      "working_set_mb": 174.4,
+      "private_mb": 500.1,
+      "threads": 60
+    }
+  },
+  "provider_usage": {
+    "calls": [
+      {
+        "scenario": "L09/L10/SD-05",
+        "connection": "AXX Ultra Geometry",
+        "model": "gemma4:31b",
+        "http_status": 200,
+        "latency_ms": 1158.0,
+        "grounded": true
+      },
+      {
+        "scenario": "L06/SD-09+streaming",
+        "connection": "AXX Ultra Geometry",
+        "model": "gemma4:31b",
+        "http_status": 200,
+        "full_reply_ms": 1417.22,
+        "memory_ok": true
+      }
+    ],
+    "kimi_used": false,
+    "credits_purchased": false,
+    "ax_connect_reserve_percent": 30
+  },
+  "security": {
+    "windows_defender_active": true,
+    "kimi_excluded": true,
+    "axxx3_excluded_from_auto": true,
+    "gemini_unresolved_holds": 0,
+    "gemini_paid_usage_authorized": false,
+    "owner_backup_present": true
+  },
+  "blockers": [
+    "Pending PHYSICAL_HUMAN verification (acoustic barge-in/AEC, live Dominican voice, multi-app voice switching, physical Android Companion)."
+  ],
+  "owner_actions": [
+    "Physical microphone/speaker acoustic barge-in + AEC verification (L04 / SD-03) and live Dominican speech check (L07 / SD-17) require owner physical session.",
+    "Interactive multi-app switching during live microphone/screen session (SD-14) requires owner physical session.",
+    "Physical Android Companion device verification (P12) requires physical phone connected on LAN.",
+    "Optional: Gemini Native Live remains disabled with paid_usage_authorized=false (dead-PID hold already reconciled cleanly). Enable only if you choose to authorize Gemini billing."
+  ],
+  "release_ready": false
+}
