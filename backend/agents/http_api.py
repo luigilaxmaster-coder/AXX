@@ -2342,6 +2342,11 @@ class EvolutionHTTP:
                 result = getattr(self.rt.consoles, 'end' if action == 'close' else 'window')(key)
             self.handler._send_json(200, result)
             return True
+        if path == '/axx-api/workspaces/v1/spaces/archives':
+            if getattr(self.handler, 'request_channel', None) != 'desktop':
+                raise ValueError('Gestiona los archivados desde el escritorio.')
+            self.handler._send_json(200, self.rt.spaces.manage_archives(body))
+            return True
         if path == '/axx-api/workspaces/v1/spaces/suggest':
             self.handler._send_json(200, {'suggestion': self.rt.spaces.suggest(body)})
             return True

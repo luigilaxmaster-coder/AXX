@@ -199,7 +199,7 @@ class Console:
 
     def read(self, since=0):
         with self.lock:
-            return {'id': self.id, 'shell': self.shell, 'cwd': self.cwd, 'busy': not self.ready, 'open': self.process.poll() is None,
+            return {'id': self.id, 'pid': self.process.pid, 'shell': self.shell, 'cwd': self.cwd, 'busy': not self.ready, 'open': self.process.poll() is None,
                     'rev': self.rev, 'first': self.items[0]['seq'] if self.items else 0, 'items': [dict(i) for i in self.items if i['rev'] > since]}
 
     def close(self):

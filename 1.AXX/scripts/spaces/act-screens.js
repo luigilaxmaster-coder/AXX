@@ -116,13 +116,13 @@
   }
   function build(sid, mission, act) {
     const root = el('div', 'axx-hand'), ask = el('div', 'axx-hand-ask'), form = el('form', 'axx-hand-form'), field = el('input'), say = el('p', 'axx-hand-say');
-    let held = false, busy = false, note = '', pending = null;
+    let held = false, taking = false, busy = false, note = '', pending = null;
     const push = (text, cls = '') => { const b = el('button', 'axx-hand-btn ' + cls, text); b.type = 'button'; return b; };
     const send = push('Enviar'), take = push('Tomar control', 'axx-hand-take'), yes = push('Permitir', 'axx-hand-main'), no = push('No');
     send.type = 'submit'; field.type = 'text'; field.maxLength = 4000; field.autocomplete = 'off'; field.placeholder = 'Dile algo a ' + act + '…'; field.setAttribute('aria-label', 'Mensaje para ' + act);
     say.setAttribute('role', 'status'); form.append(field, send, take); ask.append(el('span'), yes, no); root.append(ask, form, say);
     const act_ = async (fn, done) => { if (busy) return; busy = true; root.setAttribute('aria-busy', 'true'); try { await fn(); note = done; } catch (e) { note = String(e?.message || e).replace(/^Error: /, ''); } busy = false; root.removeAttribute('aria-busy'); paint(); };
-    const direct = (action, text = '') => A.backendRequest('POST', base + '/' + sid + '/run-direct', {mission_id: mission, act_id: act, action, ...(text ? {text} : {})}).then(r => { held = r?.held === true; });
+    const direct = (action, text = '') => A.backendRequest('POST', base + '/' + sid + '/run-direct', {mission_id: mission, act_id: act, action, ...(text ? {text} : {})}).then(r => { held = r?.held === true; taking = r?.taking === true; });
     form.addEventListener('submit', ev => { ev.preventDefault(); const text = field.value.trim(); if (text) void act_(async () => { await direct('tell', text); field.value = ''; }, held ? 'Guardado: lo leerá cuando se lo devuelvas.' : 'Se lo dije: lo leerá en su próximo paso.'); });
     take.addEventListener('click', () => void act_(async () => { const text = field.value.trim(); await direct(held ? 'give' : 'take', held ? text : ''); if (!held) field.value = ''; root.dispatchEvent(new CustomEvent('axx-hand', {bubbles: true, detail: {act, held}})); }, ''));
     yes.addEventListener('click', () => { const id = pending?.operation_id; if (id) void act_(async () => { await A.backendRequest('POST', '/axx-api/commands/execute', {operation_id: id, approved: true}); pending = null; }, 'Permitido.'); });
@@ -130,11 +130,12 @@
     function paint() {
       root.dataset.held = String(held); ask.hidden = !pending;
       if (pending) ask.firstChild.textContent = act + ' quiere usar «' + pending.title + '» con ' + JSON.stringify(pending.inputs || {}).slice(0, 400);
-      take.textContent = held ? 'Devolver a ' + act : 'Tomar control'; take.setAttribute('aria-pressed', String(held));
-      say.textContent = note || (held ? 'Tú tienes el control: ' + act + ' espera al terminar su paso. Cambia lo que quieras en su carpeta y devuélveselo.' : ''); say.hidden = !say.textContent;
+      take.disabled = taking;
+      take.textContent = taking ? 'Esperando el fin del paso…' : held ? 'Devolver a ' + act : 'Tomar control'; take.setAttribute('aria-pressed', String(held));
+      say.textContent = note || (held ? 'Tú tienes el control. ' + act + ' está en pausa. Cambia lo que quieras en su carpeta y devuélveselo.' : ''); say.hidden = !say.textContent;
     }
     paint();
-    return {root, field, update(now) { if (busy) return; const h = now.held === true, p = now.pending || null; if (h === held && p?.operation_id === pending?.operation_id) return; if (h !== held || p) note = ''; held = h; pending = p; paint(); }};
+    return {root, field, update(now) { if (busy) return; const h = now.held === true, p = now.pending || null; if (h === held && p?.operation_id === pending?.operation_id && taking === !!now.taking) return; taking = !!now.taking; if (h !== held || p) note = ''; held = h; pending = p; paint(); }};
   }
 
   /* A file of a Space, opened: what an Act delivered or what the owner put in. */

@@ -105,7 +105,23 @@ def check_manage(page, out):
     assert page.evaluate('() => JSON.parse(localStorage.getItem("axx.spaces.pinned"))') == []
     page.locator('.ss-tile[data-space-id="sp-prism"]').click()  # one tap on a Space goes into it
     assert page.evaluate('() => Axx.spacesStudio.state.view') == 'desk'
-    page.locator('#axx-spaces-studio .axx-win[aria-label="Ventana de PRISM"]').wait_for()
+    win = page.locator('#axx-spaces-studio .axx-win[aria-label="Ventana de PRISM"]')
+    win.wait_for()
+    for pane in ('Chat', 'Consola', 'Archivos', 'Control', 'Escritorio', 'Actividad', 'Chat'):
+        choice = win.get_by_role('button', name=pane, exact=True)
+        choice.click()
+        assert choice.get_attribute('aria-pressed') == 'true'
+        if pane == 'Chat':
+            field = win.get_by_label('Pregunta para PRISM')
+            if field.input_value():
+                assert field.input_value() == 'borrador'
+            else:
+                field.fill('borrador')
+        elif pane == 'Escritorio':
+            assert win.locator('img.axx-win-frame').count() == 0
+            assert 'sin escritorio' in win.inner_text()
+    assert field.input_value() == 'borrador'
+    page.screenshot(path=str(out / 'workstation-prism-1366.png'))
     page.locator('#axx-spaces-studio .ss-tab[data-view=focus]').click()
     manage = page.locator('#axx-spaces-studio .ss-manage')
     r = page.evaluate('() => __ss.spaces.find(s => s.space_id === "sp-prism").revision')
@@ -119,7 +135,7 @@ def check_manage(page, out):
     manage.get_by_role('button', name='Archivar').click()
     archived = lambda: page.evaluate('() => __ss.posts.filter(p => p.path.endsWith("/lifecycle") && p.body.state === "ARCHIVED").length')
     assert archived() == 0, 'archive must not post before confirmation'
-    assert 'no se puede deshacer' in page.locator('#axx-spaces-studio .ss-status').inner_text()
+    assert 'restaurarlo en Archivados' in page.locator('#axx-spaces-studio .ss-status').inner_text()
     manage.get_by_role('button', name='Confirmar archivo').click()
     page.wait_for_function('() => __ss.spaces.find(s => s.space_id === "sp-prism").lifecycle_state === "ARCHIVED"')
     assert page.evaluate('(k) => __ss.posts.filter(p => p.path.endsWith(k)).at(-1)', '/lifecycle')['body'] == {'state': 'ARCHIVED', 'revision': r + 2}

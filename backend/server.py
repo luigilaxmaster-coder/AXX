@@ -17,6 +17,7 @@ import secrets
 import re
 import shutil
 import socket
+import queue
 import socketserver
 import sqlite3
 import subprocess
@@ -198,8 +199,17 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     allow_reuse_address = False
     request_queue_size = 128  # Windows refuses whoever does not fit; a short stall must be a wait, not an error
 
+    worker_limit = 16
+    waiting_limit = 32
+    queue_timeout = 5.0
+
     def __init__(self, *args, **kwargs):
         self.serving = threading.Event()
+        self._closing = threading.Event()
+        self._waiting = queue.Queue(maxsize=self.waiting_limit)
+        self._workers_started = False
+        self._worker_lock = threading.Lock()
+        self._active = self._peak = self._rejected = 0
         super().__init__(*args, **kwargs)
         self.host_token = os.environ.get('AXX_HOST_TOKEN') or secrets.token_hex(32)
         self.telegram_token = secrets.token_hex(32)
@@ -212,6 +222,72 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
         self.connect_engine_status = None
         self.connect_engine_checking = False
 
+    def worker_status(self):
+        with self._worker_lock:
+            return dict(active=self._active, peak=self._peak, queued=self._waiting.qsize(),
+                        rejected=self._rejected, limit=self.worker_limit)
+
+    def _warm_workers(self):
+        # Thread creation can stall on Windows. Never create a thread per accepted socket.
+        for i in range(self.worker_limit):
+            if self._closing.is_set():
+                break
+            started = time.monotonic()
+            try:
+                threading.Thread(target=self._work, daemon=True, name=f'axx-http-{i}').start()
+            except RuntimeError:
+                LOG.exception('Cannot start HTTP worker %d', i)
+                continue
+            elapsed = time.monotonic() - started
+            if elapsed > .5:
+                LOG.warning('HTTP worker %d took %.3fs to start', i, elapsed)
+
+    def _reject(self, request):
+        with self._worker_lock:
+            self._rejected += 1
+        try:
+            request.setblocking(False)
+            request.send(b'HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        except OSError:
+            pass
+        finally:
+            self.shutdown_request(request)
+
+    def process_request(self, request, client_address):
+        if not self._workers_started:
+            self._workers_started = True
+            try:
+                threading.Thread(target=self._warm_workers, daemon=True, name='axx-http-start').start()
+            except RuntimeError:
+                self._workers_started = False
+                self._reject(request)
+                return
+        try:
+            self._waiting.put_nowait((time.monotonic(), request, client_address))
+        except queue.Full:
+            self._reject(request)
+
+    def _work(self):
+        while not self._closing.is_set():
+            try:
+                queued, request, client = self._waiting.get(timeout=.5)
+            except queue.Empty:
+                continue
+            try:
+                if self._closing.is_set() or time.monotonic() - queued > self.queue_timeout:
+                    self._reject(request)
+                    continue
+                with self._worker_lock:
+                    self._active += 1
+                    self._peak = max(self._peak, self._active)
+                try:
+                    self.process_request_thread(request, client)
+                finally:
+                    with self._worker_lock:
+                        self._active -= 1
+            finally:
+                self._waiting.task_done()
+
     def serve_forever(self, poll_interval=0.5):
         self.serving.set()
         try:
@@ -221,6 +297,14 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
 
     def server_close(self):
         self.serving.clear()
+        self._closing.set()
+        while True:
+            try:
+                _, request, _ = self._waiting.get_nowait()
+            except queue.Empty:
+                break
+            self._reject(request)
+            self._waiting.task_done()
         evo = getattr(self, 'evolution_runtime', None)
         if evo is not None and hasattr(evo, 'close'):
             try:

@@ -1,4 +1,4 @@
-"""Lets an Act hand a job to the OpenCode already installed on this PC, without letting it out of the Space.
+"""Supervised delegation to the installed OpenCode. Its file policy is not an OS sandbox.
 
 OpenCode runs with the owner's own user, so it never works on the Space folder itself: it gets a copy, with AXX's own
 settings (files only, no shell, no web, nothing outside) and without whatever settings an Act may have left in the
@@ -56,7 +56,9 @@ def _ask(*args) -> str:
 
 
 def _environment():
-    return {k: v for k, v in owner_environment().items() if not k.upper().startswith('OPENCODE')}
+    allowed = {'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+               'HOME', 'TEMP', 'TMP', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PATH', 'PATHEXT', 'PROCESSOR_ARCHITECTURE'}
+    return {k: v for k, v in owner_environment().items() if k.upper() in allowed}
 
 
 def models() -> list[str]:
@@ -74,7 +76,8 @@ def _files(root: Path):
         inner[:] = [d for d in inner if not d.startswith('.') and d != 'node_modules' and not (here / d).is_symlink() and not (here / d).is_junction()]
         for name in names:
             path = here / name
-            if not name.startswith('.') and not SETTINGS.fullmatch(name) and not path.is_symlink() and path.stat().st_size <= MAX_FILE:
+            if (not name.startswith('.') and not SETTINGS.fullmatch(name) and not path.is_symlink()
+                    and path.is_file() and path.stat().st_nlink == 1 and path.stat().st_size <= MAX_FILE):
                 yield path.relative_to(root), path
 
 
@@ -128,11 +131,20 @@ def run(task: str, ws: Path, *, model: str = '', stopped=lambda: False, timeout:
         reader.join(3)
         if ended == 'exit' and not said and not steps:
             raise OpenCodeError('OpenCode no respondió: ' + (' '.join(failed)[-400:] or f'código {process.returncode}'))
+        if ended != 'exit' or process.returncode != 0 or failed:
+            raise OpenCodeError('OpenCode no completó el trabajo. La copia se descartó.')
         changed = []
         for name, path in list(_files(desk))[:MAX_FILES]:
             data = path.read_bytes()
             target = (ws / name).resolve()
-            if hashlib.sha256(data).hexdigest() != before.get(name) and target.is_relative_to(ws.resolve()):
+            if hashlib.sha256(data).hexdigest() != before.get(name):
+                if target != ws.resolve() / name or not target.is_relative_to(ws.resolve()):
+                    raise OpenCodeError('Destino de OpenCode fuera del Space.')
+                if target.exists() and (not target.is_file() or target.stat().st_nlink != 1
+                                        or target.stat().st_size > MAX_FILE or hashlib.sha256(target.read_bytes()).hexdigest() != before.get(name)):
+                    raise OpenCodeError('El archivo cambió mientras OpenCode trabajaba.')
+                if name in before and not target.exists():
+                    raise OpenCodeError('El archivo ya no existe.')
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 changed.append(name.as_posix())

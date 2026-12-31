@@ -15,6 +15,7 @@ from pathlib import Path
 import subprocess
 import threading
 import time
+import uuid
 
 from backend.inference.process_manager import WindowsJobObject
 
@@ -100,7 +101,7 @@ def environment(ws: Path, home: Path) -> dict[str, str]:
             'PYTHONIOENCODING': 'utf-8', 'AXX_SPACE': str(ws), **places}
 
 
-def run(command: str, ws: Path, *, shell: str = 'powershell', timeout: float = 120, stopped=lambda: False) -> dict:
+def run(command: str, ws: Path, *, shell: str = 'powershell', timeout: float = 120, stopped=lambda: False, progress=None) -> dict:
     """Runs to the end, to `timeout` or until `stopped()`; whatever it started ends with it."""
     ws = Path(ws).resolve(strict=True)
     program = Path(os.environ.get('SystemRoot', r'C:\Windows')) / SHELLS[shell]
@@ -110,14 +111,18 @@ def run(command: str, ws: Path, *, shell: str = 'powershell', timeout: float = 1
     sid, name = _container(adv, env_api, ws)
     home = ws / '.consola'
     home.mkdir(exist_ok=True)
+    if home.is_junction() or home.is_symlink() or home.resolve() != home:
+        raise ValueError('Directorio de consola no válido.')
+    script = home / ('orden-' + uuid.uuid4().hex + '.cmd')
     if ws not in _READY:  # what is created later inherits it
         _allow(ws, name)
         _READY.add(ws)
     setup = environment(ws, home)
     if shell == 'cmd':
         # A script file, because cmd only reads and writes UTF-8 after chcp has run on an earlier line.
-        (home / 'orden.cmd').write_bytes(('@echo off\r\nchcp 65001>nul\r\n' + command.replace('\r\n', '\n').replace('\n', '\r\n') + '\r\n').encode('utf-8'))
-        line = f'"{program}" /D /C .consola\\orden.cmd'
+        with script.open('xb') as command_file:
+            command_file.write(('@echo off\r\nchcp 65001>nul\r\n' + command.replace('\r\n', '\n').replace('\n', '\r\n') + '\r\n').encode('utf-8'))
+        line = f'"{program}" /D /C .consola\\{script.name}'
     else:
         # The drive is needed because PowerShell checks every parent folder, and the container cannot see them.
         setup['AXX_ORDEN'] = ('$ProgressPreference="SilentlyContinue"; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $OutputEncoding=[Console]::OutputEncoding; '
@@ -161,12 +166,21 @@ def run(command: str, ws: Path, *, shell: str = 'powershell', timeout: float = 1
         os.close(write_end)
         os.close(nul)
 
+    if progress:
+        progress(info.pid, '')
+
     def collect():
         nonlocal total
+        recent, last = b'', 0.0
         with os.fdopen(read_end, 'rb', buffering=0) as pipe:
             while chunk := pipe.read(8192):
                 total += len(chunk)
                 chunks.append(chunk)
+                if progress:
+                    recent = (recent + chunk)[-12000:]
+                    if time.monotonic() - last >= .1:
+                        progress(info.pid, recent.decode('utf-8', 'replace'))
+                        last = time.monotonic()
                 while sum(map(len, chunks)) > MAX_OUTPUT:
                     chunks.pop(0)
     reader = threading.Thread(target=collect, daemon=True)
@@ -183,7 +197,9 @@ def run(command: str, ws: Path, *, shell: str = 'powershell', timeout: float = 1
     k32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
     job.close()  # ends anything still running
     reader.join(3)
+    if shell == 'cmd':
+        script.unlink(missing_ok=True)
     for handle in (info.hThread, info.hProcess):
         k32.CloseHandle(handle)
-    return {'output': b''.join(chunks).decode('utf-8', 'replace'), 'truncated': total > MAX_OUTPUT, 'ended': ended,
+    return {'pid': info.pid, 'shell': shell, 'output': b''.join(chunks).decode('utf-8', 'replace'), 'truncated': total > MAX_OUTPUT, 'ended': ended,
             'exit_code': ctypes.c_int32(code.value).value if ended == 'exit' else None, 'seconds': round(time.monotonic() - began, 2)}

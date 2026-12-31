@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +103,8 @@ def inside(ws: Path, name: Any, *, write: bool = False) -> Path:
     target = (root / name).resolve()
     if target == root or root not in target.parents or any(p.startswith('.') for p in target.relative_to(root).parts):
         raise ToolError('La ruta sale del espacio de trabajo.')
+    if Path(name).anchor or '..' in Path(name).parts or target != root / name or (target.exists() and target.stat().st_nlink != 1):
+        raise ToolError('La ruta no puede usar enlaces ni referencias externas.')
     if write:
         target.parent.mkdir(parents=True, exist_ok=True)
     elif not target.is_file():
@@ -114,6 +117,7 @@ class ActToolbox:
         self.engine, self.mission_id, self.trace_id = engine, mission_id, trace_id
         self.act, self.ws, self.budget_state = act, Path(ws).resolve(), budget_state
         self.extra = bool((getattr(engine, '_space_policies', {}).get(mission_id) or {}).get('console'))
+        self.completed_delegations = {}
         self.swapped = False  # the Act's second model leads after the first one keeps failing the same way
 
     def _infer(self, act, messages, max_tokens=8192, task='chat'):
@@ -138,9 +142,32 @@ class ActToolbox:
     def directed(self) -> list[str]:
         """Waits while the owner has this Act's work in his hands, then hands over what he said."""
         control = self.engine._mission_controls.get(self.mission_id) or {}
-        while self.act in control.get('held', {}) and not self.stopped():
-            time.sleep(.2)
-        return control.get('notes', {}).pop(self.act, [])
+        while not self.stopped():
+            with self.engine.lock:
+                if self.act not in control.get('held', {}):
+                    return control.get('notes', {}).pop(self.act, [])
+            time.sleep(.1)
+        return []
+
+    def dispatch(self, name, call):
+        # A request arriving during inference invalidates that answer. Once a tool
+        # has started the UI must wait for acknowledgement before offering input.
+        ctrl = self.engine._mission_controls.get(self.mission_id) or {}
+        with self.engine.lock:
+            if self.addressed() or any(ctrl.get(k) and ctrl[k].is_set() for k in ('cancel', 'pause')):
+                raise ToolError('Paso descartado por intervención del propietario.')
+            active = ctrl.setdefault('dispatching', set())
+            if self.act in active:
+                raise ToolError('Este Act ya está ejecutando un paso.')
+            active.add(self.act)
+        try:
+            return getattr(self, name)(call)
+        finally:
+            with self.engine.lock:
+                active.discard(self.act)
+                if self.act in ctrl.get('taking', ()):
+                    ctrl['taking'].remove(self.act)
+                    ctrl.setdefault('held', {})[self.act] = time.time()
 
     def list_files(self, call):
         base = (self.ws / str(call.get('path') or '.')).resolve()
@@ -158,6 +185,13 @@ class ActToolbox:
                 series.setdefault(key, []).append(rel)
         shown += [f'{names[0]} … {names[-1]} ({len(names)} archivos)' if len(names) > 1 else names[0] for names in series.values()]
         return {'files': shown[:200], 'total': len(rows)}
+
+    def checksum(self, call):
+        path = inside(self.ws, call.get('path'))
+        if path.stat().st_size > 512 * 1024 * 1024:
+            raise ToolError('El archivo supera el límite de 512 MiB.')
+        with path.open('rb') as stream:
+            return {'path': call['path'], 'sha256': hashlib.file_digest(stream, 'sha256').hexdigest()}
 
     def read_file(self, call):
         if isinstance(call.get('paths'), list) and call['paths']:  # several at once: one model call instead of many
@@ -268,12 +302,29 @@ class ActToolbox:
         shell = str(call.get('shell') or 'powershell').lower()
         if shell not in act_shell.SHELLS:
             raise ToolError('shell debe ser powershell o cmd.')
-        done = act_shell.run(call.get('command') or call.get('body'), self.ws, shell=shell, stopped=self.stopped)
+        command = call.get('command') or call.get('body')
+        key = self.mission_id, self.act
+        def progress(pid, output):
+            with self.engine.lock:
+                self.engine._console_frames[key] = dict(shell=shell, pid=pid, command=command, output=output)
+        def interrupted():
+            ctrl = self.engine._mission_controls.get(self.mission_id) or {}
+            return bool(ctrl.get('cancel') and ctrl['cancel'].is_set()) or self.act in ctrl.get('taking', ())
+        try:
+            done = act_shell.run(command, self.ws, shell=shell, stopped=interrupted, progress=progress)
+        finally:
+            with self.engine.lock:
+                self.engine._console_frames.pop(key, None)
         return {**done, 'output': done['output'][-12000:]}
 
     def opencode(self, call):
         from . import act_opencode
-        done = act_opencode.run(call.get('task') or call.get('body'), self.ws, model=str(call.get('model') or ''), stopped=self.stopped)
+        task = call.get('task') or call.get('body')
+        key = str(task).strip()
+        if key in self.completed_delegations:
+            return dict(self.completed_delegations[key], reused=True)
+        done = act_opencode.run(task, self.ws, model=str(call.get('model') or ''), stopped=self.stopped)
+        self.completed_delegations[key] = done
         with self.engine._budget_lock:
             self.budget_state['spent_usd'] += done['usd']
         return done
@@ -291,7 +342,12 @@ class ActToolbox:
 
     def _connections(self):
         commands = self.engine.space_commands
-        return {c['id']: c for c in commands.executable_catalog()['commands'] if c['source_kind'] == 'mcp'} if commands else {}
+        policy = self.engine._space_policies.get(self.mission_id) or {}
+        allowed = policy.get('connection_bindings')
+        if not self.extra or not commands:
+            return {}
+        return {c['id']: c for c in commands.executable_catalog()['commands']
+                if c['source_kind'] == 'mcp' and (allowed is None or c['id'] in allowed)}
 
     def helpers(self, _call):
         from . import act_opencode
@@ -337,10 +393,79 @@ NAMES = ('list_files', 'read_file', 'write_file', 'web_search', 'web_read', 'run
          'act_forms', 'ffmpeg', 'measure', 'look', 'ask_act')
 
 
+def local_plan(goal, policy):
+    # Only complete, unambiguous requests. Never interpolate user text into a shell.
+    if not policy or not policy.get('tools') or len(policy['member_act_ids']) != 1:
+        return None
+    request = goal.split('\nArchivos que el propietario dejó en este espacio')[0].strip().rstrip('.')
+    match = re.fullmatch(r'(?:haz |genera |crea |dame )?(?:un |el )?(?:inventario|listado|lista) de (?:los )?archivos(?: del space)?(?: (?:con|en|usando) (cmd|powershell))?', request, re.I)
+    if match:
+        shell = (match[1] or '').lower()
+        return ('console', shell) if shell else ('list_files', '')
+    match = re.fullmatch(r'(?:calcula |dame |verifica )?(?:el )?(?:hash )?sha-?256 de ([\w][\w ./-]{0,180})', request, re.I)
+    return ('checksum', match[1]) if match else None
+
+
+def run_local(box, plan, task_id):
+    name, arg = plan
+    ctrl = box.engine._mission_controls[box.mission_id]
+    calls = 0
+    for attempt in range(3):
+        notes = box.directed()
+        if box.stopped():
+            return {'ok': False, 'error': 'cancelled'}
+        for note in notes:
+            if not note.startswith('Control devuelto.'):
+                revised = local_plan(note, box.engine._space_policies[box.mission_id])
+                if not revised:
+                    return {'ok': False, 'error': 'La corrección requiere una nueva decisión del propietario.'}
+                name, arg = revised
+        command = ''
+        try:
+            if name == 'console':
+                if not box.extra:
+                    raise ToolError('Falta el permiso de consola del Space.')
+                command = {'cmd': 'for %%F in (*) do @echo "%%~nxF"', 'powershell': 'Get-ChildItem -File -Name'}[arg]
+                result = box.dispatch(name, {'shell': arg, 'command': command})
+            elif name == 'checksum':
+                result = box.dispatch(name, {'path': arg})
+            else:
+                result = box.dispatch(name, {})
+            calls += 1
+            ok = result.get('exit_code', 0) == 0 and result.get('ended', 'exit') == 'exit'
+        except (ValueError, OSError) as error:
+            result, ok = {'error': str(error)}, False
+        text = json.dumps(result, ensure_ascii=False, indent=2)
+        box.engine._log_event(mission_id=box.mission_id, trace_id=box.trace_id, act_id=box.act,
+            event_type='act.tool', provenance='deterministic_tool', verification_status='CONFIRMED' if ok else 'CONTRADICTED',
+            details={'task_id': task_id, 'tool': name, 'ok': ok, 'args': {'command': command, 'path': arg},
+                     'result': text[:4000], 'sha256': hashlib.sha256(text.encode()).hexdigest()})
+        with box.engine.lock:
+            if box.addressed() or ctrl['pause'].is_set():
+                continue
+            if not ok or ctrl['cancel'].is_set():
+                return {'ok': False, 'error': result.get('error', 'No se completó el comando.')}
+            filename = 'resultado-' + uuid.uuid4().hex[:12] + '.json'
+            target = inside(box.ws, filename, write=True)
+            with target.open('xb') as stream:
+                stream.write(text.encode())
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            if digest != hashlib.sha256(text.encode()).hexdigest():
+                raise ToolError('No se pudo verificar el resultado.')
+            return {'ok': True, 'provenance': 'deterministic_tool', 'tool_calls': calls,
+                    'artifact': {'files': {filename: digest}, 'path': str(target), 'provenance': 'deterministic_tool'}}
+    return {'ok': False, 'error': 'El contexto cambió varias veces durante la operación.'}
+
+
 def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, handoffs, budget_state, max_steps=MAX_STEPS):
     """Run one Act on one TaskGraph node until it finishes with files that really exist."""
     box = ActToolbox(engine, mission_id=mission_id, trace_id=trace_id, act=act, ws=ws, budget_state=budget_state)
-    system = (f'Eres {act}, Act de AXX: {WORK[act]}. Trabajas en un espacio compartido con otros Acts.\n'
+    plan = local_plan(goal, engine._space_policies.get(mission_id))
+    if plan:
+        return run_local(box, plan, task_id)
+    system = ('Prefiere operaciones deterministas y herramientas nativas. Usa solo conexiones autorizadas compatibles. '
+              'Reserva la consola para comandos necesarios y OpenCode para programación compleja. Aprovecha su resultado sin repetir el trabajo. '
+              f'Eres {act}, Act de AXX: {WORK[act]}. Trabajas en un espacio compartido con otros Acts.\n'
               'Responde SIEMPRE con un único objeto JSON {"tool": nombre, ...argumentos}. Para archivos, añade después:\n'
               '<<<BODY\ncontenido literal\nBODY>>>\nHerramientas: ' + TOOLS + (' · ' + HELPERS if box.extra else '') + '\n'
               'Reglas: comprueba tu trabajo una vez y, si cumple, responde finish sin repetir comprobaciones; '
@@ -366,7 +491,13 @@ def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, hand
     for step in range(1, max_steps + 1):
         if box.stopped():
             return {'ok': False, 'provenance': 'failed', 'error': 'cancelled', 'tool_calls': used}
-        if said := box.directed():
+        said = box.directed()
+        if box.stopped():
+            return {'ok': False, 'provenance': 'failed', 'error': 'cancelled', 'tool_calls': used}
+        if said:
+            # Invalidate pre-takeover file contents and tool output, retaining the assignment.
+            if any(note.startswith('Control devuelto.') for note in said):
+                history = [history[0], {'role': 'user', 'content': history[1]['content'].split('Archivos que nombra tu tarea')[0]}]
             history.append({'role': 'user', 'content': 'El dueño te dice ahora, y manda sobre lo anterior:\n' + '\n'.join(said)})
         # Old tool output is shortened, never dropped, so long jobs stay within the model's context.
         window = [m if i < 2 or i >= len(history) - 8 else {**m, 'content': m['content'][:500]} for i, m in enumerate(history)]
@@ -403,10 +534,13 @@ def run_act(engine, *, act, mission_id, trace_id, task_id, goal, brief, ws, hand
             if name not in NAMES + (EXTRA if box.extra else ()):
                 raise ToolError(f'No existe la herramienta {name}.')
             used += 1
-            result, ok = getattr(box, name)(call), True
+            result = box.dispatch(name, call)
+            ok = name not in ('console', 'opencode') or (result.get('ended') == 'exit' and result.get('exit_code', 0) == 0)
         except Exception as exc:  # a failed tool is information for the Act, never the end of the mission
             repeated = repeated + 1 if str(exc)[:300] == last_error else 0
             result, ok, last_error = {'error': str(exc)[:800]}, False, str(exc)[:300]
+            if repeated >= 3:
+                return {'ok': False, 'provenance': 'failed', 'error': last_error, 'tool_calls': used}
             if repeated and repeated % 2 == 0:  # third identical failure: another cloud model takes the job
                 box.swapped = not box.swapped
         text = json.dumps(result, ensure_ascii=False)

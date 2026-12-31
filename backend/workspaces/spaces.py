@@ -408,7 +408,8 @@ class SpacesService:
     def _with_controls(self, mission, status, acts):
         read = getattr(self.missions, 'act_controls', None)
         held, pending = read(mission['mission_id']) if read and status in ('RUNNING', 'PAUSED') else (set(), {})
-        return [act | {'held': act['act_id'] in held, 'pending': pending.get(act['act_id'])} for act in acts]
+        live = getattr(self.missions, 'workstation', None)
+        return [act | (live(mission['mission_id'], act['act_id']) if live and status in ('RUNNING', 'PAUSED') else {}) | {'held': act['act_id'] in held, 'pending': pending.get(act['act_id'])} for act in acts]
 
     @classmethod
     def _act_screens(cls, mission, limit):
@@ -508,6 +509,59 @@ class SpacesService:
                 self._event(sid, 'space.members', {'before': before, 'after': list(members)})
             return space
 
+    def archive_info(self, sid):
+        with self.lock:
+            space = self._get(sid)
+            if space['lifecycle_state'] != 'ARCHIVED':
+                raise ValueError('Solo puedes gestionar Spaces archivados.')
+            protected = self.db.execute('SELECT creation_key FROM spaces_v1 WHERE id=?', (sid,)).fetchone()[0].startswith('personal:')
+            occupancy = self.occupancy(sid)
+            runs = self.db.execute('SELECT count(*) FROM space_runs_v1 WHERE space_id=?', (sid,)).fetchone()[0]
+            transfers = self.db.execute('SELECT count(*) FROM space_transfers_v1 WHERE space_id=?', (sid,)).fetchone()[0]
+            resources = [json.loads(r[0]) for r in self.db.execute('SELECT data FROM space_resources_v1 WHERE space_id=?', (sid,))]
+            own = sum(Path(r['path']).is_relative_to(Path(space['workspace_root'])) for r in resources)
+            busy = any(occupancy[k] for k in ('desktop_bound', 'browser_bound', 'window_bound', 'active_runs'))
+            constrained = any(space.get(k) for k in ('active_leases', 'active_missions', 'resource_refs', 'project_id',
+                                                       'team_id', 'connection_bindings', 'application_bindings', 'snapshot_ref'))
+            removable = not (protected or busy or constrained or runs or transfers or resources)
+            return dict(space_id=sid, revision=space['revision'], personal=protected, missions=runs,
+                        transfers=transfers, owned=own, external=len(resources)-own,
+                        bound=bool(busy or constrained), removable=removable)
+
+    def manage_archives(self, body):
+        # Validate the entire selection under one write lock. Never traverse or remove files.
+        if not isinstance(body, dict) or set(body) != {'action', 'items'} or body['action'] not in ('inspect', 'restore', 'delete_records'):
+            raise ValueError('Operación de archivo inválida.')
+        items = body['items']
+        if not isinstance(items, list) or not 1 <= len(items) <= 100:
+            raise ValueError('Selecciona entre 1 y 100 registros.')
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            seen, summaries = set(), []
+            for item in items:
+                if (not isinstance(item, dict) or set(item) != {'space_id', 'revision'}
+                        or not isinstance(item['space_id'], str) or not re.fullmatch('[0-9a-f]{32}', item['space_id'])
+                        or item['space_id'] in seen or type(item['revision']) is not int):
+                    raise ValueError('Selección de archivados inválida.')
+                sid = item['space_id']
+                info = self.archive_info(sid)
+                if item['revision'] != info['revision']:
+                    raise ValueError('Space revision conflict')
+                if body['action'] == 'delete_records' and not info['removable']:
+                    raise ValueError('Conserva los Spaces personales y los que tienen dependencias.')
+                seen.add(sid)
+                summaries.append(info)
+            for sid in seen:
+                if body['action'] == 'restore':
+                    space = self._get(sid)
+                    space.update(lifecycle_state='READY', revision=space['revision']+1, last_activity=int(time.time()*1000))
+                    self._save(space)
+                    self._event(sid, 'space.lifecycle', {'state': 'READY'})
+                elif body['action'] == 'delete_records':
+                    self.db.execute('DELETE FROM space_events_v1 WHERE space_id=?', (sid,))
+                    self.db.execute('DELETE FROM spaces_v1 WHERE id=?', (sid,))
+            return {'action': body['action'], 'items': summaries}
+
     def lifecycle(self, sid, body):
         if set(body) != {'state', 'revision'} or body['state'] not in STATES or type(body['revision']) is not int:
             raise ValueError('Invalid lifecycle request')
@@ -518,6 +572,8 @@ class SpacesService:
                 raise ValueError('Space revision conflict')
             if space['lifecycle_state'] == 'ARCHIVED' and body['state'] != 'ARCHIVED':
                 raise ValueError('Archived space cannot be resumed')
+            if body['state'] == 'ARCHIVED' and self.window_bindings and self.window_bindings._binding(sid):
+                raise ValueError('Libera la ventana antes de archivar el Space.')
             if body['state'] != 'READY' and self.db.execute(
                     'SELECT 1 FROM space_browser_v1 WHERE space_id=?', (sid,)).fetchone():
                 raise ValueError('Stop and release the browser before suspending the space')
@@ -743,6 +799,7 @@ class SpacesService:
                     workspace_root=str(root), **limits,
                     async_run=True, enforce_reserve=True, auto_learn=False,
                     space_context={k: space[k] for k in ('space_id', 'owner_act_id', 'member_act_ids', 'memory_scope')}
+                    | ({'connection_bindings': space['connection_bindings']} if 'connection_bindings' in space else {})
                     | {'provider': provider} | ({'desktop_goal':desktop_goal} if desktop_goal is not None else {}) | ({'tools': True} if with_tools else {}) | ({'console': True} if body.get('console') else {}))
                 mid = result.get('mission_id')
                 if not isinstance(mid, str) or not mid:

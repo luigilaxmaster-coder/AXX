@@ -15,6 +15,9 @@
 
   function create() {
     const root = el('div', 'axx-desk'), area = el('div', 'axx-desk-area'), bar = el('div', 'axx-desk-bar');
+    const panes = ['Escritorio', 'Consola', 'Chat', 'Actividad', 'Archivos', 'Control'];
+    const drafts = new Map(), sending = new Set();
+    let context = {};
     const wins = new Map(); let space = null, places = {}, front = 1, look = null;
     area.setAttribute('role', 'group'); area.setAttribute('aria-label', 'Escritorio del Space'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Ventanas'); root.append(area, bar);
     const narrow = () => area.clientWidth < NARROW, keep = () => store.write(space.space_id, places);
@@ -69,7 +72,24 @@
         if (ev.target !== head || narrow()) return;
         if (step) { ev.preventDefault(); here(w); (ev.shiftKey ? size : drag)(place(name), {...place(name)}, ...step); arrange(); here(w); keep(); } else if (ev.key === 'Enter') { ev.preventDefault(); big(); }
       });
-      node.append(head, body, grip); node.hidden = name !== CONSOLE && place(name).min === true; area.append(node); return w;
+      node.append(head);
+      if (name !== CONSOLE) {
+        node.dataset.kind = 'internal';
+        const nav = el('div', 'axx-win-nav');
+        nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Vistas de ' + name);
+        w.pane = panes.includes(place(name).pane) ? place(name).pane : 'Actividad';
+        for (const label of panes) {
+          const b = el('button', '', label);
+          b.type = 'button'; b.dataset.pane = label;
+          b.addEventListener('click', () => {
+            place(name).pane = w.pane = label; keep(); fill(w, w.row, w.act);
+            b.scrollIntoView({block: 'nearest', inline: 'nearest'});
+          });
+          nav.append(b);
+        }
+        node.append(nav); w.nav = nav;
+      }
+      node.append(body, grip); node.hidden = name !== CONSOLE && place(name).min === true; area.append(node); return w;
     }
 
     function tasks() {
@@ -88,16 +108,109 @@
     const consoles = new Map();
     function openConsole() {
       if (!A.console || !space) return; const w = win(CONSOLE); let c = consoles.get(space.space_id); if (!c) consoles.set(space.space_id, c = A.console.create({space: space.space_id}));
-      w.state.textContent = 'En la carpeta de este Space'; show(w); if (!w.body.contains(c.root)) void c.mount(w.body);
+      w.state.textContent = 'Windows · permisos del propietario'; show(w); if (!w.body.contains(c.root)) void c.mount(w.body);
     }
     root.addEventListener('axx-hand', ev => { if (ev.detail.held) openConsole(); });  // with the work in his hands he needs a place to work
 
+    function chat(w) {
+      const id = space.space_id, key = id + ':' + w.name;
+      if (!w.chat) {
+        const log = el('div', 'axx-win-thread'), form = el('form', 'axx-win-send');
+        log.setAttribute('role', 'log'); log.setAttribute('aria-label', 'Chat con ' + w.name);
+        const input = el('input', 'ss-field'), send = el('button', 'ss-btn', 'Enviar');
+        input.setAttribute('aria-label', 'Pregunta para ' + w.name); input.maxLength = 4000;
+        input.placeholder = 'Pregunta a ' + w.name; input.value = drafts.get(key) || '';
+        input.addEventListener('input', () => drafts.set(key, input.value));
+        const status = el('span', 'ss-sub'); status.setAttribute('role', 'status');
+        form.append(input, send);
+        form.addEventListener('submit', async e => {
+          e.preventDefault();
+          const text = input.value.trim();
+          if (!text || sending.has(key) || space.space_id !== id || !context.ask) return;
+          sending.add(key); send.disabled = true; status.textContent = 'Esperando a ' + w.name + '…';
+          try {
+            await context.ask(w.name, text);
+            if (drafts.get(key)?.trim() === text) { drafts.delete(key); input.value = ''; }
+            status.textContent = '';
+          } catch (err) { status.textContent = err.message || String(err); }
+          finally {
+            sending.delete(key); send.disabled = false;
+            if (space.space_id === id && wins.get(w.name) === w) fill(w, w.row, w.act);
+          }
+        });
+        w.chat = {log, form, status};
+      }
+      const {log, form, status} = w.chat;
+      const messages = context.thread(w.name);
+      if (w.messages !== messages) {
+        w.messages = messages;
+        log.replaceChildren(...messages.map(m => el('p', '', m.who + ' · ' + m.content)));
+        if (!messages.length) log.append(el('p', 'ss-sub', 'Pregúntale sobre este Space. Para corregir su misión usa Control.'));
+        log.scrollTop = log.scrollHeight;
+      }
+      if (!w.body.contains(form)) w.body.replaceChildren(log, form, status);
+    }
+
     function fill(w, row, act) {
+      w.row = row; w.act = act;
+      for (const b of w.nav.children) b.setAttribute('aria-pressed', String(b.dataset.pane === w.pane));
       const S = A.actScreens, state = act ? S.stateOf(row, act) : 'idle';
       const hand = act && S.controls(space, row, act), now = JSON.stringify([state, row?.mission_id, act?.goal, act?.screen, act?.steps, !!hand]);
       w.ask = !!act?.pending; w.node.dataset.ask = String(w.ask); w.node.dataset.held = String(act?.held === true);
-      w.state.dataset.state = state; w.state.textContent = act?.held ? 'En tus manos' : act?.pending ? 'Pide tu permiso' : act ? S.STATE[state] : 'Listo';
-      if (now === w.seen) return; w.seen = now;
+      w.state.dataset.state = state; w.state.textContent = act?.taking ? 'Cediendo control' : act?.held ? 'En tus manos' : act?.pending ? 'Pide tu permiso' : act ? S.STATE[state] : 'Listo';
+      const detail = context.detail, sid = space.space_id;
+      const mission = detail?.missions?.find(m => m.mission_id === row?.mission_id);
+      const frame = w.pane === 'Escritorio' ? context.frame() : null;
+      const signature = JSON.stringify([w.pane, now, act?.console, act?.taking, space.revision, mission?.artifacts, detail?.missions?.length, context.paused, context.active]);
+      if (w.pane === 'Chat') { w.seen = ''; chat(w); return; }
+      if (signature === w.seen && frame === w.frame && detail?.resources?.length === w.resourceCount) return;
+      w.seen = signature; w.frame = frame; w.resourceCount = detail?.resources?.length;
+      const note = text => el('p', 'axx-win-rest', text);
+      const button = (text, click) => { const b = el('button', 'ss-btn', text); b.type = 'button'; b.addEventListener('click', click); return b; };
+      if (w.pane === 'Escritorio') {
+        const label = {WINDOW: 'Ventana nativa del equipo', REMOTE: 'Sesión remota', DESKTOP: 'Escritorio vinculado', BROWSER: 'Navegador del Space'}[space.space_type];
+        const img = el('img', 'axx-win-frame');
+        if (frame) { img.alt = 'Última captura · ' + label; img.src = frame; }
+        w.body.replaceChildren(el('p', 'axx-win-goal', 'Ventana interna · ' + (label || 'Space sin escritorio')),
+          frame ? img : note('No hay una superficie visual disponible.'),
+          ...(label ? [button('Abrir entorno', context.environment)] : []));
+        return;
+      }
+      if (w.pane === 'Consola') {
+        const rows = [];
+        for (const step of act?.steps || []) if (step.tool === 'console') {
+          let text = step.said;
+          try {
+            const r = JSON.parse(text);
+            text = [r.shell, r.pid && 'PID ' + r.pid, r.exit_code != null ? 'Salida ' + r.exit_code : r.ended].filter(Boolean).join(' · ') + '\n' + (r.output || r.error || '');
+          } catch { /* the stored event may be truncated */ }
+          rows.push((step.on || '') + '\n' + text);
+        }
+        const live = act?.console;
+        if (live) rows.push(live.shell + ' · PID ' + live.pid + '\n' + live.command + '\n' + live.output);
+        const log = el('pre', 'axx-win-log', rows.join('\n\n'));
+        log.setAttribute('role', 'log');
+        w.body.replaceChildren(rows.length ? log : note('Este Act aún no ha ejecutado comandos en la misión.'),
+          ...(space.lifecycle_state === 'ARCHIVED' ? [] : [button('Mi consola de Windows', openConsole)]));
+        log.scrollTop = log.scrollHeight;
+        return;
+      }
+      if (w.pane === 'Archivos') {
+        const delivered = (detail?.missions || []).flatMap(m => m.artifacts || []).filter(f => f.act_id === w.name || (!f.act_id && w.name === space.owner_act_id));
+        const files = S.files(sid, [...new Set(delivered.map(f => typeof f === 'string' ? f : f.path || f.name).filter(Boolean))]);
+        const resources = (detail?.resources || []).filter(r => r.path).map(r => S.fileButton(sid, r.path));
+        w.body.replaceChildren(...(files ? [el('strong', '', 'Entregables de ' + w.name), files] : [note('Sin entregables de este Act.')]),
+          ...(resources.length ? [el('strong', '', 'Recursos del Space'), ...resources] : []));
+        return;
+      }
+      if (w.pane === 'Control') {
+        if (!hand || !w.body.contains(hand)) w.body.replaceChildren(hand || note('Sin un paso activo que puedas intervenir.'));
+        w.body.querySelector('.axx-win-actions')?.remove();
+        const actions = el('div', 'axx-win-actions');
+        if (context.active) actions.append(button(context.paused ? 'Reanudar misión' : 'Pausar misión', context.pause));
+        if (act?.held) actions.append(button('Mi consola de Windows', openConsole));
+        w.body.append(actions); return;
+      }
       if (!act) { w.body.replaceChildren(el('p', 'axx-win-rest', 'Espera una misión. Escríbela arriba y verás aquí lo que hace.')); return; }
       const top = w.body.querySelector('.axx-screen-body')?.scrollTop || 0, old = w.body.querySelector('.axx-win-steps')?.scrollTop || 0; w.open ||= new Set();
       const view = S.screen(row, act, true); view.tabIndex = 0; view.setAttribute('role', 'region'); view.setAttribute('aria-label', 'Pantalla de ' + act.act_id);
@@ -110,11 +223,13 @@
 
     return {
       root,
-      update(next, faceOf = () => null) {
+      update(next, faceOf = () => null, data = {}) {
+        context = data;
         if (space?.space_id !== next.space_id) { area.replaceChildren(); wins.clear(); places = store.read()[next.space_id] || {}; }
         space = next;
-        const row = A.actScreens?.team(space), acts = new Map((row?.acts || []).map(a => [a.act_id, a]));
-        const names = row && !row.elsewhere ? [...acts.keys()] : [...new Set([...(space.member_act_ids || [space.owner_act_id])])];
+        const current = A.actScreens?.team(space);
+        const row = current?.elsewhere ? null : current, acts = new Map((row?.acts || []).map(a => [a.act_id, a]));
+        const names = [...new Set([space.owner_act_id, ...(space.member_act_ids || []), ...acts.keys()])];
         for (const [name, w] of wins) if (name !== CONSOLE && !names.includes(name)) { w.node.remove(); wins.delete(name); }
         for (const name of names) { const w = win(name); if (!w.face.childElementCount) { const f = faceOf(name); if (f) w.face.append(f); } fill(w, row, acts.get(name)); }
         look ||= new ResizeObserver(arrange); look.observe(area);
