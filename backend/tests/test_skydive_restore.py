@@ -226,6 +226,132 @@ class SkyDiveRestoreTests(unittest.TestCase):
             finally:
                 svc.close()
 
+    def test_honest_readiness_real_asr_model_and_authorized_visual_observation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class _CanaryAsr:
+                def __init__(self):
+                    self.worker_active = False
+
+                def status(self):
+                    return {'available': True, 'engine': 'transcribe-cpp',
+                            'model': 'canary-180m-flash-Q8_0.gguf', 'worker_active': self.worker_active}
+
+                def warm(self):
+                    pass
+
+            class _ColdPiper:
+                def __init__(self):
+                    self.available = True
+                    self.ready = False
+
+                def status(self):
+                    return {'available': True, 'ready': self.ready, 'worker_alive': self.ready, 'state': 'READY' if self.ready else 'AVAILABLE'}
+
+                def voices(self):
+                    return [{'name': 'piper:axx-morcito-es', 'label': 'Morcito', 'language': 'es-DO'}]
+
+                def prepare(self, _body):
+                    return self.status()
+
+            class _SpeechWrap:
+                def __init__(self):
+                    self.piper = _ColdPiper()
+                    self.moss = type('M', (), {'status': lambda s: {'available': False, 'state': 'UNAVAILABLE'}})()
+
+            class _Broker:
+                def __init__(self, allow_observe: bool):
+                    self.allow_observe = allow_observe
+
+                def status(self, _cid, **_kwargs):
+                    return {'active': self.allow_observe, 'paused': False, 'level': 'P6' if self.allow_observe else 'P0',
+                            'scope': {'observe': self.allow_observe}}
+
+            asr = _CanaryAsr()
+            speech = _SpeechWrap()
+            broker = _Broker(allow_observe=False)
+            looked = []
+
+            def fake_look(_cid):
+                looked.append(True)
+                return {
+                    'window': {'title': 'Presupuesto Q4 - LibreOffice Calc', 'program': 'scalc.exe', 'pid': 777},
+                    'focus': '«Celda B4»',
+                    'texts': ['Total estimado: 4250 USD', 'Estado: Pendiente de revisión'],
+                    'controls': [{'type': 'Edit', 'name': 'B4', 'place': 'centro'}],
+                    'windows': [{'title': 'Presupuesto Q4 - LibreOffice Calc'}],
+                }
+
+            svc = LiveService(
+                Path(tmp), transcription=asr, speech_getter=lambda: speech,
+                broker_getter=lambda: broker, screen_reader=fake_look,
+            )
+            try:
+                # While ASR and Piper are cold, readiness MUST NOT claim warm READY
+                rd_cold = svc.live_readiness('conv-parity')
+                self.assertFalse(rd_cold['component_readiness']['asr_warm'])
+                self.assertFalse(rd_cold['component_readiness']['tts_warm'])
+                self.assertFalse(rd_cold['component_readiness']['all_warm'])
+                self.assertEqual(rd_cold['component_readiness']['asr_model'], 'canary-180m-flash-Q8_0.gguf')
+                by_id = {c['id']: c for c in rd_cold['components']}
+                self.assertEqual(by_id['asr']['status'], 'WARMING')
+                self.assertEqual(by_id['voice']['status'], 'WARMING')
+
+                created = svc.create_session('conv-parity')
+                sid = created['session']['live_session_id']
+                self.assertEqual(created['session']['asr']['model'], 'canary-180m-flash-Q8_0.gguf')
+                self.assertFalse(created['component_readiness']['all_warm'])
+
+                # Unauthorized conversation MUST NOT invoke screen_reader
+                events: list[dict] = []
+                svc.session(sid).sender = events.append
+                svc.handle_text(sid, 'Mira eso, ¿qué dice ahí?', source='voice')
+                fu_unauth = next(e for e in events if e.get('type') == 'followup_requested')
+                self.assertNotIn('visual_observation', fu_unauth['live_context'])
+                self.assertEqual(looked, [])
+
+                # Authorized conversation (PERSONAL P6 observe=True) attaches REAL visual observation
+                broker.allow_observe = True
+                events.clear()
+                svc.handle_text(sid, 'Mira eso, ¿qué dice el total?', source='voice')
+                fu_auth = next(e for e in events if e.get('type') == 'followup_requested')
+                vo = fu_auth['live_context'].get('visual_observation')
+                self.assertIsNotNone(vo)
+                self.assertEqual(vo['window']['title'], 'Presupuesto Q4 - LibreOffice Calc')
+                self.assertIn('Total estimado: 4250 USD', vo['texts'])
+
+                # Once ASR & Piper become warm, readiness reports READY & all_warm=True
+                asr.worker_active = True
+                speech.piper.ready = True
+                rd_warm = svc.live_readiness('conv-parity')
+                self.assertTrue(rd_warm['component_readiness']['all_warm'])
+                by_id_w = {c['id']: c for c in rd_warm['components']}
+                self.assertEqual(by_id_w['asr']['status'], 'READY')
+                self.assertEqual(by_id_w['voice']['status'], 'READY')
+            finally:
+                svc.close()
+
+    def test_adapter_partial_wakes_immediately_on_condition(self):
+        from backend.inference.adapter import ActiveRequest, InferenceAdapter
+
+        adapter = InferenceAdapter.__new__(InferenceAdapter)
+        adapter.lock = threading.Lock()
+        active = ActiveRequest('req-ev-1', time.monotonic() + 10.0)
+        adapter.active_requests = {'req-ev-1': active}
+
+        def push_later():
+            time.sleep(0.02)
+            active.set_partial('Hola mundo en streaming')
+
+        t = threading.Thread(target=push_later, daemon=True)
+        t.start()
+        t0 = time.monotonic()
+        res = adapter.partial('req-ev-1', after=0, wait=1.0)
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+        t.join(timeout=1.0)
+        self.assertTrue(res['active'])
+        self.assertEqual(res['text'], 'Hola mundo en streaming')
+        self.assertLess(elapsed_ms, 250.0)
+
 
 if __name__ == '__main__':
     unittest.main()

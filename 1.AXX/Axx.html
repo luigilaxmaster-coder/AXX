@@ -7904,10 +7904,30 @@ var Axx;
                 const lc = options.liveContext;
                 const bits = [];
                 if (lc.active_window?.title) bits.push('ventana activa: ' + String(lc.active_window.title).slice(0, 140));
+                if (lc.visual_observation && typeof lc.visual_observation === 'object') {
+                    const vo = lc.visual_observation;
+                    if (vo.focus) bits.push('foco: ' + String(vo.focus).slice(0, 80));
+                    if (Array.isArray(vo.texts) && vo.texts.length) bits.push('texto visible: ' + vo.texts.slice(0, 6).join(' | ').slice(0, 500));
+                    if (Array.isArray(vo.controls) && vo.controls.length) bits.push('controles: ' + vo.controls.slice(0, 8).map(c => c.name).join(', ').slice(0, 260));
+                }
                 if (Array.isArray(lc.active_missions) && lc.active_missions.length) {
                     bits.push('misiones activas: ' + lc.active_missions.map(m => `${m.act || 'Act'}(${m.state}): ${m.title || m.mission_id}`).join('; '));
                 }
                 if (bits.length) context.push({ role: 'system', content: '[Contexto en vivo real: ' + bits.join(' | ') + '. Usa esto solo como referencia factual.]' });
+                if (lc.visual_frame?.data_url && typeof lc.visual_frame.data_url === 'string' && lc.visual_frame.data_url.startsWith('data:image/')) {
+                    for (let idx = context.length - 1; idx >= 0; idx--) {
+                        if (context[idx].role === 'user' && typeof context[idx].content === 'string') {
+                            context[idx] = {
+                                role: 'user',
+                                content: [
+                                    { type: 'text', text: context[idx].content },
+                                    { type: 'image_url', image_url: { url: lc.visual_frame.data_url } }
+                                ]
+                            };
+                            break;
+                        }
+                    }
+                }
             }
             if (liveRoute) context.push({ role: 'system', content: Axx.voiceConversation.nothingDone });
             this.sayStatus('Esperando al modelo · puedes detener la solicitud.');
@@ -8072,6 +8092,7 @@ var Axx;
                     this.pending = null;
                 this.streamElement = null;
                 this.setBusy(false);
+                window.dispatchEvent(new CustomEvent('axx-companion-idle'));
                 this.restoreConversation();
                 node('chat-log').setAttribute('aria-live', 'polite');
                 this.renderChat();

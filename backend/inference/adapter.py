@@ -188,10 +188,21 @@ class ActiveRequest:
         self.cancelled, self.completed = False, False
         self.terminal_state = self.process = self.job = None
         self.lock = threading.Lock()
+        self.partial_cond = threading.Condition(self.lock)
         self.cancel_event = cancel_event
         self.dispatch_observer = dispatch_observer
         self.source_policy = source_policy
         self.partials, self.text = False, ''
+
+    def set_partial(self, text: str) -> None:
+        with self.partial_cond:
+            self.text = text
+            self.partial_cond.notify_all()
+
+    def finish_partial(self) -> None:
+        with self.partial_cond:
+            self.completed = True
+            self.partial_cond.notify_all()
 
     def is_cancelled(self):
         return self.cancelled or (self.cancel_event is not None and self.cancel_event.is_set())
@@ -572,7 +583,7 @@ class InferenceAdapter:
                     if not line:
                         break
                     if line.startswith(b'{"partial":') and line.endswith(b'\n'):
-                        active.text = json.loads(line)['partial'][:MAX_PARTIAL_TEXT]
+                        active.set_partial(json.loads(line)['partial'][:MAX_PARTIAL_TEXT])
                     elif len(output) + len(line) > MAX_WORKER_OUTPUT:
                         overflow.set(); break
                     else:
@@ -731,6 +742,7 @@ class InferenceAdapter:
                     'at': time.time(), 'endpoint_receipts': receipts}, accounting)
             return result
         finally:
+            active.finish_partial()
             writer_stop.set()
             if proc.poll() is None:
                 terminate_process_tree(proc, job)
@@ -742,15 +754,21 @@ class InferenceAdapter:
                 pipe_thread.join(timeout=max(0, cleanup_deadline - time.monotonic()))
 
     def partial(self, request_id: str, after: int = 0, wait: float = .4) -> dict:
-        """Text a running answer has produced so far; waits briefly for more than `after` characters."""
-        until = time.monotonic() + wait
-        while True:
-            with self.lock:
-                active = self.active_requests.get(request_id)
-            text = active.text if active else ''
-            if len(text) > after or time.monotonic() >= until:
-                return {'active': active is not None, 'text': text}
-            time.sleep(.03)
+        """Event-driven wait for streaming partial text beyond `after` chars (zero polling)."""
+        until = time.monotonic() + max(0.0, float(wait))
+        with self.lock:
+            active = self.active_requests.get(request_id)
+        if active is None:
+            return {'active': False, 'text': ''}
+        with active.partial_cond:
+            while len(active.text) <= after and not active.completed and not active.is_cancelled():
+                remaining = until - time.monotonic()
+                if remaining <= 0:
+                    break
+                active.partial_cond.wait(timeout=remaining)
+            text = active.text
+            still_active = not active.completed and not active.is_cancelled()
+        return {'active': still_active, 'text': text}
 
     def web(self, provider_name: str, kind: str, value: str) -> dict:
         """Search or read the public web through the owner's Ollama Cloud connection."""

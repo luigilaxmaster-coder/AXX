@@ -1877,8 +1877,13 @@ class LiveService:
                     available = bool(status.get('available') is not False
                                      and (status.get('available') is True or status.get('ready') is True
                                           or status.get('installed') is True))
+                    ready_flag = bool(status.get('ready') is True or status.get('worker_alive') is True)
                     result[name] = {'available': available,
-                                    'state': str(status.get('state') or ('AVAILABLE' if available else 'UNKNOWN'))[:60],
+                                    'ready': ready_flag,
+                                    'worker_alive': bool(status.get('worker_alive') is True),
+                                    'preparing_voice': status.get('preparing_voice'),
+                                    'prepared_voices': list(status.get('prepared_voices') or [])[:8],
+                                    'state': str(status.get('state') or ('READY' if ready_flag else ('AVAILABLE' if available else 'UNKNOWN')))[:60],
                                     'detail': str(status.get('detail') or status.get('message') or '')[:160] or None}
             except Exception:
                 result[name] = {'available': None, 'state': 'UNKNOWN'}
@@ -1958,17 +1963,22 @@ class LiveService:
             try:
                 raw = transcription.status()
                 if isinstance(raw, dict):
-                    asr_status = {k: raw.get(k) for k in ('state', 'available', 'worker_active', 'installed',
+                    asr_status = {k: raw.get(k) for k in ('state', 'engine', 'available', 'worker_active', 'installed',
                                                           'model', 'mode', 'native_streaming') if k in raw}
             except Exception:
                 asr_status = {}
                 asr_status_failed = True
         asr_available = bool(transcription is not None and not asr_status_failed
                              and asr_status.get('available') is not False)
+        asr_warm = bool(asr_status.get('worker_active') is True)
         speech = self._speech_status()
         m_avail = speech['moss'].get('available')
         p_avail = speech['piper'].get('available')
         voice_ready = bool(m_avail is True or p_avail is True)
+        pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
+        piper_warm = bool(speech['piper'].get('ready') is True or speech['piper'].get('worker_alive') is True)
+        moss_warm = bool(speech['moss'].get('ready') is True or speech['moss'].get('state') == 'READY')
+        tts_warm = piper_warm if pref_voice == 'piper' else (moss_warm if pref_voice == 'moss' else (piper_warm or moss_warm))
         systemone = self.systemone_status()
         laya_enabled = systemone.get('enabled') is True
         laya_ready = bool(laya_enabled and systemone.get('configured') is True)
@@ -2041,12 +2051,15 @@ class LiveService:
              'detail': f"{sum(1 for p in providers if p['ready'])}/{len(providers)} conexiones listas.",
              'remediation': None if any_provider_ready else 'Añade o verifica una conexión en Ajustes > IA.'},
             {'id': 'asr', 'label': 'ASR local',
-             'status': 'READY' if asr_available else 'NEEDS_ACTION',
-             'detail': 'Modelo/worker ASR local disponible.' if asr_available else 'Servicio de transcripción no disponible.',
+             'status': 'READY' if (asr_available and (asr_warm or 'worker_active' not in asr_status)) else ('WARMING' if asr_available else 'NEEDS_ACTION'),
+             'warm': asr_warm, 'engine': asr_status.get('engine'), 'model': asr_status.get('model'),
+             'detail': (f"ASR {asr_status.get('model') or 'local'} ({asr_status.get('engine') or 'local'}): "
+                        + ('caliente y listo.' if asr_warm else 'disponible (precalentando worker).' if asr_available else 'no disponible.')),
              'remediation': None if asr_available else 'Instala/prepara el modelo ASR existente desde Ajustes > Voz.'},
             {'id': 'voice', 'label': 'Voces MOSS / Piper',
-             'status': 'READY' if voice_ready else 'NEEDS_ACTION',
-             'detail': f"MOSS: {speech['moss'].get('state')} · Piper: {speech['piper'].get('state')}",
+             'status': 'READY' if (voice_ready and tts_warm) else ('WARMING' if voice_ready else 'NEEDS_ACTION'),
+             'warm': tts_warm, 'preferred': pref_voice,
+             'detail': f"MOSS: {speech['moss'].get('state')} · Piper: {speech['piper'].get('state')} · preferida={pref_voice} ({'lista' if tts_warm else 'precalentando' if voice_ready else 'no disponible'})",
              'remediation': None if voice_ready else 'Prepara MOSS o Piper en Ajustes > Voces.'},
             {'id': 'laya', 'label': 'Laya System One',
              'status': 'READY' if laya_ready else ('DISABLED' if not laya_enabled else 'UNVERIFIED'),
@@ -2096,6 +2109,18 @@ class LiveService:
             'conversation_id': conversation_id, 'overall': overall,
             'can_start': True, 'conversation_ready': conversation_ready,
             'local_ready': local_ready, 'setup_completed': setup_completed,
+            'component_readiness': {
+                'session_ready': True,
+                'mic_ready': mic_ready,
+                'asr_available': asr_available,
+                'asr_warm': asr_warm,
+                'asr_engine': asr_status.get('engine'),
+                'asr_model': asr_status.get('model'),
+                'tts_available': voice_ready,
+                'tts_warm': tts_warm,
+                'tts_preferred': pref_voice,
+                'all_warm': bool(asr_warm and tts_warm),
+            },
             'engine': {'experience_mode': engine.get('experience_mode'), 'effective_mode': engine.get('effective_mode'),
                        'mode': engine.get('mode'), 'label': engine.get('label')},
             'providers': providers, 'model_routes': {k: {kk: v.get(kk) for kk in ('model', 'status', 'candidate', 'inference') if kk in v}
@@ -2511,6 +2536,28 @@ class LiveService:
             session.client_info = dict(client or {})
             if client and client.get('aec_available') is False:
                 session.duplex_degraded = True
+            asr_info = {}
+            if self.transcription is not None and hasattr(self.transcription, 'status'):
+                try:
+                    raw_asr = self.transcription.status()
+                    if isinstance(raw_asr, dict):
+                        asr_info = raw_asr
+                        if raw_asr.get('model'):
+                            session.asr_model = str(raw_asr['model'])
+                except Exception:
+                    asr_info = {}
+            speech_info = self._speech_status()
+            pref_voice = str((profile.get('tts') or {}).get('voice') or 'piper').lower()
+            asr_warm = bool(asr_info.get('worker_active') is True)
+            tts_warm = bool(
+                (speech_info['piper'].get('ready') is True or speech_info['piper'].get('worker_alive') is True)
+                if pref_voice == 'piper' else (speech_info['moss'].get('state') == 'READY')
+            )
+            component_readiness = {
+                'session_ready': True, 'asr_warm': asr_warm, 'tts_warm': tts_warm,
+                'asr_model': session.asr_model, 'asr_engine': asr_info.get('engine'),
+                'tts_preferred': pref_voice, 'all_warm': bool(asr_warm and tts_warm),
+            }
             self._sessions[live_id] = session
             self._persist_session(session)
             activation_ms = max(0.0, (self.clock() - t0) * 1000.0)
@@ -2520,17 +2567,20 @@ class LiveService:
                 'conversation_id': conversation_id, 'mission_id': session.mission_id,
                 'presence_session_id': session.presence_session_id,
                 'activation_ms': round(activation_ms, 2),
+                'component_readiness': component_readiness,
                 'profile': {'id': profile['id'], 'name': profile['name'],
                             'assistant_active': profile['assistant_active'],
                             'audio': profile['audio'], 'routing': profile['routing']},
                 'authorization': {'level': effective, 'auto_grant': False},
-                'asr': {'model': session.asr_model, 'native_streaming': False,
+                'asr': {'model': session.asr_model, 'engine': asr_info.get('engine'), 'native_streaming': False,
+                        'worker_active': asr_warm,
                         'capability': 'incremental_redecode_single_warm_worker'},
                 'duplex_degraded': session.duplex_degraded,
                 'ws_protocol': proto.AUDIO_SCHEMA,
             })
             ticket = self.issue_ticket(live_id)
-            return {'session': session.snapshot(), 'profile': profile, 'resumed': False, **ticket}
+            return {'session': session.snapshot(), 'profile': profile, 'resumed': False,
+                    'component_readiness': component_readiness, **ticket}
 
     def _persist_session(self, session: LiveSession, *, required: bool = False) -> None:
         try:
@@ -3836,6 +3886,7 @@ class LiveService:
             return
         utterance['speech_ended_at'] = now
         utterance['speech_end_seq'] = event.get('seq')
+        self.turn_tracer.mark(session.live_session_id, 'speech.ended', turn_id=utterance.get('turn_id'))
         session.state = 'understanding'
         self._presence.attention(session.presence_session_id, mode='understanding', human_speaking=False,
                                  tts_playing=session.tts_active)
@@ -4044,6 +4095,10 @@ class LiveService:
                 session.asr_kind = None
                 session.asr_request_id = None
                 self.metric('asr_partial_ms', asr_ms)
+                if text:
+                    self.turn_tracer.mark(session.live_session_id, 'asr.first_partial',
+                                          turn_id=utterance.get('turn_id'),
+                                          meta={'asr_ms': round(asr_ms, 2), 'model': session.asr_model})
                 is_early = bool(self.early_transcript_reuse
                                 and request_id == utterance.get('early_request_id'))
                 if is_early:
@@ -4779,11 +4834,83 @@ class LiveService:
                         })
             except Exception:
                 pass
+        visual_observation = None
+        if needs_visual and self.screen_reader is not None:
+            broker_status = self._broker_status(session.conversation_id) or {}
+            scope = broker_status.get('scope') if isinstance(broker_status.get('scope'), dict) else {}
+            if broker_status.get('active') is True and not broker_status.get('paused') and scope.get('observe') is True:
+                try:
+                    seen = self.screen_reader(session.conversation_id)
+                    if isinstance(seen, dict):
+                        win = seen.get('window') if isinstance(seen.get('window'), dict) else {}
+                        controls = [
+                            {'type': str(c.get('type') or '')[:32], 'name': str(c.get('name') or '')[:80],
+                             'place': str(c.get('place') or '')[:32]}
+                            for c in (seen.get('controls') or [])[:12] if isinstance(c, dict) and c.get('name')
+                        ]
+                        visual_observation = {
+                            'source': 'authorized_live_screen_reader',
+                            'window': {'title': str(win.get('title') or '')[:160], 'program': str(win.get('program') or '')[:64], 'pid': win.get('pid'), 'window_id': win.get('window_id')},
+                            'focus': str(seen.get('focus') or '')[:80],
+                            'texts': [str(t)[:160] for t in (seen.get('texts') or [])[:12]],
+                            'controls': controls,
+                            'open_windows': [str(w.get('title') or '')[:80] for w in (seen.get('windows') or [])[:8] if isinstance(w, dict) and w.get('title')],
+                            'observed_at': self.wall_clock(),
+                        }
+                        if visual_observation['window'].get('title'):
+                            active_window = {
+                                'title': visual_observation['window']['title'],
+                                'app': visual_observation['window']['program'],
+                                'pid': visual_observation['window']['pid'],
+                                'source': 'authorized_live_screen_reader',
+                            }
+                except Exception:
+                    visual_observation = None
+        visual_frame = None
+        if (needs_visual and os.name == 'nt' and isinstance(visual_observation, dict)):
+            broker_status = self._broker_status(session.conversation_id) or {}
+            scope = broker_status.get('scope') if isinstance(broker_status.get('scope'), dict) else {}
+            win_meta = visual_observation.get('window') if isinstance(visual_observation.get('window'), dict) else {}
+            win_id = win_meta.get('window_id')
+            win_pid = win_meta.get('pid')
+            win_title_low = str(win_meta.get('title') or '').lower()
+            win_prog_low = str(win_meta.get('program') or '').lower()
+            sensitive_window = any(tok in win_title_low or tok in win_prog_low
+                                   for tok in ('1password', 'bitwarden', 'keepass', 'lastpass', 'dashlane', 'vault', 'credential', 'password'))
+            if (broker_status.get('active') is True and not broker_status.get('paused')
+                    and scope.get('observe') is True and (scope.get('send_to_model') is True or scope.get('live_context') is True)
+                    and isinstance(win_id, int) and isinstance(win_pid, int) and win_id > 0 and win_pid > 0
+                    and not sensitive_window):
+                try:
+                    from backend.actions import native_capture, windows_automation as uia
+                    birth = uia.process_started(win_pid)
+                    cap = native_capture.capture_window_fast(win_id, win_pid, birth, max_side=1024, jpeg_quality=78)
+                    b64 = str(cap.get('jpeg') or '')
+                    if b64 and len(b64) <= 350_000:
+                        visual_frame = {
+                            'frame_id': 'frm-' + uuid.uuid4().hex[:12],
+                            'mime': 'image/jpeg',
+                            'data_url': 'data:image/jpeg;base64,' + b64,
+                            'width': cap.get('width'),
+                            'height': cap.get('height'),
+                            'window_id': cap.get('window_id'),
+                            'pid': cap.get('pid'),
+                            'dpi': cap.get('dpi'),
+                            'monitor_id': cap.get('monitor_id'),
+                            'capture_generation': cap.get('capture_generation'),
+                            'capture_method': cap.get('capture_method'),
+                            'sha256': hashlib.sha256(b64.encode('ascii')).hexdigest()[:16],
+                            'captured_at': self.wall_clock(),
+                        }
+                except Exception:
+                    visual_frame = None
         return {
             'active_window': active_window,
             'recent_turns': list(session.said_before[-3:]),
             'active_missions': active_missions[:4],
             'needs_visual_frame': needs_visual,
+            **({'visual_observation': visual_observation} if visual_observation is not None else {}),
+            **({'visual_frame': visual_frame} if visual_frame is not None else {}),
             'perception_age_ms': (round((self.clock() - session.perception_last_at) * 1000.0, 1)
                                   if session.perception_last_at is not None else None),
             'captured_at': self.wall_clock(),

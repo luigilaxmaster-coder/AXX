@@ -29,7 +29,7 @@
     tts: {
       active: false, generation: 0, text: '', phrases: [], chunks: [], completedIndex: -1,
       startedAt: 0, firstAudioSent: false, ducking: false, attenuated: false, audible: false,
-      stopRequestedAt: 0, kind: 'assistant', serverGeneration: 0
+      stopRequestedAt: 0, kind: 'assistant', serverGeneration: 0, idleWaiters: new Set()
     },
     local: { noise: 0.008, calibrated: 0, voiceRun: 0, voiceOnsetAt: 0, duckLatency: null,
              stopLatency: null, lastRms: 0, meter: 0 },
@@ -1272,6 +1272,37 @@
     sendHeardChunks(reader);
   }
 
+  function notifyTtsIdle() {
+    for (const resolve of Array.from(S.tts.idleWaiters)) {
+      S.tts.idleWaiters.delete(resolve);
+      try { resolve(); } catch {}
+    }
+  }
+
+  function waitForTtsQuiet(timeoutMs = 3000) {
+    if (!(S.tts.active && S.tts.audible)) return Promise.resolve();
+    return new Promise(resolve => {
+      const done = () => { clearTimeout(timer); S.tts.idleWaiters.delete(done); resolve(); };
+      const timer = setTimeout(done, timeoutMs);
+      S.tts.idleWaiters.add(done);
+    });
+  }
+
+  function waitForCompanionIdle(busyFn, timeoutMs = 5000) {
+    if (!busyFn()) return Promise.resolve();
+    return new Promise(resolve => {
+      const onIdle = () => {
+        if (!busyFn()) { cleanup(); resolve(); }
+      };
+      const cleanup = () => {
+        clearTimeout(timer);
+        window.removeEventListener('axx-companion-idle', onIdle);
+      };
+      const timer = setTimeout(() => { cleanup(); resolve(); }, timeoutMs);
+      window.addEventListener('axx-companion-idle', onIdle);
+    });
+  }
+
   function finishTTS() {
     const reader = S.reader;
     if (S.tts.active && reader) sendHeardChunks(reader);
@@ -1279,6 +1310,7 @@
     S.tts.active = false;
     S.tts.phrases = [];
     S.tts.ducking = false;
+    notifyTtsIdle();
     restoreLocalChains();
     markTrace('playback.completed');
     sendControl('tts.done', { tts_generation: generation });
@@ -1366,6 +1398,7 @@
     S.tts.audible = false;
     S.tts.ducking = false;
     S.tts.stopRequestedAt = 0;
+    notifyTtsIdle();
     try { if (S.ui.pause) S.ui.pause.dataset.paused = 'false'; } catch {}
     // Stop the existing reader/stream immediately; this is the same owner used
     // by Axx's voice UI, so MOSS/Piper/WAV playback is actually cancelled.
@@ -1886,15 +1919,14 @@
       return;
     }
     try {
-      // A newer spoken turn replaces one still waiting; send() drops a question while the old one is still closing.
+      // A newer spoken turn replaces one still waiting; event-driven wait replaces polling loops.
       S.lastFollowup = key;
-      // shortcut: LIVE's own short confirmation is not cut; poll responsively (25 ms) so followups start immediately.
-      for (let i = 0; i < 120 && S.tts.active && S.tts.audible; i++) await new Promise(resolve => setTimeout(resolve, 25));
+      await waitForTtsQuiet(3000);
       // An Act at work in this chat keeps going: it steps aside, he gets his answer, and it takes its place back. «para» does stop it.
       const actWorks = () => Axx.companion.pendingKind === 'act' && !S.actAside;
       if (Axx.companion.pending && !actWorks()) { try { Axx.companion.cancelRequest(); } catch {} }
       const busy = () => Axx.companion.pending && !actWorks() || Axx.companion.connecting || Axx.companion.externalBusy;
-      for (let i = 0; i < 200 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+      await waitForCompanionIdle(busy, 5000);
       if (S.lastFollowup !== key) {
         // The newer question may lean on this one («¿y su capital?»): the model has to see it.
         if (S.active) Axx.companion.message?.('user', text, 'model');
@@ -2180,6 +2212,7 @@
       }
       S.session = started.session;
       S.sessionId = started.session.live_session_id;
+      S.componentReadiness = started.component_readiness || null;
       if (started.profile) S.profile = started.profile;
       S.duplexFull = Boolean(S.aec && S.profile?.audio?.full_duplex !== false && started.session?.duplex_degraded !== true);
       await withConnectionTimeout(connectSocket(started, epoch));
@@ -2190,6 +2223,12 @@
       S.lastSessionId = S.sessionId;
       resetReconnect();
       if (options.reconnect) setDetail('Sesión LIVE recuperada sin repetir acciones verificadas.');
+      else if (S.componentReadiness && S.componentReadiness.all_warm === false) {
+        const warming = [];
+        if (!S.componentReadiness.asr_warm) warming.push('reconocimiento de voz');
+        if (!S.componentReadiness.tts_warm) warming.push('síntesis de voz');
+        if (warming.length) setDetail(`Sesión abierta; precalentando ${warming.join(' y ')}…`);
+      }
       render();
       sendControl('client.info', clientInfo);
       if (mic) {
