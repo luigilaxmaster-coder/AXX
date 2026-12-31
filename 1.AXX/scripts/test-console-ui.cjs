@@ -7,12 +7,60 @@ const root=path.resolve(__dirname,'..'),out=path.resolve('build/console-ui'),wor
 const harness=fs.readFileSync(path.join(__dirname,'phase7-ui-harness.cjs'),'utf8');
 const fakeNative=eval('('+harness.slice(harness.indexOf('const fakeNative = ')+19,harness.indexOf('// Every control')).trim().replace(/;$/,'')+')');
 fs.mkdirSync(path.join(work,'Mis cosas ñ','dentro'),{recursive:true});fs.mkdirSync(out,{recursive:true});
-const host=spawn(process.env.AXX_TEST_PYTHON||'python',['-m','backend.tests.console_test_host',path.join(work,'Mis cosas ñ')],{cwd:path.resolve(root,'..'),stdio:['pipe','pipe','inherit']});
+const cliEnv=process.env.AXX_TEST_OPENCODE ? {
+ HOME:work,USERPROFILE:work,XDG_CONFIG_HOME:path.join(work,'.config'),XDG_DATA_HOME:path.join(work,'.data'),
+ XDG_STATE_HOME:path.join(work,'.state'),XDG_CACHE_HOME:path.join(work,'.cache'),
+ OPENCODE_DISABLE_AUTOUPDATE:'true',OPENCODE_DISABLE_MODELS_FETCH:'true',OPENCODE_DISABLE_DEFAULT_PLUGINS:'true'
+} : {};
+const host=spawn(process.env.AXX_TEST_PYTHON||'python',['-m','backend.tests.console_test_host',path.join(work,'Mis cosas ñ')],{cwd:path.resolve(root,'..'),env:{...process.env,...cliEnv},stdio:['pipe','pipe','inherit']});
+if(process.env.AXX_TEST_OPENCODE) console.log('Testing interactive CLI');
 const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 let port=0;
 const server=http.createServer((req,res)=>{
  if(req.url.startsWith('/axx-api/')){const up=http.request({port,host:'127.0.0.1',path:req.url,method:req.method,headers:req.headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res);});up.on('error',()=>{res.writeHead(502);res.end('{}');});req.pipe(up);return;}
  try{const f=req.url==='/'?path.join(root,'Axx.html'):rendererPath(req.url);res.setHeader('Content-Type',types[path.extname(f)]||'application/octet-stream');res.end(fs.readFileSync(f));}catch{res.writeHead(404);res.end();}});
+async function terminalReady(con) {
+ await con.locator('.xterm-helper-textarea').waitFor({state:'attached'});
+ await con.locator('.xterm-rows').filter({hasText:'>'}).waitFor();
+ await con.locator('.xterm-screen').click();
+}
+async function output(con, text, count=1) {
+ const handle=await con.elementHandle();
+ await con.page().waitForFunction(([el,text,n])=>el.querySelector('.xterm-rows')?.textContent.replaceAll('\u00a0',' ').split(text).length>n,[handle,text,count]);
+}
+async function openCode(page,con,source) {
+ const capture=async name=>{
+  await page.waitForTimeout(350);
+  await page.screenshot({path:path.join(out,'opencode-'+source+'-'+name+'.png')});
+ };
+ await page.keyboard.type('opencode.cmd');await page.keyboard.press('Enter');
+ await output(con,'commands');await output(con,'OpenCode');await capture('home');
+ const chooser=async()=>{
+  await page.keyboard.type('/models');await output(con,'/models');
+  await page.keyboard.press('Enter');await output(con,'Search');
+ };
+ const read=()=>con.locator('.xterm-rows').evaluate(e=>e.textContent.replaceAll('\u00a0',' '));
+ const model=async()=> (await read()).match(/Build\s*·\s*(.{1,60}?)\s*OpenCode/)?.[1];
+ const start=await model();
+ await chooser();await capture('models');
+ const before=await read();
+ await page.keyboard.press('ArrowDown');await capture('arrow');
+ if ((await read())===before) await page.waitForTimeout(500);
+ await page.keyboard.press('Enter');await capture('selected');
+ assert.ok(!(await read()).includes('Search'),'model selector closed on Enter');
+ if ((await read()).includes('Select variant')) {await page.keyboard.press('Enter');await capture('variant');}
+ const chosen=await model(); console.log(source, start,'=>',chosen);assert.ok(start && chosen && start!==chosen,'changed active model');
+ await chooser();await page.keyboard.press('Escape');await capture('esc');
+ assert.ok(!(await read()).includes('Search'),'Escape stays in terminal');
+ await page.keyboard.type('prueba local');await output(con,'prueba local');await capture('input');
+ if (source==='act') {
+  const toggle=page.getByRole('button',{name:'Ampliar o restaurar Consola'});
+  await toggle.click();await page.waitForTimeout(500);await toggle.click();
+  await page.waitForTimeout(600);await page.keyboard.type(' ampliada');
+  await output(con,'prueba local ampliada');await capture('resized');
+ }
+ await page.keyboard.press('Control+c');await page.keyboard.press('Control+c');
+}
 /** One window per Act: what it does, talking to it, taking its work, answering what it asks. */
 async function desktop(page,width,theme){
  await page.evaluate(()=>{
@@ -45,11 +93,14 @@ async function desktop(page,width,theme){
  await win('FORGE').getByText('nuevo.css').first().waitFor();await page.keyboard.type(' azul');assert.equal(await say.inputValue(),'Ponle fondo azul');await page.keyboard.press('Enter');
  await win('FORGE').getByText('Se lo dije').waitFor();assert.deepEqual((await posts()).at(-1),['run-direct',{mission_id:'m1',act_id:'FORGE',action:'tell',text:'Ponle fondo azul'}]);
  // Taking its work opens a real console in the folder of the Space; giving it back carries the message.
- await win('FORGE').getByRole('button',{name:'Tomar control'}).click();const con=win('Consola');await con.getByRole('textbox',{name:'Comando'}).fill('echo hecho a mano');await con.getByRole('textbox',{name:'Comando'}).press('Enter');
- await con.getByText('hecho a mano',{exact:true}).last().waitFor();assert.match(await con.locator('.axx-con-where').getAttribute('title'),/Mis cosas ñ$/);
+ await win('FORGE').getByRole('button',{name:'Tomar control'}).click();const con=win('Consola');await terminalReady(con);
+ await page.keyboard.type('echo hecho a mano');await page.keyboard.press('Enter');
+ await output(con,'hecho a mano',2);
+ if(process.env.AXX_TEST_OPENCODE && width===1440) await openCode(page,con,'act');
+ assert.match(await con.locator('.axx-con-where').getAttribute('title'),/Mis cosas ñ$/);
  await page.screenshot({path:path.join(out,`desk-held-${theme}-${width}.png`)});
  // Also on his laptop screen the line to type in is whole inside its window.
- if(width>=720){await page.setViewportSize({width:1536,height:816});await page.waitForTimeout(300);const w=await con.boundingBox(),f=await con.locator('.axx-con-form').boundingBox();await page.screenshot({path:path.join(out,`desk-laptop-${theme}.png`)});assert.ok(f.y+f.height<=w.y+w.height,`the command line is cut: ${f.y+f.height} > ${w.y+w.height}`);const v=await win('FORGE').boundingBox(),g=await win('FORGE').getByRole('button',{name:'Devolver a FORGE'}).boundingBox();assert.ok(g.y+g.height<=v.y+v.height,'the button to give the work back is cut');await page.setViewportSize({width,height:900});}
+ if(width>=720){await page.setViewportSize({width:1536,height:816});await page.waitForTimeout(300);const w=await con.boundingBox(),f=await con.locator('.axx-con-log').boundingBox();await page.screenshot({path:path.join(out,`desk-laptop-${theme}.png`)});assert.ok(f.y+f.height<=w.y+w.height,`the command line is cut: ${f.y+f.height} > ${w.y+w.height}`);const v=await win('FORGE').boundingBox(),g=await win('FORGE').getByRole('button',{name:'Devolver a FORGE'}).boundingBox();assert.ok(g.y+g.height<=v.y+v.height,'the button to give the work back is cut');await page.setViewportSize({width,height:900});}
  if(width>=720)await page.getByRole('button',{name:'Minimizar la ventana de Consola'}).click();
  await win('FORGE').locator('[data-pane=Control]').click();
  assert.equal(await win('FORGE').locator('.axx-screen,.axx-win-steps').count(),0);
@@ -101,28 +152,37 @@ async function desktop(page,width,theme){
   // From the home of the Notch, one tap.
   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'orbit',size:'expanded',activate:true}));
   const tile=page.locator('.notch-quick-action[data-tile="console"]');await tile.waitFor();await page.waitForTimeout(400);await page.screenshot({path:path.join(out,`home-${theme}-${width}.png`)});await tile.click();
-  const con=page.locator('.axx-con'),field=con.getByRole('textbox',{name:'Comando'}),log=con.getByRole('log');
-  const run=async(text,want)=>{await field.fill(text);await field.press('Enter');await log.getByText(want).first().waitFor();await page.waitForFunction(()=>document.querySelector('.axx-con').dataset.busy==='false');};
-  await run('echo ñandú y café','ñandú y café');
-  // The folder picker moves the console that is open.
+  const con=page.locator('.axx-con');
+  await terminalReady(con);
+  assert.deepEqual(await page.evaluate(()=>[document.body.dataset.uiTheme,Axx.interfaceTheme.value]),[theme,theme]);
+  await page.keyboard.press('Control+Shift+F6');
+  assert.ok(await con.locator('.axx-con-kinds button[aria-pressed=true]').evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.ok(await con.locator('.xterm-helper-textarea').evaluate(el=>el===document.activeElement));
+  const run=async(text,want,n=1)=>{await page.keyboard.type(text);await page.keyboard.press('Enter');await output(con,want,n);};
+  await run('echo ñandú y café','ñandú y café',2);
+  await page.keyboard.press('ArrowUp');await output(con,'ñandú y café',3);await page.keyboard.press('Escape');
   await con.locator('.axx-con-where').click();await con.getByRole('button',{name:'Mis cosas ñ'}).click();
-  await con.getByRole('button',{name:'dentro'}).waitFor();await page.screenshot({path:path.join(out,`folders-${theme}-${width}.png`)});
+  await con.getByRole('button',{name:'dentro'}).waitFor();await page.screenshot({path:path.join(out,'folders-'+theme+'-'+width+'.png')});
   await con.getByRole('button',{name:'Usar esta carpeta'}).click();
   await page.waitForFunction(()=>document.querySelector('.axx-con-where').title.endsWith('Mis cosas ñ'));
-  await run('dir /b','dentro');
-  await field.press('ArrowUp');assert.equal(await field.inputValue(),'dir /b');await field.press('ArrowUp');assert.equal(await field.inputValue(),'echo ñandú y café');
-  // Something long can be stopped, and the console goes on.
-  await field.fill('ping -n 60 127.0.0.1');await field.press('Enter');await con.getByRole('button',{name:'Detener'}).click();
-  await page.waitForFunction(()=>document.querySelector('.axx-con').dataset.busy==='false');await run('echo sigue','sigue');
-  await con.getByRole('button',{name:'PowerShell',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.axx-con-cwd,.axx-con-form textarea:not([placeholder="Abriendo…"])'));
+  await terminalReady(con);await run('dir /b','dentro');
+  await run('set /p wait=RESPUESTA','RESPUESTA',2);
+  await con.getByRole('button',{name:/^Detener/}).click();
+  await run('echo sigue','sigue',2);
+  await con.getByRole('button',{name:'PowerShell',exact:true}).click();
+  await con.getByRole('textbox',{name:'Terminal PowerShell'}).waitFor({state:'attached'});
+  await terminalReady(con);
   await run('Get-ChildItem -Name','dentro');await run('1..3 | % { "fila $_" }','fila 3');
-  assert.equal(await con.locator('.axx-con-tabs button').count(),2);
-  await page.screenshot({path:path.join(out,`console-${theme}-${width}.png`)});
+  assert.equal(await con.locator('.axx-con-tabs button').count(),3);
+  await page.screenshot({path:path.join(out,'console-'+theme+'-'+width+'.png')});
   assert.equal(await con.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'The console fits its panel');
-  const box=await field.boundingBox();assert.ok(box&&box.y+box.height<=900,'The command line is visible');
-  // Leaving and coming back finds the same consoles, with what they said.
-  await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'orbit',size:'expanded'}));await tile.waitFor();await tile.click();await log.getByText('fila 3').waitFor();
-  await con.getByRole('button',{name:'Cerrar esta consola'}).click();await log.getByText('ñandú y café').first().waitFor();await con.getByRole('button',{name:'Cerrar esta consola'}).click();
+  const box=await con.locator('.xterm-screen').boundingBox();assert.ok(box&&box.y+box.height<=900,'The command line is visible');
+  await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'orbit',size:'expanded'}));await tile.waitFor();await tile.click();await output(con,'fila 3');
+  if(process.env.AXX_TEST_OPENCODE && width===1440) await openCode(page,con,'axx');
+  await con.getByRole('button',{name:'Cerrar esta consola'}).click();await output(con,'sigue');
+  await con.getByRole('button',{name:'Cerrar esta consola'}).click();await output(con,'ñandú y café');
+  await con.getByRole('button',{name:'Cerrar esta consola'}).click();
   // With something going on (on his PC there always is) the home still leads to it, in sight without scrolling.
   await page.evaluate(()=>{Axx.sentinel.snapshot=()=>({grant_id:'g1',state:'READY',observation_count:1});return Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'orbit',size:'expanded'});});
   await page.locator('.notch-body').getByText('Esperando primera observación').waitFor();const pill=page.locator('.notch-mini-pill[data-mod="console"]');await pill.waitFor();await page.waitForTimeout(400);await page.screenshot({path:path.join(out,`home-busy-${theme}-${width}.png`)});

@@ -76,3 +76,6 @@
 @container (max-height: 360px) {
   .axx-win-body > .axx-hand { order: -1; }
 }
+
+.axx-win-log[data-act-console] { background: #0b0e14; color: #e2e7f2; font: 14px/1.4 Consolas, "Cascadia Mono", monospace; user-select: text; }
+body[data-ui-theme="light"] .axx-win-log[data-act-console] { background: #f8f9fd; color: #202634; }

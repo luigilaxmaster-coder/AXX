@@ -44,7 +44,12 @@
       }
     }
     function raise(w) { if (w.node.style.zIndex !== String(front)) w.node.style.zIndex = String(++front); for (const o of wins.values()) o.node.dataset.front = String(o === w); tasks(); }
-    function show(w) { place(w.name).min = false; w.node.hidden = false; keep(); arrange(); raise(w); if (narrow()) w.node.scrollIntoView({block: 'start'}); w.head.focus({preventScroll: true}); }
+    function show(w) {
+      place(w.name).min = false; w.node.hidden = false; keep(); arrange(); raise(w);
+      if (narrow()) w.node.scrollIntoView({block: 'start'});
+      if (w.name === CONSOLE && w.body.querySelector('.xterm')) consoles.get(space.space_id)?.focus();
+      else w.head.focus({preventScroll: true});
+    }
     function hide(w) { place(w.name).min = true; w.node.hidden = true; keep(); arrange(); tasks(); bar.querySelector(`[data-win="${CSS.escape(w.name)}"]`)?.focus({preventScroll: true}); }
     function here(w) { const n = w.node; Object.assign(place(w.name), {x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight, max: false}); }
 
@@ -64,7 +69,11 @@
       node.setAttribute('aria-label', 'Ventana de ' + name); head.tabIndex = 0; head.setAttribute('role', 'group'); head.setAttribute('aria-label', 'Ventana de ' + name + '. Muévela con las flechas; con Mayúsculas cambias su tamaño');
       w = {name, node, head, state, body, seen: ''}; wins.set(name, w);
       const push = (label, sign, fn) => { const b = el('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label + ' ' + name); b.append(icon(sign)); b.addEventListener('click', fn); return b; };
-      const big = () => { if (narrow()) return; const p = place(name); p.max = !p.max; keep(); arrange(); raise(w); };
+      const big = () => {
+        if (narrow()) return;
+        const p = place(name); p.max = !p.max; keep(); arrange(); raise(w);
+        if (name === CONSOLE) consoles.get(space.space_id)?.focus();
+      };
       const face = el('span', 'axx-win-face'); w.face = face;
       const badge = el('span', 'axx-win-surface'); w.surface = badge;
       head.append(face, title, badge, state, push('Minimizar', 'min', () => hide(w)), push('Ampliar o restaurar', 'max', big)); if (name === CONSOLE) head.append(push('Cerrar', 'close', () => { node.remove(); wins.delete(name); tasks(); arrange(); }));
@@ -110,8 +119,10 @@
     }
     const consoles = new Map();
     function openConsole() {
-      if (!A.console || !space) return; const w = win(CONSOLE); let c = consoles.get(space.space_id); if (!c) consoles.set(space.space_id, c = A.console.create({space: space.space_id}));
-      w.state.textContent = 'Windows · permisos del propietario'; show(w); if (!w.body.contains(c.root)) void c.mount(w.body);
+      if (!A.console || !space) return;
+      if (!places[CONSOLE]) place(CONSOLE).max = true;
+      const w = win(CONSOLE); let c = consoles.get(space.space_id); if (!c) consoles.set(space.space_id, c = A.console.create({space: space.space_id}));
+      w.state.textContent = 'Windows · permisos del propietario'; show(w); if (!w.body.contains(c.root)) void c.mount(w.body); else c.focus();
     }
     root.addEventListener('axx-hand', ev => { if (ev.detail.held) openConsole(); });  // with the work in his hands he needs a place to work
 
@@ -213,7 +224,17 @@
         }
         const live = act?.console;
         if (live) rows.push(live.shell + ' · PID ' + live.pid + '\n' + live.command + '\n' + live.output);
-        const log = el('pre', 'axx-win-log', rows.join('\n\n'));
+        const output = rows.join('\n\n');
+        const existing = w.body.querySelector('.axx-win-log[data-act-console]');
+        if (existing && rows.length && existing.dataset.archived === String(space.lifecycle_state === 'ARCHIVED')) {
+          const end = existing.scrollTop + existing.clientHeight >= existing.scrollHeight - 8;
+          if (existing.textContent !== output) existing.textContent = output;
+          if (end) existing.scrollTop = existing.scrollHeight;
+          return;
+        }
+        const log = el('pre', 'axx-win-log', output);
+        log.dataset.actConsole = ''; log.dataset.archived = String(space.lifecycle_state === 'ARCHIVED');
+        log.tabIndex = 0; log.setAttribute('aria-label', 'Salida de ' + w.name + ' · solo lectura');
         log.setAttribute('role', 'log');
         w.body.replaceChildren(rows.length ? log : note('Este Act aún no ha ejecutado comandos en la misión.'),
           ...(space.lifecycle_state === 'ARCHIVED' ? [] : [button('Mi consola de Windows', openConsole)]));

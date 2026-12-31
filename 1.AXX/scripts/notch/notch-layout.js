@@ -24,7 +24,7 @@
       orbit: [596, 570], home: [596, 570], parallel: [620, 440],
       media: [440, 490], agents: [620, 650], voice: [540, 432],
       resources: [600, 524], recall: [590, 444], portal: [624, 520], intent: [608, 548],
-      chat: [660, 688], spaces: [640, 668], console: [680, 620]
+      chat: [660, 688], spaces: [640, 668], console: [960, 736]
     }
   });
 
@@ -147,7 +147,8 @@
       }
       radius = shape === 'bevel' ? 12 : 20;
     } else if (level === 'L4') {
-      const maxW = Math.max(340, Math.min(720, Math.round(workW * 0.74)));
+      const maxW = state.content === 'console' ? Math.max(320, workW - 28)
+        : Math.max(340, Math.min(720, Math.round(workW * 0.74)));
       const maxH = Math.max(200, Math.min(760, Math.round(workH - 20)));
       if (state.content === 'intent') {
         const resultRows = Math.max(1, Math.min(5, Number(context.intentResultCount) || 1));

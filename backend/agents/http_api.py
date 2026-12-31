@@ -864,7 +864,11 @@ class EvolutionHTTP:
                 from .console import folders
                 self.handler._send_json(200, folders(query.get('path', '')))
             elif key:
-                self.handler._send_json(200, self.rt.consoles.get(key).read(int(query.get('since') or 0)))
+                console = self.rt.consoles.get(key)
+                since = int(query.get('since') or 0)
+                from .console import Terminal
+                options = {'follow': True} if query.get('follow') == '1' and isinstance(console, Terminal) else {}
+                self.handler._send_json(200, console.read(since, **options))
             else:
                 self.handler._send_json(200, self.rt.consoles.listing())
             return True
@@ -2328,7 +2332,10 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/workspaces/v1/consoles':
             where = self.rt.spaces.folder(body['space_id']) if body.get('space_id') else body.get('path')
-            self.handler._send_json(200, self.rt.consoles.open(body.get('shell'), str(where or '')))
+            options = {}
+            if body.get('backend') == 'conpty':
+                options = dict(terminal=True, cols=body.get('cols', 100), rows=body.get('rows', 30))
+            self.handler._send_json(200, self.rt.consoles.open(body.get('shell'), str(where or ''), **options))
             return True
         if path.startswith('/axx-api/workspaces/v1/consoles/'):
             key, _, action = path.removeprefix('/axx-api/workspaces/v1/consoles/').partition('/')

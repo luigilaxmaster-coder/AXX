@@ -13,21 +13,22 @@
 .axx-con-btn:hover, .axx-con-kinds button:hover, .axx-con-tabs button:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
 .axx-con-where { flex: 1 1 60px; min-width: 0; max-width: 100%; justify-content: flex-start; }
 .axx-con-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.axx-con-log { flex: 1 1 0; min-height: 120px; overflow: auto; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, currentColor 5%, transparent); font: 13.5px/1.5 Consolas, "Cascadia Mono", monospace; user-select: text; cursor: text; }
-.axx-con-line { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.axx-con-line[data-kind="command"] { margin-top: 8px; font-weight: 600; }
-.axx-con-line[data-kind="input"] { color: var(--con-accent); }
-.axx-con-line[data-kind="note"] { opacity: .7; }
-.axx-con-line[data-stream="stderr"] { color: var(--warning, #e0a33e); }
-.axx-con-meta { font-size: 11px; opacity: .72; white-space: nowrap; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, currentColor 7%, transparent); }
-.axx-con-meta[data-error="true"] { color: var(--warning, #e0a33e); opacity: 1; }
-.axx-con-cwd { color: var(--con-accent); font-weight: 400; }
-.axx-con-form { display: flex; align-items: flex-end; gap: 6px; flex: none; padding: 4px 4px 4px 14px; border-radius: 16px; background: color-mix(in srgb, currentColor 8%, transparent); }
-.axx-con-mark { flex: none; font-size: 16px; line-height: 36px; color: var(--con-accent); font-weight: 700; }
-.axx-con[data-busy="true"] .axx-con-mark { animation: axx-con-wait 1.2s ease-in-out infinite; }
-/* Its box is the whole line: the surfaces around it style every textarea, so this one opts out. */
-.axx-con-form textarea { flex: 1; min-width: 0; min-height: 0 !important; margin: 0 !important; padding: 9px 10px !important; border: 0 !important; border-radius: 12px !important; box-shadow: none !important; resize: none; background: transparent !important; color: inherit !important; font: 400 14px/20px Consolas, "Cascadia Mono", monospace !important; }
-.axx-con-form textarea::placeholder { color: inherit; opacity: .6; white-space: nowrap; }
+.axx-con-log { flex: 1 1 0; min-height: 100px; min-width: 0; overflow: hidden; border-radius: 12px; cursor: text; background: color-mix(in srgb, currentColor 5%, transparent); }
+.axx-con-log:focus-within { outline: 1px solid color-mix(in srgb, var(--con-accent) 60%, transparent); outline-offset: -1px; }
+.axx-con-screen { height: 100%; width: 100%; padding: 10px 6px 8px 12px; box-sizing: border-box; }
+.axx-con-screen .xterm { height: 100%; font-variant-ligatures: none; text-align: left; letter-spacing: normal; }
+.axx-con-screen .xterm textarea.xterm-helper-textarea { min-height: 0 !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; opacity: 0 !important; }
+.axx-con .axx-con-kinds button[aria-pressed=true], .axx-con .axx-con-tabs button[aria-pressed=true] { background: color-mix(in srgb, var(--con-accent) 20%, transparent); }
+.axx-con button.axx-con-where:disabled { cursor: default; opacity: 1; }
+.axx-con { container-type: inline-size; }
+@container (max-width: 530px) {
+  .axx-con-bar { gap: 2px; }
+  .axx-con-bar > .axx-con-btn:not(.axx-con-where) { min-width: 34px; padding: 0 7px; }
+  .axx-con-where { flex-basis: calc(100% - 162px); }
+  .axx-con-bar > .axx-con-where + .axx-con-btn { margin-left: auto; }
+  .axx-con-kinds button { padding: 0 8px; }
+  .axx-con-screen { padding: 6px; }
+}
 .axx-con-say { margin: 0; font-size: 12px; opacity: .8; flex: none; }
 .axx-con-pick { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; gap: 8px; }
 .axx-con-path { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -35,6 +36,4 @@
 .axx-con-folders { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; align-content: start; padding: 2px; }
 .axx-con-folders .axx-con-btn { justify-content: flex-start; min-width: 0; min-height: 44px; background: color-mix(in srgb, currentColor 5%, transparent); }
 .axx-con-folders span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@keyframes axx-con-wait { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .axx-con[data-busy="true"] .axx-con-mark { animation: none; } }
-@media (forced-colors: active) { .axx-con-log, .axx-con-form, .axx-con-btn { border: 1px solid ButtonBorder; } }
+@media (forced-colors: active) { .axx-con-log, .axx-con-btn { border: 1px solid ButtonBorder; } }

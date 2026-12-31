@@ -2,6 +2,16 @@
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { build } = require('esbuild');
 const root = path.resolve(__dirname, '..'), config = require('../package.json');
+// Keep the terminal lazy and local in both the development and packaged renderer.
+const terminal = path.join(root, '1.AXX/scripts/vendor/xterm');
+fs.mkdirSync(terminal, {recursive: true});
+for (const name of ['xterm', 'addon-fit']) {
+  const dir = path.join(root, 'node_modules/@xterm', name);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'))).version, config.dependencies['@xterm/' + name]);
+  fs.copyFileSync(path.join(dir, 'lib', name + '.mjs'), path.join(terminal, name + '.js'));
+  fs.copyFileSync(path.join(dir, 'LICENSE'), path.join(terminal, name + '-LICENSE'));
+}
+fs.copyFileSync(path.join(root, 'node_modules/@xterm/xterm/css/xterm.css'), path.join(terminal, 'xterm.css'));
 const source = path.join(root, 'node_modules/monaco-editor');
 const version = config.dependencies['monaco-editor'];
 assert.equal(JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8')).version, version);

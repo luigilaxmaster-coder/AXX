@@ -6,6 +6,9 @@ have their own isolated console in `act_shell`.
 from __future__ import annotations
 
 import codecs
+from collections import deque
+import logging
+import queue
 import os
 from pathlib import Path
 import re
@@ -269,6 +272,122 @@ class Console:
         self.scratch.unlink(missing_ok=True)
 
 
+class Terminal:
+    """An opt-in VT stream. Never synthesize echo, history, prompts or newlines."""
+    def __init__(self, shell, where, cols, rows):
+        self.id, self.shell, self.cwd = uuid.uuid4().hex, shell, str(where)
+        self.cols, self.rows = Console._clamp_size(cols, rows)
+        self.rev, self.exit_code, self.ended = 0, None, False
+        self.changed = threading.Condition()
+        self.pending = queue.Queue(maxsize=64)
+        self.frames = deque()
+        self.length = 0
+        env = owner_environment()
+        env.update(TERM='xterm-256color', COLORTERM='truecolor')
+        if shell == 'cmd':
+            args = ['/D', '/K', 'chcp 65001>nul']
+        else:
+            # A parent running PowerShell 7 can pass modules incompatible with Windows PowerShell.
+            env = {k: v for k, v in env.items() if k.upper() != 'PSMODULEPATH'}
+            args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command',
+                    'if (Get-Command Set-PSReadLineOption -ErrorAction SilentlyContinue) '
+                    '{ Set-PSReadLineOption -HistorySaveStyle SaveNothing }']
+        try:
+            from .conpty import PtyProcess
+            self.process = PtyProcess([program(shell), *args], self.cwd, env, self.cols, self.rows)
+        except (ImportError, AttributeError, OSError) as error:
+            logging.getLogger(__name__).warning('ConPTY startup failed: %s', type(error).__name__)
+            raise ValueError('Windows no pudo iniciar ConPTY. Verifica que admita terminales interactivas.') from error
+        self.drained = threading.Event()
+        for worker in (self._collect, self._write, self._wait):
+            threading.Thread(target=worker, name='axx-pty' + worker.__name__, daemon=True).start()
+
+    def _collect(self):
+        decode = codecs.getincrementaldecoder('utf-8')('replace')
+        try:
+            while True:
+                try:
+                    data = os.read(self.process.reader, 16384)
+                except OSError:
+                    data = b''
+                text = decode.decode(data, final=not data)
+                if text:
+                    with self.changed:
+                        self.rev += 1
+                        self.frames.append((self.rev, text))
+                        self.length += len(text)
+                        while self.length > 1048576 or len(self.frames) > 4096:
+                            self.length -= len(self.frames.popleft()[1])
+                        self.changed.notify_all()
+                if not data:
+                    break
+        finally:
+            os.close(self.process.reader)
+            self.drained.set()
+
+    def _write(self):
+        try:
+            while not self.process.done.is_set():
+                try:
+                    data = self.pending.get(timeout=.5)
+                except queue.Empty:
+                    continue
+                while data:
+                    data = data[os.write(self.process.writer, data):]
+        except OSError:
+            self.process.close()
+        finally:
+            os.close(self.process.writer)
+
+    def _wait(self):
+        code = self.process.wait()
+        self.drained.wait()
+        with self.changed:
+            self.exit_code, self.ended = code, True
+            self.changed.notify_all()
+
+    def send(self, text):
+        if not isinstance(text, str) or not 0 < len(text) <= 20000:
+            raise ValueError('Entrada de terminal inválida.')
+        if self.process.done.is_set():
+            raise ValueError('Esta consola ya se cerró. Abre otra.')
+        try:
+            self.pending.put(text.encode('utf-8'), timeout=.5)
+        except queue.Full:
+            raise ValueError('La terminal no está leyendo el teclado.') from None
+
+    def stop(self):
+        self.send('\x03')
+
+    def resize(self, cols, rows):
+        c, r = Console._clamp_size(cols, rows)
+        self.process.resize(c, r)
+        self.cols, self.rows = c, r
+        return {'id': self.id, 'cols': c, 'rows': r}
+
+    def read(self, since=0, *, follow=False):
+        with self.changed:
+            if follow and since == self.rev and not self.ended:
+                self.changed.wait(.25)
+            first = self.frames[0][0] if self.frames else 1
+            chunks, length, rev = [], 0, since
+            if since < self.rev:
+                for seq, text in self.frames:
+                    if seq > since:
+                        chunks.append(text)
+                        length += len(text)
+                        rev = seq
+                        if length >= 65536:
+                            break
+            return {'id': self.id, 'pid': self.process.pid, 'shell': self.shell, 'cwd': self.cwd,
+                    'open': not self.ended or rev < self.rev, 'exit_code': self.exit_code,
+                    'cols': self.cols, 'rows': self.rows, 'backend': 'conpty', 'rev': rev, 'first': first,
+                    'data': ''.join(chunks)}
+
+    def close(self):
+        self.process.close()
+
+
 class ConsoleService:
     def __init__(self):
         self.lock, self.consoles = threading.Lock(), {}
@@ -276,19 +395,19 @@ class ConsoleService:
     def listing(self):
         with self.lock:
             rows = list(self.consoles.values())
-        return {'consoles': [{k: v for k, v in c.read(c.rev).items() if k != 'items'} for c in rows]}
+        return {'consoles': [{k: v for k, v in c.read(c.rev).items() if k not in ('items', 'data')} for c in rows]}
 
-    def open(self, shell, path):
+    def open(self, shell, path, *, terminal=False, cols=100, rows=30):
         where = folder(path or str(Path.home()))
         program(shell)
         with self.lock:
             if len(self.consoles) >= MAX_CONSOLES:
                 raise ValueError(f'Ya tienes {MAX_CONSOLES} consolas abiertas. Cierra una.')
-            console = Console(shell, where)
+            console = Terminal(shell, where, cols, rows) if terminal else Console(shell, where)
             self.consoles[console.id] = console
         return console.read()
 
-    def get(self, key) -> Console:
+    def get(self, key) -> Console | Terminal:
         with self.lock:
             console = self.consoles.get(key)
         if console is None:
