@@ -201,4 +201,64 @@
   global.Axx = global.Axx || {};
   global.Axx.evolutionCenter = new EvolutionCenterController();
   global.AxxEvolutionCenterController = EvolutionCenterController;
+
+  // Accessible names for controls whose visual label is only implied by layout.
+  // Keeps the visible UI unchanged; applies to static and dynamically rendered controls.
+  (function installAccessibleControlLabels(root) {
+    const names = {
+      'reader-rate': 'Velocidad de lectura',
+      'chat-voice-speed': 'Velocidad de voz',
+      'voice-audio-level': 'Nivel de voz',
+      'voice-audio-bass': 'Graves de voz',
+      'voice-audio-presence': 'Presencia de voz',
+      'voice-audio-air': 'Aire de voz',
+      'voice-audio-sibilance': 'Sibilancia de voz',
+      'voice-audio-pitch': 'Tono de voz',
+      'roadmap-activation-hotkey': 'Atajo de activación de Axx',
+      'profile-intensity': 'Intensidad del perfil',
+      'sound-volume': 'Volumen de sonido',
+      'axx-widget-opacity': 'Opacidad de widgets',
+      'axx-widget-size': 'Tamaño de widgets',
+      'axx-widget-motion': 'Movimiento de widgets'
+    };
+    let scheduled = 0;
+    const decorate = node => {
+      if (!node) return;
+      if (node.nodeType === 9) {
+        for (const el of node.querySelectorAll('input[id],select[id],textarea[id],[role="slider"][id]')) {
+          const label = names[el.id];
+          if (label && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby')) el.setAttribute('aria-label', label);
+        }
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const candidates = [];
+      if (node.id && names[node.id]) candidates.push(node);
+      if (node.querySelectorAll) candidates.push(...node.querySelectorAll('input[id],select[id],textarea[id],[role="slider"][id]'));
+      for (const el of candidates) {
+        const label = names[el.id];
+        if (!label || !el.matches('input,select,textarea,[role="slider"]')) continue;
+        if (!el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby')) el.setAttribute('aria-label', label);
+      }
+    };
+    const run = () => {
+      decorate(root.document);
+      if (!root.MutationObserver || !root.document?.documentElement) return;
+      // Label only what was added: rescanning the whole document on every UI tick kept the idle main thread busy.
+      const pending = new Set();
+      const observer = new root.MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1) pending.add(node);
+        if (scheduled || !pending.size) return;
+        scheduled = root.setTimeout(() => {
+          scheduled = 0;
+          const batch = [...pending]; pending.clear();
+          for (const node of batch) if (node.isConnected) decorate(node);
+        }, 25);
+      });
+      observer.observe(root.document.documentElement, { childList: true, subtree: true });
+    };
+    if (root.document?.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+    global.Axx.accessibilityLabels = { installed: true, names, decorate };
+  })(typeof window !== 'undefined' ? window : globalThis);
 })(typeof window !== 'undefined' ? window : globalThis);

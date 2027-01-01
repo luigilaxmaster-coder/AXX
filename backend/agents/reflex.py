@@ -22,6 +22,11 @@ QUESTIONS = {
 }
 
 
+# Every window has these; naming them says nothing about what he is doing.
+FRAME = {'barra de menus del sistema', 'sistema', 'minimizar', 'maximizar', 'restaurar', 'cerrar',
+         'system menu bar', 'system', 'minimize', 'maximize', 'restore', 'close'}
+
+
 def answer(scene, question):
     kind = QUESTIONS.get(normalized(question))
     if kind is None: return None
@@ -32,7 +37,7 @@ def answer(scene, question):
     lines = [heading + '.']
     if kind == 'activity':
         labels = list(dict.fromkeys(n.get('name') or n.get('value') or n.get('text') for n in scene['nodes']))
-        labels = [label for label in labels if label][:4]
+        labels = [label for label in labels if label and label != window['title'] and normalized(str(label)[:180]) not in FRAME][:4]
         if labels: lines.append('La interfaz muestra: ' + ', '.join(map(quote, labels)) + '.')
         else: lines.append('Esta observación no contiene controles accesibles para describir la actividad.')
     elif kind == 'changes':

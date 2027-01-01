@@ -16,6 +16,12 @@ from backend.server import AxxBridgeHandler, ThreadedHTTPServer
 from backend.tests.test_mission_attention import MissionAttentionTests, NoModel
 
 
+class DrainingHTTPServer(ThreadedHTTPServer):
+    # server_close() then waits for requests in flight. A detached one could
+    # still have state.db open when Windows removes the temporary profile.
+    daemon_threads = False
+
+
 class CountingNoModel(NoModel):
     calls = 0
 
@@ -66,7 +72,7 @@ def main():
                 requests.append({'method': 'POST', 'path': self.path})
                 super().do_POST()
 
-        server = ThreadedHTTPServer(('127.0.0.1', 0), Handler)
+        server = DrainingHTTPServer(('127.0.0.1', 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
 

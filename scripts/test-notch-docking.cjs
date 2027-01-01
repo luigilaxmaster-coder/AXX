@@ -43,6 +43,11 @@ let browser;
   await page.screenshot({path:path.join(out,'identity-docked.png')});
  });
  await free();
+ await check('Undocking puts a whole, full-resolution character back inside the screen',async()=>{
+  const r=await page.evaluate(async()=>{await new Promise(r=>setTimeout(r,400));const c=Axx.app.renderer.canvas,a=dockCalls.filter(x=>x.cmd==='desktop_layout').at(-1).args;return {y:a.anchorY,x:a.anchorX,w:c.width,h:c.height,lw:c.offsetWidth,lh:c.offsetHeight};});
+  assert(r.y>=r.lh/2&&r.x>=r.lw/2,`body at the edge: ${JSON.stringify(r)}`);
+  assert(r.w>=Math.min(r.lw,380)-1&&r.w===r.h,`canvas measured mid-animation: ${JSON.stringify(r)}`);
+ });
  await check('Every saved form keeps its form/palette/finish and original contour',async()=>{
   const result=await page.evaluate(async()=>{
    const r=Axx.app.renderer,saved={form:r.settings.form,palette:r.settings.palette,finish:r.finish},rows=[];
@@ -98,6 +103,28 @@ let browser;
    await free();
   }
   assert.equal(await page.inputValue('#chat-input'),'Unsent docking test');assert.deepEqual(errors,[]);
+ });
+ await check('A notebook opened with the Notch docked is seen, is on top and can be written',async()=>{
+  await page.evaluate(()=>Axx.notch.dockNow());await page.waitForFunction(()=>Axx.notch.getState().physical==='docked');
+  await page.evaluate(()=>{void Axx.companion.openFeature('organic');});await page.waitForTimeout(700);
+  await page.locator('#view-organic button:visible',{hasText:'Un nuevo cuaderno'}).first().click();
+  await page.locator('[data-workspace-text]').last().fill('Idea con el Notch acoplado');
+  await page.evaluate(()=>Axx.app.closePanel?.());await page.waitForTimeout(700);
+  const r=await page.evaluate(()=>{const e=document.querySelector('.organic-satellite'),b=e.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+   return {panel:document.getElementById('panel').checkVisibility(),top:e.contains(document.elementFromPoint(x,y)),text:Axx.organic.data.workspaces.at(-1).text}});
+  assert.deepEqual(r,{panel:false,top:true,text:'Idea con el Notch acoplado'});
+  await page.locator('.organic-satellite [data-remove]').click();await page.waitForTimeout(300);
+  assert.equal(await page.locator('.organic-satellite').count(),0);
+ });
+ await check('What is typed in the Notch is answered there, sums included, as people say them',async()=>{
+  const sums={'125 por 4':500,'100 entre 8':12.5,'el 15 por ciento de 200':30,'2 más 3 menos 1':4,'5x4':20,'9 dividido entre 3':3,'10 multiplicado por 2':20,'3 al cuadrado':9,'2 elevado a 5':32,'(1,5 + 2) × 2':7,'10%':.1};
+  assert.deepEqual(await page.evaluate(s=>s.map(x=>Axx.safeCalculate(x)),Object.keys(sums)),Object.values(sums));
+  for(const bad of ['fetch(1)','2 por','casa por 3','constructor'])assert(await page.evaluate(x=>{try{Axx.safeCalculate(x);return false}catch{return true}},bad),bad);
+  for(const [q,want] of [['cuánto es 125 por 4',/= 500/],['qué hora es',/Son las|Es la/]]){
+   await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'intent',size:'expanded'}));await page.waitForTimeout(400);
+   const field=page.locator('#axx-notch-shell input').first();await field.fill(q);await field.press('Enter');await page.waitForTimeout(400);
+   assert((await page.locator('#axx-notch-shell .notch-title-md[role=status]').textContent()).match(want),q);
+  }
  });
  receipt.result='PASS';
 }catch(e){receipt.error=String(e.stack||e);throw e;}finally{fs.writeFileSync(path.join(out,'acceptance.json'),JSON.stringify(receipt,null,2));await browser?.close();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});

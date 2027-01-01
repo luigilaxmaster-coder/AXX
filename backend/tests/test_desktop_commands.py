@@ -7,6 +7,7 @@ import time
 import unittest
 from unittest.mock import ANY, patch
 from contextlib import nullcontext
+from itertools import chain, repeat
 from types import SimpleNamespace
 import hashlib
 
@@ -28,6 +29,8 @@ class DesktopCommandTests(unittest.TestCase):
             ('abre YouTube', 'axx.desktop.open_url', {'url': 'https://www.youtube.com/'}),
             ('¿Puedes abrir YouTube por favor?', 'axx.desktop.open_url', {'url': 'https://www.youtube.com/'}),
             ('Axx, abre la calculadora', 'axx.desktop.open_app', {'app': 'calculator'}),
+            ('Abre la calculadora de Windows.', 'axx.desktop.open_app', {'app': 'calculator'}),
+            ('abre el bloc de notas en mi PC', 'axx.desktop.open_app', {'app': 'notepad'}),
             ('abre https://example.com/AbC?q=Hola', 'axx.desktop.open_url', {'url': 'https://example.com/AbC?q=Hola'}),
             ('busca gatos y perros en YouTube', 'axx.desktop.search', {'query': 'gatos y perros', 'engine': 'youtube'}),
             ('busca en Google clima La Paz', 'axx.desktop.search', {'query': 'clima La Paz', 'engine': 'google'}),
@@ -86,6 +89,25 @@ class DesktopCommandTests(unittest.TestCase):
         self.assertTrue(result['evidence']['ready_for_action'])
         self.assertIs(observe.call_args.kwargs['control'],control)
 
+    def test_the_owner_moving_the_mouse_does_not_stop_an_opening_but_a_cancellation_does(self):
+        import threading
+        from backend.actions import desktop
+        seen = {'window_observed': True, 'foreground_verified': True, 'ready_for_action': True,
+                'verification': 'foreground_window_observation', 'window': {'window_id': 18, 'pid': 45}}
+        def look(label, cancelled=None, passive=False, **_):
+            if cancelled.is_set(): raise ValueError('control')
+            return seen
+        with patch('backend.actions.windows_automation.list_windows', return_value=[]), \
+             patch('backend.actions.windows_automation.observe_foreground', side_effect=look) as observe, \
+             patch('backend.actions.desktop.os.startfile', create=True) as start:
+            lease = SimpleNamespace(is_set=lambda: True, cancelled=threading.Event())
+            self.assertTrue(desktop.open_target('open_app', {'app': 'calculator'}, cancelled=lease, control=lease)['success'])
+            self.assertTrue(observe.call_args.kwargs['passive'])
+            start.assert_called_once()
+            lease.cancelled.set()
+            with self.assertRaises(ValueError): desktop.open_target('open_app', {'app': 'calculator'}, cancelled=lease, control=lease)
+            start.assert_called_once()
+
     def test_spotify_play_invokes_observed_button_and_checks_pause_readback(self):
         def controls(name):
             return {'truncated': True, 'controls': [
@@ -105,6 +127,43 @@ class DesktopCommandTests(unittest.TestCase):
         self.assertEqual(receipt['state'],'succeeded',receipt)
         self.assertTrue(receipt['postconditions_passed'])
         invoke.assert_called_once()
+
+    def test_liked_songs_open_and_their_own_button_is_pressed(self):
+        button=lambda name,x,letter='a',y=100: {'control_type':'ControlType.Button','enabled':True,'offscreen':False,'name':name,'control_id':letter*64,'bounds':{'x':x,'y':y,'width':40,'height':40}}
+        bar={'controls':[button('Anterior',100),button('Pausar',150),button('Siguiente',200)]}
+        page={'controls':[button('Canciones que te gustan',10,'c'),button('Reproducir Canciones que te gustan',300,'b',20)]}
+        control=SimpleNamespace(is_set=lambda:False)
+        self.executor.input_control=SimpleNamespace(automation=lambda cancelled:nullcontext(control))
+        with patch('backend.actions.windows_automation.list_windows',side_effect=chain([[]],repeat([{'window_id':18,'pid':45,'title':'Spotify'}]))), \
+             patch('backend.actions.windows_automation.process_name',return_value='spotify.exe'), \
+             patch('backend.actions.windows_automation.focus_window'), patch('backend.actions.windows_automation.find_named',return_value=page) as find, \
+             patch('backend.actions.windows_automation.inspect_controls',return_value=bar), \
+             patch('backend.actions.windows_automation.invoke_control') as invoke, \
+             patch('backend.actions.desktop.os.startfile') as start, patch('backend.actions.desktop.time.sleep'):
+            # Another song was already playing: the bar proves nothing about the list.
+            receipt=self.service.execute(self.service.prepare('axx.desktop.spotify.play',{'liked':True},source='voice')['operation_id'])
+            self.assertEqual(receipt['state'],'unknown',receipt)
+            self.service.db.execute('DELETE FROM command_runs'); invoke.reset_mock(); start.reset_mock()
+            find.side_effect=chain([page],repeat({'controls':[button('Pausar Canciones que te gustan',300,'b',20)]}))
+            receipt=self.service.execute(self.service.prepare('axx.desktop.spotify.play',{'liked':True},source='voice')['operation_id'])
+        self.assertEqual(receipt['state'],'succeeded',receipt)
+        start.assert_called_once_with('spotify:collection:tracks')
+        self.assertEqual(invoke.call_args[0][2],'b'*64)
+
+    def test_chrome_opens_only_a_profile_that_exists_and_needs_its_new_window(self):
+        from backend.actions import desktop, windows_system
+        old,new=({'window_id':n,'pid':45,'title':'Google Chrome','foreground':n==2} for n in (1,2))
+        profiles={'Default':['Persona 1'],'Profile 2':['Trabajo']}
+        with patch.object(windows_system,'chrome_profiles',return_value=profiles), patch.object(windows_system,'_chrome_path',return_value='chrome.exe'), \
+             patch.object(windows_system.subprocess,'Popen') as launch, patch.object(windows_system.time,'sleep'), \
+             patch('backend.actions.windows_automation.process_name',return_value='chrome.exe'), \
+             patch('backend.actions.windows_automation.list_windows',side_effect=[[old],[old],[old,new]]):
+            self.assertEqual(desktop.resolve_desktop('abre chrome con el perfil de trabajo','voice')['inputs'],{'directory':'Profile 2'})
+            self.assertIn('Persona 1, Trabajo',desktop.resolve_desktop('abre el perfil de ana en chrome','voice')['message'])
+            self.assertTrue(windows_system.run('chrome_profile',{'directory':'Profile 2'})['success'])
+            self.assertEqual(launch.call_args[0][0],['chrome.exe','--profile-directory=Profile 2'])
+            with self.assertRaises(ValueError): windows_system.run('chrome_profile',{'directory':'Profile 9'})
+        with self.assertRaises(ValueError): windows_system.validate('chrome_profile',{'directory':'../x'})
 
     def test_spotify_play_waits_for_a_new_window_to_expose_its_controls(self):
         empty={'truncated':False,'controls':[]}
@@ -174,8 +233,12 @@ class DesktopCommandTests(unittest.TestCase):
              patch('backend.actions.windows_automation.process_name',return_value='Obsidian.exe'), \
              patch('backend.actions.windows_automation.inspect_controls',return_value={'controls':[button]}), \
              patch('backend.actions.windows_automation.locate_edit_controls',return_value=editor):
+            named=self.service.resolve('Pulsa el botón Nueva nota en la ventana Obsidian', source='voice')
             pressed=self.service.resolve('pulsa Nueva nota en Obsidian', source='voice')
+            self.assertEqual(named['inputs'],pressed['inputs'])
             written=self.service.resolve('escribe en Obsidian: hola desde Axx', source='text')
+            self.assertEqual(self.service.resolve('pulsa el botón Nueva nota en el Obsidian')['inputs'],pressed['inputs'])
+            self.assertEqual(self.service.resolve('escribe en el Obsidian: hola desde Axx')['inputs'],written['inputs'])
         self.assertEqual(pressed['command_id'],'axx.desktop.window.invoke')
         self.assertEqual(pressed['inputs']['expected_name'],'Nueva nota')
         self.assertEqual(written['command_id'],'axx.desktop.window.set_value')
@@ -189,6 +252,7 @@ class DesktopCommandTests(unittest.TestCase):
              patch('backend.actions.windows_automation.process_name',return_value='Obsidian.exe'):
             inspect=self.service.resolve('inspecciona controles de Obsidian')
             read=self.service.resolve('lee la ventana de Obsidian')
+            self.assertEqual(self.service.resolve('lee la ventana Obsidian'),read)
             focus=self.service.resolve('enfoca Obsidian')
         self.assertEqual(inspect['command_id'],'axx.desktop.window.inspect')
         self.assertEqual(read['inputs']['expected_title'],window['title'])

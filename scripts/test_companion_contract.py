@@ -17,6 +17,7 @@ class CompanionContractTests(unittest.TestCase):
         names=set(contract.read(contract.ROOT/'mobile/design-baseline.json')['protected'])
         names={name.split('#')[0] for name in names}|{'package.json','1.AXX/scripts/transfer.js','1.AXX/scripts/test-transfer-ui.py','backend/mobile/gateway.py','mobile/companion-contract.json','mobile/design-baseline.json','mobile/package.json','mobile/package-lock.json','mobile/android/app/build.gradle','scripts/companion_contract.py','scripts/validate_companion.py','scripts/test_companion_contract.py','scripts/release.py','requirements-mobile.txt','requirements-companion-tests.txt'}
         names.update(contract.SHARED_MEMORY_INPUTS)
+        names.add('1.AXX/scripts/feature-catalog.css')
         names.add('LICENSE')
         for name in names:
             target=self.root/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(contract.ROOT/name,target)
@@ -30,6 +31,13 @@ class CompanionContractTests(unittest.TestCase):
     def test_current_contract_and_portable_text_hash(self):
         self.assertEqual(contract.check_contract(self.root),contract.versions(self.root))
         self.assertEqual(contract.sha('a\r\nb'),contract.sha('a\nb'))
+
+    def test_catalog_style_change_invalidates_receipt(self):
+        receipt, _ = self.receipt()
+        style = self.root / '1.AXX/scripts/feature-catalog.css'
+        style.write_text(style.read_text(encoding='utf-8') + '\n/* changed */', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            contract.validate_receipt(self.root, receipt)
 
     def test_design_change_stops_delivery(self):
         path=self.root/'mobile/css/live-client.css';path.write_text(path.read_text(encoding='utf-8')+'\nbody{color:red}',encoding='utf-8')

@@ -29,6 +29,21 @@
     'axx:notes':     '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     'axx:ai':        '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
     'axx:timer':     '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+    // Voice and live-control set used by AXX LIVE.
+    'axx:mic-off':     '<path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5M5 11a7 7 0 0 0 11.2 5.6M19 11a7 7 0 0 1-.7 3M12 18v3M4 4l16 16"/>',
+    'axx:speaker':     '<path d="M4 10v4h4l5 4V6L8 10Z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
+    'axx:speaker-off': '<path d="M4 10v4h4l5 4V6L8 10Z"/><path d="m17 9.5 5 5m0-5-5 5"/>',
+    'axx:screen':      '<rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/>',
+    'axx:hand':        '<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5m0-6.5a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.4a6 6 0 0 1-5-2.7l-2-3.2a1.6 1.6 0 0 1 2.6-1.8L8 15"/>',
+    'axx:pointer':     '<path d="m5 3 14 7.5-6.2 1.8L10.5 19Z"/>',
+    'axx:sliders':     '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+    'axx:pause':       '<path d="M9 6v12M15 6v12"/>',
+    'axx:power':       '<path d="M12 3.5v8"/><path d="M7.4 6.6a7 7 0 1 0 9.2 0"/>',
+    'axx:send':        '<path d="M12 19V5m-6 6 6-6 6 6"/>',
+    'axx:shield':      '<path d="M12 3 5 6v5.2c0 4.4 3 8.1 7 9.8 4-1.7 7-5.4 7-9.8V6Z"/><path d="m9 12 2 2 4-4"/>',
+    'axx:checklist':   '<path d="M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+    'axx:wave':        '<path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/>',
+    'axx:more':        '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   };
 
   const registry = new Map(Object.entries(BUNDLED));

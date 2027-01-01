@@ -18,7 +18,64 @@ const AXX_VOICE_PHRASE_GROUPS = {
     ],
     general_lead: [
         'Déjame revisar eso.', 'Un momento, lo reviso.', 'Voy a ordenar la respuesta.', 'Dame un instante para pensarlo.', 'Reviso los detalles.',
-        'Voy con esa pregunta.', 'Déjame comprobar el contexto.', 'Un segundo, lo preparo.', 'Estoy revisando tu solicitud.', 'Voy a responderte con precisión.'
+        'Voy con esa pregunta.', 'Déjame comprobar el contexto.', 'Un segundo, lo preparo.', 'Estoy revisando tu solicitud.', 'Voy a responderte con precisión.',
+        'A ver, déjame mirarlo rápido.', 'Dame un momento que te digo.', 'Déjame verificar eso bien.', 'Voy a buscar la mejor respuesta.', 'Un instante, ya te respondo.',
+        'A ver cómo te lo explico claro.', 'Déjame organizar los puntos.', 'Dame un segundo para confirmarlo.', 'Voy revisando tu idea.', 'A ver, ya voy contigo.',
+        'Lo estoy revisando ahora mismo.', 'Déjame conectar los datos.'
+    ],
+    thinking_lead: [
+        'Déjame ver...', 'A ver, déjame pensar un segundo.', 'Mmm, buena pregunta, dame un momento.', 'Déjame chequear eso rápido.', 'A ver, ya te digo.',
+        'Espérame un segundito.', 'Déjame darle una vuelta rápida.', 'Buen punto, déjame pensarlo bien.', 'Dame dos segundos que lo armo.', 'A ver cómo te lo resumo bien.',
+        'Mmm, interesante, déjame analizarlo.', 'Un segundito, ya voy con eso.', 'Claro, déjame ver cómo lo planteamos.', 'Déjame pensar la mejor forma.', 'A ver, dame un respiro y te cuento.',
+        'Déjame echarle un ojo rápido.', 'Dame un segundo que miro eso.', 'Mmm, a ver qué tenemos aquí.', 'Déjame pensarlo con calma un instante.', 'Un momento, déjame cuadrar la idea.',
+        'A ver, creo que ya lo voy viendo.', 'Déjame revisar eso con cuidado.', 'Buena duda, dame un segundito.', 'A ver, déjame buscar el ángulo exacto.', 'Un toque, ya te contesto.',
+        'Déjame confirmar ese detalle.', 'Dame un instante, lo estoy ordenando.', 'Mmm, déjame comparar rápido.', 'A ver, vamos por partes.', 'Claro, un segundo y te lo digo.'
+    ],
+    // Said the moment LIVE understood a question: short, so the answer can follow it like in a conversation.
+    quick_lead: [
+        'A ver.', 'Déjame ver.', 'Mmm, a ver.', 'Ya te digo.', 'Claro, mira.', 'Pues mira.', 'Déjame pensar.', 'Buena pregunta.',
+        'Okey, a ver.', 'Dale, te cuento.', 'Mira.', 'Ah, claro.', 'Ya voy.', 'Te cuento.', 'Bueno, mira.', 'Mmm, déjame pensar.',
+        'Okey, ya te cuento.', 'Sí, mira.', 'Vamos a ver.', 'Ah, okey.', 'Bueno, a ver.', 'Okey, mira.', 'Oye, buena esa.', 'Déjame ver eso.',
+        'Mmm, interesante.', 'Dame un chin.', 'Okey, okey.', 'Ajá, a ver.', 'A ver, a ver.', 'Pues a ver.'
+    ],
+    // The same first word, but about what he asked. None says that something was already done.
+    why_lead: [
+        'Te explico.', 'Mira, es así.', 'Pues la cosa es así.', 'Okey, te lo explico.', 'A ver cómo te explico.', 'Mira cómo funciona.',
+        'Te lo pongo fácil.', 'Vamos por partes.', 'Eso tiene su razón.', 'Ah, el porqué.'
+    ],
+    look_lead: [
+        'Déjame mirar.', 'A ver qué hay ahí.', 'Miro la pantalla.', 'Déjame ver qué tienes.', 'Voy a mirar eso.', 'A ver, miro.',
+        'Déjame echar un ojo.', 'Miro y te digo.', 'A ver esa ventana.', 'Déjame fijarme.'
+    ],
+    find_lead: [
+        'Lo busco.', 'Déjame buscarlo.', 'A ver si lo encuentro.', 'Voy a buscarlo.', 'Busco eso.', 'Déjame ver dónde está.',
+        'Okey, lo busco.', 'Dame, que lo busco.', 'A ver qué encuentro.', 'Voy a ver qué hay.'
+    ],
+    compare_lead: [
+        'Déjame compararlos.', 'A ver cuál conviene.', 'Pongo los dos lado a lado.', 'Eso depende, mira.', 'Déjame sopesarlo.', 'A ver las diferencias.',
+        'Mmm, cuál te diría yo.', 'Comparo y te digo.', 'Vamos a compararlos.', 'Tiene su truco, mira.'
+    ],
+    count_lead: [
+        'Saco la cuenta.', 'Déjame calcularlo.', 'A ver los números.', 'Hago la cuenta.', 'Déjame sumar.', 'Vamos a los números.',
+        'Lo calculo.', 'A ver cuánto da.', 'Echo números.', 'Déjame contar.'
+    ],
+    write_lead: [
+        'Te lo redacto.', 'Okey, lo escribo.', 'Déjame armar el texto.', 'A ver cómo lo digo.', 'Lo voy escribiendo.', 'Te preparo el texto.',
+        'Déjame ponerlo bonito.', 'Busco las palabras.', 'Voy con el texto.', 'A ver cómo suena.'
+    ],
+    correct_lead: [
+        'Ah, eso otro.', 'Okey, cambio.', 'Vale, mejor eso.', 'Ah, ya te sigo.', 'Okey, vamos con eso.', 'Bien, lo cambio.',
+        'Ah, era eso.', 'Dale, mejor así.', 'Okey, corrijo.', 'Ya, lo otro no.'
+    ],
+    // Only what is true: the model has not answered yet. Never that it is almost there.
+    still_lead: [
+        'El modelo se está tardando.', 'Todavía no me llega la respuesta.', 'Sigo esperando la respuesta.', 'Esto está tardando más de lo normal.',
+        'Aún no tengo la respuesta.', 'Sigo aquí, esperando al modelo.', 'Se está demorando, sigo pendiente.', 'Todavía nada, sigo esperando.',
+        'La nube está lenta ahora mismo.', 'Va lento, pero sigo aquí.', 'No me he ido; falta que conteste.', 'Sigo pendiente de la respuesta.'
+    ],
+    action_lead: [
+        'Voy.', 'Dale.', 'Ahora mismo.', 'Enseguida.', 'Ya voy con eso.', 'Okey, lo hago.', 'Claro, voy.', 'En eso estoy.',
+        'Va.', 'Lo hago ya.', 'Perfecto, voy.', 'Dame un segundito.', 'De una vez.', 'Hecho en un momento.'
     ],
     search_lead: [
         'Revisaré qué información tengo disponible.', 'Voy a comprobar esa información.', 'Déjame buscar una respuesta útil.', 'Revisaré las fuentes disponibles.', 'Un momento, voy a consultar eso.',
@@ -98,7 +155,10 @@ const AXX_VOICE_PHRASE_GROUPS = {
     ],
     english_lead: [
         'Let me check that.', 'I will review the details.', 'One moment, I am looking into it.', 'Let me compare the options.', 'I will prepare a clear answer.',
-        'I will check the information first.', 'Let me organize the response.', 'I will review the file you mentioned.', 'I will check the application.', 'One moment, I am working through it.'
+        'I will check the information first.', 'Let me organize the response.', 'I will review the file you mentioned.', 'I will check the application.', 'One moment, I am working through it.',
+        'Let me think for a second.', 'Let me see.', 'Let me take a quick look.', 'Let me think about the best way to say this.', 'One moment, let me check that carefully.',
+        'Let me put the pieces together.', 'I am checking that right now.', 'Let me double check that for you.', 'One moment, I am almost ready.', 'Let me go through it quickly.',
+        'I will give you a straight answer in a second.', 'Let me work that out.'
     ],
     playful_greeting: [
         'Hola, señor. Mi sombrero imaginario acaba de saludar antes que yo.', 'Buenas. Hoy las ideas vienen con zapatos de payaso, pero funcionan.',
@@ -116,11 +176,11 @@ const AXX_VOICE_PHRASE_GROUPS = {
     ]
 };
 const AXX_VOICE_PHRASES = Object.entries(AXX_VOICE_PHRASE_GROUPS).flatMap(([context, texts]) => {
-    if (texts.length !== 10) throw new Error('Each voice context needs ten phrases: ' + context);
+    if (texts.length < 10) throw new Error('Each voice context needs at least ten phrases: ' + context);
     return texts.map((text, index) => ({ id: context + '-' + String(index + 1).padStart(2, '0'), context,
         language: context.startsWith('english_') ? 'en' : 'es', text }));
 });
-if (AXX_VOICE_PHRASES.length !== 270 || new Set(AXX_VOICE_PHRASES.map(item => item.text)).size !== 270)
-    throw new Error('Voice phrase catalog must contain 270 distinct phrases: ' + AXX_VOICE_PHRASES.length + ' / ' + new Set(AXX_VOICE_PHRASES.map(item => item.text)).size);
+if (new Set(AXX_VOICE_PHRASES.map(item => item.text)).size !== AXX_VOICE_PHRASES.length)
+    throw new Error('Voice phrase catalog must contain distinct phrases: ' + AXX_VOICE_PHRASES.length + ' / ' + new Set(AXX_VOICE_PHRASES.map(item => item.text)).size);
 if (typeof window !== 'undefined') (window.Axx = window.Axx || {}).voicePhrases = AXX_VOICE_PHRASES;
 if (typeof module !== 'undefined') module.exports = AXX_VOICE_PHRASES;

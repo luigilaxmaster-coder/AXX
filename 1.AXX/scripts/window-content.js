@@ -6,7 +6,7 @@
     const $ = id => document.getElementById(id);
     const section = document.createElement('section'); section.id = 'window-content'; section.className = 'setup-card';
     section.innerHTML = `<strong>Leer páginas y aplicaciones</strong>
-      <p>Lee texto y enlaces de la ventana elegida. Funciona con aplicaciones que exponen contenido accesible; no lee contraseñas ni garantiza acceso a todo el documento.</p>
+      <p>Lee el texto accesible y los enlaces de una ventana. Nunca lee contraseñas.</p>
       <button id="window-content-refresh" type="button">Buscar ventanas abiertas</button>
       <label class="setting">Ventana<select id="window-content-select" class="field"><option value="">Busca una ventana</option></select></label>
       <button id="window-content-read" type="button" disabled>Revisar y leer contenido</button>

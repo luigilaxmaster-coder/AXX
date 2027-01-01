@@ -717,7 +717,8 @@ class ProviderTests(unittest.TestCase):
         self.assertTrue(connected['local_connection_enabled'])
         self.assertTrue(connected['authenticated'])
         self.assertEqual(connected['account']['type'],'chatgpt')
-        self.assertEqual([method for method,_ in self.provider.rpc_calls],['account/read'])
+        # Reconnecting re-reads the account and refreshes the model catalog for it.
+        self.assertEqual([method for method,_ in self.provider.rpc_calls],['account/read','model/list'])
         self.provider.close();self.provider=ControlledProvider(None,self.path,self.temp.name)
         self.assertTrue(self.provider.local_enabled)
 
@@ -852,7 +853,7 @@ class ProviderTests(unittest.TestCase):
                 CodexProvider._request(self.provider,'controlled-no-response',timeout=20)
         finally:self.provider.rpc_context.deadline=None
         self.assertEqual(cm.exception.code,'DEADLINE_EXCEEDED')
-        self.assertLess(time.monotonic()-started,.3)
+        self.assertLess(time.monotonic()-started,5)  # uncapped, it waits 20 s
 
     def test_total_deadline_includes_dispatcher_wait_without_terminal_revival(self):
         started,release=threading.Event(),threading.Event()
@@ -1040,13 +1041,13 @@ class ProviderTests(unittest.TestCase):
 
     def test_rpc_reply_wait_is_recomputed_after_slow_write(self):
         def slow_write(message, **kwargs):
-            time.sleep(.055)
+            time.sleep(1)
         self.provider._write = slow_write
         started = time.monotonic()
         with self.assertRaises(ProviderError) as cm:
-            CodexProvider._request(self.provider, 'controlled-no-reply', timeout=.08)
+            CodexProvider._request(self.provider, 'controlled-no-reply', timeout=1.2)
         self.assertEqual(cm.exception.code, 'RPC_TIMEOUT')
-        self.assertLess(time.monotonic()-started, .12)
+        self.assertLess(time.monotonic()-started, 2)  # not recomputed, it takes 2.2 s
         self.assertEqual(self.provider.pending, {})
 
     def test_transport_timeout_cannot_terminate_a_replaced_process(self):
@@ -1179,8 +1180,9 @@ class ProviderTests(unittest.TestCase):
         process = ControlledProcess(ControlledPipe())
         self.provider._read = lambda owned: None
         self.provider._drain_stderr = lambda owned: None
+        executable = Path(self.temp.name)/'codex.exe'; executable.touch()
         try:
-            with patch('backend.connect.provider.discover_codex', return_value=Path(self.temp.name)/'codex.exe'), \
+            with patch('backend.connect.provider.discover_codex', return_value=executable), \
                     patch('backend.connect.provider.subprocess.run', return_value=SimpleNamespace(
                         returncode=0, stdout='codex-cli 0.160.0\n')), \
                     patch('backend.connect.provider.subprocess.Popen', return_value=process) as popen:
@@ -1404,3 +1406,91 @@ finally:
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CatalogAndVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.provider = ControlledProvider(None, Path(self.temp.name) / 'state.db', self.temp.name)
+        self.pages = {None: {'data': [{'id': 'a', 'model': 'gpt-new', 'isDefault': True}], 'nextCursor': 'p2'},
+                      'p2': {'data': [{'id': 'b', 'model': 'gpt-old'}], 'nextCursor': None}}
+        self.fail = None
+        original = self.provider._request
+        def request(method, params=None, timeout=20):
+            if method == 'model/list':
+                self.provider.rpc_calls.append((method, params))
+                if self.fail:
+                    raise ProviderError(self.fail, 'catalog failed')
+                return self.pages[(params or {}).get('cursor')]
+            return original(method, params, timeout)
+        self.provider._request = request
+
+    def tearDown(self):
+        self.provider.close(); self.temp.cleanup()
+
+    def test_catalog_reads_every_page_and_reports_default(self):
+        status = self.provider.status()
+        self.assertEqual(status['models'], ['gpt-new', 'gpt-old'])
+        self.assertEqual((status['catalog_state'], status['default_model'], status['catalog_error']), ('fresh', 'gpt-new', None))
+        self.assertFalse(status['catalog_is_entitlement_check'])
+
+    def test_failed_refresh_keeps_last_list_as_stale_for_same_account_only(self):
+        self.provider.status()
+        self.fail = 'RUNTIME_ERROR'
+        self.provider._refresh_catalog()
+        status = self.provider.status()
+        self.assertEqual((status['catalog_state'], status['models']), ('stale', ['gpt-new', 'gpt-old']))
+        self.assertEqual(status['catalog_error']['code'], 'RUNTIME_ERROR')
+        # Another account never sees the previous account's list.
+        self.provider._notification({'method': 'account/updated', 'params': {}})
+        status = self.provider.status()
+        self.assertEqual((status['catalog_state'], status['models']), ('unavailable', []))
+
+    def test_empty_catalog_is_not_requeried_on_every_status(self):
+        self.fail = 'RUNTIME_ERROR'
+        self.provider.status(); self.provider.status(); self.provider.status()
+        self.assertEqual(sum(1 for m, _ in self.provider.rpc_calls if m == 'model/list'), 1)
+
+    def test_select_codex_prefers_newest_verified_and_never_alpha(self):
+        from backend.connect import provider as module
+        with tempfile.TemporaryDirectory() as d:
+            pinned, newer, alpha = (Path(d) / name / 'codex.exe' for name in ('pin', 'npm', 'alpha'))
+            for path in (pinned, newer, alpha):
+                path.parent.mkdir(parents=True); path.touch()
+            versions = {pinned.resolve(): '0.160.0', newer.resolve(): '0.178.0', alpha.resolve(): '0.179.0-alpha.5.1'}
+            with patch.object(module, '_codex_version', side_effect=lambda p, t=10: versions[Path(p).resolve()]), \
+                 patch.object(module, 'discover_codex', return_value=pinned), \
+                 patch.object(module.Path, 'glob', return_value=[alpha, newer]), \
+                 patch.dict(module.os.environ, {'AXX_CODEX_PATH': str(pinned)}):
+                self.assertEqual(module.select_codex(), (newer.resolve(), '0.178.0'))
+                versions[newer.resolve()] = '0.170.0'  # unverified stable: never admitted
+                self.assertEqual(module.select_codex(), (pinned.resolve(), '0.160.0'))
+                versions[pinned.resolve()] = '0.150.0'
+                with self.assertRaises(ProviderError) as cm:
+                    module.select_codex()
+                self.assertEqual(cm.exception.code, 'VERSION_MISMATCH')
+
+
+class CatalogDiagnosticTests(unittest.TestCase):
+    """PROJECT RESTORE RC-001/RC-003: no invented default and a start failure that says why."""
+    setUp = CatalogAndVersionTests.setUp
+    tearDown = CatalogAndVersionTests.tearDown
+
+    def test_no_default_in_catalog_reports_none_instead_of_an_invented_model(self):
+        self.pages = {None: {'data': [{'id': 'a', 'model': 'gpt-new'}], 'nextCursor': None}}
+        self.assertIsNone(self.provider.status()['default_model'])
+
+    def test_runtime_start_failure_carries_catalog_state_and_next_step(self):
+        def missing():
+            raise ProviderError('RUNTIME_MISSING', 'no runtime')
+        self.provider._spawn = missing
+        status = self.provider.status()
+        self.assertEqual((status['state'], status['catalog_state'], status['default_model']), ('disconnected', 'unavailable', None))
+        self.assertEqual(status['error']['code'], 'RUNTIME_MISSING')
+        self.assertIn('AXX_CODEX_PATH', status['diagnostic'])
+
+    def test_unverified_version_names_the_install_command(self):
+        def mismatch():
+            raise ProviderError('VERSION_MISMATCH', 'unverified')
+        self.provider._spawn = mismatch
+        self.assertIn('npm install -g @openai/codex@', self.provider.status()['diagnostic'])

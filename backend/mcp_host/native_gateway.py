@@ -7,6 +7,7 @@ import re
 import socket
 import sys
 from urllib.parse import urlsplit
+import urllib.request
 
 
 CONFIG_NAME = 'native-gateway.dpapi'
@@ -17,21 +18,29 @@ class GatewayUnavailable(ValueError):
     """A known prerequisite failed before a native action was admitted."""
 
 
+def local_gateway():
+    script = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[2]))/'scripts/anythingmcp-local.py'
+    spec = importlib.util.spec_from_file_location('axx_local_gateway',script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def ensure_gateway(config, state_dir, cancelled):
     def available():
         verify_wsl_network(config)
+        # WSL forwards the port long before the gateway inside can answer; only /health proves it is ready.
         url = urlsplit(config['gateway_url'])
-        with socket.create_connection((url.hostname,url.port),timeout=.5): pass
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f'http://{url.hostname}:{url.port}/health',timeout=2) as response:
+            if response.status != 200: raise ValueError('La pasarela aún no está lista.')
     try:
         available()
         return False
     except (OSError, ValueError): pass
     if state_dir is None: raise GatewayUnavailable('La pasarela de control del PC no está disponible.')
-    script = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[2]))/'scripts/anythingmcp-local.py'
-    spec = importlib.util.spec_from_file_location('axx_local_gateway',script)
-    module = importlib.util.module_from_spec(spec)
     try:
-        spec.loader.exec_module(module)
+        module = local_gateway()
         module.resume(Path(state_dir)/'anythingmcp',cancelled)
         available()
         return True

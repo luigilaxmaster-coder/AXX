@@ -191,6 +191,8 @@ def _parameters(name: str, params: Any) -> dict:
         if key not in params and 'default' not in spec:
             raise ValueError(f'Missing parameter: {key}')
         v = copy.deepcopy(params.get(key, spec.get('default')))
+        if key == 'taper' and type(v) in (int, float) and v == 0:
+            v = spec['default']  # models write 0 for «no taper»; here taper is the end/start radius ratio
         typ = spec['type']
         if typ in ('number', 'integer'):
             v = _number(v, spec['minimum'], spec['maximum'], key, typ == 'integer')
@@ -287,7 +289,7 @@ class GeometricSkillRegistry:
 
     def execute(self, skill_id: str, params: dict, context: dict | None = None) -> dict:
         if not isinstance(skill_id, str) or skill_id not in _META:
-            raise ValueError('Unknown geometric skill')
+            raise ValueError(f"Unknown geometric skill {str(skill_id)[:40]!r}. Use one of: {', '.join(sorted(_META))}; or describe the part with geometry")
         p = _parameters(skill_id, params)  # Validate bounded collections BEFORE invoking trusted builders.
         c = copy.deepcopy(context) if context is not None else {}
         if not isinstance(c, dict) or set(c)-{'start_id', 'position', 'rotation', 'group', 'label', 'profile', 'reserved_ids'}:

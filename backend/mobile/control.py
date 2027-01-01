@@ -31,6 +31,11 @@ class AutomationLease:
         if self.is_set(): raise ValueError('Control cancelado durante el movimiento')
         return result
 
+    def events(self, events):
+        if self.is_set(): raise ValueError('Control cancelado antes de enviar entrada')
+        checked_events(list(events))
+        return self.native.events(self.lease_id, events)
+
     def targeted(self, target, operation, args=()):
         if self.is_set(): raise ValueError('Control cancelado antes de enviar entrada')
         return self.native.targeted(self.lease_id, target, operation, args)
@@ -51,7 +56,7 @@ def checked_events(events):
         elif kind=='button':
             if set(e)!={'type','button','down'} or e['button'] not in ('left','right','middle') or type(e['down']) is not bool:raise ValueError('Botón inválido')
         elif kind=='key':
-            allowed={'Control','Alt','Shift','Meta','Escape','Enter','Tab','Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Space',
+            allowed={'Control','Alt','Shift','Meta','Escape','Enter','Tab','Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Space','Plus','Minus',
                      'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12',
                      'MediaPlayPause','MediaNext','MediaPrevious','VolumeUp','VolumeDown','VolumeMute'}
             if set(e)!={'type','key','down'} or not isinstance(e['key'],str) or not (e['key'] in allowed or len(e['key'])==1 and e['key'] in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') or type(e['down']) is not bool:raise ValueError('Tecla inválida')

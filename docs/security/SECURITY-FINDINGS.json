@@ -1,0 +1,773 @@
+{
+  "schema_version": "1.0",
+  "project": "AXX",
+  "audit": "PROJECT SENTINEL - independent security & supply-chain audit",
+  "audit_branch": "audit/axx-sentinel-supply-chain",
+  "base_commit": "4f82d262",
+  "candidate_lineage": "0.37.0 built from 3ed3cc26 (ancestor of 4f82d262); 4f82d262 does not contain cca8340e; OMEGA ca603215 contains cca8340e and 4f82d262.",
+  "generated_at": "2026-12-18T17:50:00-04:00",
+  "severity_legend": {
+    "CRITICAL": "Compromiso grave inminente o explotable sin interaccion; no observado.",
+    "HIGH": "Vulnerabilidad/defecto con impacto alto y evidencia fuerte; corregir antes de publicar.",
+    "MEDIUM": "Riesgo real de seguridad/cadena de suministro que requiere correccion planificada antes de publicacion amplia.",
+    "LOW": "Riesgo de cumplimiento/integridad o endurecimiento recomendado.",
+    "INFORMATIONAL": "Estado del incidente/contexto sin defecto de codigo asociado."
+  },
+  "certainty_legend": {
+    "HIGH": "Hecho verificado en fuentes/manifiestos/hashes/OSV durante la auditoria.",
+    "MEDIUM": "Inferencia soportada por evidencia parcial.",
+    "LOW": "Hipotesis no verificada."
+  },
+  "scope_statement": "Auditoria estatica independiente sobre la rama audit/axx-sentinel-supply-chain en 4f82d262, con inspeccion de solo lectura de artefactos de build/instalacion existentes y consulta OSV de dependencias directas. No se ejecutaron binarios cuestionados, no se restauro cuarentena, no se desactivo Defender, no se recompilo/reinstalo AXX y no se modifico main ni el worktree activo de Codex.",
+  "summary": {
+    "total_findings": 16,
+    "by_severity": {
+      "HIGH": 1,
+      "MEDIUM": 9,
+      "LOW": 5,
+      "INFORMATIONAL": 1
+    },
+    "by_status": {
+      "OPEN_PATCH_PROPOSED": 6,
+      "OPEN_PROPOSAL_ONLY": 8,
+      "OPEN_VERIFICATION_GAP": 1,
+      "INFORMATIONAL_OPEN": 1
+    },
+    "malicious_code_confirmed": false,
+    "malware_verdict": "No se encontro evidencia de codigo malicioso confirmado, C2 oculto, persistencia maliciosa, robo de credenciales ni secretos reales en el alcance revisado. Esto NO es una declaracion de falso positivo ni exime de la revision de Microsoft.",
+    "candidate_0_37_0_publishable": false,
+    "candidate_0_37_0_reason": "Deteccion Defender sin veredicto + hallazgos HIGH/MEDIUM abiertos (Pillow/pypdf/tokio, ai-memory lifecycle/provenance, build Python sin lock, CSP, etc.)."
+  },
+  "findings": [
+    {
+      "id": "SENTINEL-F-01",
+      "title": "Pillow 12.1.1 vulnerable y empaquetada; pin solo en requirements-companion-tests.txt",
+      "category": "DEPENDENCY_VULNERABILITY",
+      "severity": "HIGH",
+      "certainty": "HIGH",
+      "status": "OPEN_PATCH_PROPOSED",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "requirements-companion-tests.txt",
+          "sha256": "e190576a548a32e26d77473898adde72a9b72af6f6bd449b51c51efb93aac2a3",
+          "lines": "3"
+        },
+        {
+          "path": "requirements-converter.txt",
+          "sha256": "b9e5f7d58bfd5bf8682f8d177ee2afd95395411a32c3258f8d12e784a73237f4",
+          "lines": "1"
+        },
+        {
+          "path": "scripts/build-windows.ps1",
+          "sha256": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+          "lines": "30-31"
+        },
+        {
+          "path": "axx-backend.spec",
+          "sha256": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09",
+          "lines": "30-83"
+        },
+        {
+          "path": "backend/converter.py",
+          "sha256": "79db4900f71a511a4bbb48c4e9bafb2f50a0bf6eadefa762e99453c07f069603",
+          "lines": "15"
+        },
+        {
+          "path": "build/sentinel-osv-summary.json",
+          "sha256": "b46fcb6947becadbff94ee92683dd34c4620719a4fd67136bf47728332ebc432"
+        }
+      ],
+      "evidence": [
+        "OSV devolvio 98 registros unicos para Pillow@12.1.1 (45 CVSS:4.0, 57 CVSS:3.1); ejemplos GHSA-22hg-r758-rrw9 (bucle infinito en MIC n_frames), GHSA-24rc-8hj2-v98c (BMP RLE memory-amplification DoS), GHSA-254f-3936-288h, GHSA-27h8-gf7j-v5hc. Version corregida indicada por OSV: 13.0.0.",
+        "Pillow 12.1.1 es la version instalada en el entorno de build (importlib.metadata); aparece empaquetada en el manifiesto backend-bundle.json con 7 entradas bajo _internal/PIL (incluye _imaging.cp312-win_amd64.pyd y _avif.cp312-win_amd64.pyd).",
+        "requirements-companion-tests.txt:3 fija Pillow==12.1.1; requirements-converter.txt solo fija pypdf==6.1.3; scripts/build-windows.ps1:30 solo ejecuta import PIL, pypdf sin comprobar version de Pillow (el mensaje de error remite a requirements-converter.txt).",
+        "Uso legitimo en AXX: backend/converter.py:15, backend/spatial/*.py, backend/computer_vision.py, backend/actions/native_capture.py, backend/live/service.py importan PIL para conversion de imagenes/capturas; el impacto no fue explotado en la auditoria."
+      ],
+      "advisory_ids": [
+        "GHSA-22hg-r758-rrw9",
+        "GHSA-24rc-8hj2-v98c",
+        "GHSA-254f-3936-288h",
+        "GHSA-27h8-gf7j-v5hc"
+      ],
+      "impact": "Una imagen especialmente construida procesada localmente por AXX podria aprovechar un fallo de Pillow 12.1.1 (agotamiento de memoria/CPU, bucle infinito o corrupcion de memoria segun el aviso) y afectar disponibilidad o integridad del proceso backend. No se demostro explotacion en AXX.",
+      "exploitability": "NO DEMOSTRADA en AXX; existencia de avisos y version afectada SI verificadas.",
+      "minimal_fix": "Actualizar Pillow a 13.0.0 en el pin de build (mover el pin a requirements-converter.txt) y verificar la version exacta en build-windows.ps1 (parches 01 y 04). Regenerar backend y revisar regresiones de conversion de imagenes.",
+      "security_test": "Instalar en entorno aislado con --require-hashes; ejecutar build y comprobar m.version(\"Pillow\") == \"13.0.0\" y que _internal/PIL corresponda a 13.0.0; pruebas de conversion/captura/OCR con imagenes de muestra y casos limite.",
+      "legitimate_function_impact": "Cambio de version mayor (12.1.1 -> 13.0.0): requiere ejecutar la suite de conversion, captura, OCR y Magic Pen; no se identifico API interna incompatible en el codigo revisado.",
+      "patch_file": "docs/security/patches/01-dependency-security-bumps.patch",
+      "recommendation": "Aplicar parche 01 y 04; anadir Pillow al lock con hashes y regenerar notices/SBOM antes de la siguiente candidata."
+    },
+    {
+      "id": "SENTINEL-F-02",
+      "title": "pypdf 6.1.3 vulnerable e incluido como hiddenimport en el backend",
+      "category": "DEPENDENCY_VULNERABILITY",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PATCH_PROPOSED",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "requirements-converter.txt",
+          "sha256": "b9e5f7d58bfd5bf8682f8d177ee2afd95395411a32c3258f8d12e784a73237f4",
+          "lines": "1"
+        },
+        {
+          "path": "axx-backend.spec",
+          "sha256": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09",
+          "lines": "74"
+        },
+        {
+          "path": "backend/converter.py",
+          "sha256": "79db4900f71a511a4bbb48c4e9bafb2f50a0bf6eadefa762e99453c07f069603",
+          "lines": "15-30"
+        },
+        {
+          "path": "backend/actions/artifact_verification.py",
+          "sha256": "de48a7e94d84779aa17c0b8adae7c37436c139d1f31e67b56055f033dd236345",
+          "lines": "113"
+        },
+        {
+          "path": "backend/connect/connectors.py",
+          "sha256": "d82caf75bea24af454bc7e15f33bc62cf4d153ed62d650ac757f88490659abc9",
+          "lines": "32"
+        },
+        {
+          "path": "build/sentinel-osv-summary.json",
+          "sha256": "b46fcb6947becadbff94ee92683dd34c4620719a4fd67136bf47728332ebc432"
+        }
+      ],
+      "evidence": [
+        "OSV devolvio 109 registros unicos para pypdf@6.1.3 (109 CVSS:4.0, 12 CVSS:3.1); ejemplos GHSA-23w6-3w8w-8484/CVE-2026-84310, GHSA-248m-82v9-q6g6, GHSA-2q4j-m29v-hq73, GHSA-2rw7-x74f-jg35, principalmente bucles infinitos, consumo excesivo de memoria/tiempo en parseo de PDFs. Version corregida indicada por OSV: 6.16.1.",
+        "axx-backend.spec:74 declara pypdf en hiddenimports, por lo que PyInstaller lo incorpora al PYZ del backend aunque no aparezcan archivos pypdf en _internal (0 coincidencias en backend-bundle.json). requirements-converter.txt:1 fija pypdf==6.1.3.",
+        "Uso en codigo: backend/converter.py:26, backend/actions/artifact_verification.py:113, backend/connect/connectors.py:32, backend/anticipation.py:1133; parseo local de PDFs de usuario."
+      ],
+      "advisory_ids": [
+        "GHSA-23w6-3w8w-8484",
+        "GHSA-248m-82v9-q6g6",
+        "GHSA-2q4j-m29v-hq73",
+        "GHSA-2rw7-x74f-jg35"
+      ],
+      "impact": "Un PDF local crafted podria causar denegacion de servicio (CPU/memoria) en los modulos que lo parsean. No se demostro ejecucion de codigo ni explotacion.",
+      "exploitability": "NO DEMOSTRADA; avisos y version afectada verificados.",
+      "minimal_fix": "Actualizar pypdf a 6.16.1 en requirements-converter.txt (parche 01) y forzar coincidencia de version en build-windows.ps1 (parche 04).",
+      "security_test": "Verificar version instalada 6.16.1 en build aislado; pruebas de parseo con PDFs validos/corruptos y limites de tiempo/memoria; comprobar que el backend empaquetado contiene la version corregida en los metadatos de build.",
+      "legitimate_function_impact": "Cambio menor dentro de 6.x; ejecutar pruebas de converter/connectors/artifact_verification; no deberia alterar la API PDF reader/writer.",
+      "patch_file": "docs/security/patches/01-dependency-security-bumps.patch",
+      "recommendation": "Aplicar parches 01 y 04; evaluar mover el parseo PDF a un subproceso con limites de tiempo/memoria."
+    },
+    {
+      "id": "SENTINEL-F-03",
+      "title": "cryptography 49.0.0 con aviso de oraculo Bleichenbacher en PKCS#7 EnvelopedData",
+      "category": "DEPENDENCY_VULNERABILITY",
+      "severity": "LOW",
+      "certainty": "HIGH",
+      "status": "OPEN_PATCH_PROPOSED",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "requirements-mobile.txt",
+          "sha256": "1a2d153868e7db7a9f720b52bd7d478e39f5e7bd0eaaa1bba58042ac74e3004b",
+          "lines": "1"
+        },
+        {
+          "path": "backend/inference/vault.py",
+          "sha256": "158835e8f27765b3758ce8db895126e9f7e13ce44ae14a4ddb218bba2952634f",
+          "lines": "157-206"
+        },
+        {
+          "path": "backend/mobile/gateway.py",
+          "sha256": "2949fbee618595f94c569171b6a63ab4e02509ccda9ed3e24d13b9258dc247e7",
+          "lines": "23-26"
+        },
+        {
+          "path": "build/sentinel-osv-summary.json",
+          "sha256": "b46fcb6947becadbff94ee92683dd34c4620719a4fd67136bf47728332ebc432"
+        }
+      ],
+      "evidence": [
+        "OSV devolvio 2 registros para cryptography@49.0.0: GHSA-g6cj-pr64-35w5 y PYSEC-2026-3552 (oraculo Bleichenbacher por errores/tiempo distinguibles al descifrar PKCS#7 EnvelopedData). Version corregida indicada por OSV: 50.0.0.",
+        "cryptography 49.0.0 es la version instalada y aparece en backend-bundle.json (_internal/cryptography-49.0.0.dist-info, 11 entradas).",
+        "Busqueda estatica de pkcs7/EnvelopedData en backend y src-tauri: 0 coincidencias. Usos observados: AESGCM/PBKDF2 en backend/inference/vault.py y X.509/EC en backend/mobile/gateway.py."
+      ],
+      "advisory_ids": [
+        "GHSA-g6cj-pr64-35w5",
+        "PYSEC-2026-3552"
+      ],
+      "impact": "Bajo en el uso actual observado (no se usa PKCS#7 EnvelopedData); otras funciones de cryptography podrian verse afectadas en el futuro o via codigo dinamico no detectado.",
+      "exploitability": "NO DEMOSTRADA; ruta PKCS#7 no observada estaticamente.",
+      "minimal_fix": "Actualizar cryptography a 50.0.0 en requirements-mobile.txt (parche 01) y verificar en build/preflight (m.version(\"cryptography\") == \"50.0.0\").",
+      "security_test": "Suite de vault/mobile gateway/pairing/TLS; prueba de compatibilidad de claves X.509 y AESGCM; comprobar version empaquetada.",
+      "legitimate_function_impact": "Actualizacion mayor de cryptography; validar generacion de certificados, pairing movil y cifrado DPAPI/AESGCM; sin cambios de protocolo previstos.",
+      "patch_file": "docs/security/patches/01-dependency-security-bumps.patch",
+      "recommendation": "Aplicar parche 01; anadir verificacion de version de cryptography en build-windows.ps1 si se mantiene el pin en requirements-mobile.txt."
+    },
+    {
+      "id": "SENTINEL-F-04",
+      "title": "tokio 1.54.0 con condicion de carrera en tokio::time::Interval",
+      "category": "DEPENDENCY_VULNERABILITY",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "src-tauri/Cargo.lock",
+          "sha256": "789187bf528194fadae406ae9d9a282bacf0bb5ffe560068d24a349bef32e3d3",
+          "lines": "3451-3454"
+        },
+        {
+          "path": "src-tauri/src/realtime_chat.rs",
+          "sha256": "7fa7bb14e535d246221d3cb4edad571b223fcdd64c5dd6d40cb9a84df635e950",
+          "lines": "120"
+        }
+      ],
+      "evidence": [
+        "src-tauri/Cargo.lock:3451 fija tokio version = \"1.54.0\" con checksum a0c168a474b95bfecfe908a65d4bdffc523144b649a74c09c286afb35d53e0bc.",
+        "OSV devolvio GHSA-5wjr-9356-4wc8 y RUSTSEC-2026-0384 (race condition en tokio::time::Interval); corregido en tokio 1.54.1.",
+        "Uso de tokio::time::sleep observado en src-tauri/src/realtime_chat.rs:120; tokio es runtime de Tauri, por lo que el crate se distribuye en el binario Axx.exe."
+      ],
+      "advisory_ids": [
+        "GHSA-5wjr-9356-4wc8",
+        "RUSTSEC-2026-0384"
+      ],
+      "impact": "Condicion de carrera en temporizadores Tokio bajo ciertas condiciones de concurrencia; impacto probable de disponibilidad/comportamiento de tareas asincronas. No se reprodujo en AXX.",
+      "exploitability": "NO DEMOSTRADA; existencia del aviso verificada.",
+      "minimal_fix": "Ejecutar cargo update -p tokio --precise 1.54.1 (actualiza Cargo.lock y checksum), luego cargo build --locked y pruebas Tauri. No se incluyo diff de Cargo.lock porque requiere resolucion real de Cargo/checksum no disponible en cache local.",
+      "security_test": "cargo tree -i tokio confirma 1.54.1; cargo test/check --locked; prueba de humo de realtime_chat y temporizadores; verificar Cargo.lock en build receipt.",
+      "legitimate_function_impact": "Parche de version dentro de 1.54.x; riesgo bajo; recompilar y validar la app Tauri.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion Tokio)",
+      "recommendation": "Aplicar la actualizacion en la proxima ventana de build; no editar Cargo.lock manualmente."
+    },
+    {
+      "id": "SENTINEL-F-05",
+      "title": "ai-memory sin Job Object ni fix cca8340e en la candidata 0.37.0; orphans observados",
+      "category": "PROCESS_LIFECYCLE",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PATCH_PROPOSED",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); fix existente en cca8340e (2026-12-18), ancestro de OMEGA ca603215",
+      "files": [
+        {
+          "path": "backend/memory/ai_memory_adapter.py",
+          "sha256": "3ec392ab0c64aafbb5fc3233fffcc85728f885d8dd46760b3ccea875ef748753",
+          "lines": "87-133,260-280"
+        },
+        {
+          "path": "backend/inference/process_manager.py",
+          "sha256": "96d16187bc63b00cbaa8cd32a37f3ff3ad5bec136db843c2f7920e685c80b559"
+        },
+        {
+          "path": "backend/speech/moss_tts.py",
+          "sha256": "0fd705f1738e5042e6164ddde54a2a574b472fa5ce10282bd36104a6a04a214f",
+          "lines": "19,333-334"
+        },
+        {
+          "path": "backend/inference/freellmapi.py",
+          "sha256": "8fc5d8a5a899119f408ee02c75ec7a73183085334137fe2f3bfbe296dc0f92bd",
+          "lines": "23,768-769"
+        }
+      ],
+      "evidence": [
+        "backend/memory/ai_memory_adapter.py:112-114 usa subprocess.Popen directo con el comentario \"Inherits the Windows host Job Object; no BREAKAWAY flag\"; no hay spawn_managed_process ni terminate_process_tree en esta rama.",
+        "git merge-base --is-ancestor cca8340e HEAD devuelve 1 en 4f82d262 (ausente); en OMEGA ca603215 devuelve 0 (presente). cca8340e (\"fix(backend): owned ai-memory service ends with its process; shared SQLite connections disable statement reuse\") modifica 28 archivos, incluidos ai_memory_adapter.py, test_ai_memory_lifecycle.py y scripts/build_integrity_manifest.py.",
+        "En la auditoria se observaron 9 procesos ai-memory.exe preexistentes de pruebas antiguas (inicio 2026-12-17/18, padres muertos, bind loopback efimero); no fueron iniciados por 0.37.0 y no se terminaron.",
+        "Otros ayudantes (MOSS, Piper, FreeLLMAPI, ASR) ya usan spawn_managed_process/terminate_process_tree; el adaptador de memoria es la excepcion en la base de auditoria."
+      ],
+      "impact": "Si el backend se ejecuta fuera del host Tauri o termina abruptamente, el servicio ai-memory puede sobrevivir como proceso huerfano, manteniendo puertos loopback y consumo de recursos; los 9 huerfanos observados demuestran el patron. Ademas, cca8340e incluye cached_statements=0 en conexiones SQLite compartidas, no presente en la candidata.",
+      "exploitability": "No es una vulnerabilidad de ejecucion remota; es un defecto de ciclo de vida/gestion de procesos con impacto operativo y de superficie local.",
+      "minimal_fix": "Aplicar docs/security/patches/02-ai-memory-process-lifecycle.patch (adaptador + test de cca8340e, aplica limpio sobre 4f82d262) e integrar el resto de cca8340e (SQLite cached_statements=0 y manifiesto de paquetes empaquetados) o mergear OMEGA ca603215.",
+      "security_test": "Ejecutar python -X utf8 -m pytest -q backend/tests/test_ai_memory_lifecycle.py (usa un hijo Python inerte y mocks; no inicia el ai-memory.exe empaquetado ni la candidata). Probar en entorno controlado que tras matar el backend no quedan ai-memory.exe con el puerto del padre; verificar SQLite con concurrencia.",
+      "legitimate_function_impact": "El servicio de memoria sigue iniciandose igual y el fallback a SQLite se mantiene; al cerrar el backend el Job Object termina el arbol propiedad de AXX. No cambia la API ni el formato de datos.",
+      "patch_file": "docs/security/patches/02-ai-memory-process-lifecycle.patch",
+      "recommendation": "Integrar cca8340e completo en la proxima candidata; ejecutar el test de ciclo de vida en Windows real y limpiar (con autorizacion) los huerfanos de pruebas antiguas."
+    },
+    {
+      "id": "SENTINEL-F-06",
+      "title": "ai-memory.exe: procedencia declarada pero no verificada contra upstream en esta auditoria; binario sin firma",
+      "category": "BINARY_PROVENANCE",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_VERIFICATION_GAP",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); binario introducido en bab7bf5d (2026-10-21)",
+      "files": [
+        {
+          "path": "src-tauri/resources/ai-memory.exe",
+          "sha256": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11"
+        },
+        {
+          "path": "src-tauri/resources/ai-memory-LICENSE",
+          "sha256": "cd901acf1da72afc3e6690554a9867b8a63c31d5b87b692959278c0b3434d706"
+        },
+        {
+          "path": "resources/dependency-manifest.json",
+          "sha256": "569ae507d260e00864ac4794aad2fd927e66a76d941c36211ac889496c1b3540"
+        },
+        {
+          "path": "backend/memory/ai_memory_adapter.py",
+          "sha256": "3ec392ab0c64aafbb5fc3233fffcc85728f885d8dd46760b3ccea875ef748753",
+          "lines": "121-122"
+        }
+      ],
+      "evidence": [
+        "src-tauri/resources/ai-memory.exe: 58,050,560 bytes, SHA-256 c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11; coincide con resources/dependency-manifest.json y con la copia instalada segun el recibo de build.",
+        "El manifiesto declara ai-memory v3.1.1 (https://github.com/akitaonrails/ai-memory/releases/tag/v3.1.1) y archive_sha256 26a295fd3268adc5774168c4b01d462c554d65deaa9cda59eba5d592c160ab4f; el archivo upstream no se descargo en esta auditoria (restriccion de no descargar/ejecutar muestras).",
+        "Get-AuthenticodeSignature sobre src-tauri/resources/ai-memory.exe: Status NotSigned. Licencia MIT presente en src-tauri/resources/ai-memory-LICENSE (Copyright (c) 2026 Fabio Akita).",
+        "Defender no registro detecciones historicas sobre ai-memory.exe (las 13 detecciones fueron sobre Axx.exe y derivados)."
+      ],
+      "impact": "La autenticidad del binario depende de un hash declarado localmente (no hay ancla externa ni firma Authenticode verificada en esta auditoria). Un compromiso del archivo o del manifiesto no seria detectable solo con la evidencia local. No hay indicios de comportamiento malicioso en el codigo de integracion ni en el historial de detecciones.",
+      "exploitability": "No se observo explotacion; es una brecha de verificacion de procedencia.",
+      "minimal_fix": "En un entorno controlado, descargar el release oficial v3.1.1, verificar archive_sha256 26a295fd... y comparar el ai-memory.exe extraido con el hash c2ba1391...; registrar el recibo. A medio plazo: compilar desde fuente verificada y firmar los binarios distribuidos (Authenticode).",
+      "security_test": "Script de verificacion de hash contra archivo upstream descargado por el propietario; comprobar Get-AuthenticodeSignature = Valid tras la firma; conservar recibo en build/.",
+      "legitimate_function_impact": "Ninguno sobre la funcion de memoria si el binario coincide; si no coincide, debe bloquearse el arranque del servicio ai-memory y mantenerse el fallback SQLite.",
+      "patch_file": null,
+      "recommendation": "Completar verificacion upstream antes de publicar; anadir recibo de verificacion y firma de codigo; no sustituir el binario mientras siga la investigacion de Defender sin revisar la nueva muestra."
+    },
+    {
+      "id": "SENTINEL-F-07",
+      "title": "CSP desactivada (null) y withGlobalTauri habilitado en la ventana Tauri",
+      "category": "APPLICATION_HARDENING",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "src-tauri/tauri.conf.json",
+          "sha256": "4c55260d7d689f9448ab44c32ac450378208be1a492162c03a7c122da486f681",
+          "lines": "10,35-37"
+        },
+        {
+          "path": "scripts/prepare-monaco.cjs",
+          "sha256": "5203c0547470f338f3c2571a60c3cc16d45ad52506bb861174fb0a5ab1ddcefd"
+        },
+        {
+          "path": "package.json",
+          "sha256": "43c6a8aa40461afc9ea75466994a2bfcd7c6dd79579e225616829306746ae9f7"
+        }
+      ],
+      "evidence": [
+        "src-tauri/tauri.conf.json:36 \"csp\": null dentro de app.security; no hay politica CSP configurada.",
+        "src-tauri/tauri.conf.json:10 \"withGlobalTauri\": true expone window.__TAURI__ al frontend local.",
+        "La UI incluye superficies ricas (Monaco 0.57.0 con DOMPurify 3.5.0, renderizado Markdown/HTML, Magic Pen/GLB, telegram webapp) y el backend local tiene capacidades IPC privilegiadas; CSP es defensa en profundidad frente a XSS."
+      ],
+      "impact": "Si una vulnerabilidad de sanitizacion/XSS en contenido local (markdown, HTML, GLB/JSON, webviews) permite inyectar script, no habria CSP que limite recursos/script y el script podria invocar APIs expuestas por Tauri segun capabilities. No se encontro XSS explotable en la revision estatica.",
+      "exploitability": "NO DEMOSTRADA; riesgo de defensa en profundidad.",
+      "minimal_fix": "Definir una CSP restrictiva compatible con los recursos locales de Tauri (script-src self; style-src self unsafe-inline si es imprescindible; img-src self data: blob: asset:; connect-src ipc: http://ipc.localhost; font-src self; object-src none; base-uri none) y evaluar deshabilitar withGlobalTauri si el frontend usa imports ESM. No se entrega parche aplicado porque requiere validacion visual/funcional nativa y puede romper estilos inline, data/blob o IPC.",
+      "security_test": "Anadir comprobacion estatica de tauri.conf.json (csp no null y sin unsafe-eval); ejecutar pruebas Playwright/DevTools de violaciones CSP y la matriz de aceptacion nativa/visual existente (docs/mobile/COMPATIBILITY-PROTOCOL.md) antes de publicar.",
+      "legitimate_function_impact": "Riesgo de romper scripts/estilos inline, fuentes, imagenes data:/blob:, carga de Monaco y llamadas IPC si la politica es demasiado estricta; debe validarse por vista y tamano de ventana.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion CSP)",
+      "recommendation": "Implementar CSP en una rama dedicada con pruebas de regresion nativas y de accesibilidad; no publicar sin validacion visual."
+    },
+    {
+      "id": "SENTINEL-F-08",
+      "title": "Entorno Python de build sin lock aislado ni hashes; 283 distribuciones y pin de Pillow fuera de build requirements",
+      "category": "BUILD_CHAIN",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PATCH_PROPOSED",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "scripts/build-windows.ps1",
+          "sha256": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+          "lines": "29-45,90-100"
+        },
+        {
+          "path": "requirements-converter.txt",
+          "sha256": "b9e5f7d58bfd5bf8682f8d177ee2afd95395411a32c3258f8d12e784a73237f4",
+          "lines": "1"
+        },
+        {
+          "path": "requirements-companion-tests.txt",
+          "sha256": "e190576a548a32e26d77473898adde72a9b72af6f6bd449b51c51efb93aac2a3",
+          "lines": "1-4"
+        },
+        {
+          "path": "axx-backend.spec",
+          "sha256": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09",
+          "lines": "30-83"
+        },
+        {
+          "path": "docs/security/PRESENCE-INDEPENDENT-SUPPLY-CHAIN.md",
+          "sha256": "d0613d8df102d4fff1abb2ea76bd95e0e70e3ab811db70bfc27a550f6ba0502f"
+        }
+      ],
+      "evidence": [
+        "Los archivos requirements-*.txt tienen 25 lineas de pin directo con == (con solapamientos entre archivos) y 0 hashes; no existe lock transitivo con hashes para el entorno Python.",
+        "scripts/build-windows.ps1:90 ejecuta & $PythonExecutable -m PyInstaller --noconfirm --clean axx-backend.spec usando el Python seleccionado (entorno compartido con 283 distribuciones observadas), sin venv aislado ni version de PyInstaller fijada en el script.",
+        "Lineas 30-31 solo importan PIL y pypdf; Pillow solo esta fijada en requirements-companion-tests.txt:3 (12.1.1); requirements-converter.txt solo tiene pypdf. El build puede empaquetar cualquier Pillow instalada que no coincida con el pin.",
+        "PyInstaller incluye paquetes transitivos del entorno (jaxlib 25 archivos/221.2 MB, playwright driver 93.9 MB, safetensors) aunque no tengan import estatico en backend; ver SENTINEL-F-09.",
+        "El script si verifica hash de ai-memory.exe (linea 46), versiones de varios requirements (lineas 32-45) y hashes de fuentes antes/despues (lineas 61-71, 94-96), pero no integridad de wheels ni del interprete."
+      ],
+      "impact": "Un wheel comprometido o una deriva de version en el entorno de build puede entrar en el instalador sin deteccion; builds no reproducibles y dificil atribucion de bytes.",
+      "exploitability": "No se detecto un paquete comprometido; riesgo de cadena de suministro.",
+      "minimal_fix": "Congelar un requirements-lock con hashes por archivo (pip-tools/pip download --require-hashes), construir en venv limpio con Python fijado, fijar version de PyInstaller (6.22.3 observada) y verificar hashes antes de empaquetar; anadir Pillow==13.0.0 y pypdf==6.16.1 (parche 01) y comprobar versiones en build-windows.ps1 (parche 04).",
+      "security_test": "En CI: crear venv desde cero, instalar con --require-hashes --no-deps, ejecutar pip check, construir, comparar backend-bundle.json/SBOM y comprobar que cada wheel usado coincide con el lock; intento negativo con hash incorrecto debe fallar.",
+      "legitimate_function_impact": "Sin cambio funcional en runtime; aumentara el tiempo de build y requerira actualizar el lock cuando se anadan dependencias.",
+      "patch_file": "docs/security/patches/01-dependency-security-bumps.patch + 04-build-converter-pin-check.patch",
+      "recommendation": "Aceptar parches 01 y 04 ahora; generar lock con hashes y aislar el entorno Python antes de la siguiente candidata."
+    },
+    {
+      "id": "SENTINEL-F-09",
+      "title": "Binarios opcionales/pesados empaquetados (jaxlib 221 MB, Playwright node.exe 94 MB, safetensors) sin justificacion de runtime",
+      "category": "BUNDLE_BLOAT",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PATCH_PROPOSED",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "axx-backend.spec",
+          "sha256": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09",
+          "lines": "30-83"
+        },
+        {
+          "path": "scripts/backend_bundle.py",
+          "sha256": "a5d2a39cce639c9a461511f846c4af98419ef6708c6788fe69286dc031934577",
+          "lines": "19"
+        },
+        {
+          "path": "resources/dependency-manifest.json",
+          "sha256": "569ae507d260e00864ac4794aad2fd927e66a76d941c36211ac889496c1b3540"
+        }
+      ],
+      "evidence": [
+        "backend-bundle.json 0.37.0 (2,724 archivos): 25 entradas jaxlib (jax_common.dll 219.4 MB), 1 entrada safetensors/_safetensors_rust.pyd, 1 entrada playwright/driver/node.exe (93.9 MB); instalacion residual _internal ~1.65 GB / 2,768 archivos.",
+        "Busqueda estatica en backend, scripts y src-tauri: sin import de jax/jaxlib/safetensors; unica mencion safetensors es scripts/backend_bundle.py:19 (lista de extensiones de modelo prohibidas en el instalador). diffractsim no esta en el bundle pero requiere jax; jaxlib no se usa en el codigo revisado.",
+        "axx-backend.spec:67-76 incluye hiddenimports de backend/playwright/etc. y linea 80 excludes solo torch/torchaudio/transformers/tensorflow/fairseq/pandas/matplotlib/pytest/IPython; no excluye jax/jaxlib/safetensors/diffractsim.",
+        "playwright se usa en modulos de automatizacion de navegador (opcional); CadQuery/numba/llvmlite si tienen uso legitimo en workers CAD."
+      ],
+      "impact": "Mayor superficie de ataque y tamano del instalador (~577 MB), mas tiempo de analisis/escaneo y ruido para heuristicas antivirus; DLLs no usadas (jax_common.dll 219 MB) no aportan funcion a AXX.",
+      "exploitability": "No es vulnerabilidad directa; reduce superficie y coste de distribucion.",
+      "minimal_fix": "Aplicar docs/security/patches/03-bundle-surface-reduction.patch para excluir jax, jaxlib, safetensors y diffractsim del Analysis; reconstruir y verificar que no aparecen en el bundle. Evaluar mas adelante si Playwright node.exe debe ser opcional.",
+      "security_test": "Reconstruir backend en entorno limpio; comprobar que backend-bundle.json no contiene jaxlib/jax/safetensors; ejecutar smoke tests empaquetados de converter/CAD/OCR/ASR/browser; comparar tamano y hashes; escanear el nuevo artefacto con Defender.",
+      "legitimate_function_impact": "Ninguna funcion identificada depende de jax/safetensors/diffractsim; si alguna ruta opcional futura los requiere, debe activarse por extra. Playwright se conserva en este parche.",
+      "patch_file": "docs/security/patches/03-bundle-surface-reduction.patch",
+      "recommendation": "Aplicar parche 03, reconstruir en entorno aislado y validar arranque/smoke tests antes de publicar."
+    },
+    {
+      "id": "SENTINEL-F-10",
+      "title": "Scripts opcionales Piper y FreeLLMAPI con verificacion parcial de integridad/versiones",
+      "category": "OPTIONAL_RUNTIME_INSTALL",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); scripts introducidos en ad4c9cb4 / e3f5bba9",
+      "files": [
+        {
+          "path": "scripts/setup-piper-voices.py",
+          "sha256": "3b05a9d86884aa364803d9d7995d147a3f7a7a152b5e341368b81306b35b15fe",
+          "lines": "15-59"
+        },
+        {
+          "path": "scripts/setup-freellmapi.ps1",
+          "sha256": "6449e618237ed08ad7910f37cfac7933d5df4b86ee6ce0f9d2557192b98ff2f1",
+          "lines": "1-106"
+        },
+        {
+          "path": "backend/inference/freellmapi.py",
+          "sha256": "8fc5d8a5a899119f408ee02c75ec7a73183085334137fe2f3bfbe296dc0f92bd",
+          "lines": "23,392-418,768-769"
+        },
+        {
+          "path": "backend/speech/piper_tts.py",
+          "sha256": "fbe1e65150ef48842e46b727406a1be30ca0f192889bc65c61ccd193cd458717",
+          "lines": "20,152-154"
+        }
+      ],
+      "evidence": [
+        "Piper: scripts/setup-piper-voices.py:45 ejecuta pip install piper-tts==1.4.1 sin --require-hashes; lineas 53-55 descargan el .onnx.json con download(BASE + ... , config) sin pasar sha256 (la funcion solo valida si recibe sha256, lineas 22-31); los modelos ONNX si tienen SHA-256 en lineas 15-18/50-52. El runtime queda en %LOCALAPPDATA%\\Axx\\speech\\piper (fuera del instalador; GPL-3.0-or-later).",
+        "FreeLLMAPI: scripts/setup-freellmapi.ps1:21-34 acepta cualquier node.exe del sistema o Program Files en rango >=20.18.0 <25.0.0 sin verificar hash/firma; solo el fallback descargado (lineas 36-53) usa Node 24.14.0 con SHA-256 313fa40c...; lineas 97-99 ejecutan npm ci --no-audit --no-fund y npm run build (el lock upstream se instala, pero AXX no fija ni audita hashes de paquetes npm transitivos).",
+        "FreeLLMAPI se instala en %LOCALAPPDATA%\\Axx\\gateways\\freellmapi-26484157 (no en instalador), con commit 26484157..., archive_sha256 0511c537... y recibo de 1,275 archivos; el backend lo lanza como proceso gestionado en backend/inference/freellmapi.py:768-769 cuando enabled=true (estado real del perfil: enabled=true, puerto loopback 50062). La licencia MIT (Copyright (c) 2026 Tashfeen Ahmed) esta en la instalacion local, pero no copiada al repo/instalador de AXX.",
+        "Piper se usa solo como TTS opcional; FreeLLMAPI es gateway opcional OpenAI-compatible."
+      ],
+      "impact": "Codigo de terceros descargado/ejecutado fuera del instalador con verificacion parcial; un compromise del registro npm, del Node del sistema o del config de voz podria afectar al usuario que active esas funciones. No se observo comportamiento malicioso en el codigo de integracion AXX.",
+      "exploitability": "No demostrada; riesgo de cadena de suministro en funciones opcionales.",
+      "minimal_fix": "Piper: usar pip install --require-hashes con un lock de piper-tts y sus dependencias; fijar y verificar SHA-256 del .onnx.json en la tabla VOICES. FreeLLMAPI: usar por defecto Node aislado verificado (o exigir hash/firma del Node del sistema), anadir verificacion de integridad de package-lock/npm ci en modo offline si es posible y copiar la licencia MIT a THIRD_PARTY_NOTICES/instalador; mantener opt-in explicito.",
+      "security_test": "Pruebas unitarias que simulan descarga con SHA-256 incorrecto en config/voz y deben fallar; comprobar que el instalador de Piper usa --require-hashes; para FreeLLMAPI, verificar hash de Node y de los paquetes npm, y arrancar el gateway solo desde una ruta verificada.",
+      "legitimate_function_impact": "Las funciones opcionales siguen igual una vez actualizados los hashes/locks; usuarios con Node del sistema deberan usar el Node aislado o verificar su binario. Requiere una sola ejecucion de setup con red.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion scripts opcionales)",
+      "recommendation": "Endurecer ambos scripts antes de documentar estas funciones como listas para usuarios no tecnicos; no ejecutar FreeLLMAPI/Piper durante la investigacion de Defender."
+    },
+    {
+      "id": "SENTINEL-F-11",
+      "title": "Vendor de JS/Python sin verificacion automatica de hashes contra el manifiesto en build",
+      "category": "VENDOR_INTEGRITY",
+      "severity": "LOW",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); three r162 en a13aecd2, quick-liquid en 0be827b3, CLI-Anything en bab7bf5d",
+      "files": [
+        {
+          "path": "vendor/cli_anything_blender/UPSTREAM.json",
+          "sha256": "51be324e52dded8514367585117cf9adf7d77543d9590a05a0414f7c2dba2ed2"
+        },
+        {
+          "path": "1.AXX/scripts/vendor/three-r162/README.md",
+          "sha256": "2c375e23a723e1371ea7707287565927e24931750e1a9b189fb9a62ef4808ea1"
+        },
+        {
+          "path": "1.AXX/scripts/vendor/quickliquid.bundle.js",
+          "sha256": "e0cfcde3bf2c3fc4b72560620ce91f27e6d0865d8403328d6c7fbb967c85621d"
+        },
+        {
+          "path": "scripts/build-windows.ps1",
+          "sha256": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+          "lines": "53-71,94-96"
+        }
+      ],
+      "evidence": [
+        "vendor/cli_anything_blender/UPSTREAM.json contiene SHA-256 de 13 archivos; en esta auditoria se verificaron 13/13 contra los Git blobs canonicos (la diferencia del worktree es solo CRLF).",
+        "1.AXX/scripts/vendor/three-r162/README.md lista hashes upstream de GLTFLoader.js y BufferGeometryUtils.js, pero los archivos locales modifican import paths (sus hashes locales difieren) y no hay manifiesto de hashes locales esperados.",
+        "1.AXX/scripts/vendor/quickliquid.bundle.js (quick-liquid 0.2.0) no tiene hash de referencia en el repo; hash calculado en auditoria e0cfcde3bf2c3fc4b72560620ce91f27e6d0865d8403328d6c7fbb967c85621d.",
+        "scripts/build-windows.ps1:61-71 y 94-96 calculan hashes antes/despues de empaquetar, pero no comparan los archivos vendorizados con hashes upstream/locales esperados."
+      ],
+      "impact": "Un cambio no autorizado en un archivo vendorizado pasaria el build si se actualiza el recibo; la integridad depende de revision manual.",
+      "exploitability": "No demostrada; control de integridad ausente.",
+      "minimal_fix": "Anadir un manifiesto vendor-hashes.json con SHA-256 (normalizado LF) de los archivos vendorizados y un preflight en build-windows.ps1 que falle si no coinciden; actualizar README de three con hashes locales esperados.",
+      "security_test": "Prueba negativa: modificar un byte de una copia temporal de un archivo vendorizado y comprobar que el preflight falla; prueba positiva con el arbol actual.",
+      "legitimate_function_impact": "Los builds fallaran si se actualiza un vendor sin actualizar el manifiesto (comportamiento deseado); sin efecto en runtime.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion vendor)",
+      "recommendation": "Implementar el preflight en la proxima iteracion de build; no es un bloqueante para la investigacion de Defender."
+    },
+    {
+      "id": "SENTINEL-F-12",
+      "title": "Avisos de licencia empaquetados con versiones obsoletas (av, ctranslate2, tokenizers)",
+      "category": "LICENSE_COMPLIANCE",
+      "severity": "LOW",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "src-tauri/resources/license-notices/package-versions.json",
+          "sha256": "68e7a737e7f0f52371b59566d634c35e1b32e0909cbd1d8553d4b8d09c0c3b38",
+          "lines": "21-31,62-64"
+        },
+        {
+          "path": "requirements-telegram.txt",
+          "sha256": "9d2eb0076cb1dd731cbc185f4a3f59ff52c5ddb1b2a93710344ea3e402c3cfa3",
+          "lines": "1-4"
+        },
+        {
+          "path": "requirements-speech.txt",
+          "sha256": "8e4bf2f8994540c2f62a51c49b8017b94af337ca3ce7231366bc933cf0d1e6b3",
+          "lines": "1-3"
+        }
+      ],
+      "evidence": [
+        "package-versions.json lineas 21-22: ctranslate2 4.7.1; instalado/requirements-speech.txt:2 fija 4.8.3.",
+        "package-versions.json lineas 28-29: av 17.0.1; requirements-telegram.txt:4 fija av==19.0.2 y el entorno instalado tiene 19.0.2; el directorio empaquetado es src-tauri/resources/license-notices/av/av-17.0.1.dist-info.",
+        "package-versions.json lineas 62-63: tokenizers 0.22.2; requirements-speech.txt:3 fija 0.23.3.",
+        "scripts/build-windows.ps1:56 hashea recursivamente license-notices pero no genera/valida versiones contra importlib.metadata."
+      ],
+      "impact": "Incumplimiento de avisos de licencia de terceros y trazabilidad incorrecta del SBOM; sin impacto de ejecucion.",
+      "exploitability": "No aplica.",
+      "minimal_fix": "Regenerar license-notices desde las distribuciones instaladas al construir y validar que cada entrada coincide con importlib.metadata.version() de los paquetes empaquetados; actualizar av a 19.0.2, ctranslate2 a 4.8.3, tokenizers a 0.23.3 y pypdf a la version corregida tras el parche 01.",
+      "security_test": "Script de verificacion en build que compare package-versions.json con versiones instaladas/empaquetadas y falle ante discrepancia; revisar que cada LICENSE corresponda a la version.",
+      "legitimate_function_impact": "Solo afecta a artefactos de licencia; sin cambio funcional.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion licencias)",
+      "recommendation": "Regenerar avisos en el proximo build; incluir la comprobacion en CI."
+    },
+    {
+      "id": "SENTINEL-F-13",
+      "title": "Android Gradle sin verificacion de dependencias/lockfile ni SHA-256 del wrapper distribution",
+      "category": "ANDROID_SUPPLY_CHAIN",
+      "severity": "LOW",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); configuracion Android introducida en 9a9d05de",
+      "files": [
+        {
+          "path": "mobile/android/build.gradle",
+          "sha256": "1d4dd21de08af2cdae7f5c893116b4e8ab746cb6005679c24a2b6639db9b18e2",
+          "lines": "1-25"
+        },
+        {
+          "path": "mobile/android/gradle/wrapper/gradle-wrapper.properties",
+          "sha256": "1adf3caeedad6ae5b3a0a410e1dd94ca552d6e6f02ee68cbaf849cd5e7877d17",
+          "lines": "1-7"
+        },
+        {
+          "path": "mobile/android/gradle/wrapper/gradle-wrapper.jar",
+          "sha256": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+        }
+      ],
+      "evidence": [
+        "mobile/android/build.gradle usa AGP 8.13.0 y google-services 4.4.4 desde google() y mavenCentral() sin verificacion de dependencias; mobile/android/gradle/verification-metadata.xml no existe (Test-Path False).",
+        "mobile/android/gradle/wrapper/gradle-wrapper.properties:3 distribucion gradle-8.14.3-all.zip sin distributionSha256Sum; gradle-wrapper.jar (43,764 bytes) esta trackeado con SHA-256 7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172 sin pin independiente en el repo.",
+        "El APK Android no se construyo ni valido en esta auditoria; el instalador de escritorio solo contiene assets web moviles, no el APK."
+      ],
+      "impact": "Riesgo de cadena de suministro para builds Android (artefactos Maven/Gradle resueltos en red sin verificacion fijada); no afecta al instalador de escritorio.",
+      "exploitability": "No demostrada; riesgo de build.",
+      "minimal_fix": "Anadir distributionSha256Sum a gradle-wrapper.properties; habilitar dependency verification (gradle --write-verification-metadata sha256) y dependency locking para el proyecto Android; documentar actualizacion del wrapper.",
+      "security_test": "Ejecutar gradlew build con verificacion estricta y despues en modo offline con cache; comprobar que un cambio de artefacto falla la verificacion.",
+      "legitimate_function_impact": "Builds Android mas lentos en la primera resolucion y necesidad de actualizar metadatos al cambiar dependencias; sin cambio en la app.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion Android)",
+      "recommendation": "Implementar junto con la proxima compilacion/validacion fisica del APK; no declarar Android validado hasta entonces."
+    },
+    {
+      "id": "SENTINEL-F-14",
+      "title": "Cobertura incompleta de licencias/procedencia de terceros y runtimes opcionales",
+      "category": "LICENSE_PROVENANCE",
+      "severity": "LOW",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262)",
+      "files": [
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "sha256": "8023acd6bc8f17dd136423dcf5071d0164f1c50bc0a9503d7ad4506dd1584f83"
+        },
+        {
+          "path": "backend/inference/systemone.py",
+          "sha256": "dac42c9d4fbce021156f20e2618c98a252077e6591dcdb84e9d368b0956e135a",
+          "lines": "1-30"
+        },
+        {
+          "path": "backend/speech/moss_tts.py",
+          "sha256": "0fd705f1738e5042e6164ddde54a2a574b472fa5ce10282bd36104a6a04a214f",
+          "lines": "44-50"
+        },
+        {
+          "path": "resources/command-library.provenance.json",
+          "sha256": "6c4835384e452dc1d7f8137c9bfbe2322c834837bf2f3833bedc932514d85aef"
+        },
+        {
+          "path": "docs/hyperdrive/NATIVE-INTELLIGENCE.md",
+          "sha256": "846b2c5a66210c9c6a96aec4935931b6e78fe2cd34d048a6b0a9d319397c52b3",
+          "lines": "30"
+        }
+      ],
+      "evidence": [
+        "THIRD_PARTY_NOTICES.md documenta DeskDive, Opensky y Spacedive con commits fijados y licencias (MIT/Apache-2.0/MIT), pero no se copian los textos completos de licencia de esas adaptaciones en src-tauri/resources/license-notices (solo hay avisos para paquetes de instalador).",
+        "FreeLLMAPI (MIT) esta en la instalacion local %LOCALAPPDATA%\\Axx\\gateways\\freellmapi-26484157\\LICENSE pero no se copia a THIRD_PARTY_NOTICES.md ni al instalador; MOSS-TTS-Nano (backend/speech/moss_tts.py y docs) no declara licencia upstream en el repo; Laya se declara Apache-2.0 en backend/inference/systemone.py:4 con modelo convaiinnovations/laya-multilingual commit d271d562... en docs, sin verificacion independiente de pesos/licencia (no instalado).",
+        "resources/procedure-library.zip (SHA-256 01e1f4a5...) proviene de un archivo de Google Drive del propietario (provenance json; source_sha256 5d944588...), con execution_enabled=false; la licencia del contenido subyacente no esta documentada y no se encontraron miembros ejecutables (.py/.ps1/.exe/.dll)."
+      ],
+      "impact": "Riesgo de cumplimiento/licencia y de atribucion; no es evidencia de malware.",
+      "exploitability": "No aplica.",
+      "minimal_fix": "Completar THIRD_PARTY_NOTICES.md y license-notices con textos de licencia aplicables (DeskDive/Opensky/Spacedive, quick-liquid, FreeLLMAPI MIT, MOSS upstream si se redistribuye), registrar licencia/commit de modelos opcionales y documentar licencia de la libreria de procedimientos; anadir comprobacion en CI de avisos obligatorios.",
+      "security_test": "Revision de manifiesto de licencias en el instalador (cada componente con licencia y archivo/URL) y test de presencia en CI.",
+      "legitimate_function_impact": "Ninguno en runtime; solo documentacion/avisos.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion licencias)",
+      "recommendation": "Completar antes de publicacion publica; para MOSS/weights privados, mantener exclusion del instalador y documentar que no se redistribuyen."
+    },
+    {
+      "id": "SENTINEL-F-15",
+      "title": "Artefactos distribuidos sin firma Authenticode",
+      "category": "RELEASE_TRUST",
+      "severity": "MEDIUM",
+      "certainty": "HIGH",
+      "status": "OPEN_PROPOSAL_ONLY",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); 0.37.0 release/installed hash en expediente Defender",
+      "files": [
+        {
+          "path": "src-tauri/resources/ai-memory.exe",
+          "sha256": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11"
+        },
+        {
+          "path": "docs/security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md",
+          "sha256": "0da5c8f078217ea606d2fc6397bc5cc539178104778ec8600a796f1558356903",
+          "lines": "3"
+        },
+        {
+          "path": "scripts/build-windows.ps1",
+          "sha256": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+          "lines": "150-190"
+        }
+      ],
+      "evidence": [
+        "Get-AuthenticodeSignature sobre src-tauri/resources/ai-memory.exe: Status NotSigned. El expediente de Microsoft describe el build interno de Tauri como \"unsigned internal Tauri desktop build\" (DEFENDER-20261218-MICROSOFT-SUBMISSION.md:3).",
+        "El instalador 0.37.0 (NSIS) y Axx.exe release (SHA-256 83C3F29D...) / instalado (D213F79D...) no tienen cadena de firma Authenticode verificada en la evidencia revisada; el expediente no reporta firma de codigo.",
+        "La falta de firma no implica malware, pero reduce la reputacion del binario y dificulta la atribucion de confianza para usuarios y antivirus."
+      ],
+      "impact": "Mayor probabilidad de heuristicas/alertas en antivirus y bloqueo SmartScreen; imposibilita verificar editor del binario con Authenticode; no cambia el comportamiento funcional.",
+      "exploitability": "No aplica; riesgo de confianza y distribucion.",
+      "minimal_fix": "Obtener un certificado de firma de codigo (no comprado en esta auditoria), firmar Axx.exe, axx-backend.exe, axx-dictation-asr.exe y ai-memory.exe o publicar sus hashes/firmas de release verificables, y anadir la firma al pipeline de release con sello de tiempo.",
+      "security_test": "Get-AuthenticodeSignature = Valid en todos los artefactos publicados; verificar SHA-256 de release y del instalador; comprobar que Defender/SmartScreen no bloquea la nueva version firmada.",
+      "legitimate_function_impact": "Ninguno funcional; requiere custodia de certificado y tiempo de sello en el pipeline.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/patches/README.md (seccion firma)",
+      "recommendation": "Priorizar firma Authenticode y publicacion de hashes firmados antes de distribucion publica amplia; no consumir creditos/compras sin autorizacion del propietario."
+    },
+    {
+      "id": "SENTINEL-F-16",
+      "title": "Deteccion Defender Trojan:Win32/Bearfoos.A!ml (ThreatID 2147731250) sin veredicto de Microsoft",
+      "category": "INCIDENT_STATUS",
+      "severity": "INFORMATIONAL",
+      "certainty": "HIGH",
+      "status": "INFORMATIONAL_OPEN",
+      "commit": "4f82d262 (rama audit/axx-sentinel-supply-chain; 0.37.0 compilada desde 3ed3cc26, ancestro de 4f82d262); 0.37.0 instalada D213F79D... / release 83C3F29D...",
+      "files": [
+        {
+          "path": "docs/security/DEFENDER-20261218-MICROSOFT-SUBMISSION.md",
+          "sha256": "0da5c8f078217ea606d2fc6397bc5cc539178104778ec8600a796f1558356903"
+        },
+        {
+          "path": "docs/security/evidence/defender-detections-threat-2147731250.json",
+          "sha256": "7c694a6a62a02c336e8efb73a24eb74f20ef9f396742d06033508130a2c815a5"
+        }
+      ],
+      "evidence": [
+        "docs/security/evidence/defender-detections-threat-2147731250.json contiene 13 registros historicos: 0.35.0/0.36.0/0.37.0 Axx.exe (instalado/release/staging) y la copia derivada Axx-0.37.0-installed-equivalent.exe; ninguna deteccion sobre axx-backend.exe, ai-memory.exe, worker ASR ni dictation.",
+        "La copia derivada D213F79D... se genero aplicando la sustitucion determinista de 3 bytes del marcador NSIS de Tauri (BUNDLE_TYPE_VAR_UNK -> BUNDLE_TYPE_VAR_NSS), comportamiento documentado de Tauri; el release 83C3F29D... fue legible bajo las mismas firmas y la copia derivada disparo deteccion al leerse con python.exe (evento 16:30:56). Esto es un dato diagnostico reproducible, no una causa raiz demostrada ni un falso positivo.",
+        "El expediente de Microsoft esta preparado (zip build/security-20261218/AXX-0.37.0-defender-submission.zip, 79,991,058 bytes, SHA-256 FF0E19AD...); no consta veredicto de Microsoft en la conversacion. La instalacion 0.37.0 fue puesta en cuarentena/eliminada por Defender y no se restauro ni ejecuto durante la auditoria."
+      ],
+      "impact": "La candidata 0.37.0 no es apta para publicacion/instalacion mientras la deteccion siga sin resolver; no se puede afirmar que sea falso positivo ni que AXX este libre de malware.",
+      "exploitability": "No determinada; veredicto pendiente.",
+      "minimal_fix": "No es un defecto de codigo; completar el envio manual a Microsoft si no se hizo, conservar muestras en cuarentena sin restaurarlas, esperar veredicto y, en paralelo, corregir los hallazgos F-01..F-15 y publicar una nueva candidata firmada con nuevos hashes para reescaneo.",
+      "security_test": "Verificacion de Microsoft (portal/veredicto) sobre release e instalado; escaneo limpio de la nueva candidata con Defender actualizado; aceptacion nativa/funcional y recibo de release antes de publicar.",
+      "legitimate_function_impact": "El bloqueo de publicacion/instalacion continua hasta obtener veredicto y nueva candidata; no afecta al codigo fuente corregido.",
+      "patch_file": null,
+      "proposal_doc": "docs/security/PROJECT-SENTINEL.md (secciones Limites y Siguientes pasos)",
+      "recommendation": "Mantener cuarentena y no pedir a usuarios que desactiven Defender ni anadan exclusiones; no publicar 0.37.0; usar el expediente existente y escalar con la nueva candidata corregida."
+    }
+  ],
+  "incident_status": {
+    "detection_name": "Trojan:Win32/Bearfoos.A!ml",
+    "threat_id": "2147731250",
+    "microsoft_verdict": "PENDING / NOT RECEIVED",
+    "false_positive_declared": false,
+    "detection_records_count": 13,
+    "detections_on": [
+      "Axx.exe (installed/release/staging 0.35.0, 0.36.0, 0.37.0)",
+      "derived installed-equivalent sample D213F79D... read/hash operation"
+    ],
+    "no_detections_on": [
+      "axx-backend.exe",
+      "ai-memory.exe",
+      "axx-dictation-asr.exe",
+      "dictation worker"
+    ],
+    "release_0_37_0_sha256": "83C3F29D4ECD774AD622F55863F5939E5DF5842F97FEE2C392328692A65D4212",
+    "installed_0_37_0_sha256": "D213F79DD84C13C3B23DC3530D46C0B94C5F7F0AE19EDB6A344B7BF1FCA56551",
+    "backend_bundle_manifest_sha256": "a0a3f54d20488e8af23e7f9685e3a8589bfeec6c2dc8511bd6fa45345a37c2f0",
+    "microsoft_submission_zip": "build/security-20261218/AXX-0.37.0-defender-submission.zip (79,991,058 bytes; SHA-256 FF0E19ADD6360C7DA327E1723255CF74A38191ED970B942D95AF348CC35BCE3D)",
+    "nsis_marker_note": "Diferencia de 3 bytes BUNDLE_TYPE_VAR_UNK -> BUNDLE_TYPE_VAR_NSS documentada como parcheo legitimo de Tauri (tauri-utils-2.10.2 platform.rs); es diagnostico reproducible, no causa raiz ni prueba de falso positivo."
+  },
+  "negative_findings": [
+    "Sin patrones maliciosos confirmados en el arbol actual: sin certutil/bitsadmin/regsvr32/wmic, sin download-exec, sin escritura de claves Run/servicios, sin comandos de manipulacion de Defender fuera de scripts de lectura/auditoria.",
+    "SetWindowsHookEx en src-tauri/src/lib.rs y backend/mobile/windows_input.py: hooks limitados a cancelacion/teclado de dictado o routing de puntero con lease/opt-in; sin captura de teclas registrada.",
+    "PowerShell -EncodedCommand en 8 archivos: plantillas estaticas generadas por AXX; no se encontro descarga/ejecucion remota oculta.",
+    "backend/actions/desktop_spaces.py: exec(base64/zlib) solo sobre el SOURCE estatico local de x11_guest.py para WSL opcional.",
+    "Portapapeles opt-in con exclusiones de apps sensibles/secretos/JWT/tarjetas; vault con DPAPI + ACL usuario/SYSTEM; backend escucha solo 127.0.0.1 y valida Host/Origin/Bearer; LIVE WS valida ticket de un solo uso y origen Tauri; gateway movil usa TLS>=1.2 con pairing y scopes.",
+    "Sin secretos reales encontrados en archivos trackeados: solo fixtures de tests (sk-..., ghp_..., test-host.pem); providers.json raiz solo contiene nombres de variables de entorno.",
+    "procedure-library.zip: 7,610 entradas (7,596 json, 12 md, 1 sha256, 1 zip anidado de docs), sin .py/.ps1/.exe/.dll; execution_enabled=false.",
+    "vendor/cli_anything_blender: 13/13 hashes de UPSTREAM.json coinciden con Git blobs canonicos; quickliquid y three.js revisados sin llamadas de red/eval ocultas (GLTFLoader solo loader estandar con URLs en comentarios/especificaciones)."
+  ],
+  "limits": [
+    "No se descargaron repositorios/releases upstream para comparacion byte a byte (salvo metadatos/hashes declarados); la verificacion de ai-memory upstream queda pendiente.",
+    "La consulta OSV cubrio 39 dependencias directas; no se agotaron todas las dependencias transitivas Python/npm/Cargo/Android.",
+    "No se extrajo el PYZ del backend empaquetado ni se ejecutaron binarios/instaladores/muestras; la presencia de pypdf en el PYZ se deriva de axx-backend.spec:74.",
+    "No se ejecuto analisis dinamico de la candidata 0.37.0 ni de Axx.exe; la aceptacion fisica y el veredicto de Defender estan pendientes.",
+    "El APK Android no se construyo, firmo ni instalo; no se declara validado."
+  ]
+}

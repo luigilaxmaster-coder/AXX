@@ -19,6 +19,7 @@ import uuid
 from contextlib import contextmanager
 from typing import Any
 
+from backend.actions.desktop import plain
 from backend.commands import TERMINAL
 from backend.computer_use import predicate
 from backend.actions.command_language import observable_clicks
@@ -29,6 +30,27 @@ from backend.actions.verification_engine import (
     VerificationEngine,
 )
 from backend.computer_vision import unique_button
+from backend.live.protocol import money_word
+
+# Buttons that send, delete or publish: an Act presses one only when the owner's own words named it.
+SENSITIVE = re.compile(r'\b(?:envi|mand|send|borr|elimin|delete|remove|public|publish|post|formate|format|desinstal|uninstall|firm|sign|acept|accept)\w*', re.I)
+ASKS_TO_SEND = r'\b(?:envi\w+|mand\w+|public\w+|poste\w+|compart\w+|respond\w+|contest\w+)\b'
+MESSAGING = re.compile(r'whatsapp|telegram|discord|slack|teams|messenger|instagram|outlook|correo|mail|claude|codex|antigravity|cursor|chatgpt|gemini')
+
+
+def asked_for(said: str, verb: str) -> bool:
+    """Whether his own words, in plain() form, ask for it: a «no» around the verb, or in what he said afterwards, takes it back."""
+    pieces = re.split(r'[.;\n]', said)
+    last = max((i for i, piece in enumerate(pieces) if re.search(verb, piece)), default=None)
+    if last is None or any(re.search(r'\b(?:no|nunca|tampoco|todavia|aun|espera\w*|aguanta)\b', piece) for piece in pieces[last + 1:]):
+        return False
+    return not re.search(r'\b(?:no|sin|nunca|ni|tampoco|antes\s+de|acab\w+\s+de)\b[^.;\n]*?(?:' + verb + r')|(?:' + verb + r')\W+(?:(?:todavia|aun)\s+)?no\b', said)
+
+
+def enter_sends(said: str, place: str, names: list[Any]) -> bool:
+    """Enter pays in a window with a pay button, and sends in a chat; the second is fine when he asked to send."""
+    return any(money_word(name) for name in names) or bool(MESSAGING.search(place)) and not asked_for(said, ASKS_TO_SEND)
+
 
 ACTIONS = ('click', 'double_click', 'right_click', 'scroll', 'hotkey', 'type_text', 'move')
 NEEDS_CONTROL = ('click', 'double_click', 'right_click', 'scroll', 'move')
@@ -86,10 +108,10 @@ class ActComputerRunner:
         binding = self.rt.event_hub.capture_context(conversation_id)
         connect_id = chat['connect_id']
         status = self.computer.status(connect_id)
-        if clicks and status.get('scope') != 'window':
-            raise ValueError('Autoriza una sola ventana para ejecutar pasos locales.')
+        if clicks and status.get('scope') not in ('window', 'desktop'):
+            raise ValueError('Autoriza un alcance de ventana o de aplicaciones para ejecutar pasos locales.')
         if not status.get('active') or not status.get('allow_input'):
-            raise ValueError('Autoriza Computer Use con entrada en este chat («Controlar PC») antes de pedirle a un Act que use la computadora.')
+            raise ValueError('Autoriza Computer Use con entrada en este chat («Controlar PC» o «Inteligencia y asistencia») antes de pedirle a un Act que use la computadora.')
         with self.lock:
             if generation != self._generation:
                 raise ValueError('La tarea se detuvo durante la preparación.')
@@ -211,6 +233,14 @@ class ActComputerRunner:
                     run['summary'] = str(decision.get('say') or 'El Act terminó sus pasos.')[:500]
                     break
                 args, step = self._gesture(decision, obs, run_id, n)
+                key = str((args.get('keys') or [''])[-1]).casefold()
+                if step['action'] in ('click', 'double_click') or key in ('enter', 'return', 'space'):
+                    said = plain(run['instruction'])
+                    named = asked_for(said, re.escape(plain(step['label'])))
+                    if (money_word(step['label']) or SENSITIVE.search(step['label']) and not named
+                            or key in ('enter', 'return') and enter_sends(said, plain(f"{obs.get('title')} {run.get('target')}"), [
+                                c.get('name') for c in obs.get('controls') or [] if 'button' in str(c.get('control_type')).lower() and not c.get('offscreen')])):
+                        raise ValueError(f"«{step['label']}» lo pulsas tú: el Act no paga, envía ni borra si no lo pediste con ese nombre.")
                 started = time.monotonic()
                 result = self._execute('axx_computer_act', args, request)
                 output = result.get('output') or {}
@@ -237,6 +267,20 @@ class ActComputerRunner:
                 if step['dispatched']:
                     self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'tool.dispatched',
                                         {'kind': 'act_computer', 'tool_id': 'axx.computer', 'operation': 'uia', **receipt})
+                    try:
+                        telemetry = getattr(self.rt, 'cursors', None)
+                        if telemetry is not None and isinstance(step.get('x'), (int, float)) and isinstance(step.get('y'), (int, float)):
+                            event_id = f'actpc:{run_id}:{n}'
+                            telemetry.register_real_tool_event(
+                                event_id=event_id, event_type='tool.dispatched', run_id=run_id,
+                                agent_id=str(run['act_id']), workspace_id=conversation_id, fencing_token=0,
+                                lease_id=run.get('_grant_id'), observation_id=str(step.get('label') or step.get('action') or '')[:240])
+                            telemetry.emit_cursor_frame(
+                                cursor_id=f"{str(run['act_id']).lower()}-{run_id[-10:]}", correlating_event_id=event_id,
+                                surface_type='desktop', x=float(step['x']), y=float(step['y']),
+                                action_state=str(step.get('action') or 'clicking')[:80])
+                    except Exception:
+                        pass
                 outcome = ('tool.verified' if step['state'] == 'succeeded' else 'run.unknown' if step['state'] == 'unknown' else 'task.progress')
                 self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, outcome,
                                     {'kind': 'act_computer', **receipt, 'state': step['state'], 'verification': step['verification'],

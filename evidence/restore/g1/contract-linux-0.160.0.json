@@ -1,0 +1,17 @@
+{
+  "codex_version": "codex-cli 0.160.0",
+  "codex_sha256": "12eb3e81114588aca3b7998f4f19e8997b056aca08e57a7ca7c8a3ec8c652aad",
+  "schema_sha256": "7243ba241962af92ca60581f1a81808ebda4212a800f8b205f54703bcfd508c5",
+  "result": "PASS",
+  "checked": 32,
+  "findings": [],
+  "server_requests_answered_with_error": [
+    "account/chatgptAuthTokens/refresh",
+    "applyPatchApproval",
+    "attestation/generate",
+    "currentTime/read",
+    "execCommandApproval",
+    "item/tool/requestUserInput"
+  ],
+  "level": "CONTRACT (schema of the real binary; no login, no inference)"
+}

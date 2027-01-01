@@ -10,6 +10,7 @@ import urllib.request
 import ssl
 import uuid
 
+from backend.agents.http_api import EvolutionHTTP
 from backend.actions.executor import ActionExecutor
 from backend.commands import CommandService
 from backend.memory.procedural_memory import ProceduralMemory
@@ -127,7 +128,16 @@ class CommandsHttpTests(unittest.TestCase):
         self.memory.close()
         self.executor.close()
 
+    def start_runtime(self):
+        # The product builds this runtime before serving. Without it the first
+        # request does, and a slow disk spends the client timeout on that.
+        if getattr(self.server, 'evolution_runtime', None) is None:
+            first = self.handler.__new__(self.handler)
+            first.server = self.server
+            EvolutionHTTP(first)
+
     def request(self, path, body=None, auth=True, origin=None, raw=None, token=None, channel_header=None, timeout=5):
+        self.start_runtime()
         headers = {'Authorization': 'Bearer ' + (token or self.server.host_token)} if auth else {}
         if channel_header:
             headers['X-Axx-Command-Channel'] = channel_header
@@ -145,6 +155,16 @@ class CommandsHttpTests(unittest.TestCase):
                 return response.code, json.loads(response.read())
             finally:
                 response.close()
+
+    def test_the_owners_chosen_model_is_announced(self):
+        from unittest.mock import patch
+        self.start_runtime()
+        from types import SimpleNamespace
+        cloud = SimpleNamespace(config={'providers': []}, get_status=lambda: {'providers': []})
+        chosen = {'effective_primary': {'provider_name': 'nube', 'model': 'mimo-v2.6-flash'}}
+        with patch.object(self.handler, 'adapter', cloud), patch.object(self.server.evolution_runtime.intelligence_profile, 'public', return_value=chosen):
+            self.assertIn('mimo-v2.6-flash', self.request('models')[1]['models'])
+            self.assertEqual(self.request('status')[1]['details']['owner_model'], {'provider': 'nube', 'model': 'mimo-v2.6-flash'})
 
     def test_telegram_daemon_uses_scoped_token_and_live_command_policy(self):
         import time
@@ -255,6 +275,43 @@ class CommandsHttpTests(unittest.TestCase):
         adapter.config['providers'][0]['capabilities']=['text']
         self.assertEqual(request_tool('unsupported','axx_system_telemetry','{}')['axx_tools_status'],'unsupported')
 
+    def test_cancelling_a_cloud_question_stops_it_although_ax_connect_does_not_know_it(self):
+        from unittest.mock import Mock
+        from backend.connect.provider import ProviderError
+        self.handler.adapter = adapter = Mock()
+        adapter.cancel.return_value = True
+        self.handler.provider = provider = Mock()
+        self.addCleanup(setattr, self.handler, 'provider', None)
+        provider.cancel.side_effect = ProviderError('NOT_FOUND', 'synthetic')
+        self.assertEqual(self.request('chat/cancel', {'request_id': 'voz-1'}), (200, {'request_id': 'voz-1', 'cancelled': True}))
+        adapter.cancel.assert_called_once_with('voz-1')
+        provider.cancel.side_effect = ProviderError('INVALID_INPUT', 'synthetic')
+        self.assertEqual(self.request('chat/cancel', {'request_id': 'voz-2'})[0], 400)
+
+    def test_the_owners_question_keeps_its_place_without_a_cost_gate(self):
+        from unittest.mock import patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        from backend.inference.adapter import InferenceAdapter
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = InferenceAdapter({'providers': [
+            {'name': 'ollama-local', 'kind': 'ollama', 'base_url': 'http://127.0.0.1:11434', 'model': 'test', 'api_key_env': 'AXX_TEST_NO_KEY',
+             'daily_attempt_limit': 10, 'enabled': True, 'capabilities': ['text', 'tools']}]})
+        adapter.cost_gate = None
+        chat = chats.get(chats.mutate('create', {'command_mode': 'auto_safe'})['id'])
+        call = {'type': 'function', 'id': 'call_0', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}}
+        answers = [{'ok': True, 'request_id': 'human-1', 'message': {'content': '', 'tool_calls': [call]}},
+                   {'ok': True, 'request_id': 'human-1', 'message': {'content': 'Son las tres.'}}]
+        body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'human-1',
+                'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+        with patch.object(adapter, '_route', side_effect=answers) as routed:
+            status, result = self.request('chat', body, timeout=15)
+        self.assertEqual((status, routed.call_count), (200, 2), result)
+        self.assertEqual([call.kwargs['_human'] for call in routed.call_args_list], [True, True])
+
     def test_tool_continuation_keeps_every_id_and_does_not_execute_after_approval(self):
         from unittest.mock import Mock, patch
         from backend.chat_store import ChatStore
@@ -284,6 +341,38 @@ class CommandsHttpTests(unittest.TestCase):
         tool_results = [m for m in continuation['messages'] if m.get('role') == 'tool']
         self.assertEqual([r['tool_call_id'] for r in tool_results], [c['id'] for c in calls])
         self.assertNotIn('tools', continuation.get('generation', {}))
+
+    def test_out_of_tool_rounds_the_model_is_told_to_answer_and_silence_is_admitted(self):
+        from unittest.mock import Mock, patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = Mock()
+        adapter.cost_gate = None
+        adapter.config = {'providers': [{'name': 'ollama-local', 'model': 'test', 'enabled': True, 'capabilities': ['text', 'tools']}]}
+        chat = chats.get(chats.mutate('create', {'command_mode': 'auto_safe'})['id'])
+        call = {'type': 'function', 'id': 'call_0', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}}
+        done = {'tool_call_id': 'call_0', 'state': 'succeeded', 'consultative': True, 'output': {}}
+        for final, shown in (('Son las tres.', 'Son las tres.'), ('', 'Lo consulté, pero me quedé sin respuesta. Repítemelo, por favor.')):
+            with self.subTest(final=final):
+                adapter.route.reset_mock()
+                adapter.route.side_effect = [
+                    {'ok': True, 'request_id': 'r', 'message': {'content': '', 'tool_calls': [call]}},
+                    {'ok': True, 'request_id': 'r', 'message': {'content': final}}]
+                body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'rounds-' + str(len(final)),
+                        'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+                with patch('backend.connect.chat_tools.dispatch_single', return_value=done), \
+                        patch('backend.connect.chat_tools.MAX_TOOL_ROUNDS', 1):
+                    status, result = self.request('chat', body)
+                self.assertEqual(status, 200, result)
+                self.assertEqual(result['choices'][0]['message']['content'], shown)
+                last = adapter.route.call_args_list[1].args[0]
+                self.assertNotIn('tools', last.get('generation', {}))
+                self.assertEqual(last['messages'][-1]['role'], 'user')
+                self.assertIn('Contesta ya', last['messages'][-1]['content'])
 
     def test_changed_mode_receives_one_blocked_result_per_tool(self):
         from unittest.mock import Mock, patch

@@ -26,6 +26,13 @@ TEAMVIEWER = {'id': 'teamviewer', 'title': 'TeamViewer', 'aliases': [],
                   {'id': 'connect', 'kind': 'guide', 'requires_connection': True}]}
 SPOTIFY = {'id': 'spotify', 'title': 'Spotify', 'aliases': [],
            'process_names': ['Spotify.exe'], 'instructions': [], 'commands': []}
+CALCULATOR = {'id': 'calculator', 'title': 'Calculadora', 'aliases': ['calculator'],
+              'process_names': [], 'hosted_window_titles': ['Calculadora', 'Calculator'],
+              'hosted_package_family': 'Microsoft.WindowsCalculator_8wekyb3d8bbwe',
+              'hosted_process_names': ['CalculatorApp.exe'], 'instructions': [], 'commands': []}
+AXX = {'id': 'axx', 'title': 'Axx', 'aliases': [], 'process_names': ['Axx.exe'],
+       'executable_path': r'%LOCALAPPDATA%\Programs\Axx\Axx.exe',
+       'instructions': [], 'commands': []}
 WINDOW = {'window_id': 123, 'pid': 1001, 'title': 'Owned fixture', 'class_name': 'OwnedClass', 'foreground': True}
 ADDRESS = {'control_id': 'a' * 64, 'name': 'Address and search bar', 'control_type': 'ControlType.Edit',
            'enabled': True, 'offscreen': False, 'supports_value_pattern': True, 'read_only': False,
@@ -58,9 +65,14 @@ class InputOwner:
 
 
 @contextmanager
-def owned_windows(rows=None, *, processes=None, birth='birth-1'):
+def owned_windows(rows=None, *, processes=None, process_paths=None, birth='birth-1'):
     """Only process and UIA primitives are replaced; real routing remains active."""
-    profiles = [CHROME, TELEGRAM, TEAMVIEWER, SPOTIFY]
+    profiles = [AXX, CHROME, TELEGRAM, TEAMVIEWER, SPOTIFY, CALCULATOR]
+    processes = processes or {1001: 'chrome.exe'}
+    process_paths = process_paths or {
+        pid: r'C:\Windows\System32\ApplicationFrameHost.exe'
+        for pid, name in processes.items() if name.casefold() == 'applicationframehost.exe'
+    }
     def profile_for(query):
         query = apps.plain(query)
         return next((deepcopy(p) for p in profiles if query in
@@ -68,8 +80,9 @@ def owned_windows(rows=None, *, processes=None, birth='birth-1'):
     with ExitStack() as stack:
         stack.enter_context(patch.object(apps.catalog, 'profile_for', side_effect=profile_for))
         stack.enter_context(patch.object(apps.uia, 'list_windows', return_value=deepcopy([WINDOW] if rows is None else rows)))
-        stack.enter_context(patch.object(apps.uia, 'process_name', side_effect=lambda pid: (processes or {1001: 'chrome.exe'})[pid]))
+        stack.enter_context(patch.object(apps.uia, 'process_name', side_effect=lambda pid: processes[pid]))
         stack.enter_context(patch.object(apps.uia, 'process_started', return_value=birth))
+        stack.enter_context(patch.object(apps, '_process_path', side_effect=lambda pid: process_paths.get(pid, '')))
         yield stack
 
 
@@ -128,6 +141,46 @@ class ApplicationToolTests(unittest.TestCase):
             self.assertIn('Ambiguous', result.error)
             body.assert_not_called()
 
+    def test_unprofiled_application_launch_uses_unique_normalized_inventory_identity(self):
+        observed = {'name': 'Editor de cálculo', 'app_id': 'Acme.Tools_abc!Main'}
+        with patch.object(apps.catalog, 'installed_apps', return_value=[observed]):
+            route = apps.resolve_application_command('abre Editor de cálculo')
+            self.assertEqual(route, {'match': 'exact', 'command_id': 'axx.app.open',
+                                     'inputs': {'application': observed['app_id']}})
+
+        with patch.object(apps.catalog, 'installed_apps', return_value=[observed]), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control',
+                      return_value=ToolResult(True, evidence={'accepted': True})) as launch:
+            result = self.run_tool('open', {'application': '  EDITOR   DE CALCULO  '}, InputOwner())
+            self.assertTrue(result.success, result.error)
+            self.assertEqual(launch.call_args.args[0], {'app_id': observed['app_id']})
+
+        with patch.object(apps.catalog, 'installed_apps', return_value=[observed]), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control',
+                      return_value=ToolResult(True, evidence={'accepted': True})) as launch:
+            result = self.run_tool('open', {'application': observed['app_id']}, InputOwner())
+            self.assertTrue(result.success, result.error)
+            self.assertEqual(launch.call_args.args[0], {'app_id': observed['app_id']})
+
+    def test_unprofiled_application_launch_fails_closed_on_ambiguity_or_missing_match(self):
+        duplicate_names = [
+            {'name': 'Acme CAD', 'app_id': 'Acme.CAD_one!Main'},
+            {'name': 'ACME CAD', 'app_id': 'Acme.CAD_two!Main'},
+        ]
+        with patch.object(apps.catalog, 'installed_apps', return_value=duplicate_names), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control') as launch:
+            result = self.run_tool('open', {'application': 'acme cad'})
+            self.assertFalse(result.success)
+            self.assertIn('varias', result.error)
+            launch.assert_not_called()
+
+        with patch.object(apps.catalog, 'installed_apps', return_value=duplicate_names), \
+                patch('backend.actions.tools.DesktopTool.execute_with_control') as launch:
+            result = self.run_tool('open', {'application': 'not installed; powershell.exe'})
+            self.assertFalse(result.success)
+            self.assertIn('no figura', result.error)
+            launch.assert_not_called()
+
     def test_windows_uses_process_identity_and_reports_ambiguity(self):
         other = dict(WINDOW, window_id=124, pid=1002, title='Chrome misleading title')
         second = dict(WINDOW, window_id=125, pid=1003, title='Second owned window')
@@ -141,6 +194,91 @@ class ApplicationToolTests(unittest.TestCase):
             with patch('backend.actions.tools.DesktopTool.execute_with_control') as body:
                 self.assertFalse(self.run_tool('focus', {'application': 'chrome'}).success)
                 body.assert_not_called()
+
+    def test_calculator_uwp_window_requires_system_frame_host_and_exact_localized_title(self):
+        valid = dict(WINDOW, window_id=501, pid=2001, title='Calculadora', class_name='ApplicationFrameWindow')
+        wrong_title = dict(WINDOW, window_id=502, pid=2002, title='Settings', class_name='ApplicationFrameWindow')
+        wrong_path = dict(WINDOW, window_id=503, pid=2003, title='Calculadora', class_name='ApplicationFrameWindow')
+        missing_title = dict(WINDOW, window_id=504, pid=2004, title=None, class_name='ApplicationFrameWindow')
+        process_names = {2001: 'ApplicationFrameHost.exe', 2002: 'ApplicationFrameHost.exe',
+                         2003: 'ApplicationFrameHost.exe', 2004: 'ApplicationFrameHost.exe'}
+        process_paths = {2001: r'C:\Windows\System32\ApplicationFrameHost.exe',
+                         2002: r'C:\Windows\System32\ApplicationFrameHost.exe',
+                         2003: r'C:\Temp\ApplicationFrameHost.exe',
+                         2004: r'C:\Windows\System32\ApplicationFrameHost.exe'}
+        with patch.object(apps, '_hosted_package_process_present', return_value=True), \
+                patch.object(apps, '_windows_directory', return_value=r'C:\Windows'), \
+                owned_windows([valid, wrong_title, wrong_path, missing_title],
+                              processes=process_names, process_paths=process_paths):
+            result = self.run_tool('windows', {'application': 'calculator'})
+            self.assertTrue(result.success, result.error)
+            self.assertEqual([(row['window_id'], row['pid']) for row in result.output['windows']], [(501, 2001)])
+            self.assertFalse(result.output['ambiguous'])
+
+    def test_axx_window_inventory_uses_its_exact_process_profile(self):
+        axx_window = dict(WINDOW, window_id=601, pid=3001, title='Axx', class_name='WebView2')
+        same_name_wrong_path = dict(WINDOW, window_id=602, pid=3002, title='Axx', class_name='Tauri Window')
+        misleading = dict(WINDOW, window_id=603, pid=3003, title='Axx', class_name='Chrome_WidgetWin_1')
+        processes = {3001: 'Axx.exe', 3002: 'Axx.exe', 3003: 'chrome.exe'}
+        paths = {3001: r'C:\Users\owner\AppData\Local\Programs\Axx\Axx.exe',
+                 3002: r'C:\Temp\Axx.exe', 3003: r'C:\Program Files\Chrome\chrome.exe'}
+        with patch.dict(apps.os.environ, {'LOCALAPPDATA': r'C:\Users\owner\AppData\Local'}), \
+                owned_windows([axx_window, same_name_wrong_path, misleading], processes=processes, process_paths=paths):
+            result = self.run_tool('windows', {'application': 'axx'})
+            self.assertTrue(result.success, result.error)
+            self.assertEqual([(row['window_id'], row['pid']) for row in result.output['windows']], [(601, 3001)])
+
+    def test_calculator_uwp_duplicate_exact_titles_remain_ambiguous(self):
+        first = dict(WINDOW, window_id=511, pid=2011, title='Calculadora', class_name='ApplicationFrameWindow')
+        second = dict(WINDOW, window_id=512, pid=2012, title='Calculadora', class_name='ApplicationFrameWindow')
+        processes = {2011: 'ApplicationFrameHost.exe', 2012: 'ApplicationFrameHost.exe'}
+        class PackageProcess:
+            info = {'name': 'CalculatorApp.exe', 'exe':
+                r'C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_11.2607.0.0_x64__8wekyb3d8bbwe\CalculatorApp.exe'}
+        with patch.object(apps, '_windows_directory', return_value=r'C:\Windows'), \
+                patch.dict(apps.os.environ, {'ProgramFiles': r'C:\Program Files (x86)',
+                                             'ProgramW6432': r'C:\Program Files'}), \
+                patch('psutil.process_iter', return_value=[PackageProcess()]), \
+                owned_windows([first, second], processes=processes):
+            result = self.run_tool('windows', {'application': 'calculator'})
+            self.assertTrue(result.success, result.error)
+            self.assertTrue(result.output['ambiguous'])
+            self.assertEqual(len(result.output['windows']), 2)
+            with self.assertRaisesRegex(ValueError, 'ventana única'):
+                apps._select_window({'application': 'calculator'})
+
+    def test_calculator_uwp_same_title_is_ignored_without_its_installed_package_process(self):
+        frame = dict(WINDOW, window_id=513, pid=2013, title='Calculadora', class_name='ApplicationFrameWindow')
+        with patch.object(apps, '_hosted_package_process_present', return_value=False), \
+                patch.object(apps, '_windows_directory', return_value=r'C:\Windows'), \
+                owned_windows([frame], processes={2013: 'ApplicationFrameHost.exe'}):
+            result = self.run_tool('windows', {'application': 'calculator'})
+            self.assertTrue(result.success, result.error)
+            self.assertEqual(result.output['windows'], [])
+
+    def test_calculator_package_presence_requires_matching_windowsapps_family_path(self):
+        class Process:
+            def __init__(self, name, path):
+                self.info = {'name': name, 'exe': path}
+        profile = {'hosted_package_family': 'Microsoft.WindowsCalculator_8wekyb3d8bbwe',
+                   'hosted_process_names': ['CalculatorApp.exe']}
+        valid = Process('CalculatorApp.exe',
+            r'C:\Program Files\WindowsApps\Microsoft.WindowsCalculator_11.2607.0.0_x64__8wekyb3d8bbwe\CalculatorApp.exe')
+        impostor = Process('CalculatorApp.exe', r'C:\Temp\CalculatorApp.exe')
+        with patch.dict(apps.os.environ, {'ProgramFiles': r'C:\Program Files (x86)',
+                                          'ProgramW6432': r'C:\Program Files'}), \
+                patch('psutil.process_iter', return_value=[impostor, valid]):
+            self.assertTrue(apps._hosted_package_process_present(profile))
+        with patch.dict(apps.os.environ, {'ProgramFiles': r'C:\Program Files (x86)',
+                                          'ProgramW6432': r'C:\Program Files'}), \
+                patch('psutil.process_iter', return_value=[impostor]):
+            self.assertFalse(apps._hosted_package_process_present(profile))
+
+    def test_system_frame_host_path_does_not_trust_overridden_systemroot(self):
+        with patch.object(apps, '_windows_directory', return_value=r'C:\Windows'), \
+                patch.object(apps, '_process_path', return_value=r'C:\Temp\System32\ApplicationFrameHost.exe'), \
+                patch.dict(apps.os.environ, {'SystemRoot': r'C:\Temp'}):
+            self.assertFalse(apps._is_system_application_frame_host(2014))
 
     def test_generic_app_requires_matching_executable_path(self):
         with owned_windows(processes={1001: 'owned.exe'}), \

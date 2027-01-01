@@ -65,6 +65,7 @@ class EdgeMetadataAndPoliciesTests(unittest.TestCase):
         self.assertEqual(code, 200, run)
         self.assertEqual(run['edges'], [{'from': 'a1', 'to': 'a2', 'label': 'Diff + pruebas', 'transfer': 'artifact_only'}])
         downstream_prompt = _EchoModel.seen[-1]['messages'][-1]['content']
+        self.assertGreaterEqual(_EchoModel.seen[-1].get('max_tokens', 0), 4096)
         self.assertIn('Reglas de delegación del equipo: Usar diff verificable antes de aprobar', downstream_prompt)
         self.assertIn('Criterios de revisión del equipo: Zero regresiones sin prueba', downstream_prompt)
         self.assertIn('artefacto ', downstream_prompt)

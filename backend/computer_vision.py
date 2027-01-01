@@ -20,6 +20,38 @@ def region(shot, box):
     with Image.open(io.BytesIO(shot['jpeg'])) as im:return im.crop(tuple(box)).tobytes()
 
 
+def assert_capture_matches_target(
+    shot,
+    expected_window_id,
+    expected_pid,
+    expected_birth,
+    *,
+    require_verified_surface: bool = True,
+):
+    """Fail closed before any click/action if a capture does not prove target ownership."""
+    if not isinstance(shot, dict):
+        raise ValueError('CAPTURE_TARGET_MISMATCH: captura inválida o ausente.')
+    if shot.get('window_id') is not None and int(shot['window_id']) != int(expected_window_id):
+        raise ValueError(
+            f'CAPTURE_TARGET_MISMATCH: window_id={shot["window_id"]} != expected={expected_window_id}'
+        )
+    if shot.get('pid') is not None and int(shot['pid']) != int(expected_pid):
+        raise ValueError(f'CAPTURE_TARGET_MISMATCH: pid={shot["pid"]} != expected={expected_pid}')
+    if shot.get('process_started') is not None and str(shot['process_started']) != str(expected_birth):
+        raise ValueError('CAPTURE_TARGET_MISMATCH: la instancia del proceso no coincide.')
+    if require_verified_surface and shot.get('z_order_verified') is False:
+        raise ValueError('CAPTURE_SURFACE_UNVERIFIED: la captura no verificó la propiedad de la superficie.')
+    return {
+        'verified': True,
+        'window_id': int(expected_window_id),
+        'pid': int(expected_pid),
+        'process_started': str(expected_birth),
+        'capture_generation': shot.get('capture_generation'),
+        'z_order_verified': shot.get('z_order_verified'),
+        'surface_isolated': shot.get('surface_isolated'),
+    }
+
+
 def same_target(old, new, x, y):
     if (old['width'],old['height'],old.get('image_bounds'))!=(new['width'],new['height'],new.get('image_bounds')):return False
     if type(x) is not int or type(y) is not int or not 0<=x<old['width'] or not 0<=y<old['height']:
@@ -182,9 +214,60 @@ def capture(grant, identity, event, *, overview=False, hidden=(), captured=None)
     with Image.open(io.BytesIO(jpeg)) as frame:
         frame.load();width,height=frame.size
         if frame.convert('L').getextrema()==(0,0):raise ValueError('La captura está negra; no se enviará como una pantalla observable.')
+        needs_fit = len(jpeg)>350000 or max(width,height)>1280
+        fitted = frame.convert('RGB') if needs_fit else None
+    if fitted is not None:
+        # Live Context must work on maximized/high-DPI windows too. Keep the
+        # exact authorized window identity and image_bounds, but fit the
+        # ephemeral transport image into the bounded JPEG envelope.
+        image = fitted
+        if max(image.size) > 1280:
+            image.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+        bounded = None
+        for _ in range(6):
+            for quality in (82, 74, 66, 58, 50, 42, 34):
+                buffer = io.BytesIO()
+                image.save(buffer, format='JPEG', quality=quality, optimize=True)
+                candidate = buffer.getvalue()
+                if len(candidate) <= 350000:
+                    bounded = candidate
+                    break
+            if bounded is not None:
+                break
+            w, h = image.size
+            if max(w, h) <= 160:
+                break
+            image = image.resize((max(64, int(w * .8)), max(64, int(h * .8))), Image.Resampling.LANCZOS)
+        if bounded is None:
+            raise ValueError('La captura excede el límite de envío; enfoca una aplicación.')
+        jpeg = bounded
+        width, height = image.size
     if len(jpeg)>350000 or max(width,height)>1280:raise ValueError('La captura excede el límite de envío; enfoca una aplicación.')
-    return {'jpeg':jpeg,'width':width,'height':height,'image_bounds':bounds,'hash':hashlib.sha256(jpeg).hexdigest(),'at':time.monotonic(),
-            'capture_engine': 'desktop_overview' if overview else (captured.get('capture_engine') or 'uia_worker')}
+    cap_meta = captured if not overview and isinstance(captured, dict) else {}
+    surface_isolated = bool(overview is False and cap_meta.get('surface_isolated', cap_meta.get('capture_method') != 'bitblt'))
+    z_order_verified = bool(cap_meta.get('z_order_verified', surface_isolated)) if not overview else True
+    return {
+        'jpeg': jpeg,
+        'width': width,
+        'height': height,
+        'image_bounds': bounds,
+        'hash': hashlib.sha256(jpeg).hexdigest(),
+        'at': time.monotonic(),
+        'window_id': grant['window_id'],
+        'pid': grant['pid'],
+        'process_started': grant['birth'],
+        'capture_engine': 'desktop_overview' if overview else (cap_meta.get('capture_engine') or 'uia_worker'),
+        'capture_method': 'desktop_overview' if overview else (cap_meta.get('capture_method') or 'print_window'),
+        'capture_generation': cap_meta.get('capture_generation'),
+        'surface_isolated': surface_isolated if not overview else False,
+        'z_order_verified': z_order_verified,
+        'dpi': cap_meta.get('dpi'),
+        'monitor_id': cap_meta.get('monitor_id'),
+        'foreground_window_id': cap_meta.get('foreground_window_id', after.get('foreground_window_id')),
+        'visible_bounds': cap_meta.get('visible_bounds', bounds),
+        'execution_context': cap_meta.get('execution_context'),
+        'surface_ownership': cap_meta.get('surface_ownership'),
+    }
 
 
 def button_role(row):
@@ -248,7 +331,13 @@ def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
                     | ({'native_button':True} if r.get('control_type') == 'ControlType.Pane' and button_role(r) else {})
                     for r in observed['controls']],
         'foreground_window_id':identity.get('foreground_window_id'), 'process_name':observed.get('process_name'),
-        'image_sha256':shot['hash'],'accessibility_warning':warning}
+        'image_sha256':shot['hash'],'accessibility_warning':warning,
+        'capture_generation':shot.get('capture_generation'),
+        'surface_isolated':shot.get('surface_isolated'),
+        'z_order_verified':shot.get('z_order_verified'),
+        'dpi':shot.get('dpi'),
+        'monitor_id':shot.get('monitor_id'),
+        'capture_method':shot.get('capture_method')}
     timings['normalization_ms'] = round((time.perf_counter()-stage)*1000,3)
     timings['total_ms'] = round((time.perf_counter()-started)*1000,3)
     output['timings_ms'] = timings

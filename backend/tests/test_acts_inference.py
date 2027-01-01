@@ -81,6 +81,35 @@ class ActProfileTests(unittest.TestCase):
             with self.assertRaises(AgentProfileValidationError):
                 reg.update_profile('act-old', bad, expected_revision=2)
 
+    def test_an_act_never_thinks_with_a_model_that_runs_on_this_computer(self):
+        from backend.inference.intelligence_profile import UnifiedIntelligenceProfile
+        from backend.inference.router import Router, RouterError, runs_local_model
+        local = {**provider('ollama-local', 'http://127.0.0.1:11434/v1', 'qwen2.5:3b'), 'cost_evidence': 'direct_local', 'auth_optional': True}
+        cloud = {**provider('nube', 'https://ollama.com/v1', 'mimo-v2.6-flash'), 'kind': 'ollama_cloud', 'auth_optional': True}
+        self.assertTrue(runs_local_model(local))
+        self.assertFalse(runs_local_model(cloud))
+        self.assertFalse(runs_local_model({**local, 'model': 'gemma4:31b-cloud'}))
+        self.assertFalse(runs_local_model({**local, 'name': 'relay', 'kind': 'freellmapi'}))
+        with tempfile.TemporaryDirectory() as tmp:
+            reg = AgentRegistry()
+            acts, choice = ActInferenceService(reg), UnifiedIntelligenceProfile(Path(tmp) / 'intel.db')
+            reg.create_profile(act_spec('act-l', 'L', 'Core', 'ollama-local', 'qwen2.5:3b'))
+            act = acts.resolve('act-l', transport='router', config={'providers': [local, cloud]}, intelligence_profile=choice)
+            self.assertEqual(act['provider_name'], 'nube')
+            self.assertNotIn('ollama-local', [c['provider_name'] for c in act['fallback_candidates']])
+            with self.assertRaises(ActInferenceError) as error:
+                acts.resolve('act-l', transport='router', config={'providers': [local]}, intelligence_profile=choice)
+            self.assertEqual(error.exception.code, 'ACT_CLOUD_MODEL_REQUIRED')
+            choice.close()
+            sent = []
+            router = Router({'allow_paid': False, 'max_attempts': 1, 'providers': [local]}, Path(tmp) / 'router.db',
+                            transport=lambda *a, **k: sent.append(a))
+            for mode in ({'selection_mode': 'automatic_free'}, {'provider_name': 'ollama-local', 'model': 'qwen2.5:3b'}):
+                with self.assertRaises(RouterError):
+                    router.chat({'messages': [{'role': 'user', 'content': 'hola'}], 'axx_cloud_only': True, **mode})
+            self.assertEqual(sent, [])
+            router.close()
+
     def test_resolution_rejects_disabled_stale_unset_and_wrong_transport(self):
         reg = AgentRegistry()
         acts = ActInferenceService(reg)
@@ -167,6 +196,22 @@ class _Server:
             getattr(svc, 'close', lambda: None)()
 
 
+class ActSlotTests(unittest.TestCase):
+    def test_a_new_sentence_takes_the_place_of_the_one_it_cancelled(self):
+        reg = AgentRegistry()
+        reg.create_profile(act_spec('act-one', 'One', 'Core', 'loop-a', 'model-alpha'))
+        acts = ActInferenceService(reg)
+        acts.begin_execution('act-one', 'old')
+        with self.assertRaisesRegex(ActInferenceError, 'simultáneos'):
+            acts.begin_execution('act-one', 'new')
+        with self.assertRaises(ActInferenceError) as stopped:  # He stopped it while it waited: it must not run later.
+            acts.begin_execution('act-one', 'stopped', wait=5, cancelled=lambda: True)
+        self.assertEqual(stopped.exception.code, 'CANCELLED')
+        threading.Timer(.1, acts.end_execution, ['act-one', 'old']).start()
+        acts.begin_execution('act-one', 'new', wait=5)
+        self.assertEqual(acts.active_counts(), {'act-one': 1})
+
+
 class ActChatHttpTests(unittest.TestCase):
     def setUp(self):
         _EchoModel.seen = []
@@ -235,6 +280,35 @@ class ActChatHttpTests(unittest.TestCase):
         code, body = self.chat('act-dev')
         self.assertEqual((code, body['error']['code']), (403, 'ACT_DISABLED'))
         self.assertEqual(len(_EchoModel.seen), 1)  # nothing was sent for the rejected turns
+
+    def test_an_act_answers_after_its_one_round_of_tools_and_pays_for_both_calls(self):
+        from unittest.mock import patch
+        from backend.connect.service import ConnectService
+        rt, chats = self.srv.rt, self.srv.chats
+        rt.flags.set_flag('agent_profiles_v1', True, reason='acts test')
+        self.srv.api.request('POST', '/axx-api/agents/v1/profiles', act_spec('act-dev', 'Dev', 'Helix', 'loop-a', 'model-alpha'))
+        self.srv.api.request('POST', '/axx-api/agents/v1/profiles/permissions/grant', {
+            'agent_id': 'act-dev', 'grant_id': 'g-cmd', 'tool_id': 'axx.commands', 'operation_kinds': ['command'], 'approval_mode': 'ask'})
+        connect = self.srv.server.RequestHandlerClass.connect = ConnectService(self.srv.commands, None)
+        chat = chats.get(chats.mutate('create', {'command_mode': 'auto_safe'})['id'])
+        call = {'type': 'function', 'id': 'call_0', 'function': {'name': 'axx_omnis_status', 'arguments': '{}'}}
+        route = {'provider': 'loop-a', 'configured_model': 'model-alpha', 'responder_model': 'model-alpha'}
+        replies = [{'ok': True, 'request_id': 'r', 'route': route, 'usage': {'input_tokens': 10, 'output_tokens': 2}, 'message': {'content': '', 'tool_calls': [call]}},
+                   {'ok': True, 'request_id': 'r', 'route': route, 'usage': {'input_tokens': 30, 'output_tokens': 5}, 'message': {'content': 'Chrome ya está abierto.'}}]
+        done = {'tool_call_id': 'call_0', 'state': 'succeeded', 'consultative': True, 'output': {}}
+        with patch.object(self.srv.adapter, 'route', side_effect=replies) as asked, \
+                patch.object(rt.acts, 'end_execution', wraps=rt.acts.end_execution) as paid, \
+                patch('backend.connect.chat_tools.dispatch_single', return_value=done):
+            code, said = self.chat('act-dev', axx_tools=True, conversation_id=chat['connect_id'], memory_scope=chat['memory_scope'])
+            for _ in range(100):  # the answer leaves before its cost is written down
+                if paid.called: break
+                time.sleep(.02)
+        connect.close()  # before tearDown deletes its database
+        self.assertEqual(code, 200, said)
+        self.assertEqual(said['choices'][0]['message']['content'], 'Chrome ya está abierto.')
+        self.assertEqual(asked.call_count, 2)
+        self.assertNotIn('tools', asked.call_args.args[0]['generation'])
+        self.assertEqual((paid.call_args.kwargs['input_tokens'], paid.call_args.kwargs['output_tokens']), (40, 7))
 
     def test_team_and_preview_routes(self):  # ACT-11
         api, rt = self.srv.api, self.srv.rt

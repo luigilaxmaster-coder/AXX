@@ -1,0 +1,13 @@
+diff --git a/axx-backend.spec b/axx-backend.spec
+index 3ad1511b..a394a292 100644
+--- a/axx-backend.spec
++++ b/axx-backend.spec
+@@ -77,7 +77,7 @@ a = Analysis(
+     hookspath=[],
+     hooksconfig={},
+     runtime_hooks=[],
+-    excludes=['torch', 'torchaudio', 'transformers', 'tensorflow', 'fairseq', 'pandas', 'matplotlib', 'pytest', 'IPython'],
++    excludes=['torch', 'torchaudio', 'transformers', 'tensorflow', 'fairseq', 'pandas', 'matplotlib', 'pytest', 'IPython', 'jax', 'jaxlib', 'safetensors', 'diffractsim'],
+     noarchive=False,
+     optimize=0,
+ )

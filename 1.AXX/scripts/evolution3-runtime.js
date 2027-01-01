@@ -124,5 +124,59 @@
     },
   };
 
+  // Event-correlated virtual cursor telemetry: poll the authenticated backend with acknowledgement
+  // backpressure (since=next_seq) and apply only real frames to the unified DOM overlay layer.
+  const cursorTelemetry = {
+    timer: null, inFlight: false, since: 0, failures: 0, intervalMs: 1500, running: false, seen: new Map(), staleMs: 12000,
+    pollOnce: function () {
+      const overlay = evolution3.controllers.virtualCursors;
+      if (!overlay || this.inFlight || typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
+      this.inFlight = true;
+      return callBackend('GET', '/axx-api/workspaces/v1/cursors/frames?since=' + encodeURIComponent(this.since) + '&limit=64')
+        .then(function (data) {
+          // Space frames belong to an isolated guest surface and are drawn on that Space's preview, never over the host.
+          const frames = (Array.isArray(data && data.frames) ? data.frames : [])
+            .filter(function (f) { return !(f && typeof f.workspace_id === 'string' && f.workspace_id.indexOf('space:') === 0); });
+          const now = Date.now();
+          frames.forEach(function (f) { if (f && f.cursor_id) cursorTelemetry.seen.set(f.cursor_id, now); });
+          if (frames.length) overlay.applyTelemetryBatch(frames);
+          // A cursor with no new real frame is obsolete: remove it instead of leaving it on screen.
+          cursorTelemetry.seen.forEach(function (at, id) {
+            if (now - at > cursorTelemetry.staleMs) { cursorTelemetry.seen.delete(id); if (overlay.cursors.has(id)) overlay.cancel(id, { count: false }); }
+          });
+          overlay.repositionAll();
+          const next = Number(data && data.next_seq);
+          if (Number.isFinite(next) && next >= cursorTelemetry.since) cursorTelemetry.since = next;
+          cursorTelemetry.failures = 0;
+          return data;
+        })
+        .catch(function () { cursorTelemetry.failures += 1; return null; })
+        .finally(function () { cursorTelemetry.inFlight = false; });
+    },
+    start: function (intervalMs) {
+      if (typeof intervalMs === 'number' && intervalMs >= 250) this.intervalMs = intervalMs;
+      if (this.running) return;
+      this.running = true;
+      const tick = () => {
+        if (!this.running) return;
+        const wait = this.failures ? Math.min(30000, this.intervalMs * Math.min(8, this.failures + 1)) : this.intervalMs;
+        this.timer = setTimeout(() => {
+          if (!this.running) return;
+          Promise.resolve(this.pollOnce()).finally(() => { if (this.running) tick(); });
+        }, wait);
+      };
+      tick();
+    },
+    stop: function () {
+      this.running = false;
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = null;
+    },
+  };
+  evolution3.cursorTelemetry = cursorTelemetry;
+
   Axx.evolution3 = evolution3;
+  if (typeof document !== 'undefined' && typeof Axx.isNative === 'function' && Axx.isNative()) {
+    setTimeout(function () { cursorTelemetry.start(); }, 1800);
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

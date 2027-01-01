@@ -20,6 +20,8 @@ from backend.code_studio.patch_engine import CodePatchEngine
 from backend.code_studio.projects import CodeConflictError, CodeProjectService, resolve_scoped_project_path
 
 SAFE_SLUG_RE = re.compile(r'^[A-Za-z0-9_.-]{1,80}$')
+NOT_A_REPOSITORY = 'Esta carpeta no es un repositorio Git. Abre un proyecto Git o inicialízalo con «git init».'
+NO_COMMITS = 'Este proyecto Git todavía no tiene commits. Haz el primer commit y vuelve a intentarlo.'
 PROHIBITED_GIT_ARGS = frozenset({'--hard', '-fd', '-fx', '-fxd'})
 
 
@@ -70,7 +72,8 @@ class GitWorkspaceService:
             cwd=str(cwd),
             # Preserve explicit empty Git config values on Windows, including
             # hosts whose CRT environment has lost them after an environment edit.
-            env=os.environ.copy(),
+            # The messages are read below, so they must not follow the language of Windows.
+            env={**os.environ, 'LC_ALL': 'C.UTF-8', 'LANGUAGE': 'en'},
             capture_output=True,
             text=True,
             encoding='utf-8',
@@ -84,8 +87,14 @@ class GitWorkspaceService:
         return proc
 
     def get_head_commit(self, repo_root: Path) -> str:
-        proc = self._run_git(repo_root, ['rev-parse', 'HEAD'])
-        return proc.stdout.strip()
+        proc = self._run_git(repo_root, ['rev-parse', '--verify', 'HEAD'], check=False)
+        if proc.returncode == 0:
+            return proc.stdout.strip()
+        if 'not a git repository' in proc.stderr:
+            raise ValueError(NOT_A_REPOSITORY)
+        if 'Needed a single revision' in proc.stderr:
+            raise ValueError(NO_COMMITS)
+        raise RuntimeError(f'git rev-parse HEAD failed (code {proc.returncode}): {proc.stderr.strip()}')
 
     def detect_dirty_files(self, repo_root: Path) -> list[str]:
         """Return relative paths of all modified, staged, or untracked files in repo_root."""

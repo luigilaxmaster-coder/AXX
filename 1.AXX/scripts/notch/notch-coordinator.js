@@ -34,7 +34,7 @@
     let portalItems = [];
     let offlineQueue = [];
     let recentIntents = [];
-    let intentQuery = '';
+    let intentQuery = '', intentAnswer = '';  // what AXX answered by itself to the last thing sent from the Notch, until he types or leaves the panel
     let telemetryCache = null;
     let telemetryPending = false, telemetryError = '', portalReceipt = '';
     let approachPull = 0;
@@ -55,7 +55,7 @@
     let idleFaded = false;
     let idleTimer = null;
     let pointerInsideNotch = false;
-    let pendingMusicOpen = false;
+    let pendingContentOpen = null;
     let transitionTimer = null;
     let identityFlight = null;
 
@@ -455,8 +455,13 @@
       const work = targetMonitor ? {width:targetMonitor.workWidth,height:targetMonitor.workHeight} : getWorkArea();
       const winW = Math.min(Math.max(work.width, 320), 4096);
       const winH = Math.min(Math.max(work.height, 240), 4096);
-      const anchorX = Math.round(winW / 2);
-      const anchorY = eff.mode === 'free' ? Math.round(winH / 2) : 0;
+      // Leaving the edge returns the body to where it was, always whole inside the work area.
+      const leaving = eff.mode === 'free' || eff.mode === 'undocking';
+      const saved = leaving ? state.snapshot?.freePosition : null;
+      const inset = Math.round((saved?.size || 280) / 2) + 88; // room for the radial buttons around it
+      const place = (value, extent) => Math.round(Number.isFinite(value) ? Math.max(inset, Math.min(extent - inset, value)) : extent / 2);
+      const anchorX = place(saved?.anchorX, winW);
+      const anchorY = leaving ? place(saved?.anchorY, winH) : 0;
       const sig = `${eff.mode}|${eff.epoch}|${eff.revision}|${winW}|${winH}|${state.size}|${state.stageOpen}|${targetDisplay}`;
       if (sig === lastNativeSig) {
         // A duplicate request is not a native acknowledgement.
@@ -608,6 +613,7 @@
 
     function dispatch(event) {
       if (!NS) return state;
+      if (event.type === 'UNDOCK_REQUEST' || event.type === 'TRANSITION_CANCEL') pendingContentOpen = null;
       if (state.stageOpen && state.content === 'media' && (event.type === 'SET_CONTENT_MODE' || (event.type === 'SET_SURFACE_SIZE' && event.size !== 'stage'))) {
         dispatch({type:'CLOSE_STAGE',nextSize:'compact'});
       }
@@ -631,9 +637,10 @@
         if (state.physical === 'free' || state.physical === 'docked') resetIdentityMotion();
         if (previousPhysical === 'retracting' && state.physical === 'docking') motion?.snap({width:112,height:20,radius:14});
       }
-      if (pendingMusicOpen && state.physical === 'docked') {
-        pendingMusicOpen = false;
-        queueMicrotask(() => dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true}));
+      if (pendingContentOpen && state.physical === 'docked') {
+        const content = pendingContentOpen;
+        pendingContentOpen = null;
+        queueMicrotask(() => dispatch({type:'SET_CONTENT_MODE',content,size:'expanded',activate:true}));
       }
       const ctx = collectContext();
       const layout = computeTargets(state, ctx);
@@ -691,6 +698,8 @@
         { id: 'local:focus-25m', title: 'Sesión Concentración 25m', badge: 'Focus', category: 'system', cmd: 'concentracion 25 min', available: true },
         { id: 'local:media-toggle', title: 'Pausar / Reanudar reproducción', badge: 'Media', category: 'media', cmd: 'media toggle', available: true },
         { id: 'local:magic-pen', title: 'Abrir Magic Pen (Anotar / Captura)', badge: 'Magic Lens', category: 'system', cmd: 'magic pen', available: true },
+        { id: 'local:spaces', title: 'Abrir Spaces · Galería y misiones', badge: 'Spaces', category: 'system', cmd: 'spaces', available: true },
+        { id: 'local:console', title: 'Abrir Consola · CMD y PowerShell', badge: 'Consola', category: 'system', cmd: 'consola', available: true },
         { id: 'local:voice', title: 'Activar Voz / Dictado editable', badge: 'Voice Studio', category: 'voice', cmd: 'voice', available: true },
         { id: 'local:code-studio', title: 'Abrir Axx Code Studio (Agentes)', badge: 'Agentes', category: 'agents', cmd: 'code studio', available: true },
         { id: 'local:telemetry', title: 'Medir recursos de este PC (CPU / RAM / Disco)', badge: 'Sistema', category: 'system', commandId: 'axx.system.telemetry', available: Boolean(root.Axx?.desktop?.ready) },
@@ -735,6 +744,7 @@
         portalItems,
         offlineQueue,
         intentQuery,
+        intentAnswer: state.content === 'intent' && state.size === 'expanded' ? intentAnswer : (intentAnswer = ''),
         intentCategory,
         intentResults: buildIntentCandidates(intentQuery, intentCategory),
         pinnedActivityId: state.pinnedActivityId || prefs.pinnedActivityId || null,
@@ -817,6 +827,12 @@
       } else if (act.capabilityId === 'media.previous') {
         if (Axx.media16?.source === 'system') Axx.nativeMusic?.command?.('previous');
         else Axx.actions?.music?.previous?.();
+      } else if (act.capabilityId === 'computer.stop') {
+        Axx.acts?.stopComputer?.();
+      } else if (act.capabilityId === 'live.task_stop') {
+        Axx.freefallLive?.sendControl?.('task.stop');
+      } else if (act.capabilityId === 'live.show') {
+        Axx.freefallLive?.show?.();
       } else if (act.capabilityId === 'voice.stop') {
         Axx.nativeVoice?.stop?.();
         Axx.symbiosis?.reader?.stop?.();
@@ -842,6 +858,7 @@
       const Axx = root.Axx;
       const raw = String(text || '').trim();
       if (!raw || !Axx) return;
+      intentAnswer = '';
       recentIntents = [raw, ...recentIntents.filter(r => r !== raw)].slice(0, 8);
       const lower = raw.toLowerCase();
       if (lower === 'media toggle' || lower.startsWith('pausa m') || lower.startsWith('reproduc')) {
@@ -853,6 +870,14 @@
       if (lower === 'magic pen') {
         dispatch({ type: 'OPEN_STAGE', content: 'magicPen' });
         Axx.magicPen?.open?.();
+        return;
+      }
+      if (lower === 'spaces' || lower === 'abrir spaces') {
+        dispatch({ type: 'SET_CONTENT_MODE', content: 'spaces', size: 'expanded' });
+        return;
+      }
+      if (/^(abre |abrir )?(la )?(consola|terminal|cmd|powershell)$/.test(lower)) {
+        dispatch({ type: 'SET_CONTENT_MODE', content: 'console', size: 'expanded' });
         return;
       }
       if (lower === 'voice' || lower === 'voz') {
@@ -872,11 +897,13 @@
         dispatch({ type: 'SET_CONTENT_MODE', content: 'home', size: 'compact' });
         return;
       }
-      const parsed = typeof Axx.parseIntent === 'function' ? Axx.parseIntent(raw) : null;
-      if (parsed && typeof Axx.companion?.runLocal === 'function' && parsed.type && parsed.type !== 'chat') {
-        Axx.companion.runLocal(parsed);
+      const c = Axx.companion, parsed = Axx.clockIntent?.(raw) || (typeof Axx.parseIntent === 'function' ? Axx.parseIntent(raw) : null);
+      if (parsed && typeof c?.runLocal === 'function') {
+        // Answered here and not through c.send(): that one waits for the chat history, and this works without the backend.
+        intentQuery = '';
+        try { intentAnswer = c.runLocal(parsed); } catch (e) { intentAnswer = c.error(e); }
         stepProjections();
-        return;
+        return intentAnswer;
       }
       // Safe Offline Queue: preserve intent/chat draft when backend is disconnected without auto-replay
       if (Axx.isNative?.() && Axx.desktop && !Axx.desktop.ready && !Axx.companion?.brain?.connected) {
@@ -1060,7 +1087,7 @@
         stepProjections();
       },
       onIntentQueryChange(q, rebuildCb, cat) {
-        intentQuery = q;
+        intentQuery = q; intentAnswer = '';
         if (typeof cat === 'string') intentCategory = cat;
         rebuildCb?.(buildIntentCandidates(q, intentCategory));
       },
@@ -1285,9 +1312,15 @@
       if (!['system','local'].includes(root.Axx?.media16?.source)) root.Axx?.media16?.choose?.('system');
       const panel = document.getElementById('panel');
       if (panel && !panel.hidden && panel.dataset.notchMedia !== 'true') root.Axx?.app?.closePanel?.();
-      if (state.physical !== 'docked') { pendingMusicOpen = true; dockNow(); }
+      if (state.physical !== 'docked') { pendingContentOpen = 'media'; dockNow(); }
       else dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true});
       void root.Axx?.nativeMusic?.refresh?.();
+    }
+
+    function openSpaces() {
+      if (state.physical !== 'docked') { pendingContentOpen = 'spaces'; dockNow(); }
+      else dispatch({type:'SET_CONTENT_MODE',content:'spaces',size:'expanded',activate:true});
+      return state;
     }
 
     function undockNow() {
@@ -1484,7 +1517,7 @@
       if (typeof tauriListen === 'function') {
         const overNotch = position => {
           const rect = document.getElementById('axx-notch-shell')?.getBoundingClientRect();
-          if (!rect || !position) return false;
+          if (!rect || !position || root.Axx?.spacesStudio?.state?.open) return false;  // Spaces covers the Notch and takes its own files
           const scale = window.devicePixelRatio || 1;
           const x = position.x / scale, y = position.y / scale;
           return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
@@ -1538,6 +1571,7 @@
     const api = {
       init,
       openMusic,
+      openSpaces,
       listMonitors,
       moveToMonitor,
       cycleMonitor,

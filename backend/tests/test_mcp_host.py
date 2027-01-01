@@ -71,6 +71,24 @@ class McpHostTests(unittest.TestCase):
             with self.assertRaises(ValueError): host._discover(key, transport)
 
     @unittest.skipUnless(os.name == 'nt', 'DPAPI persistence requires Windows')
+    def test_a_server_with_only_tools_stays_connected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            executor = ActionExecutor(root/'state.db', root)
+            commands = CommandService(executor)
+            host = McpHost(root, commands)
+            try:
+                key = host.add({'name':'Tools', 'context':'test', 'transport':'stdio', 'command':sys.executable,
+                    'args':['-m','backend.tests.mcp_tools_only_server'], 'cwd':str(Path(__file__).resolve().parents[2])})['id']
+                self.assertEqual(host.probe(key)['tools'], 1)
+                tool = host.list()['connections'][0]['tools'][0]
+                self.assertFalse(tool['enabled'])
+                host.activate(tool['id'], True, True)
+                request = commands.prepare(tool['id'], {}, operation_id='tools-only')
+                self.assertEqual(commands.execute(request['operation_id'], approved=True)['state'], 'succeeded')
+            finally:
+                host.close(); commands.close(); executor.close()
+
     def test_real_stdio_dynamic_catalog_execution_and_duplicate(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

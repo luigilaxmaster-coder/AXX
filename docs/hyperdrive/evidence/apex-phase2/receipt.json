@@ -1,0 +1,87 @@
+{
+  "kind": "APEX_PHASE_2_SOURCE_EVIDENCE",
+  "recorded_at_utc": "2026-12-19T20:57:46.549269+00:00",
+  "base_commit": "2864c0ac",
+  "scope": "cierre de cat?logo, disponibilidad y navegaci?n; LIVE texto/captura/mute/takeover/reconexi?n; anotaci?n Magic Pen desde pointing LIVE",
+  "source_sha256": {
+    "1.AXX/Axx.html": "3fb0f78415cca1e41e93d62b1b62b96e101cc7c3f62871b246ef1376fc5e0a0c",
+    "1.AXX/scripts/feature-catalog.css": "ac2789d7b9bbac774ea68b9652365d4e8400d63d80ad6c74aae2735eea5491c5",
+    "1.AXX/scripts/live/freefall-live.js": "000b9f9fbd6c8191948c27d2be80237ab2bb51b2db1878b517624298f5afcb28",
+    "1.AXX/scripts/live/one-touch-live.js": "5cbcd9b769ff496eadef42ec23dbf90558558f4485db820c23ace0c55cbf63de",
+    "1.AXX/scripts/live/freefall-live.css": "01abb78b24858a6867ba0f2b49478c9b50be02cb87d02b81c23a1b495083e854",
+    "1.AXX/scripts/magic-pen.js": "54d6662f695aad659298fdc9e2176107529cf1e4e9f657c8a6f563afe47a999d",
+    "backend/live/service.py": "3c4db3679c8463cb631af280fc74991ee22891bc899a4bd7084287b05c163b21",
+    "backend/live/http_api.py": "e28526833803226fc42566a45409392ad507e317ddabb86cd54251f4ffe31903",
+    "scripts/test-apex-catalog.py": "ffefde59b6b0fbae6898ce259849fa5597feabe7886263bcdf68166d35686b24",
+    "scripts/test-one-touch-live-ui.py": "2287cc5d3cb63c2ad6e77a5eca3be83f1341b6a015a0f1f7a0da523f2974e01d",
+    "scripts/test-freefall-live-ui.py": "98b2b6d6a165cc38a79bbb32488a8008c533fc0e09aaae78febcbca4b0ee22dd"
+  },
+  "checks": [
+    {
+      "command": "python scripts/test-apex-catalog.py --stage after",
+      "result": "PASS",
+      "detail": "18 combinaciones, 0 errores de p?gina; 320/360/390/412 y escritorio; disponibilidad, alias, categor?as, cobertura de 47 destinos, contraste de texto/iconos, 44px y preservaci?n de avatar/favoritos"
+    },
+    {
+      "command": "python scripts/test-one-touch-live-ui.py",
+      "result": "PASS",
+      "detail": "64 requests; composer de texto, takeover, share on/off, mute, reconexi?n con resume_session_id y sin errores"
+    },
+    {
+      "command": "python scripts/test-freefall-live-ui.py",
+      "result": "PASS",
+      "detail": "20 requests principales, 2 frames reales de worklet, 0 errores"
+    },
+    {
+      "command": "python -m unittest backend.tests.test_freefall_live backend.tests.test_native_live_integration backend.tests.test_one_touch_live -q",
+      "result": "PASS",
+      "detail": "71 pruebas OK; incluye consentimiento server-side de perceive(capture), screen_share on/off, mute Hybrid/Native y recuperaci?n"
+    },
+    {
+      "command": "python 1.AXX/scripts/test-transfer-ui.py",
+      "result": "PASS",
+      "detail": "8 pruebas OK"
+    },
+    {
+      "command": "python -m unittest scripts.test_python_build_lock -q",
+      "result": "PASS",
+      "detail": "12 pruebas OK"
+    },
+    {
+      "command": "python -m unittest test_release -q (PYTHONPATH=scripts)",
+      "result": "PASS",
+      "detail": "33 pruebas OK"
+    },
+    {
+      "command": "python scripts/release.py check",
+      "result": "PASS",
+      "detail": "v0.37.1; manifests y README coherentes"
+    },
+    {
+      "command": "python scripts/test_companion_contract.py -q",
+      "result": "PASS",
+      "detail": "contrato Companion sin cambios"
+    },
+    {
+      "command": "node scripts/validate_js.js",
+      "result": "PASS",
+      "detail": "97 scripts v?lidos; node --check en freefall-live/one-touch-live/magic-pen OK"
+    },
+    {
+      "command": "python -m unittest scripts.test_sentinel_dependencies -q",
+      "result": "PARTIAL",
+      "detail": "3 pruebas funcionales PDF/Vault/X509 OK; test de versi?n falla en este entorno porque Pillow instalado es 12.1.1 y el lock fija 13.0.0; no se instal? nada"
+    },
+    {
+      "command": "node 1.AXX/scripts/test-tools-interaction.cjs",
+      "result": "NOT_RUN",
+      "detail": "Chromium de Playwright Node no instalado en el entorno; no se descarg? software"
+    }
+  ],
+  "limitations": [
+    "Evidencia browser con frontera Tauri simulada; no es aceptaci?n WebView2, DPI f?sico ni instalaci?n.",
+    "Defender Bearfoos/Microsoft sigue pendiente; no se reinstal?, restaur? cuarentena, desactiv? protecci?n ni public?.",
+    "CSP restrictiva/withGlobalTauri y aceptaci?n f?sica/8h/Android siguen pendientes y no se declaran aprobados.",
+    "La reconexi?n LIVE se valid? con transporte simulado; la carrera real de red/efectos requiere instalaci?n cuando Defender lo permita."
+  ]
+}

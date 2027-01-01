@@ -47,12 +47,14 @@ CREATIVE_MODALITIES = frozenset({
     'texture_map',
     'storyboard_render',
     'video_generate',
+    'video_edit',
 })
 
 LOCAL_ZERO_COST_MODALITIES = frozenset({
     'image_edit',
     'texture_map',
     'storyboard_render',
+    'video_edit',
 })
 
 CLOUD_PROVIDERS_CATALOG: dict[str, dict[str, Any]] = {
@@ -116,7 +118,7 @@ DEFAULT_LOCAL_PROVIDERS: list[dict[str, Any]] = [
     {
         'name': 'local_video_encoder',
         'kind': 'local_video_encoder',
-        'modalities': ['video_generate'],
+        'modalities': ['video_generate', 'video_edit'],
         'paid': False,
         'estimated_cost_usd': 0.0,
         'backend': 'local_video_encoder',
@@ -426,7 +428,7 @@ class ArtifactStore:
         self.db_path = str(db_path) if db_path is not None else str(self.root_dir / 'creative_artifacts.sqlite3')
         self.registry = registry
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         with self._db:
             self._db.execute('''
@@ -1117,6 +1119,11 @@ class CreativeStudioService:
             act_id=act_id,
         )
         return {'status': 'completed', 'modality': 'image_generate', 'route': route, 'artifact': artifact}
+
+    def video_edit(self, **parameters) -> dict[str, Any]:
+        """Edit approved existing footage locally and register verified output."""
+        from .video_editing import edit_video
+        return edit_video(self, **parameters)
 
     def video_generate(
         self,

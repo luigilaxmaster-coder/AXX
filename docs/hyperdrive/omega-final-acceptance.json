@@ -1,0 +1,1192 @@
+{
+  "version": "0.40.0",
+  "harness": "scripts/omega_gap_closure_verify.py",
+  "commit": "bbc182fff833a86ef641a59a8d1cff998b818113",
+  "build_id": "2026-12-31T15:25:57.1134158-04:00",
+  "installer_sha256": "E6D1D229C3EC28DE0F8A15F2A215022FF1C053120552A4D648F20D70E24D570F",
+  "installed_executable_sha256": "2CFBD54D8F207AAFE2B92D195CEBBD94C945DD519AEAAA72841AD01A36017F80",
+  "backend_sha256": "8FE01ECDAC3D5D0920D57E4A2ACDDFB7A3D68B9754B229035C6E456686F04D3C",
+  "configuration_verified": true,
+  "tests": [
+    {
+      "id": "P0-EARLY-PIPER-PREWARM",
+      "name": "Early boot Piper prewarm for selected voice, worker reuse, idle auto-reap & <1.2s warm uncached synth",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "boot_to_piper_warm_ms": 22457.0,
+        "selected_voice": "piper:axx-morcito-es",
+        "prepared_voices": [
+          "piper:axx-morcito-es"
+        ],
+        "idle_timeout_seconds": 1200.0,
+        "piper_warm_uncached_ms": 955.55,
+        "piper_cached_ms": 30.36,
+        "piper_audio_bytes": 223398,
+        "piper_worker_count": 1
+      }
+    },
+    {
+      "id": "P0-READINESS-WS-MIC",
+      "name": "Dynamic WS readiness.updated events & capture-verified MIC_READY (real PCM frame required)",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "session_activation_ms": 265.59,
+        "on_start_with_label_only": {
+          "SESSION_READY": true,
+          "ASR_READY": true,
+          "TTS_READY": true,
+          "TRANSPORT_READY": false,
+          "MIC_READY": false,
+          "LIVE_READY": false
+        },
+        "after_ws_connect_event": {
+          "SESSION_READY": true,
+          "ASR_READY": true,
+          "TTS_READY": true,
+          "TRANSPORT_READY": true,
+          "MIC_READY": false,
+          "LIVE_READY": false
+        },
+        "after_audio_start_before_pcm": {
+          "SESSION_READY": true,
+          "ASR_READY": true,
+          "TTS_READY": true,
+          "TRANSPORT_READY": true,
+          "MIC_READY": false,
+          "LIVE_READY": false
+        },
+        "after_first_pcm_frame_event": {
+          "SESSION_READY": true,
+          "ASR_READY": true,
+          "TTS_READY": true,
+          "TRANSPORT_READY": true,
+          "MIC_READY": true,
+          "LIVE_READY": true
+        },
+        "after_audio_stop_event": {
+          "SESSION_READY": true,
+          "ASR_READY": true,
+          "TTS_READY": true,
+          "TRANSPORT_READY": true,
+          "MIC_READY": false,
+          "LIVE_READY": false
+        }
+      }
+    },
+    {
+      "id": "P0-STREAMING-OVERLAP",
+      "name": "True LLM streaming + warm Piper first-segment audio READY BEFORE extensive reply completes",
+      "status": "REAL_PROVIDER",
+      "evidence": {
+        "first_partial_ms": 1495.9,
+        "first_segment_started_at_ms": 1579.72,
+        "first_segment_audio_ready_ms": 2733.78,
+        "first_segment_synth_ms": 1153.92,
+        "started_before_full_reply": true,
+        "audio_ready_before_full_reply": true,
+        "overlap_margin_ms": 975.18,
+        "first_segment_text": "La arquitectura comienza capturando audio digital mediante flujos PCM16 constantes.",
+        "bridge_phrase_counted": false,
+        "first_segment_bytes": 296114,
+        "full_reply_ms": 3708.96,
+        "full_reply_chars": 2351
+      }
+    },
+    {
+      "id": "P0-ACTS-TASKGRAPH-TAKEOVER",
+      "name": "Authentic FORGE + SCOUT TaskGraph missions (high-level objectives, autonomous tools), mid-mission takeover/reconciliation & SHA-256 handoff",
+      "status": "REAL_PROVIDER",
+      "evidence": {
+        "takeover_http": 200,
+        "give_http": 200,
+        "takeover_doc": {
+          "mission_id": "mission-o2-80044222f775",
+          "act_id": "FORGE",
+          "held": true,
+          "taking": false,
+          "resuming": false,
+          "control_state": "HUMAN_CONTROL"
+        },
+        "missions": {
+          "FORGE": {
+            "space_id": "d15b9c18ef694c0aafa49b620edb4725",
+            "mission_id": "mission-o2-80044222f775",
+            "status": "COMPLETED",
+            "tools_selected_autonomously": [
+              "list_files",
+              "list_files",
+              "read_file",
+              "write_file",
+              "read_file"
+            ],
+            "deliverable": "forge_audit.md",
+            "deliverable_sha256": "799E48A08E66B3C9EC07FC3D5D858EF39AF73016E44F8203E29E90A180C6FFF4",
+            "deliverable_chars": 1988,
+            "contains_owner_patch_code": true,
+            "isolated_from_other_space": true
+          },
+          "SCOUT": {
+            "space_id": "e4d819868dd84126a37b74c21c11dd9d",
+            "mission_id": "mission-o2-fc19d4ae235d",
+            "status": "COMPLETED",
+            "tools_selected_autonomously": [
+              "list_files",
+              "read_file",
+              "write_file",
+              "read_file"
+            ],
+            "deliverable": "scout_brief.md",
+            "deliverable_sha256": "316203FA11C49BAE8A970FBE98607A53F33B6930ABE09DBCB91ECF35793C3A38",
+            "deliverable_chars": 1247,
+            "contains_owner_patch_code": null,
+            "isolated_from_other_space": true
+          }
+        },
+        "handoff_verified": true,
+        "handoff_sha256": "799e48a08e66b3c9ec07fc3d5d858ef39af73016e44f8203e29e90a180c6fff4"
+      }
+    },
+    {
+      "id": "P0-MCP-REAL-TOOL",
+      "name": "Real MCP initialize, tool discovery, schema validation, activation & canonical execution",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "add_http": 200,
+        "probe_http": 200,
+        "activate_http": 200,
+        "prepare_http": 200,
+        "execute_http": 200,
+        "probe": {
+          "id": "7a899f543578417b",
+          "status": "connected",
+          "tools": 1,
+          "resources": 0,
+          "prompts": 0,
+          "protocol": "2025-03-26"
+        },
+        "tool_discovered": "axx.mcp.7a899f543578417b.3f42f8b06e890966f89c",
+        "execution_sha256_verified": true
+      }
+    },
+    {
+      "id": "P1-MAGIC-PEN-GEOMETRY",
+      "name": "Magic Pen executable geometric skill build & dimensional modification preserving sibling components",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "skills_count": 25,
+        "objects_built": 2,
+        "drive_gear_size_before": [
+          1.2,
+          1.2,
+          0.16
+        ],
+        "drive_gear_size_after": [
+          1.8,
+          1.8,
+          0.16
+        ],
+        "sibling_secondary_preserved": true,
+        "provenance_skills": [
+          "spur_gear",
+          "spur_gear"
+        ]
+      }
+    },
+    {
+      "id": "P0-OPENCODE-REAL",
+      "name": "Real OpenCode v2.5.1 delegation via act_opencode.run, artifact execution & cancellation",
+      "status": "REAL_PROVIDER",
+      "evidence": {
+        "model": "ollama-cloud/gemma4:31b",
+        "ended": "exit",
+        "files": [
+          "calc_omega.py"
+        ],
+        "steps": [
+          {
+            "tool": "write",
+            "ok": true
+          }
+        ],
+        "usd": 0.000358,
+        "latency_ms": 17325.58,
+        "artifact_executed_17_plus_25_eq_42": true,
+        "cancellation_verified": true
+      }
+    },
+    {
+      "id": "P1-NEXUS-MEMORY-ISOLATION",
+      "name": "Nexus Knowledge Fabric project isolation, fact correction & restart recall",
+      "status": "NATIVE_REAL_EFFECT",
+      "evidence": {
+        "before_restart_ok": true,
+        "after_restart_recall_ok": true,
+        "zero_cross_project_leak": true,
+        "index_http_codes": [
+          200,
+          200,
+          200
+        ]
+      }
+    },
+    {
+      "id": "L14/P15-PERSISTENCE",
+      "name": "Installed backend restart preserves PERSONAL owner config",
+      "status": "NATIVE_REAL_EFFECT"
+    },
+    {
+      "id": "L09/L10/SD-05",
+      "name": "Real random-content visual comprehension + verified click",
+      "status": "REAL_PROVIDER",
+      "evidence": {
+        "status": "REAL_PROVIDER",
+        "random_code": "OM-MV7E",
+        "random_colors": [
+          "AMARILLO",
+          "VERDE",
+          "MORADO",
+          "AZUL"
+        ],
+        "capture_method": "print_window",
+        "capture_size": [
+          870,
+          599
+        ],
+        "model_http_status": 200,
+        "model_latency_ms": 1158.0,
+        "model_reply": "El código exacto es **OM-MV7E**. Las cuatro figuras son: un círculo amarillo, un cuadrado verde, un triángulo púrpura y un rectángulo azul.",
+        "code_accurately_read_from_pixels": true,
+        "button_click_verified": true
+      },
+      "note": "Verified on installed 0.40.0 multimodal path (OM-MV7E + 4 random colored shapes + verified click)."
+    },
+    {
+      "id": "L04/SD-03",
+      "name": "Acoustic microphone/speaker barge-in & AEC",
+      "status": "PHYSICAL_HUMAN"
+    },
+    {
+      "id": "L07/SD-17",
+      "name": "Live spoken Dominican Spanish recognition",
+      "status": "PHYSICAL_HUMAN"
+    },
+    {
+      "id": "SD-14",
+      "name": "Interactive multi-app switching during live voice/screen session",
+      "status": "PHYSICAL_HUMAN"
+    },
+    {
+      "id": "P12",
+      "name": "Physical Android Companion device validation on LAN",
+      "status": "PHYSICAL_HUMAN"
+    }
+  ],
+  "performance": {
+    "process_tree": {
+      "idle_boot": {
+        "process_count": 13,
+        "total_working_set_mb": 775.7,
+        "total_private_mb": 1319.6,
+        "total_threads": 180,
+        "total_handles": 2733,
+        "processes": [
+          {
+            "pid": 384,
+            "name": "axx-backend.exe",
+            "working_set_mb": 156.5,
+            "private_mb": 133.2,
+            "cpu_pct": 0.0,
+            "threads": 44,
+            "handles": 752
+          },
+          {
+            "pid": 13680,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 19292,
+            "name": "ai-memory.exe",
+            "working_set_mb": 31.3,
+            "private_mb": 12.7,
+            "cpu_pct": 0.0,
+            "threads": 22,
+            "handles": 211
+          },
+          {
+            "pid": 23328,
+            "name": "axx-backend.exe",
+            "working_set_mb": 57.3,
+            "private_mb": 398.6,
+            "cpu_pct": 0.0,
+            "threads": 19,
+            "handles": 265
+          },
+          {
+            "pid": 20872,
+            "name": "python.exe",
+            "working_set_mb": 9.5,
+            "private_mb": 1.7,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 144
+          },
+          {
+            "pid": 28472,
+            "name": "codex.exe",
+            "working_set_mb": 60.8,
+            "private_mb": 28.2,
+            "cpu_pct": 0.0,
+            "threads": 39,
+            "handles": 362
+          },
+          {
+            "pid": 15200,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 26056,
+            "name": "conhost.exe",
+            "working_set_mb": 10.5,
+            "private_mb": 1.8,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 144
+          },
+          {
+            "pid": 23264,
+            "name": "python.exe",
+            "working_set_mb": 141.8,
+            "private_mb": 473.2,
+            "cpu_pct": 0.0,
+            "threads": 22,
+            "handles": 271
+          },
+          {
+            "pid": 22780,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 26512,
+            "name": "axx-dictation-asr.exe",
+            "working_set_mb": 267.1,
+            "private_mb": 262.7,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 60
+          },
+          {
+            "pid": 16040,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 26628,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          }
+        ]
+      },
+      "live_warm": {
+        "process_count": 13,
+        "total_working_set_mb": 891.9,
+        "total_private_mb": 1812.4,
+        "total_threads": 189,
+        "total_handles": 2773,
+        "processes": [
+          {
+            "pid": 384,
+            "name": "axx-backend.exe",
+            "working_set_mb": 167.9,
+            "private_mb": 495.1,
+            "cpu_pct": 18.9,
+            "threads": 55,
+            "handles": 793
+          },
+          {
+            "pid": 13680,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 19292,
+            "name": "ai-memory.exe",
+            "working_set_mb": 31.3,
+            "private_mb": 12.6,
+            "cpu_pct": 0.0,
+            "threads": 20,
+            "handles": 210
+          },
+          {
+            "pid": 23328,
+            "name": "axx-backend.exe",
+            "working_set_mb": 57.3,
+            "private_mb": 398.6,
+            "cpu_pct": 0.0,
+            "threads": 19,
+            "handles": 265
+          },
+          {
+            "pid": 20872,
+            "name": "python.exe",
+            "working_set_mb": 9.5,
+            "private_mb": 1.7,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 144
+          },
+          {
+            "pid": 28472,
+            "name": "codex.exe",
+            "working_set_mb": 60.8,
+            "private_mb": 28.2,
+            "cpu_pct": 0.0,
+            "threads": 39,
+            "handles": 362
+          },
+          {
+            "pid": 15200,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 26056,
+            "name": "conhost.exe",
+            "working_set_mb": 10.5,
+            "private_mb": 1.8,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 144
+          },
+          {
+            "pid": 23264,
+            "name": "python.exe",
+            "working_set_mb": 246.6,
+            "private_mb": 604.2,
+            "cpu_pct": 0.0,
+            "threads": 22,
+            "handles": 271
+          },
+          {
+            "pid": 22780,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 26512,
+            "name": "axx-dictation-asr.exe",
+            "working_set_mb": 267.1,
+            "private_mb": 262.7,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 60
+          },
+          {
+            "pid": 16040,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 26628,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          }
+        ]
+      },
+      "multi_act_running": {
+        "process_count": 15,
+        "total_working_set_mb": 985.7,
+        "total_private_mb": 1967.5,
+        "total_threads": 200,
+        "total_handles": 3080,
+        "processes": [
+          {
+            "pid": 384,
+            "name": "axx-backend.exe",
+            "working_set_mb": 175.2,
+            "private_mb": 502.1,
+            "cpu_pct": 52.2,
+            "threads": 65,
+            "handles": 871
+          },
+          {
+            "pid": 13680,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 19292,
+            "name": "ai-memory.exe",
+            "working_set_mb": 31.3,
+            "private_mb": 12.6,
+            "cpu_pct": 0.0,
+            "threads": 20,
+            "handles": 210
+          },
+          {
+            "pid": 23328,
+            "name": "axx-backend.exe",
+            "working_set_mb": 57.3,
+            "private_mb": 398.6,
+            "cpu_pct": 0.0,
+            "threads": 19,
+            "handles": 265
+          },
+          {
+            "pid": 20872,
+            "name": "python.exe",
+            "working_set_mb": 9.5,
+            "private_mb": 1.7,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 144
+          },
+          {
+            "pid": 28472,
+            "name": "codex.exe",
+            "working_set_mb": 60.9,
+            "private_mb": 28.3,
+            "cpu_pct": 0.0,
+            "threads": 32,
+            "handles": 348
+          },
+          {
+            "pid": 24740,
+            "name": "axx-backend.exe",
+            "working_set_mb": 21.0,
+            "private_mb": 13.3,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 146
+          },
+          {
+            "pid": 14408,
+            "name": "conhost.exe",
+            "working_set_mb": 7.7,
+            "private_mb": 1.2,
+            "cpu_pct": 0.0,
+            "threads": 3,
+            "handles": 97
+          },
+          {
+            "pid": 15200,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 26056,
+            "name": "conhost.exe",
+            "working_set_mb": 10.5,
+            "private_mb": 1.8,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 144
+          },
+          {
+            "pid": 23264,
+            "name": "python.exe",
+            "working_set_mb": 304.3,
+            "private_mb": 737.7,
+            "cpu_pct": 0.0,
+            "threads": 22,
+            "handles": 271
+          },
+          {
+            "pid": 22780,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 26512,
+            "name": "axx-dictation-asr.exe",
+            "working_set_mb": 267.1,
+            "private_mb": 262.7,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 60
+          },
+          {
+            "pid": 16040,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 26628,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          }
+        ]
+      },
+      "installed_axx_host": {
+        "process_count": 40,
+        "total_working_set_mb": 3024.8,
+        "total_private_mb": 4054.5,
+        "total_threads": 613,
+        "total_handles": 11078,
+        "processes": [
+          {
+            "pid": 416,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 227.0,
+            "private_mb": 162.5,
+            "cpu_pct": 0.0,
+            "threads": 26,
+            "handles": 363
+          },
+          {
+            "pid": 940,
+            "name": "axx-backend.exe",
+            "working_set_mb": 195.0,
+            "private_mb": 521.4,
+            "cpu_pct": 0.0,
+            "threads": 63,
+            "handles": 953
+          },
+          {
+            "pid": 1832,
+            "name": "axx-backend.exe",
+            "working_set_mb": 56.9,
+            "private_mb": 397.8,
+            "cpu_pct": 0.0,
+            "threads": 19,
+            "handles": 265
+          },
+          {
+            "pid": 10136,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 39.9,
+            "private_mb": 13.2,
+            "cpu_pct": 0.0,
+            "threads": 25,
+            "handles": 347
+          },
+          {
+            "pid": 11924,
+            "name": "axx-backend.exe",
+            "working_set_mb": 69.0,
+            "private_mb": 51.1,
+            "cpu_pct": 0.0,
+            "threads": 10,
+            "handles": 224
+          },
+          {
+            "pid": 12012,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 18.9,
+            "private_mb": 3.5,
+            "cpu_pct": 0.0,
+            "threads": 12,
+            "handles": 222
+          },
+          {
+            "pid": 12524,
+            "name": "axx-backend.exe",
+            "working_set_mb": 91.7,
+            "private_mb": 71.7,
+            "cpu_pct": 0.0,
+            "threads": 10,
+            "handles": 283
+          },
+          {
+            "pid": 14364,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 24.8,
+            "private_mb": 8.2,
+            "cpu_pct": 0.0,
+            "threads": 13,
+            "handles": 276
+          },
+          {
+            "pid": 14824,
+            "name": "python.exe",
+            "working_set_mb": 9.5,
+            "private_mb": 1.7,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 145
+          },
+          {
+            "pid": 21964,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 128.9,
+            "private_mb": 43.0,
+            "cpu_pct": 0.0,
+            "threads": 58,
+            "handles": 1392
+          },
+          {
+            "pid": 24016,
+            "name": "axx-dictation-asr.exe",
+            "working_set_mb": 267.0,
+            "private_mb": 262.6,
+            "cpu_pct": 0.0,
+            "threads": 2,
+            "handles": 60
+          },
+          {
+            "pid": 25088,
+            "name": "Axx.exe",
+            "working_set_mb": 56.9,
+            "private_mb": 22.2,
+            "cpu_pct": 0.0,
+            "threads": 58,
+            "handles": 608
+          },
+          {
+            "pid": 25452,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 555.5,
+            "private_mb": 532.8,
+            "cpu_pct": 0.0,
+            "threads": 20,
+            "handles": 1083
+          },
+          {
+            "pid": 26512,
+            "name": "python.exe",
+            "working_set_mb": 157.0,
+            "private_mb": 487.0,
+            "cpu_pct": 0.0,
+            "threads": 22,
+            "handles": 271
+          },
+          {
+            "pid": 26852,
+            "name": "axx-backend.exe",
+            "working_set_mb": 109.8,
+            "private_mb": 90.7,
+            "cpu_pct": 0.0,
+            "threads": 10,
+            "handles": 278
+          },
+          {
+            "pid": 28140,
+            "name": "ai-memory.exe",
+            "working_set_mb": 30.2,
+            "private_mb": 12.0,
+            "cpu_pct": 0.0,
+            "threads": 18,
+            "handles": 212
+          },
+          {
+            "pid": 28520,
+            "name": "msedgewebview2.exe",
+            "working_set_mb": 20.2,
+            "private_mb": 7.7,
+            "cpu_pct": 0.0,
+            "threads": 11,
+            "handles": 197
+          },
+          {
+            "pid": 19612,
+            "name": "conhost.exe",
+            "working_set_mb": 8.2,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 11364,
+            "name": "node.exe",
+            "working_set_mb": 92.3,
+            "private_mb": 85.8,
+            "cpu_pct": 0.0,
+            "threads": 18,
+            "handles": 254
+          },
+          {
+            "pid": 26120,
+            "name": "codex.exe",
+            "working_set_mb": 62.4,
+            "private_mb": 29.6,
+            "cpu_pct": 0.0,
+            "threads": 33,
+            "handles": 349
+          },
+          {
+            "pid": 25048,
+            "name": "wsl.exe",
+            "working_set_mb": 9.4,
+            "private_mb": 1.8,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 131
+          },
+          {
+            "pid": 27492,
+            "name": "powershell.exe",
+            "working_set_mb": 74.2,
+            "private_mb": 56.1,
+            "cpu_pct": 0.0,
+            "threads": 19,
+            "handles": 644
+          },
+          {
+            "pid": 26416,
+            "name": "cmd.exe",
+            "working_set_mb": 9.8,
+            "private_mb": 7.6,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 105
+          },
+          {
+            "pid": 26112,
+            "name": "conhost.exe",
+            "working_set_mb": 8.2,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 28624,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 104
+          },
+          {
+            "pid": 28620,
+            "name": "opencode.exe",
+            "working_set_mb": 221.9,
+            "private_mb": 528.0,
+            "cpu_pct": 0.0,
+            "threads": 46,
+            "handles": 277
+          },
+          {
+            "pid": 23920,
+            "name": "opencode.exe",
+            "working_set_mb": 350.4,
+            "private_mb": 630.5,
+            "cpu_pct": 0.0,
+            "threads": 31,
+            "handles": 206
+          },
+          {
+            "pid": 28048,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 18204,
+            "name": "conhost.exe",
+            "working_set_mb": 8.2,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 104
+          },
+          {
+            "pid": 22768,
+            "name": "wsl.exe",
+            "working_set_mb": 13.8,
+            "private_mb": 2.7,
+            "cpu_pct": 0.0,
+            "threads": 10,
+            "handles": 217
+          },
+          {
+            "pid": 23760,
+            "name": "wslhost.exe",
+            "working_set_mb": 12.8,
+            "private_mb": 2.5,
+            "cpu_pct": 0.0,
+            "threads": 8,
+            "handles": 198
+          },
+          {
+            "pid": 25192,
+            "name": "conhost.exe",
+            "working_set_mb": 10.7,
+            "private_mb": 2.0,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 127
+          },
+          {
+            "pid": 17360,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 12048,
+            "name": "conhost.exe",
+            "working_set_mb": 8.2,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 23324,
+            "name": "conhost.exe",
+            "working_set_mb": 8.2,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 4952,
+            "name": "conhost.exe",
+            "working_set_mb": 10.5,
+            "private_mb": 1.8,
+            "cpu_pct": 0.0,
+            "threads": 5,
+            "handles": 144
+          },
+          {
+            "pid": 8752,
+            "name": "conhost.exe",
+            "working_set_mb": 8.2,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          },
+          {
+            "pid": 23608,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 17796,
+            "name": "conhost.exe",
+            "working_set_mb": 8.1,
+            "private_mb": 1.4,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 106
+          },
+          {
+            "pid": 3372,
+            "name": "conhost.exe",
+            "working_set_mb": 8.3,
+            "private_mb": 1.5,
+            "cpu_pct": 0.0,
+            "threads": 4,
+            "handles": 103
+          }
+        ]
+      }
+    },
+    "piper_early_prewarm": {
+      "boot_to_piper_warm_ms": 22457.0,
+      "selected_voice": "piper:axx-morcito-es",
+      "prepared_voices": [
+        "piper:axx-morcito-es"
+      ],
+      "idle_timeout_seconds": 1200.0,
+      "piper_warm_uncached_ms": 955.55,
+      "piper_cached_ms": 30.36,
+      "piper_audio_bytes": 223398,
+      "piper_worker_count": 1
+    },
+    "readiness_and_ws": {
+      "session_activation_ms": 265.59,
+      "on_start_with_label_only": {
+        "SESSION_READY": true,
+        "ASR_READY": true,
+        "TTS_READY": true,
+        "TRANSPORT_READY": false,
+        "MIC_READY": false,
+        "LIVE_READY": false
+      },
+      "after_ws_connect_event": {
+        "SESSION_READY": true,
+        "ASR_READY": true,
+        "TTS_READY": true,
+        "TRANSPORT_READY": true,
+        "MIC_READY": false,
+        "LIVE_READY": false
+      },
+      "after_audio_start_before_pcm": {
+        "SESSION_READY": true,
+        "ASR_READY": true,
+        "TTS_READY": true,
+        "TRANSPORT_READY": true,
+        "MIC_READY": false,
+        "LIVE_READY": false
+      },
+      "after_first_pcm_frame_event": {
+        "SESSION_READY": true,
+        "ASR_READY": true,
+        "TTS_READY": true,
+        "TRANSPORT_READY": true,
+        "MIC_READY": true,
+        "LIVE_READY": true
+      },
+      "after_audio_stop_event": {
+        "SESSION_READY": true,
+        "ASR_READY": true,
+        "TTS_READY": true,
+        "TRANSPORT_READY": true,
+        "MIC_READY": false,
+        "LIVE_READY": false
+      }
+    },
+    "streaming_overlap": {
+      "first_partial_ms": 1495.9,
+      "first_segment_started_at_ms": 1579.72,
+      "first_segment_audio_ready_ms": 2733.78,
+      "first_segment_synth_ms": 1153.92,
+      "started_before_full_reply": true,
+      "audio_ready_before_full_reply": true,
+      "overlap_margin_ms": 975.18,
+      "first_segment_text": "La arquitectura comienza capturando audio digital mediante flujos PCM16 constantes.",
+      "bridge_phrase_counted": false,
+      "first_segment_bytes": 296114,
+      "full_reply_ms": 3708.96,
+      "full_reply_chars": 2351
+    }
+  },
+  "provider_usage": {
+    "calls": [
+      {
+        "scenario": "P0-STREAMING-OVERLAP",
+        "connection": "AXX Ultra Geometry",
+        "model": "gemma4:31b",
+        "http_status": 200,
+        "full_reply_ms": 3708.96,
+        "first_partial_ms": 1495.9,
+        "first_segment_audio_ready_ms": 2733.78,
+        "overlap_margin_ms": 975.18,
+        "audio_ready_before_full_reply": true
+      },
+      {
+        "scenario": "P0-ACTS-TASKGRAPH-TAKEOVER",
+        "provider": "ollama_cloud_taskgraph",
+        "forge_tools": [
+          "list_files",
+          "list_files",
+          "read_file",
+          "write_file",
+          "read_file"
+        ],
+        "scout_tools": [
+          "list_files",
+          "read_file",
+          "write_file",
+          "read_file"
+        ]
+      },
+      {
+        "scenario": "P0-OPENCODE-FORGE",
+        "provider": "opencode_adapter",
+        "model": "ollama-cloud/gemma4:31b",
+        "latency_ms": 17325.58,
+        "usd": 0.000358,
+        "files": [
+          "calc_omega.py"
+        ]
+      }
+    ],
+    "kimi_used": false,
+    "credits_purchased": false,
+    "ax_connect_reserve_percent": 30,
+    "gemini_accounting_note": "Dead-PID hold 9cf0ccb2b8c04e44a916682816a86a72 (PID 9232) was reconciled locally via NativeLiveMeter.charge_unresolved() ($0.481195 conservatively booked to local daily cap); this is a local conservative cap reconciliation, NOT a Google Cloud provider invoice. Gemini Native Live remains disabled with paid_usage_authorized=false."
+  },
+  "security": {
+    "windows_defender_active": true,
+    "kimi_excluded": true,
+    "axxx3_excluded_from_auto": true
+  },
+  "blockers": [
+    "Pending PHYSICAL_HUMAN verification by the owner (4-step guided check: Dominican voice, acoustic barge-in/AEC, live multi-app switch, physical Android Companion)."
+  ],
+  "owner_actions": [
+    "1. Conversación dominicana natural en AXX LIVE con micrófono físico.",
+    "2. Interrupción acústica (hablar encima de Piper) para verificar AEC y cancelación <= 150 ms.",
+    "3. Cambio de aplicación durante una sesión LIVE activa con micrófono/pantalla.",
+    "4. Conectar el teléfono Android Companion en LAN y validar sincronización física."
+  ],
+  "release_ready": false,
+  "installed_host_running": {
+    "verified": true,
+    "axx_pid": 25088,
+    "process_count": 40,
+    "total_working_set_mb": 3024.8,
+    "total_private_mb": 4054.5,
+    "total_threads": 613,
+    "total_handles": 11078
+  }
+}

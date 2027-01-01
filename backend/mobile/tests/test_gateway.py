@@ -9,6 +9,7 @@ import http.client
 from unittest.mock import patch
 from pathlib import Path
 from backend.mobile.gateway import MobileGateway
+from backend.mobile.tests.chat_workers import chat_profile
 
 
 class GatewayTests(unittest.TestCase):
@@ -59,7 +60,7 @@ class GatewayTests(unittest.TestCase):
             finally:gateway.close()
 
     def test_tls_rescan_preserves_grants_and_snapshot_reflects_pc_changes(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with chat_profile() as tmp:
             gateway=MobileGateway(Path(tmp)/'state.db',tmp,lambda *args:{},pc_name='Mi PC',host_resolver=lambda:'127.0.0.1')
             try:
                 first=gateway.start()
@@ -122,6 +123,23 @@ class GatewayTests(unittest.TestCase):
                 self.assertFalse(restarted.status()['enabled'])
                 self.assertFalse(restarted.store.access_settings()['always_on'])
             finally:restarted.close()
+
+    def test_always_access_recovers_when_the_network_comes_up_late(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gateway=MobileGateway(Path(tmp)/'state.db',tmp,lambda *args:{},host_resolver=lambda:'127.0.0.1')
+            try:
+                gateway.store.set_access_settings(always_on=True)
+                attempts=[]
+                def start(create_pairing=True):
+                    attempts.append(1)
+                    if len(attempts)<12: raise RuntimeError('Tailscale is starting')
+                    gateway._resume_stop.set()
+                with patch.object(gateway,'start',side_effect=start), patch.object(gateway._resume_stop,'wait',side_effect=lambda _delay:gateway._resume_stop.is_set()):
+                    gateway.resume()
+                    deadline=time.monotonic()+5
+                    while len(attempts)<12 and time.monotonic()<deadline: time.sleep(.01)
+                self.assertEqual(len(attempts),12)  # it used to give up after 7
+            finally:gateway.close()
 
     def test_new_qr_has_full_scan_window_after_idle_or_prior_pairing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -287,7 +305,7 @@ class GatewayTests(unittest.TestCase):
                 return {'match':'none'}
             calls.append(body['request_id'])
             return {'request_id':body['request_id'], 'choices':[{'message':{'content':'Respuesta'}}]}
-        with tempfile.TemporaryDirectory() as tmp:
+        with chat_profile() as tmp:
             gateway=MobileGateway(Path(tmp)/'state.db', tmp, backend)
             gateway.preferences={'provider':'bridge','provider_name':'unit-test','model':'test-model'}
             device=gateway.store.consume_pairing(gateway.store.create_pairing(), 'Phone')
@@ -308,7 +326,7 @@ class GatewayTests(unittest.TestCase):
     def test_mobile_commands_respect_scope_mode_and_actual_receipt(self):
         for permission, state, verified in ((False,'prepared',True),(True,'awaiting_approval',True),
                                              (True,'prepared',True),(True,'prepared',False)):
-            with self.subTest(permission=permission,state=state,verified=verified), tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(permission=permission,state=state,verified=verified), chat_profile() as tmp:
                 calls=[]
                 def backend(method,path,body):
                     calls.append((method,path,body))
@@ -350,7 +368,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_conversational_imperatives_use_chat_without_work_permission(self):
         for message in ('escribe un poema', 'haz un resumen', 'crea un cuento'):
-            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(message=message), chat_profile() as tmp:
                 calls=[]
                 def backend(method,path,body):
                     calls.append(path)
@@ -385,7 +403,7 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(calls,['/axx-api/commands/resolve'])
 
     def test_conversational_fallback_still_requires_configured_provider(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with chat_profile() as tmp:
             calls=[]
             def backend(method,path,body):
                 calls.append(path)

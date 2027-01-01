@@ -192,7 +192,7 @@ class NexusCognitiveRuntime:
         self._idle = threading.Condition(self._lock)
         self._closing = False
         self._revocation_events: dict[str, threading.Event] = {}
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         if self.db_path != ':memory:':
             try:
@@ -1812,6 +1812,9 @@ class NexusCognitiveRuntime:
                 raise RuntimeError('CommandService authority unavailable')
             cmd_id = family.split(':', 1)[1]
             commands = self.rt.command_service
+            from backend.commands import always_confirm
+            if always_confirm(cmd_id, bindings.get('inputs')):
+                raise PermissionError('COMMAND_NEEDS_THE_OWNERS_OWN_YES')
             if (Path(commands.executor.db_path).resolve() != Path(self.db_path).resolve()
                     or not conversation_id or not context_binding or not plan_sha256):
                 raise PermissionError('COMMAND_REQUIRES_SHARED_JOURNAL_AND_CAPTURED_CONTEXT')

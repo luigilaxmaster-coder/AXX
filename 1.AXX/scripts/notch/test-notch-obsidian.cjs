@@ -56,6 +56,11 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(portrait, { hasPortrait: true, result: true, tendrilCalls: 0, restored: true }); findings.push(portrait);
     await page.click('#notch-spine-btn'); await page.waitForTimeout(700);
     await page.locator('#axx-notch-shell').screenshot({ path: path.join(output, '01-home.png') });
+    // Live is the first quick destination and drives the same session entry as the chat's AXX LIVE button.
+    const liveToggles = await page.evaluate(async () => { const api = window.Axx.freefallLive; if (!api) return 'missing';
+      const real = api.toggle; let calls = 0; api.toggle = async () => { calls++; }; document.querySelector('.notch-live-pill').click(); await new Promise(r => setTimeout(r, 50)); api.toggle = real; return calls; });
+    assert.equal(liveToggles, 1, 'Notch Live chip must toggle the real AXX LIVE session');
+    assert.equal(await page.evaluate(() => document.querySelector('.notch-mini-strip > :first-child').dataset.mod), 'live');
     assert(await page.evaluate(() => document.querySelector('.notch-quick-action:last-child').getBoundingClientRect().bottom <= document.querySelector('#notch-body').getBoundingClientRect().bottom), 'All three home actions must fit');
     for (const [name, values] of [
       ['obsidian', { styleDirection: 'neutral-monolith', material: 'solid', density: 'compact', contrast: 'standard' }],

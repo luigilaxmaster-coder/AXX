@@ -20,19 +20,83 @@ from PIL import Image, ImageDraw, ImageGrab
 from backend.prompts import compose
 from backend.shape_registry import ShapeRegistry
 from backend.provider_capabilities import CapabilityTable
-from backend.spend_budget import SpendBudget
+from backend.spend_budget import SpendBudget, budget_mode_for
 from backend.spatial_pipeline import COMPARE_CONTRACT, IDENTIFY_CONTRACT, blueprint_context, catalog_matches, parse_blueprint, repair_message
 from backend.spatial.visual_intelligence import (GENERATION_CONTRACT, PATCH_EXTENSION, CODEX_ENVELOPE_SCHEMA,
     QUALITY_CONTRACT, structural_audit, validate_quality_review, plan_hash, project_scene_document, quality_manifest)
 from backend.spatial.assembly_generation import (DESIGN_CONTRACT, ASSEMBLY_CONTRACT, should_decompose, validate_design,
-    subsystem_contract, validate_subsystem, compose_assembly)
-from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays
+    subsystem_contract, normalize_subsystem_ids, validate_subsystem, compose_assembly)
+from backend.presentation_plan import PATCH_CONTRACT, PLAN_CONTRACT, PLAN_2D_CONTRACT, PlanError, apply_patch, normalize_model_focus, normalize_model_object_ids, normalize_strict_output, output_schema, parse_json, plain_text_diagram, validate_2d_plan, validate_plan, expand_components, learn_groups, plan_contract, patch_contract, check_plan, diagram_overlaps, prune_invalid_overlays, keep_what_was_built
 from backend.inference.provider_settings import anthropic_efforts
 from backend.guide_plan import GUIDE_CONTRACT, NEEDS_READING, evaluate, prompt_controls, resolve, snapshot as control_snapshot, validate_guide
 
 MAX_QUERY_HISTORY = 100
 MAX_RESPONSE_CHARS = 240000  # bounded VIE recipes; legacy validators retain their own limits
 TERMINAL_QUERY_STATES = frozenset({'completed', 'failed', 'cancelled', 'interrupted'})
+
+
+CODEX_TEXT_SCHEMA = {'type': 'object', 'additionalProperties': False,
+                     'properties': {'answer': {'type': 'string'}}, 'required': ['answer']}
+
+
+def codex_text(raw):
+    """Unwrap the strict envelope Codex needs around plain answers and guides."""
+    answer = parse_json(raw).get('answer')
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError('El proveedor no devolvió texto válido dentro del límite.')
+    return answer
+
+
+def _bounded_text(value, limit):
+    """Safe deterministic normalization for an overlong narrative field.
+
+    It never invents content: it only removes NULs and trims at a word
+    boundary with an ellipsis, preserving the model's meaning.
+    """
+    text = ' '.join(str(value).replace('\x00', ' ').split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rstrip()
+    if ' ' in cut:
+        candidate = cut.rsplit(' ', 1)[0].rstrip(' ,;:.')
+        if len(candidate) >= max(20, limit // 3):
+            cut = candidate
+    return (cut[:limit - 1].rstrip() + '…').strip()
+
+
+def normalize_presentation_narrative(payload):
+    """Normalize title/summary length and recover a missing summary from existing steps.
+
+    Returns ``(normalized_payload, repaired)``. Contract errors that cannot be
+    repaired safely remain errors; connectivity is tracked separately.
+    """
+    if not isinstance(payload, dict):
+        return payload, False
+    repaired = False
+    normalized = dict(payload)
+    for key, limit in (('title', 120), ('summary', 240)):
+        value = normalized.get(key)
+        if isinstance(value, str):
+            cleaned = _bounded_text(value, limit)
+            if cleaned and cleaned != value:
+                normalized[key] = cleaned
+                repaired = True
+        elif key == 'summary':
+            candidate = ''
+            steps = normalized.get('steps')
+            if isinstance(steps, list):
+                for step in steps:
+                    if isinstance(step, dict) and isinstance(step.get('body'), str) and step['body'].strip():
+                        candidate = step['body'].strip()
+                        break
+            if not candidate and isinstance(normalized.get('title'), str):
+                candidate = normalized['title'].strip()
+            if candidate:
+                normalized['summary'] = _bounded_text(candidate, limit)
+                repaired = True
+            elif 'summary' in normalized:
+                normalized['summary'] = ''
+    return normalized, repaired
 
 
 @contextmanager
@@ -421,10 +485,13 @@ class MagicPenService:
             raise ValueError(f'La prueba no recibió una respuesta de texto válida del modelo: {err}' if err else 'La prueba no recibió una respuesta de texto válida del modelo.')
         verdict = self._judge_aptitude(chosen, text, schema, question)
         if verdict['verdict'] == 'no_apto':
-            raise ValueError('Modelo no apto para Magic Pen: ' + verdict['reason'])
+            raise ValueError('La conexión respondió correctamente, pero el modelo no superó la prueba de aptitud para Magic Pen: '
+                             + verdict['reason'])
         self._remember_spatial_provider(chosen, result, text_diagram=verdict['mode'] == 'texto', verdict=verdict)
         out = dict(self.spatial_verified[(chosen['name'], chosen['model'])])
-        out.update(verdict=verdict['verdict'], reason=verdict['reason'], capabilities=self.caps.summary(chosen['name'], chosen['model']),
+        out.update(verdict=verdict['verdict'], reason=verdict['reason'],
+                   connectivity='ok', contract=('repaired' if verdict.get('contract_repaired') else 'valid'),
+                   capabilities=self.caps.summary(chosen['name'], chosen['model']),
                    **({'usage': result['usage']} if isinstance(result.get('usage'), dict) and result['usage'] else {}))
         return out
 
@@ -435,14 +502,17 @@ class MagicPenService:
         sees = bool(re.search(r'roj|\bred\b', plain) and re.search(r'azul|blue', plain))
         parsed = plan = None
         reason, scene_ok, diagram_ok, mode = '', False, False, None
+        contract_repaired = False
         try:
             parsed = parse_json(text)
             json_ok, json_evidence = True, 'Devolvió JSON válido.'
         except PlanError:
             json_ok, json_evidence = False, 'La respuesta no era JSON válido.'
         if parsed is not None:
+            parsed, contract_repaired = normalize_presentation_narrative(parsed)
             try:
                 data = normalize_strict_output(parsed, schema) if chosen['name'] == '@codex' and schema else parsed
+                data, _repaired_after_strict = normalize_presentation_narrative(data)
                 data = normalize_model_focus(expand_components(normalize_model_object_ids(data), self.shapes))
                 try:
                     plan = validate_plan(data)
@@ -478,7 +548,8 @@ class MagicPenService:
                                      ('diagram_2d', diagram_ok and sees, 'Diagrama válido (' + str(mode) + ').' if diagram_ok else 'Sin diagrama válido.'),
                                      ('explicacion', explained and sees, 'Pasos con contenido.' if explained else 'Explicación vacía o demasiado corta.')):
             self.caps.verify(name, model, capability, ok, f'{evidence} {note}', mode=mode if capability in ('scene_3d', 'diagram_2d') else None)
-        return {'verdict': verdict, 'reason': reason[:300], 'mode': mode}
+        return {'verdict': verdict, 'reason': reason[:300], 'mode': mode,
+                'contract_repaired': contract_repaired}
 
     def _remember_spatial_provider(self, chosen, result, *, text_diagram=False, verdict=None):
         route = result.get('route') if isinstance(result, dict) else None
@@ -721,9 +792,11 @@ class MagicPenService:
         return request
 
     def _provider(self, request):
-        if request.get('format') == 'presentation':
+        presentation = request.get('format') == 'presentation'
+        if presentation or request['provider'] in ('@omni', '@codex'):
             if request['selection_mode'] != 'manual':
                 raise ValueError('La presentación no admite selección automática ni cambio de proveedor.')
+            request = {'effort': 'auto', **request}  # text answers carry no effort
             if request['provider'] == '@omni':
                 return self._select_omni_route(request)
             if request['provider'] == '@codex':
@@ -775,7 +848,7 @@ class MagicPenService:
         rows = capabilities['text_geometry'] if input_mode == 'text' else capabilities['vision']
         cloud = next((row for row in rows if row['name'] == 'AXX Ultra Geometry' and row['spatial_3d']
                       and self._connection(row).get('kind') == 'ollama_cloud'
-                      and self._connection(row).get('budget_mode') == 'pay_as_you_go'), None)
+                      and budget_mode_for(self._connection(row)) == 'pay_as_you_go'), None)
         provider = self.codex_provider
         verified_at = getattr(provider, 'verified_at', None)
         codex = next((row for row in capabilities['codex_vision'] if row['model'] == getattr(provider, 'verified_model', None)
@@ -1246,28 +1319,50 @@ class MagicPenService:
         generation = route_request.get('generation', {})
         if generation.get('output_schema'):
             input_upper += len(json.dumps(generation['output_schema']).encode())
-        request_id = route_request['request_id']
-        with self.budget.reserve_generation(connection, request_id=request_id, input_tokens_upper=input_upper,
-                                            max_output_tokens=generation.get('max_tokens', 1024)) as quote:
-            request = {**route_request, 'generation': {**generation, 'max_tokens': quote['max_tokens']}}
-            quote['dispatched'] = True
-            if presentation and chosen['name'] == '@codex':
-                if not self.codex_provider:
-                    quote['upstream_attempted'] = False
-                    raise ValueError('Axx Connect con Codex no está disponible.')
-                result = self.codex_provider.generate_spatial(request, cancel_event=job['cancel'])
-            else:
-                result = self.adapter.route(request,
-                    **({'cancel_event': job['cancel']} if getattr(self.adapter, 'supports_cancel_event', False) is True else {}))
-            if isinstance(result, dict):
-                error = result.get('error', {})
-                quote['upstream_attempted'] = result.get('upstream_attempted', error.get('upstream_attempted', result.get('ok') is True))
-                if error.get('code') in ('UPSTREAM_AUTH', 'INVALID_REQUEST'):
-                    quote['upstream_attempted'] = False
-            usage_recorded = isinstance(result, dict) and isinstance(result.get('usage'), dict)
-            if usage_recorded:
-                job['cost_usd'] = job.get('cost_usd', 0.0) + self.budget.record(connection, result['usage'], purpose, request_id=request_id)
-                job['call_usage'] = self._sum_usage(job.get('call_usage'), result['usage'])
+        base_request_id = route_request['request_id']
+        declared_ceiling = connection.get('max_output_tokens')
+        ceiling = declared_ceiling if type(declared_ceiling) is int and declared_ceiling > 0 else 16384
+        result = None
+        usage_recorded = False
+        quote = {}
+        for length_try in range(3):
+            request_id = base_request_id if length_try == 0 else f"{base_request_id}-len{length_try}"
+            with self.budget.reserve_generation(connection, request_id=request_id, input_tokens_upper=input_upper,
+                                                max_output_tokens=generation.get('max_tokens', 1024)) as quote:
+                request = {**route_request, 'request_id': request_id,
+                           'generation': {**generation, 'max_tokens': quote['max_tokens']}}
+                quote['dispatched'] = True
+                if chosen['name'] == '@codex':
+                    if not self.codex_provider:
+                        quote['upstream_attempted'] = False
+                        raise ValueError('Axx Connect con Codex no está disponible.')
+                    result = self.codex_provider.generate_spatial(request, cancel_event=job['cancel'])
+                else:
+                    result = self.adapter.route(request,
+                        **({'cancel_event': job['cancel']} if getattr(self.adapter, 'supports_cancel_event', False) is True else {}))
+                if isinstance(result, dict):
+                    error = result.get('error', {})
+                    quote['upstream_attempted'] = result.get('upstream_attempted', error.get('upstream_attempted', result.get('ok') is True))
+                    if error.get('code') in ('UPSTREAM_AUTH', 'INVALID_REQUEST'):
+                        quote['upstream_attempted'] = False
+                usage_recorded = isinstance(result, dict) and isinstance(result.get('usage'), dict)
+                if usage_recorded:
+                    job['cost_usd'] = job.get('cost_usd', 0.0) + self.budget.record(connection, result['usage'], purpose, request_id=request_id)
+                    job['call_usage'] = self._sum_usage(job.get('call_usage'), result['usage'])
+            if isinstance(result, dict) and result.get('ok') is True:
+                break
+            error = result.get('error', {}) if isinstance(result, dict) else {}
+            failed_msg = str(error.get('message', 'El proveedor no respondió.'))
+            # Reasoning models can spend the whole output budget before emitting text.
+            # Retry with a larger bounded budget instead of failing the user's query.
+            if length_try < 2 and 'finish_reason=length' in failed_msg and not job['cancel'].is_set():
+                previous = quote.get('max_tokens') or generation.get('max_tokens', 1024)
+                next_tokens = min(ceiling, max(4096, previous * 2))
+                if next_tokens > previous:
+                    generation = {**generation, 'max_tokens': next_tokens}
+                    job.setdefault('generation_trace', [{}])[-1]['length_retries'] = length_try + 1
+                    continue
+            break
         if not isinstance(result, dict) or result.get('ok') is not True:
             error = result.get('error', {}) if isinstance(result, dict) else {}
             err_msg = str(error.get('message', 'El proveedor no respondió.'))
@@ -1337,7 +1432,10 @@ class MagicPenService:
                 cached = json.loads(cache_path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             pass
+        last_try = {'now': False}
+
         def stage(name, contract, prompt, validator, tokens):
+            last_try['now'] = False
             # Recover a complete model answer that failed an older validator,
             # only for identical inputs and the same model-designed decomposition.
             # No geometry is authored or selected by topic in this recovery path.
@@ -1390,7 +1488,9 @@ class MagicPenService:
             original_user = request['messages'][1]['content']
             messages = [{'role': 'system', 'content': contract}, {'role': 'user', 'content':
                         [{'type': 'text', 'text': prompt}, *[c for c in original_user if c.get('type') == 'image_url']]}]
-            for attempt in range(2):
+            # Losing every finished stage costs more than one extra repair. The final contact pass loses nothing, and Codex has a tight quota.
+            last = 1 if chosen['name'] == '@codex' or name == 'assembly' else 2
+            for attempt in range(last+1):
                 if job['cancel'].is_set():
                     raise ValueError('CANCELLED: generación de ensamblaje cancelada.')
                 deadline = 180000
@@ -1411,6 +1511,7 @@ class MagicPenService:
                     parsed = parse_json(text)
                     if isinstance(parsed, dict) and set(parsed) == {'plan_json'}:
                         parsed = parse_json(parsed['plan_json'])
+                    last_try['now'] = attempt == last
                     value = validator(parsed)
                     receipts.append({'stage': name, 'response_sha256': hashlib.sha256(text.encode()).hexdigest(),
                                      'provider': chosen['name'], 'model': chosen['model'], 'repairs': attempt})
@@ -1421,7 +1522,7 @@ class MagicPenService:
                                              'response': str(text)[:MAX_RESPONSE_CHARS]}
                     cached['pending'] = copy.deepcopy(job['assembly_error'])
                     write_json(cache_path, cached)
-                    if attempt:
+                    if attempt == last:
                         raise PlanError(f'Etapa {name}: {exc}') from None
                     fix = 'Corrige el JSON de esta etapa; conserva sus componentes. Error: '+str(exc)[:700]
                     if chosen['name'] == '@codex':
@@ -1476,10 +1577,12 @@ class MagicPenService:
                     if index >= len(saved_raw) or not isinstance(saved_raw[index], dict):
                         raise ValueError('Cached subsystem has no validated source for skill provenance.')
                     raw = copy.deepcopy(saved_raw[index])
-                    built.append(validate_subsystem(raw, design, subsystem, index, part_budget, require_bindings=True))
+                    built.append(validate_subsystem(raw, design, subsystem, index, part_budget, require_bindings=True,
+                                                    previous=[o for scene in built for o in scene['objects']]))
                     from backend.spatial.part_factory import collect_feature_calls
                     accepted_feature_calls.extend(collect_feature_calls({'scene': raw}))
                     reused = True
+                    job.setdefault('unbuilt_connections', []).extend(cached.get('unbuilt', {}).get(str(index), []))
                     receipts.append({'stage': f'part{index+1}', 'cached': True, 'cache_key': cache_key,
                                      'provider': chosen['name'], 'model': chosen['model']})
                 except (ValueError, TypeError, KeyError):
@@ -1493,7 +1596,13 @@ class MagicPenService:
                 predecessors_unchanged = False
                 validated_source = {}
                 def validate_and_capture(raw, i=index, subsystem_spec=subsystem):
-                    validated = validate_subsystem(raw, design, subsystem_spec, i, part_budget, require_bindings=True)
+                    raw = normalize_subsystem_ids(raw, i, [o for scene in built for o in scene['objects']])
+                    def check(source):
+                        return validate_subsystem(source, design, subsystem_spec, i, part_budget, require_bindings=True,
+                                                  previous=[o for scene in built for o in scene['objects']])
+                    validated, raw, unbuilt = keep_what_was_built(raw, check) if last_try['now'] else (check(raw), raw, [])
+                    job.setdefault('unbuilt_connections', []).extend(unbuilt)
+                    cached.setdefault('unbuilt', {})[str(i)] = unbuilt  # a retry reuses this part, so it must report it too
                     validated_source['raw'] = copy.deepcopy(raw)
                     return validated
                 built.append(stage(f'part{index+1}', subsystem_contract(index, part_budget, skill_contract), context,
@@ -1535,8 +1644,15 @@ class MagicPenService:
             context = prompt+'\nDISEÑO GLOBAL:\n'+json.dumps(design, ensure_ascii=False, separators=(',', ':'))
             context += '\nMANIFEST REAL A ENSAMBLAR (topología resumida):\n'+json.dumps(quality_manifest(plan), ensure_ascii=False, separators=(',', ':'))
             base_plan = plan
-            plan = stage('assembly', ASSEMBLY_CONTRACT, context, lambda raw: apply_patch(base_plan, raw)[0], 8192)
-            cached['assembled'] = {'base_sha256': base_hash, 'plan': plan}
+            try:
+                plan = stage('assembly', ASSEMBLY_CONTRACT, context, lambda raw: apply_patch(base_plan, raw)[0], 8192)
+                cached['assembled'] = {'base_sha256': base_hash, 'plan': plan}
+            except PlanError as exc:
+                # The last pass only adjusts contacts. Every part is already built and validated: keep them and say so.
+                plan = validate_plan(base_plan)
+                job['assembly_notice'] = 'El ajuste final de contactos no fue válido; se conservan las piezas tal como se construyeron.'
+                receipts.append({'stage': 'assembly', 'skipped': True, 'error': str(exc)[:300],
+                                 'provider': chosen['name'], 'model': chosen['model']})
             cached['receipts'] = copy.deepcopy(receipts)
             write_json(cache_path, cached)
         # Only report a skill as present if every generated geometry survived the
@@ -1708,7 +1824,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 return
             chosen = q['provider']
             presentation, guide, base_plan = request.get('format') == 'presentation', request.get('format') == 'guide', job.get('base_plan')
-            event_support = presentation or getattr(self.adapter, 'supports_cancel_event', False) is True
+            codex = chosen['name'] == '@codex'
+            event_support = presentation or codex or getattr(self.adapter, 'supports_cancel_event', False) is True
             if not event_support:
                 watcher = threading.Thread(target=self._watch_cancellation, args=(job,), name='axx-pen-cancel', daemon=True)
                 watcher.start()
@@ -1741,6 +1858,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     contract += ' La petición requiere scene 3D; una respuesta sin scene se rechaza. No omitas piezas funcionales para añadir anotaciones opcionales.'
                 if chosen['name'] == '@codex' or chosen.get('protocol') == 'anthropic':
                     contract += ' TRANSPORTE ESTRUCTURADO: devuelve {"plan_json":"<el JSON completo del plan o patch, codificado como string JSON>"}. AXX decodifica plan_json y valida toda la geometría en el backend.'
+            if codex and not presentation:
+                contract += ' TRANSPORTE: devuelve {"answer":"<respuesta completa; si se pide JSON, codificado como string>"}.'
             if compare_jpeg:
                 contract += ' ' + COMPARE_CONTRACT
             if explicit_3d and not vie:
@@ -1765,7 +1884,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
             if explicit_3d and request.get('input_mode') != 'text' and chosen['name'] != '@codex' and not job['cancel'].is_set():
                 blueprint, identify_usage = self._identify(job, chosen, buf.getvalue(), q)
                 if blueprint:  # it goes after the stable system prefix, so prompt caching of the contract still works
-                    prompt += '\n\n' + blueprint_context(blueprint, catalog_matches(self.shapes, blueprint))
+                    # The subsystem stages have no `component` field: offered these names, models used them as skills and every stage failed once.
+                    staged = vie and not base_plan and should_decompose(q['question'], blueprint)
+                    prompt += '\n\n' + blueprint_context(blueprint, None if staged else catalog_matches(self.shapes, blueprint))
             if request.get('selected_object_id'):
                 selected = next(o for o in base_plan['scene']['objects'] if o['id'] == request['selected_object_id'])
                 prompt += '\n\nPieza seleccionada en esta misma sesión (datos):\n' + json.dumps(selected, ensure_ascii=False)
@@ -1778,8 +1899,11 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     return
             # A detailed first 3D plan (up to 32 parts + technical steps) can need 8-10k tokens: the ceiling is high because the owner asked for detail,
             # the real spend is capped by the budget. Patches and 2D stay small.
-            generation = {'max_tokens': 12288 if presentation and chosen.get('spatial_3d') and not base_plan else 8192 if vie and base_plan else 4096 if compare_jpeg else 2048 if presentation or guide else 1024}
-            if presentation and chosen.get('spatial_3d') and not vie and (chosen['name'] == '@codex' or chosen.get('protocol') == 'anthropic'):
+            generation = {'max_tokens': 12288 if presentation and chosen.get('spatial_3d') and not base_plan else 8192 if vie and base_plan else 4096 if compare_jpeg else 2048 if presentation or guide else 2048}
+            # Connect requires a strict schema for every spatial call, including
+            # models whose aptitude is 2D-only. A failed 3D aptitude must not
+            # disable their verified explanations, diagrams or follow-up edits.
+            if presentation and not vie and (chosen['name'] == '@codex' or (chosen.get('spatial_3d') and chosen.get('protocol') == 'anthropic')):
                 # Anthropic rejects the patch schema as "too complex" (live HTTP 400); its answer is bounded by PATCH_CONTRACT and apply_patch.
                 if not (base_plan and chosen.get('protocol') == 'anthropic'):
                     generation['output_schema'] = output_schema('patch' if base_plan else 'presentation', strict=chosen['name'] == '@codex', require_scene=explicit_3d)
@@ -1787,6 +1911,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     generation['effort'] = request['effective_effort']
             if vie and (chosen['name'] == '@codex' or chosen.get('protocol') == 'anthropic'):
                 generation['output_schema'] = CODEX_ENVELOPE_SCHEMA
+            if codex and 'output_schema' not in generation:  # Codex always needs a strict schema: 2D-only models, text and guides too
+                generation['output_schema'] = (output_schema('patch' if base_plan else 'presentation', strict=True)
+                                               if presentation else CODEX_TEXT_SCHEMA)
             if presentation and request.get('effective_effort'):
                 generation['effort'] = request['effective_effort']
             images = [{'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()}}]
@@ -1795,7 +1922,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 prompt += '\nMODO TEXTO: no se ha enviado la captura al proveedor. Construye desde la instrucción; no declares observaciones de una imagen ni medidas exactas.'
             if compare_jpeg:
                 images.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(compare_jpeg).decode()}})
-            deadline_ms = 240000 if presentation and chosen.get('spatial_3d') else 70000
+            deadline_ms = 240000 if presentation and (codex or chosen.get('spatial_3d')) else 70000
             route_request = {'request_id': 'pen-' + q['id'], 'conversation_id': 'pen-' + q['id'],
                 'task': 'chat' if request.get('input_mode') == 'text' else 'vision', 'selection_mode': request['selection_mode'], 'allow_paid': False,
                 'deadline_ms': deadline_ms,
@@ -1831,6 +1958,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 text = message.get('content') if isinstance(message, dict) else None
                 if not isinstance(text, str) or not text.strip() or len(text) > MAX_RESPONSE_CHARS:
                     raise ValueError('El proveedor no devolvió texto válido dentro del límite.')
+                if codex and not presentation:
+                    text = codex_text(text)
                 calls_usage.append(result.get('usage'))
                 changes = {'state': 'completed', 'response': text, 'route': result.get('route'), 'finished_at': time.time()}
                 total_usage = job.get('call_usage') or self._sum_usage(*calls_usage)
@@ -1846,6 +1975,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     changes.update(assembly_design=job['assembly_design'], assembly_receipts=job['assembly_receipts'],
                                    generation_strategy='model_subsystems')
                     changes['generation_methodology'] = copy.deepcopy(job.get('generation_methodology'))
+                    if job.get('assembly_notice'):
+                        changes['visual_notice'] = job['assembly_notice']
                 if job.get('refinement_receipts'):
                     changes['refinement_receipts'] = copy.deepcopy(job['refinement_receipts'])
                 if attempts:
@@ -1873,6 +2004,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                                                     'estructurado. No es una localización verificada de objetos de la captura.')
                         local_prose = True
                     if not local_prose:
+                        parsed, narrative_repaired = normalize_presentation_narrative(parsed)
+                        if narrative_repaired:
+                            changes['narrative_normalized'] = True
                         if chosen['name'] == '@codex' and generation.get('output_schema') and not vie:
                             parsed = normalize_strict_output(parsed, generation['output_schema'])
                         elif vie and isinstance(parsed, dict) and parsed.get('schema_version') == '1.0':
@@ -1881,6 +2015,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                         parsed = normalize_model_object_ids(parsed)
                         parsed = expand_components(parsed, self.shapes)  # catalog references become real parts before validation
                         parsed, dropped_overlays = prune_invalid_overlays(parsed) if not base_plan else (parsed, [])
+                        dropped_overlays = dropped_overlays + job.get('unbuilt_connections', [])
                         try:
                             drew_overlaps = bool(parsed.get('diagram')) and diagram_overlaps(parsed['diagram']['nodes'])
                         except (KeyError, TypeError, IndexError):
@@ -1895,7 +2030,11 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                             if not chosen.get('spatial_3d'):
                                 changes['presentation'] = validate_2d_plan(changes['presentation'])
                         else:
-                            changes['presentation'] = validate_plan(parsed) if chosen.get('spatial_3d') else validate_2d_plan(parsed)
+                            if attempts and chosen.get('spatial_3d'):  # the model already had its chance to add the missing part
+                                changes['presentation'], parsed, unbuilt = keep_what_was_built(parsed, validate_plan)
+                                dropped_overlays += unbuilt
+                            else:
+                                changes['presentation'] = validate_plan(parsed) if chosen.get('spatial_3d') else validate_2d_plan(parsed)
                             if explicit_3d and not changes['presentation'].get('scene'):
                                 raise PlanError('la petición era un modelo 3D y la respuesta no incluye "scene": falta la escena 3D con las piezas del objeto.')
                         if chosen.get('spatial_3d') and changes['presentation'].get('schema_version') == '1.1':

@@ -10,7 +10,7 @@ import unittest
 
 from backend.inference.budget import BudgetError, InferenceCostGate
 from backend.inference.router import profile_id
-from backend.spend_budget import budget_mode_for
+from backend.spend_budget import budget_mode_for, set_budget_mode
 
 
 def _paid_provider(**extra) -> dict:
@@ -95,9 +95,31 @@ class G6ProductivityAndBudgetTests(unittest.TestCase):
         self.assertIsNone(gate.reserve('r-sub-codex', codex, self.req, {'priority': 'human', 'subsystem': 'chat'}))
         self.assertEqual(budget_mode_for(codex), 'subscription')
 
-        # 4. pay_as_you_go bypasses fixed USD ceiling while still reserving and settling actual spend.
-        res = gate.reserve('r-payg', {**paid, 'budget_mode': 'pay_as_you_go'}, self.req, {'priority': 'human', 'subsystem': 'chat'})
+        # 4. pay_as_you_go without the owner's grant keeps the local cap (fail-safe, not an error mode).
+        with self.assertRaises(BudgetError):
+            gate.reserve('r-payg-ungranted', {**paid, 'budget_mode': 'pay_as_you_go'}, self.req, {'priority': 'human', 'subsystem': 'chat'})
+        self.assertEqual(budget_mode_for({**paid, 'budget_mode': 'pay_as_you_go'}), 'fixed_budget')
+        # A grant issued for another credential revision is stale.
+        stale = {**paid, 'credential_revision': 1}
+        set_budget_mode(stale, 'pay_as_you_go', authorize_uncapped=True)
+        with self.assertRaises(BudgetError):
+            gate.reserve('r-payg-stale', {**stale, 'credential_revision': 2}, self.req, {'priority': 'human', 'subsystem': 'chat'})
+
+        # 5. With the grant, pay_as_you_go bypasses the fixed USD ceiling while still reserving and settling actual spend.
+        granted = dict(paid)
+        set_budget_mode(granted, 'pay_as_you_go', authorize_uncapped=True)
+        self.assertEqual(budget_mode_for(granted), 'pay_as_you_go')
+        self.assertFalse(granted['uncapped_authorization']['auto_purchase_credits'])
+        res = gate.reserve('r-payg', granted, self.req, {'priority': 'human', 'subsystem': 'chat'})
         self.assertIsNotNone(res)
+        self.assertEqual(res['local_cap'], 'none_owner_authorized')
+        # Re-saving without a new authorization keeps a valid grant; any other mode drops it.
+        set_budget_mode(granted, 'pay_as_you_go')
+        self.assertIn('uncapped_authorization', granted)
+        set_budget_mode(granted, 'fixed_budget')
+        self.assertNotIn('uncapped_authorization', granted)
+        with self.assertRaises(ValueError):
+            set_budget_mode(granted, 'unlimited')
         receipt = gate.settle(res, {'ok': True, 'usage': {'input_tokens': 10, 'output_tokens': 5}})
         self.assertEqual(receipt['state'], 'settled')
         self.assertGreater(receipt['accounted_usd'], 0)

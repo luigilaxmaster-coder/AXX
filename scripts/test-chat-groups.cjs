@@ -8,6 +8,7 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
 (async () => {
   const child = spawn('python', ['-m', 'backend.tests.chat_http_fixture'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let browser;
+  let delayNextContextRead = false;
   const failures = [];
   try {
     const config = await new Promise((resolve, reject) => {
@@ -18,6 +19,10 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     const page = await browser.newPage(); page.setDefaultTimeout(10000);
     const pageErrors = []; page.on('pageerror', e => pageErrors.push(e.message));
     await page.exposeFunction('backend', async (method, url, body) => {
+      if (delayNextContextRead && method === 'GET' && url.startsWith('/axx-api/chat/conversations?id=')) {
+        delayNextContextRead = false;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
       const r = await fetch('http://127.0.0.1:' + config.port + url, { method, headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
       const data = await r.json();
       if (!r.ok) { failures.push({ url, status: r.status, body: data }); throw Error(JSON.stringify(data)); }
@@ -115,10 +120,18 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     // server's current context instead of being aborted or answered with HTTP 400.
     const failuresBefore = failures.length;
     await page.evaluate(() => Axx.backendRequest('POST', '/axx-api/chat/profile', { name: 'Axx Test', instructions: 'Responde breve' }));
-    const profiled = await page.evaluate(() => Axx.companion.brain.chat({}, [{ role: 'user', content: 'Continuar' }]));
+    delayNextContextRead = true;
+    const profiled = await page.evaluate(() => {
+      const input = document.querySelector('#chat-input');
+      input.value = 'Borrador conservado al actualizar perfil'; input.dispatchEvent(new Event('input'));
+      Axx.companion.save();
+      return Axx.companion.brain.chat({}, [{ role: 'user', content: 'Continuar' }]);
+    });
     assert.match(JSON.stringify(profiled), /Responde breve/, 'request used the refreshed profile/context');
     assert.equal(failures.length, failuresBefore, 'no HTTP error for the request after rotation');
     assert.equal(await page.evaluate(() => Axx.chatWorkspace.active.connect_id), (await row(first)).connect_id);
+    await page.evaluate(() => Axx.chatWorkspace.flush());
+    assert.equal((await row(first)).draft, 'Borrador conservado al actualizar perfil');
 
     // 7. a rejected mutation is shown, not hidden, and does not change the active context.
     const activeBefore = await page.evaluate(() => ({ g: Axx.chatWorkspace.active.group_id, c: Axx.chatWorkspace.active.connect_id }));
@@ -181,9 +194,22 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     assert.equal(result.failed && result.retried, true);
     assert.deepEqual(result.saves, ['before', 'during', 'retry', 'retry']);
     assert.equal((await row(result.id)).draft, 'retry');
+    // Saving «Personalizar agente» renews every chat's context: the open one adopts it, so the next command is accepted.
+    await page.evaluate(() => {
+      for (const [tag, id] of [['div', 'panel'], ['section', 'view-settings'], ['section', 'command-library']])
+        if (!document.getElementById(id)) { const e = document.createElement(tag); e.id = id; document.body.append(e); }
+      Axx.companion.openFeature ||= () => {};
+    });
+    const contextOf = () => page.evaluate(() => Axx.chatWorkspace.active.memory_context_id), contextBefore = await contextOf();
+    await page.addScriptTag({ path: '1.AXX/scripts/agent-profile.js' });
+    await page.evaluate(() => { document.getElementById('agent-name').value = 'Prueba'; document.getElementById('agent-profile-form').requestSubmit(); });
+    await page.waitForFunction(() => /guardada/.test(document.getElementById('agent-profile-status').textContent));
+    assert.notEqual(await contextOf(), contextBefore);
+    assert.equal((await row(result.id)).connect_id, await contextOf());
+    assert.equal((await row(result.id)).draft, 'retry');
     assert.deepEqual(pageErrors, []);
     assert.equal(failures.length, 2, 'only the deliberate stale write and the deliberate invalid group were rejected: ' + JSON.stringify(failures));
-    console.log(JSON.stringify({ result: 'PASS', checks: 10, rejected_by_design: failures.map(f => f.body.error.message) }));
+    console.log(JSON.stringify({ result: 'PASS', checks: 11, rejected_by_design: failures.map(f => f.body.error.message) }));
   } catch (e) {
     console.error(e && e.stack || e); console.error(JSON.stringify(failures)); process.exitCode = 1;
   } finally { if (browser) await browser.close(); child.kill(); }

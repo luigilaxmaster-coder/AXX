@@ -16,6 +16,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from backend.magic_pen import MagicPenService
+from backend.spend_budget import set_budget_mode
 
 
 def generated_plan():
@@ -137,7 +138,8 @@ class MagicPenOmniRuntimeTests(unittest.TestCase):
     def test_omni_selects_one_healthy_route_without_changing_manual_selection(self):
         cloud = {'name': 'AXX Ultra Geometry', 'model': 'vision-cloud', 'kind': 'ollama_cloud',
                  'protocol': 'openai', 'capabilities': ['text', 'vision'], 'enabled': True,
-                 'billing_allowed': True, 'budget_mode': 'pay_as_you_go'}
+                 'billing_allowed': True}
+        set_budget_mode(cloud, 'pay_as_you_go', authorize_uncapped=True)  # owner grant; ungranted stays capped
         codex = SimpleNamespace(model_catalog=[{'model': 'included-model', 'input_modalities': ['image']}],
                                 verified_model='included-model', verified_at=time.time(), auth_failed=False)
         with tempfile.TemporaryDirectory() as root:

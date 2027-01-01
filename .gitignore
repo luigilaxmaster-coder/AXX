@@ -15,6 +15,7 @@ test_install/
 # Node dependencies
 node_modules/
 /1.AXX/scripts/vendor/monaco-*/
+/1.AXX/scripts/vendor/xterm/
 
 # Python virtual environments & cache
 .venv/

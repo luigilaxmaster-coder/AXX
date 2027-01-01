@@ -309,12 +309,16 @@
       const source={groups,surfaces:{[surfaceId]:surface}};
       registry?.visitGroups?.(view,surfaceId,source,plan);
     }
-    for (const [id,selector] of [['view-notch','#axx-notch-root'],['view-radial','.dock-shell,.reach-tray'],['view-widgets','#mp-widget,.axx-widget']]) {
+    for (const [id,selector] of [['view-notch','#axx-notch-root'],['view-radial','.dock-shell,.reach-tray'],['view-widgets','#mp-widget,.axx-widget'],['view-spaces','#axx-spaces-studio:not([hidden])']]) {
       const extra=Axx.prefs?.get?.('surfaces.'+id);
       if(!extra && !Object.keys(groups).length)continue;
       for(const host of document.querySelectorAll(selector)) {
         if(extra)plan(host,extra);
         registry?.visitGroups?.(host,id,{groups,surfaces:{[id]:extra}},plan);
+        for (const [selector,values] of Object.entries(extra?.components || {})) {
+          const element = registry?.componentTarget?.(host,selector);
+          if (element) plan(element,values);
+        }
       }
     }
     if (hasPanel) {
@@ -348,6 +352,7 @@
       density: r.density, radius: r.radius, fontFamily: r.fontFamily, illumination: r.illumination };
     if (!r.legacy) {
       for (const key of ['fontScale','shadow','spacing','opacity','iconScale','iconWeight','scrollbar']) values[key] = r[key];
+      values.textScale = r.fontScale >= 1.1 ? 'large' : 'normal';  // the selector tells the size the style brings
       values.shapeEdited = true;
     }
     return values;
@@ -609,6 +614,10 @@
 
   function openDesignLab() {
     if (labPromise) return labPromise;
+    if (Axx.spacesStudio?.state.open && Axx.spacesStudio.state.busy) {
+      Axx.app?.toast?.('Espera a que termine la operación de Spaces antes de personalizarlo.');
+      return Promise.resolve(false);
+    }
     labPromise = loadDesignLab().catch((error) => {
       if (labPanelState) restorePanelState();
       else { labOverlay?.remove(); labOverlay = null; }

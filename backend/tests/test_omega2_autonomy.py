@@ -20,7 +20,7 @@ class _FakeTransport:
         user_txt = str(payload['messages'][-1]['content'])
         if 'OK' == user_txt.strip():
             content = 'OK'
-        elif 'Diseña DAG' in user_txt or 'Restricciones' in user_txt and 'ATLAS' in user_txt:
+        elif 'Diseña DAG' in user_txt or ('[ATLAS]' in user_txt and ('DAG' in user_txt or 'Reglas:' in user_txt or 'Restricciones' in user_txt)):
             content = json.dumps({
                 'team_name': 'Equipo OMEGA2',
                 'selected_acts': ['ATLAS', 'FORGE', 'PRISM', 'LEDGER', 'SENTINEL'],
@@ -118,8 +118,9 @@ class Omega2AutonomyTests(unittest.TestCase):
             rt = EvolutionHttpRuntime(db_path=db, storage_dir=Path(tmp) / 'evo', inference_adapter=ad)
             res = rt.missions.start_mission(instruction='Crea app budget, CAD 6 piezas y audita', workspace_root=ws, allow_skill_reuse=False)
             self.assertEqual(res['status'], 'completed', res['result'])
-            self.assertIn('kimi-k2.7-code', tr.models_seen)
-            self.assertIn('deepseek-v4.1-flash', tr.models_seen)
+            self.assertIn('mimo-v2.6-pro', tr.models_seen)
+            self.assertIn('mimo-v2.6-flash', tr.models_seen)
+            self.assertNotIn('kimi-k2.7-code', tr.models_seen)
             self.assertEqual(res['artifacts']['forge']['provenance'], 'autonomous_cloud')
             self.assertEqual(res['artifacts']['prism']['provenance'], 'autonomous_cloud')
 

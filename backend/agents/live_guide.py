@@ -87,8 +87,10 @@ class LiveGuide:
             original, current = session['window'], scene['window']
             if any(current[k] != original[k] for k in ('window_id', 'pid', 'process_started')):
                 self.sessions.pop(cid); raise ValueError('Guide window instance changed')
-            if (current.get('foreground') is not True or not 0 <= scene['age_ms'] <= 2000
-                    or scene['coverage']['truncated']):
+            # Background windows may be observed over UIA. Step verification
+            # and overlay pointers require the exact target in the foreground;
+            # unrelated background changes never confirm the user's step.
+            if (not 0 <= scene['age_ms'] <= 2000 or scene['coverage']['truncated']):
                 return {'state': 'UNKNOWN', 'bounds': None, 'guide_id': guide_id,
                         'verified_step_ids': list(session['verified']), 'input_allowed': False,
                         'scene_id': scene['scene_id'], 'age_ms': scene['age_ms']}
@@ -108,7 +110,7 @@ class LiveGuide:
                 session.update(baseline=guide_plan.snapshot(post_target) if post_target else None, armed=can_arm)
                 # Merely finding the target does not establish that the user changed it.
                 state = 'WAITING_USER' if can_arm else 'UNKNOWN'
-            elif session['armed'] and fresh:
+            elif session['armed'] and fresh and current.get('foreground') is True:
                 state = guide_plan.evaluate(post, post_status, post_target, session['baseline'], current['title'])
                 if state == 'VERIFIED':
                     if session['record']:

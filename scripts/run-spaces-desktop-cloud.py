@@ -63,7 +63,8 @@ def main():
             host_approval(desktop.bind(sid))
             space = spaces._get(sid)
             receipt = spaces.run(sid, {'revision':space['revision'], 'provider':'ollama_cloud',
-                'instruction':f'Usa el editor gráfico para crear {NAME} con este texto exacto: {TEXT}. '
+                'instruction':f'Usa el editor gráfico para crear {NAME} cuyo contenido exacto es "{TEXT}" '
+                              '(sin añadir punto final ni comillas al archivo). '
                               'Abre el editor con filename report.txt, escribe el texto, guarda con Ctrl+S y exporta el archivo.',
                 'desktop_goal':{'export_name':NAME}})
             mid = receipt['mission']['mission_id']

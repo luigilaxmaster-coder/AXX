@@ -76,7 +76,7 @@ class FunctionalMaturityManager:
         self._camera_active = False
         self._camera_grant_id: str | None = None
         self._camera_frames: list[dict[str, Any]] = []
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         self.event_hub = None
         if self.db_path != ':memory:':
@@ -901,7 +901,7 @@ class FunctionalMaturityManager:
     # ---- S-036: Unified Digital Twin / World State ----
     def collect_digital_twin(self, rt: Any, *, active_window: dict[str, Any] | None = None) -> dict[str, Any]:
         import os
-        import platform
+        from backend.host_environment import host_environment
         import shutil
 
         disk = shutil.disk_usage(Path(rt.base_dir if getattr(rt, 'base_dir', None) else '.'))
@@ -932,9 +932,9 @@ class FunctionalMaturityManager:
         return {
             'captured_at_utc': _utc_iso(),
             'host': {
-                'os': platform.system(),
-                'release': platform.release(),
-                'machine': platform.machine(),
+                'os': host_environment().system,
+                'release': host_environment().release,
+                'machine': host_environment().machine,
                 'cpu_count': os.cpu_count(),
                 'pid': os.getpid(),
                 'ram_total_mb': ram_total_mb,

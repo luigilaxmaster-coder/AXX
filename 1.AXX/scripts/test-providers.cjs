@@ -69,6 +69,7 @@ const {chromium}=requirePlaywright();
     assert.equal(await page.evaluate(()=>Axx.decodeCompanion(JSON.stringify({version:4,prefs:{provider:'chatgpt'}})).prefs.selection_mode),'manual');
     assert.equal(await page.evaluate(()=>Axx.decodeCompanion(JSON.stringify({version:4,prefs:{provider:'none',selection_mode:'manual'}})).prefs.provider),'none');
     await page.evaluate(()=>Axx.flow.select('ai'));
+    await page.locator('#sp-advanced > summary').click();
     const beforeTabs=await page.evaluate(()=>({provider:Axx.companion.data.prefs.provider,model:Axx.companion.data.prefs.model}));
     await page.locator('#tab-mode-chatgpt').click();
     await page.locator('#tab-mode-local').click();
@@ -102,6 +103,9 @@ const {chromium}=requirePlaywright();
     assert.equal(await page.locator('#provider-advanced').evaluate(el=>el.open),true);
     await page.locator('#provider-kind').selectOption('groq');
     assert.equal(await page.locator('#provider-url').inputValue(),'https://api.groq.com/openai/v1');
+    // Name, URL, route and sensitivity live under «Más opciones» since the simpler API panel; open it like a user would.
+    await page.locator('#provider-more > summary').click();
+    assert.equal(await page.locator('#provider-more').evaluate(el=>el.open),true);
     await page.locator('#provider-name').fill('My Groq');
     await page.locator('#provider-key').fill('FIXTURE-ONLY-KEY');
     await page.locator('#provider-discover').click();
@@ -172,19 +176,23 @@ const {chromium}=requirePlaywright();
     assert.equal(await page.evaluate(()=>Axx.companion.brain.inferenceVerified),false);
     await page.evaluate(()=>{window.wrongProbeRoute=false;});
     const reconnected=await page.evaluate(async()=>{
-      const c=Axx.companion,chat=c.brain.chat;c.brain.reset();c.data.prefs.voiceRead=false;
+      const c=Axx.companion,chat=c.brain.chat,prefs={...c.data.prefs};c.brain.reset();
+      // Exercise the supported local connection path. Native bridge requests
+      // resolve their route in the backend and intentionally skip connect().
+      Object.assign(c.data.prefs,{provider:'ollama',model:'fixture-model',endpoint:'http://127.0.0.1:11434',voiceRead:false});
       c.brain.chat=async()=>({text:'Respuesta tras reconectar',reason:'stop'});
       try{await Axx.Companion.prototype.send.call(c,'Explica una idea breve.');return {connected:c.brain.connected,last:c.data.messages.at(-1).text};}
-      finally{c.brain.chat=chat;}
+      finally{c.brain.chat=chat;Object.assign(c.data.prefs,prefs);}
     });
     assert.equal(reconnected.connected,true);assert.equal(reconnected.last,'Respuesta tras reconectar');
     const cancelled=await page.evaluate(async()=>{
-      const c=Axx.companion,connect=c.brain.connect,chat=c.brain.chat;let generated=false;
+      const c=Axx.companion,connect=c.brain.connect,chat=c.brain.chat,prefs={...c.data.prefs};let generated=false;
       c.brain.reset();
+      Object.assign(c.data.prefs,{provider:'ollama',model:'fixture-model',endpoint:'http://127.0.0.1:11434'});
       c.brain.connect=async(p,signal)=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelado','AbortError')),{once:true}));
       c.brain.chat=async()=>{generated=true;return {text:'late'};};
       try{const pending=Axx.Companion.prototype.send.call(c,'Explica otra idea breve.');await new Promise(r=>setTimeout(r,10));c.cancelRequest();await pending;return generated;}
-      finally{c.brain.connect=connect;c.brain.chat=chat;}
+      finally{c.brain.connect=connect;c.brain.chat=chat;Object.assign(c.data.prefs,prefs);}
     });
     assert.equal(cancelled,false);
     const clarification=await page.evaluate(async()=>{
@@ -270,10 +278,13 @@ const {chromium}=requirePlaywright();
     await page.waitForFunction(()=>window.Axx?.resident?.firstFrame);
     assert.equal(await page.evaluate(()=>Axx.companion.data.prefs.selection_mode),'automatic_free');
     await page.evaluate(()=>Axx.flow.select('ai'));
+    await page.locator('#sp-advanced > summary').click();
     await page.locator('#tab-mode-api').click();
     assert.equal(await page.locator('#provider-advanced').evaluate(el=>el.open),true);
     assert.deepEqual(errors,[]);
     await page.locator('#provider-kind').selectOption('ollama');
+    // After the reload «Más opciones» starts closed again.
+    await page.locator('#provider-more > summary').click();
     await page.locator('#provider-name').fill('Ollama en mi equipo');
     await page.locator('#provider-model').selectOption('__manual__');
     await page.locator('#provider-model-manual').fill('qwen3:4b');

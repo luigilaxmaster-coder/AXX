@@ -34,7 +34,7 @@ class RemoteWorkerContinuityService:
         self._lock = threading.RLock()
         self._db: sqlite3.Connection | None = None
         if state_path is not None:
-            self._db = sqlite3.connect(str(state_path), timeout=10.0, check_same_thread=False)
+            self._db = sqlite3.connect(str(state_path), timeout=10.0, check_same_thread=False, cached_statements=0)
             self._db.row_factory = sqlite3.Row
             with self._db:
                 self._db.execute('''

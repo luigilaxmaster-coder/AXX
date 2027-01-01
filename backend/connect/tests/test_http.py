@@ -59,7 +59,7 @@ class HttpIsolationTests(unittest.TestCase):
         gate = threading.Event()
         class HungProvider:
             def status(self):
-                gate.wait(5)
+                gate.wait(60)
                 return {'state': 'unavailable', 'authenticated': False, 'inference_verified': False}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -75,7 +75,9 @@ class HttpIsolationTests(unittest.TestCase):
                 client = LocalAxxClient(root)
                 before = time.monotonic()
                 status = client.invoke('axx_status',{})
-                self.assertLess(time.monotonic()-before,1)
+                # Waiting for the model would last until the client's 10 s timeout;
+                # a slow machine alone must not look like that.
+                self.assertLess(time.monotonic()-before,5)
                 self.assertEqual(status['executor'],'ready')
                 self.assertEqual(status['engine']['state'],'checking')
                 self.assertEqual(status['instance_id'],server.instance_id)

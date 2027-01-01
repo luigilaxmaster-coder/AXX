@@ -178,7 +178,8 @@ def _probe_office_status(progid: str) -> dict[str, Any]:
     office_dirs = [Path('C:/Program Files/Microsoft Office'), Path('C:/Program Files (x86)/Microsoft Office')]
     dir_present = any(d.exists() for d in office_dirs)
     clsid = _query_winreg_progid(progid)
-    win32com_ok = importlib.util.find_spec('win32com.client') is not None
+    # find_spec on a submodule imports its parent and raises when the parent is absent.
+    win32com_ok = importlib.util.find_spec('win32com') is not None
     installed = bool(clsid or dir_present)
     return {
         'installed': installed,
@@ -651,7 +652,7 @@ class ConnectorCatalogAndSDK:
         self.allowed_roots = [Path(r).resolve() for r in (allowed_roots or [])]
         self._governance = governance
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         self._specs: dict[str, dict[str, Any]] = {s['id']: copy.deepcopy(s) for s in BUILTIN_CONNECTOR_SPECS}
         self._sdk_handlers: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] = {}

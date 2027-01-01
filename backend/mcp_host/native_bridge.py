@@ -5,13 +5,14 @@ import asyncio
 import hashlib
 import hmac
 import json
+from pathlib import Path
 import secrets
 import socket
 import threading
 import time
 
 from .client_manager import Transport
-from .native_gateway import GATEWAY_TOOL, GatewayUnavailable, load_gateway_config, ensure_gateway
+from .native_gateway import GATEWAY_TOOL, GatewayUnavailable, load_gateway_config, ensure_gateway, local_gateway
 
 
 NATIVE_TOOLS = frozenset({
@@ -36,6 +37,7 @@ class NativeMcpBridge:
         self.transport = self.server = self.thread = self.socket = None
         self.token = secrets.token_urlsafe(32)
         self.closed = False
+        self.warming = threading.Event()  # set only to abandon a warm-up on shutdown
         self.gateway = None
         self.configuration_error = False
         self.state_dir = state_dir
@@ -52,6 +54,16 @@ class NativeMcpBridge:
         return {'mode': 'gateway' if self.gateway or self.configuration_error else 'direct',
                 'state': self.state, 'last_operation_id': self.last_operation_id,
                 'endpoint': self.gateway['gateway_url'] if self.gateway else None}
+
+    def warm(self):
+        """Wake the owner's own gateway and open the connection early: WSL sleeps while Axx is closed, and the first action paid for both."""
+        with self.lock:
+            if not self.gateway or self.closed: return False
+            try:
+                self._start(self.warming)
+                if self.state_dir: local_gateway().keep_awake(Path(self.state_dir)/'anythingmcp')
+                return True
+            except (ValueError, OSError): return False  # the first real action retries and reports it
 
     def _start(self, cancelled):
         if self.configuration_error:
@@ -150,8 +162,11 @@ class NativeMcpBridge:
         from backend.actions.tools import ToolResult
         if tool_name not in NATIVE_TOOLS: raise ValueError('Primitiva no permitida por la fachada nativa')
         item = None
+        # The start-up wake holds this lock for as long as WSL takes; a cancelled order must not wait for it.
+        while not self.lock.acquire(timeout=.1):
+            if cancelled.is_set(): return ToolResult(False, error='Cancelado antes de MCP', evidence={'cancelled': True})
         try:
-            with self.lock:
+            try:
                 if self.active and not self.active['finished'].is_set():
                     return ToolResult(False, error='La operación nativa anterior aún no terminó', evidence={'effect_uncertain': False})
                 if cancelled.is_set(): return ToolResult(False, error='Cancelado antes de MCP', evidence={'cancelled': True})
@@ -165,6 +180,7 @@ class NativeMcpBridge:
                         'started': False, 'done': False, 'finished': threading.Event()}
                 self.active = item
                 self.state = 'running'
+            finally: self.lock.release()
             reply = self.transport.request('tools/call', cancelled,
                 name=GATEWAY_TOOL if self.gateway else 'axx_native_execute', arguments={'ticket': item['ticket']})
             if self.gateway:
@@ -192,7 +208,8 @@ class NativeMcpBridge:
             was_cancelled = cancelled.is_set()
             cancelled.set()
             self.state = 'error'
-            return ToolResult(False, error=str(exc) if isinstance(exc,GatewayUnavailable) else 'La conexión de control del PC falló antes de confirmar el resultado (' + type(exc).__name__ + ').',
+            return ToolResult(False, error='Cancelado antes de ejecutarse en Windows.' if was_cancelled and not (item and item['started'])
+                              else str(exc) if isinstance(exc,GatewayUnavailable) else 'La conexión de control del PC falló antes de confirmar el resultado (' + type(exc).__name__ + ').',
                               evidence={'effect_uncertain': bool(item and item['started']), 'cancelled': was_cancelled,
                                         'native_started': bool(item and item['started']),
                                         'transport': 'anythingmcp_streamable_http' if self.gateway or self.configuration_error else 'mcp_streamable_http',
@@ -203,6 +220,7 @@ class NativeMcpBridge:
 
     def close(self):
         self.closed = True
+        self.warming.set()
         with self.lock:
             if self.active: self.active['cancelled'].set()
         if self.transport: self.transport.close()

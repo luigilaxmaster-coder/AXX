@@ -868,7 +868,7 @@ class SkillMemory:
             where.append('search_text LIKE ? ESCAPE \'\\\'')
             parameters.append('%' + term.replace('\\', '\\\\').replace('_', '\\_').replace('%', '\\%') + '%')
         with self.lock:
-            rows = self.db.execute('SELECT payload FROM skill_lessons WHERE ' + ' AND '.join(where) + ' ORDER BY created_at DESC', parameters)
+            rows = self.db.execute('SELECT payload FROM skill_lessons WHERE ' + ' AND '.join(where) + ' ORDER BY created_at DESC,rowid DESC', parameters)
             result = []
             for row in rows:
                 item = json.loads(row[0])

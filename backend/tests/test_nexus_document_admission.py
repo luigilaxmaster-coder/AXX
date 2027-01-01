@@ -191,11 +191,10 @@ class NexusDocumentAdmissionTests(unittest.TestCase):
 
     def test_model_allowed_roots_never_expand_executor_workspace(self):
         target = self.root / 'outside.docx'
-        plan = self.nexus.plan(instruction='Crea un informe', conversation_id='scope-chat',
-            hints={'required_families': ['doc.studio']}, context_refs={'allowed_roots': [str(self.root)],
-            'doc.studio': {'output_path': str(target), 'kind': 'docx', 'title': 'Outside'}})
         with self.assertRaises(PermissionError):
-            self.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+            self.nexus.plan(instruction='Crea un informe', conversation_id='scope-chat',
+                hints={'required_families': ['doc.studio']}, context_refs={'allowed_roots': [str(self.root)],
+                'doc.studio': {'output_path': str(target), 'kind': 'docx', 'title': 'Outside'}})
         self.assertFalse(target.exists())
 
     def test_original_connect_alias_uses_canonical_command_owner(self):

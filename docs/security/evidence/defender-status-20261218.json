@@ -1,0 +1,18 @@
+﻿{
+    "AMServiceVersion":  "4.18.26110.10",
+    "AntivirusEnabled":  true,
+    "AntispywareEnabled":  true,
+    "BehaviorMonitorEnabled":  true,
+    "IoavProtectionEnabled":  true,
+    "NISEnabled":  true,
+    "OnAccessProtectionEnabled":  true,
+    "RealTimeProtectionEnabled":  true,
+    "AntivirusSignatureVersion":  "1.467.57.0",
+    "AntivirusSignatureLastUpdated":  "\/Date(1797571233000)\/",
+    "QuickScanStartTime":  "\/Date(1797602184292)\/",
+    "QuickScanEndTime":  "\/Date(1797602516596)\/",
+    "FullScanStartTime":  null,
+    "FullScanEndTime":  null,
+    "LastQuickScanSource":  1,
+    "ComputerState":  0
+}

@@ -27,6 +27,7 @@ def write_email(root,name,mid,body,reply_to=None):
 class CorrespondenceAcquisitionTests(unittest.TestCase):
     setUp=fixtures.CommandsHttpTests.setUp
     tearDown=fixtures.CommandsHttpTests.tearDown
+    start_runtime=fixtures.CommandsHttpTests.start_runtime
     request=fixtures.CommandsHttpTests.request
 
     def inputs(self):

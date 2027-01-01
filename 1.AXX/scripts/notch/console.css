@@ -1,0 +1,39 @@
+/* Built on currentColor like the work screens, so it takes the ink of the Notch or of Spaces. */
+.axx-con { --con-accent: var(--notch-accent, var(--accent, #6ea8fe)); display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; min-height: 0; height: 100%; font: 13px/1.45 var(--interface-font, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif); }
+.axx-con [hidden] { display: none !important; }
+.axx-con button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+.axx-con button:focus-visible, .axx-con-log:focus-visible { outline: 2px solid var(--con-accent); outline-offset: 1px; }
+.axx-con-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: none; }
+.axx-con-kinds, .axx-con-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, currentColor 7%, transparent); flex: none; }
+.axx-con-kinds button, .axx-con-tabs button { min-height: 32px; padding: 0 12px; border-radius: 9px; background: transparent; font-weight: 600; white-space: nowrap; }
+.axx-con-kinds button[aria-pressed="true"], .axx-con-tabs button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent); }
+.axx-con-tabs { overflow-x: auto; max-width: 100%; align-self: flex-start; }
+.axx-con-tabs button[data-busy="true"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--con-accent); }
+.axx-con-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 38px; min-height: 38px; padding: 0 10px; border-radius: 11px; background: transparent; flex: none; }
+.axx-con-btn:hover, .axx-con-kinds button:hover, .axx-con-tabs button:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.axx-con-where { flex: 1 1 60px; min-width: 0; max-width: 100%; justify-content: flex-start; }
+.axx-con-where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axx-con-log { flex: 1 1 0; min-height: 100px; min-width: 0; overflow: hidden; border-radius: 12px; cursor: text; background: color-mix(in srgb, currentColor 5%, transparent); }
+.axx-con-log:focus-within { outline: 1px solid color-mix(in srgb, var(--con-accent) 60%, transparent); outline-offset: -1px; }
+.axx-con-screen { height: 100%; width: 100%; padding: 10px 6px 8px 12px; box-sizing: border-box; }
+.axx-con-screen .xterm { height: 100%; font-variant-ligatures: none; text-align: left; letter-spacing: normal; }
+.axx-con-screen .xterm textarea.xterm-helper-textarea { min-height: 0 !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; opacity: 0 !important; }
+.axx-con .axx-con-kinds button[aria-pressed=true], .axx-con .axx-con-tabs button[aria-pressed=true] { background: color-mix(in srgb, var(--con-accent) 20%, transparent); }
+.axx-con button.axx-con-where:disabled { cursor: default; opacity: 1; }
+.axx-con { container-type: inline-size; }
+@container (max-width: 530px) {
+  .axx-con-bar { gap: 2px; }
+  .axx-con-bar > .axx-con-btn:not(.axx-con-where) { min-width: 34px; padding: 0 7px; }
+  .axx-con-where { flex-basis: calc(100% - 162px); }
+  .axx-con-bar > .axx-con-where + .axx-con-btn { margin-left: auto; }
+  .axx-con-kinds button { padding: 0 8px; }
+  .axx-con-screen { padding: 6px; }
+}
+.axx-con-say { margin: 0; font-size: 12px; opacity: .8; flex: none; }
+.axx-con-pick { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; gap: 8px; }
+.axx-con-path { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axx-con-main { background: var(--con-accent) !important; color: var(--notch-on-accent, #0c0d10) !important; font-weight: 600; padding: 0 14px; }
+.axx-con-folders { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; align-content: start; padding: 2px; }
+.axx-con-folders .axx-con-btn { justify-content: flex-start; min-width: 0; min-height: 44px; background: color-mix(in srgb, currentColor 5%, transparent); }
+.axx-con-folders span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (forced-colors: active) { .axx-con-log, .axx-con-btn { border: 1px solid ButtonBorder; } }

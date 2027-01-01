@@ -158,6 +158,12 @@ class Increment06IntegrationTests(unittest.TestCase):
         self.assertTrue(api.get('/axx-api/agents/v1/omnis/evolution/status'))
         self.assertEqual(h.payload['experiences'], 1)
 
+        lease = {'op': 'acquire', 'resource_id': 'doc', 'owner_agent': 'FORGE'}
+        api.post('/axx-api/agents/v1/omnis/handoff/lease', lease)
+        self.assertEqual(h.status, 200)
+        api.post('/axx-api/agents/v1/omnis/handoff/lease', {**lease, 'owner_agent': 'PRISM'})
+        self.assertEqual((h.status, h.payload['error']['code']), (409, 'RESOURCE_LEASE_ACTIVE'))
+
 
 if __name__ == '__main__':
     unittest.main()

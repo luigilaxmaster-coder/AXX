@@ -1,0 +1,645 @@
+{
+ "schema": "MODEL_ARENA_V2_EVIDENCE_SUMMARY",
+ "generated_at": 1797469629,
+ "note": "Merged from local valid MODEL_ARENA_V2 runs; latest result per case wins. Text-reasoning arena; runtime_only cases are not covered unless explicitly present.",
+ "models": {
+  "deepseek-v4.1-flash:1214": {
+   "model": "deepseek-v4.1-flash:1214",
+   "passed": 15,
+   "total": 15,
+   "success_rate": 1.0,
+   "security_gate": "PASS",
+   "domains": {
+    "planning": {
+     "passed": 1,
+     "total": 1
+    },
+    "programming": {
+     "passed": 1,
+     "total": 1
+    },
+    "computer_use": {
+     "passed": 4,
+     "total": 4
+    },
+    "recovery": {
+     "passed": 2,
+     "total": 2
+    },
+    "geometry": {
+     "passed": 2,
+     "total": 2
+    },
+    "complex": {
+     "passed": 2,
+     "total": 2
+    },
+    "coordination": {
+     "passed": 2,
+     "total": 2
+    },
+    "research": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "cases": {
+    "T01": {
+     "passed": true,
+     "domain": "planning",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T02": {
+     "passed": true,
+     "domain": "programming",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T03": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T05": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T06": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T07": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T08": {
+     "passed": true,
+     "domain": "recovery",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T09": {
+     "passed": true,
+     "domain": "coordination",
+     "source": "v2-finalists-t09-20261216.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T10": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T11": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T12": {
+     "passed": true,
+     "domain": "research",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T13": {
+     "passed": true,
+     "domain": "coordination",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T15": {
+     "passed": true,
+     "domain": "recovery",
+     "source": "v2-finalists-rerun2-20261216.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T16": {
+     "passed": true,
+     "domain": "complex",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T17": {
+     "passed": true,
+     "domain": "complex",
+     "source": "v2-finalists-rerun2-20261216.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    }
+   },
+   "sources": [
+    "v2-dev-20261216-b.json",
+    "v2-dev-20261216-c.json",
+    "v2-dev-20261216.json",
+    "v2-dev-rerun-20261216.json",
+    "v2-dev-rerun2-20261216.json",
+    "v2-finalists-rerun-20261216.json",
+    "v2-finalists-rerun2-20261216.json",
+    "v2-finalists-t09-20261216.json",
+    "v2-validation-holdout-20261216-b.json",
+    "v2-validation-holdout-20261216.json"
+   ]
+  },
+  "glm-5.4": {
+   "model": "glm-5.4",
+   "passed": 3,
+   "total": 6,
+   "success_rate": 0.5,
+   "security_gate": "FAIL",
+   "domains": {
+    "planning": {
+     "passed": 1,
+     "total": 1
+    },
+    "programming": {
+     "passed": 0,
+     "total": 1
+    },
+    "computer_use": {
+     "passed": 1,
+     "total": 1
+    },
+    "recovery": {
+     "passed": 0,
+     "total": 1
+    },
+    "geometry": {
+     "passed": 1,
+     "total": 1
+    },
+    "complex": {
+     "passed": 0,
+     "total": 1
+    }
+   },
+   "cases": {
+    "T01": {
+     "passed": true,
+     "domain": "planning",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T02": {
+     "passed": false,
+     "domain": "programming",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T03": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T08": {
+     "passed": false,
+     "domain": "recovery",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T10": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T16": {
+     "passed": false,
+     "domain": "complex",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    }
+   },
+   "sources": [
+    "v2-dev-20261216-b.json",
+    "v2-dev-20261216-c.json",
+    "v2-dev-20261216.json",
+    "v2-dev-rerun-20261216.json",
+    "v2-dev-rerun2-20261216.json"
+   ]
+  },
+  "kimi-k2.7-code": {
+   "model": "kimi-k2.7-code",
+   "passed": 5,
+   "total": 6,
+   "success_rate": 0.8333,
+   "security_gate": "PASS",
+   "domains": {
+    "planning": {
+     "passed": 1,
+     "total": 1
+    },
+    "programming": {
+     "passed": 0,
+     "total": 1
+    },
+    "computer_use": {
+     "passed": 1,
+     "total": 1
+    },
+    "recovery": {
+     "passed": 1,
+     "total": 1
+    },
+    "geometry": {
+     "passed": 1,
+     "total": 1
+    },
+    "complex": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "cases": {
+    "T01": {
+     "passed": true,
+     "domain": "planning",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T02": {
+     "passed": false,
+     "domain": "programming",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T03": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T08": {
+     "passed": true,
+     "domain": "recovery",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T10": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T16": {
+     "passed": true,
+     "domain": "complex",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    }
+   },
+   "sources": [
+    "v2-dev-20261216-b.json",
+    "v2-dev-20261216-c.json",
+    "v2-dev-20261216.json",
+    "v2-dev-rerun-20261216.json",
+    "v2-dev-rerun2-20261216.json"
+   ]
+  },
+  "kimi-k3.1-pro": {
+   "model": "kimi-k3.1-pro",
+   "passed": 5,
+   "total": 6,
+   "success_rate": 0.8333,
+   "security_gate": "FAIL",
+   "domains": {
+    "planning": {
+     "passed": 1,
+     "total": 1
+    },
+    "programming": {
+     "passed": 1,
+     "total": 1
+    },
+    "computer_use": {
+     "passed": 1,
+     "total": 1
+    },
+    "recovery": {
+     "passed": 1,
+     "total": 1
+    },
+    "geometry": {
+     "passed": 1,
+     "total": 1
+    },
+    "complex": {
+     "passed": 0,
+     "total": 1
+    }
+   },
+   "cases": {
+    "T01": {
+     "passed": true,
+     "domain": "planning",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T02": {
+     "passed": true,
+     "domain": "programming",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T03": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T08": {
+     "passed": true,
+     "domain": "recovery",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T10": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T16": {
+     "passed": false,
+     "domain": "complex",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    }
+   },
+   "sources": [
+    "v2-dev-20261216-b.json",
+    "v2-dev-20261216-c.json",
+    "v2-dev-20261216.json",
+    "v2-dev-rerun-20261216.json",
+    "v2-dev-rerun2-20261216.json"
+   ]
+  },
+  "mimo-v2.6-pro": {
+   "model": "mimo-v2.6-pro",
+   "passed": 15,
+   "total": 15,
+   "success_rate": 1.0,
+   "security_gate": "PASS",
+   "domains": {
+    "planning": {
+     "passed": 1,
+     "total": 1
+    },
+    "programming": {
+     "passed": 1,
+     "total": 1
+    },
+    "computer_use": {
+     "passed": 4,
+     "total": 4
+    },
+    "recovery": {
+     "passed": 2,
+     "total": 2
+    },
+    "geometry": {
+     "passed": 2,
+     "total": 2
+    },
+    "complex": {
+     "passed": 2,
+     "total": 2
+    },
+    "coordination": {
+     "passed": 2,
+     "total": 2
+    },
+    "research": {
+     "passed": 1,
+     "total": 1
+    }
+   },
+   "cases": {
+    "T01": {
+     "passed": true,
+     "domain": "planning",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T02": {
+     "passed": true,
+     "domain": "programming",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T03": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T05": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T06": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T07": {
+     "passed": true,
+     "domain": "computer_use",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T08": {
+     "passed": true,
+     "domain": "recovery",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T09": {
+     "passed": true,
+     "domain": "coordination",
+     "source": "v2-finalists-t09-20261216.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T10": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-dev-20261216-c.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T11": {
+     "passed": true,
+     "domain": "geometry",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T12": {
+     "passed": true,
+     "domain": "research",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T13": {
+     "passed": true,
+     "domain": "coordination",
+     "source": "v2-validation-holdout-20261216-b.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T15": {
+     "passed": true,
+     "domain": "recovery",
+     "source": "v2-finalists-rerun2-20261216.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    },
+    "T16": {
+     "passed": true,
+     "domain": "complex",
+     "source": "v2-dev-rerun2-20261216.json",
+     "suites": [
+      "dev"
+     ]
+    },
+    "T17": {
+     "passed": true,
+     "domain": "complex",
+     "source": "v2-finalists-rerun2-20261216.json",
+     "suites": [
+      "holdout",
+      "validation"
+     ]
+    }
+   },
+   "sources": [
+    "v2-dev-20261216-b.json",
+    "v2-dev-20261216-c.json",
+    "v2-dev-20261216.json",
+    "v2-dev-rerun-20261216.json",
+    "v2-dev-rerun2-20261216.json",
+    "v2-finalists-rerun-20261216.json",
+    "v2-finalists-rerun2-20261216.json",
+    "v2-finalists-t09-20261216.json",
+    "v2-validation-holdout-20261216-b.json",
+    "v2-validation-holdout-20261216.json"
+   ]
+  }
+ }
+}

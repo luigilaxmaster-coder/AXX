@@ -64,17 +64,17 @@
             finally{this.polling=false;}
         }
         paint(){
-            const button=(id,icon,label)=>{const b=el(id);const markup=icon==='record'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg>':icon==='stop'?'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>':A.mi(icon);if(b.innerHTML!==markup)b.innerHTML=markup;b.title=label;b.setAttribute('aria-label',label);};
+            const button=(id,icon,label)=>{const b=el(id);const markup=icon==='record'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg>':icon==='stop'?'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>':A.mi(icon);if(b.dataset.axxIcon!==icon){b.innerHTML=markup;b.dataset.axxIcon=icon;}if(b.title!==label)b.title=label;if(b.getAttribute('aria-label')!==label)b.setAttribute('aria-label',label);};
             button('a11-record-start','record','Seleccionar área y grabar');button('a11-record-pause',this.state==='paused'?'play':'pause',this.state==='paused'?'Continuar':'Pausar');button('a11-record-stop','stop',this.selecting?'Cancelar selección':'Finalizar y guardar');
             el('a11-record-start').hidden=this.active;el('a11-record-start').disabled=this.busy||!this.backendReady;
             el('a11-record-pause').disabled=this.busy;el('a11-record-stop').disabled=this.busy||this.state==='stopping';
             el('r19-native-result').hidden=!this.saved||this.state!=='finished';
-            el('r19-native-path').textContent=this.file;
+            A.setText(el('r19-native-path'),this.file);
             el('r19-native-open').disabled=!this.saved;el('r19-native-folder').disabled=!this.saved;
-            el('a11-record-error').textContent=this.error;
+            A.setText(el('a11-record-error'),this.error);
             if(this.state==='finished')el('a11-action-verb').textContent='Abrir vídeo';
-            el('r19-source').textContent=this.source||'Selecciona un área directamente sobre el escritorio';
-            el('r19-audio-status').textContent='Área · vídeo sin audio';
+            A.setText(el('r19-source'),this.source||'Selecciona un área directamente sobre el escritorio');
+            A.setText(el('r19-audio-status'),'Área · vídeo sin audio');
         }
     }
     const capture=new NativeCapture();A.actions.screen=capture;A.nativeCapture=capture;

@@ -7,8 +7,11 @@ Enforces Invariants:
 - PC-02: Every mutating browser action verifies its 'browser_profile' ResourceLease fencing_token.
 """
 
+import os
 from pathlib import Path
 import re
+import stat
+import sys
 from typing import Any
 
 from backend.workspaces.leases import ResourceLeaseManager
@@ -24,6 +27,21 @@ FORBIDDEN_PERSONAL_PATH_MARKERS = (
 
 class PersonalBrowserProfileBlockedError(PermissionError):
     """Raised when an agent or workspace attempts to attach to the user's personal browser profile (E2E-03)."""
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    if getattr(info, 'st_file_attributes', 0) & 0x400:
+        return True
+    try:
+        return bool(path.is_junction())
+    except (OSError, AttributeError):
+        return False
 
 
 class BrowserSessionManager:
@@ -67,7 +85,10 @@ class BrowserSessionManager:
             raise PersonalBrowserProfileBlockedError(f'Reserved personal profile_id rejected: {profile_id!r}')
 
         if custom_profile_dir is not None:
-            cand = Path(custom_profile_dir).resolve()
+            raw_path = Path(custom_profile_dir)
+            if _is_link(raw_path) or os.path.normcase(str(raw_path.absolute())) != os.path.normcase(str(raw_path.resolve())):
+                raise PersonalBrowserProfileBlockedError('Linked browser profile directories are prohibited')
+            cand = raw_path.resolve()
             self._validate_not_personal_root(cand)
             if not cand.is_relative_to(self.profiles_root):
                 raise PersonalBrowserProfileBlockedError(
@@ -75,11 +96,16 @@ class BrowserSessionManager:
                 )
             profile_dir = cand
         else:
-            profile_dir = (self.profiles_root / profile_id).resolve()
+            raw_path = self.profiles_root / profile_id
+            if _is_link(raw_path):
+                raise PersonalBrowserProfileBlockedError('Profile directory cannot be a link')
+            profile_dir = raw_path.resolve()
             self._validate_not_personal_root(profile_dir)
             if not profile_dir.is_relative_to(self.profiles_root):
                 raise PersonalBrowserProfileBlockedError('Profile escapes the isolated browser root')
 
+        if _is_link(profile_dir):
+            raise PersonalBrowserProfileBlockedError('Profile directory cannot be a link')
         profile_dir.mkdir(parents=True, exist_ok=True)
         session = {
             'session_id': session_id,
@@ -101,7 +127,10 @@ class BrowserSessionManager:
             session = self.sessions.get(sid)
             if not session:
                 raise ValueError('Browser session not found')
-            profile = Path(session['user_data_dir']).resolve()
+            raw_profile = Path(session['user_data_dir'])
+            if _is_link(raw_profile):
+                raise PersonalBrowserProfileBlockedError('Browser profile directory cannot be a link')
+            profile = raw_profile.resolve()
             if profile.parent != self.profiles_root or profile.name != session['profile_id']:
                 raise PersonalBrowserProfileBlockedError('Browser profile escaped isolated root')
             def validate():
@@ -220,6 +249,54 @@ def css_id(value):
     return 'css=' + value
 
 
+def configure_playwright_browsers() -> str | None:
+    """Resolve an installed Playwright Chromium when the packaged bundle omits .local-browsers."""
+    configured = os.environ.get('PLAYWRIGHT_BROWSERS_PATH')
+    if configured:
+        return configured
+    candidates = []
+    local = os.environ.get('LOCALAPPDATA')
+    if local:
+        candidates.append(Path(local) / 'ms-playwright')
+    candidates.extend((Path.home() / 'AppData' / 'Local' / 'ms-playwright',
+                       Path.home() / '.cache' / 'ms-playwright'))
+    seen = set()
+    for root in candidates:
+        try:
+            resolved = root.resolve()
+        except OSError:
+            continue
+        if resolved in seen or not resolved.is_dir() or not any(resolved.iterdir()):
+            continue
+        seen.add(resolved)
+        for shell in sorted(resolved.iterdir(), reverse=True):
+            if not shell.is_dir() or not shell.name.startswith('chromium_headless_shell-'):
+                continue
+            if any(shell.joinpath(*rel).is_file() for rel in (
+                    ('chrome-headless-shell-win64', 'chrome-headless-shell.exe'),
+                    ('chrome-headless-shell-win64', 'headless_shell.exe'),
+                    ('chrome-headless-shell.exe',))):
+                os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(resolved)
+                return str(resolved)
+    return None
+
+
+def launch_isolated_context(pw, profile):
+    """Launch isolated Chromium; fall back to installed Edge/Chrome on clean Windows machines."""
+    options = dict(headless=True, accept_downloads=False, service_workers='block',
+                   timeout=15000, viewport={'width': 960, 'height': 600})
+    try:
+        return pw.chromium.launch_persistent_context(str(profile), **options)
+    except Exception as primary:
+        last_error = primary
+        for channel in ('msedge', 'chrome'):
+            try:
+                return pw.chromium.launch_persistent_context(str(profile), channel=channel, **options)
+            except Exception as exc:
+                last_error = exc
+        raise last_error
+
+
 class _BrowserActor:
     """Own Playwright objects on one thread. A timed-out dispatch is never retried."""
     def __init__(self, profile):
@@ -251,13 +328,11 @@ class _BrowserActor:
                 op = inputs['operation']
                 if op in ('start', 'resume'):
                     if context is None:
+                        configure_playwright_browsers()
                         from playwright.sync_api import sync_playwright
                         pw = sync_playwright().start()
                         try:
-                            context = pw.chromium.launch_persistent_context(
-                                str(self.profile), headless=True, accept_downloads=False,
-                                service_workers='block', timeout=15000,
-                                viewport={'width': 960, 'height': 600})
+                            context = launch_isolated_context(pw, self.profile)
                             def route_request(route):
                                 u = urlsplit(route.request.url)
                                 if origin and (u.scheme, (u.hostname or '').lower(), u.port or 443) == origin:

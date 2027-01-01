@@ -20,6 +20,10 @@ import re
 import numpy as np
 
 
+def _next_pow2(n: int) -> int:
+    return 1 << (max(1, n) - 1).bit_length()
+
+
 class ProsodyClause:
     __slots__ = ('text', 'mood', 'pitch_cents', 'volume', 'length_factor', 'pause_ms', 'noise_scale', 'noise_w')
 
@@ -124,8 +128,8 @@ class ProsodyAnalyzer:
         'affectionate': ((0.0, 0.28, 0.65, 1.0), (14.0, 26.0, -12.0, -38.0)),
         'reflective':   ((0.0, 0.30, 0.72, 1.0), (10.0, -8.0, -32.0, -58.0)),
         'intro':        ((0.0, 0.35, 0.78, 1.0), (18.0, 32.0, 14.0, 36.0)),
-        'question':     ((0.0, 0.22, 0.58, 0.88, 1.0), (24.0, -6.0, -18.0, 82.0, 74.0)),
-        'excited':      ((0.0, 0.26, 0.64, 1.0), (28.0, 62.0, 22.0, -16.0)),
+        'question':     ((0.0, 0.24, 0.60, 0.88, 1.0), (16.0, -4.0, -12.0, 52.0, 46.0)),
+        'excited':      ((0.0, 0.26, 0.64, 1.0), (22.0, 42.0, 18.0, -14.0)),
         'neutral':      ((0.0, 0.20, 0.62, 1.0), (22.0, 18.0, -14.0, -48.0)),
     }
 
@@ -242,6 +246,37 @@ class ProsodyAnalyzer:
 
 
 class HumanizerDSP:
+    VOICE_PROFILES = {
+        'axx-morcito': 'female_warm',
+        'axx-morcito-calma': 'female_warm',
+        'axx-morcito-es': 'female_warm',
+        'axx-morcito-en': 'female_warm',
+        'axx-valeria': 'female_warm',
+        'axx-elena': 'female_warm',
+        'axx-alba': 'female_warm',
+        'axx-aura': 'female_warm',
+        'axx-morcito-emocion': 'female_bright',
+        'axx-morcito-atencion': 'female_bright',
+        'axx-nova': 'female_bright',
+        'axx-sam': 'male_agile',
+        'axx-mateo': 'male_agile',
+        'es_es-carlfm-x_low': 'male_agile',
+        'axx-dante': 'male_deep',
+        'axx-titan': 'male_deep',
+        'es_mx-ald-medium': 'male_deep',
+    }
+
+    @classmethod
+    def resolve_voice_register(cls, voice_id: str) -> str:
+        raw = str(voice_id or '').strip().lower()
+        raw = raw.removeprefix('moss:').removeprefix('piper:').split('@', 1)[0]
+        if raw in cls.VOICE_PROFILES:
+            return cls.VOICE_PROFILES[raw]
+        for key, reg in cls.VOICE_PROFILES.items():
+            if key in raw:
+                return reg
+        return 'female_warm'
+
     @staticmethod
     def biquad_peaking(gain_db: float, f0: float, q: float, fs: int) -> tuple[np.ndarray, np.ndarray]:
         A = 10.0 ** (gain_db / 40.0)
@@ -253,6 +288,19 @@ class HumanizerDSP:
         a0 = 1.0 + alpha / A
         a1 = -2.0 * np.cos(w0)
         a2 = 1.0 - alpha / A
+        return np.array([b0, b1, b2], dtype=np.float32) / a0, np.array([a0, a1, a2], dtype=np.float32) / a0
+
+    @staticmethod
+    def biquad_highpass(f0: float, q: float, fs: int) -> tuple[np.ndarray, np.ndarray]:
+        w0 = 2.0 * np.pi * f0 / fs
+        cos_w0 = np.cos(w0)
+        alpha = np.sin(w0) / (2.0 * q)
+        b0 = (1.0 + cos_w0) * 0.5
+        b1 = -(1.0 + cos_w0)
+        b2 = (1.0 + cos_w0) * 0.5
+        a0 = 1.0 + alpha
+        a1 = -2.0 * cos_w0
+        a2 = 1.0 - alpha
         return np.array([b0, b1, b2], dtype=np.float32) / a0, np.array([a0, a1, a2], dtype=np.float32) / a0
 
     @classmethod
@@ -384,6 +432,7 @@ class HumanizerDSP:
         sample_rate: int,
         mood: str = 'neutral',
         engine: str = 'piper',
+        voice_id: str = '',
     ) -> np.ndarray:
         """Cascaded Audio EQ Cookbook biquad filters evaluated in pure NumPy FFT.
 
@@ -420,9 +469,12 @@ class HumanizerDSP:
                         cls.biquad_peaking(-0.9, 4600.0, 1.3, sample_rate),
                     ]
             else:
-                # Transparent, natural spectral polish for Piper ONNX
+                # Register-matched transparent spectral polish for all Piper ONNX voices
+                reg = cls.resolve_voice_register(voice_id)
+                chest_hz = 128.0 if reg == 'male_deep' else 142.0 if reg == 'male_agile' else 165.0
+                chest_db = 2.1 if reg.startswith('male') else 1.8
                 stages = [
-                    cls.biquad_peaking(1.8, 165.0, 0.85, sample_rate),
+                    cls.biquad_peaking(chest_db, chest_hz, 0.85, sample_rate),
                     cls.biquad_peaking(-1.5, 480.0, 1.05, sample_rate),
                     cls.biquad_peaking(-1.3, 1880.0, 0.90, sample_rate),
                     cls.biquad_peaking(-0.6, 4200.0, 1.15, sample_rate),
@@ -444,19 +496,102 @@ class HumanizerDSP:
                 elif mood in ('intro', 'question', 'excited'):
                     stages.append(cls.biquad_peaking(1.0, 2450.0, 1.10, sample_rate))
 
-            w = (2.0 * np.pi / float(sample_rate)) * np.fft.rfftfreq(n, d=1.0 / float(sample_rate))
+            n_fft = _next_pow2(n)
+            w = (2.0 * np.pi / float(sample_rate)) * np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
             z1 = np.exp(-1j * w)
             z2 = z1 * z1
             H = np.ones_like(z1, dtype=np.complex128)
             for b, a in stages:
                 H *= (b[0] + b[1] * z1 + b[2] * z2) / (a[0] + a[1] * z1 + a[2] * z2)
-            filtered = np.fft.irfft(np.fft.rfft(samples) * H, n=n).astype(np.float32)
+            filtered = np.fft.irfft(np.fft.rfft(samples, n=n_fft) * H, n=n_fft)[:n].astype(np.float32)
             peak = float(np.max(np.abs(filtered))) if len(filtered) else 0.0
             if peak > 0.92:
                 filtered = np.tanh(filtered * (0.90 / peak)).astype(np.float32) * (peak if peak < 0.98 else 0.95)
             return filtered
         except Exception:
             return samples
+
+    @classmethod
+    def deess_dynamic(
+        cls,
+        samples: np.ndarray,
+        sample_rate: int,
+        threshold_db: float = -24.0,
+        max_cut_db: float = 4.5,
+    ) -> np.ndarray:
+        """Pure-NumPy split-band dynamic de-esser (5.2–9.0 kHz) with 12 ms envelope smoothing."""
+        n = len(samples)
+        if n < 256 or sample_rate < 16000:
+            return samples
+        try:
+            n_fft = _next_pow2(n)
+            freqs = np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
+            high_f = min(9000.0, sample_rate * 0.46)
+            if high_f <= 5400.0:
+                return samples
+            # Smooth raised-cosine band window for 5.2 - high_f Hz
+            band = np.clip((freqs - 4600.0) / 800.0, 0.0, 1.0) * np.clip((high_f + 700.0 - freqs) / 700.0, 0.0, 1.0)
+            spec = np.fft.rfft(samples, n=n_fft)
+            sib = np.fft.irfft(spec * band, n=n_fft)[:n].astype(np.float32)
+            # Fast 12 ms boxcar RMS envelope
+            win = max(16, int(0.012 * sample_rate))
+            sq = sib * sib
+            cs = np.concatenate([[0.0], np.cumsum(sq, dtype=np.float64)])
+            lo = np.maximum(0, np.arange(n) - win // 2)
+            hi = np.minimum(n, lo + win)
+            env = np.sqrt(np.maximum(0.0, (cs[hi] - cs[lo]) / np.maximum(1, hi - lo))).astype(np.float32)
+            thresh = float(10.0 ** (threshold_db / 20.0))
+            min_gain = float(10.0 ** (-max_cut_db / 20.0))
+            over = np.maximum(0.0, (env - thresh) / max(thresh, 1e-5))
+            gain = np.clip(1.0 / (1.0 + over * 1.6), min_gain, 1.0).astype(np.float32)
+            return (samples - sib * (1.0 - gain)).astype(np.float32)
+        except Exception:
+            return samples
+
+    @staticmethod
+    def apply_micro_room_presence(samples: np.ndarray, sample_rate: int, wet: float = 0.045) -> np.ndarray:
+        """Warm early-reflection comb (4.8 ms + 8.3 ms, low-passed ~3.2 kHz) for physical proximity."""
+        n = len(samples)
+        d1 = int(0.0048 * sample_rate)
+        d2 = int(0.0083 * sample_rate)
+        if n <= d2 + 16 or wet <= 0.0:
+            return samples
+        try:
+            ref = np.zeros(n, dtype=np.float32)
+            ref[d1:] += 0.65 * samples[:-d1]
+            ref[d2:] -= 0.35 * samples[:-d2]
+            # 1-pole low-pass at ~3.2 kHz so reflections stay warm and natural
+            alpha = float(np.clip((2.0 * np.pi * 3200.0) / (2.0 * np.pi * 3200.0 + sample_rate), 0.05, 0.95))
+            n_fft = _next_pow2(n)
+            freqs = np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
+            lp = 1.0 / (1.0 + (freqs / 3200.0) ** 2)
+            ref = np.fft.irfft(np.fft.rfft(ref, n=n_fft) * lp, n=n_fft)[:n].astype(np.float32)
+            _ = alpha
+            return ((1.0 - wet) * samples + wet * ref).astype(np.float32)
+        except Exception:
+            return samples
+
+    @staticmethod
+    def normalize_loudness(
+        samples: np.ndarray,
+        target_rms: float = 0.135,
+        peak_ceiling: float = 0.92,
+    ) -> np.ndarray:
+        """Active-speech RMS loudness leveling with soft-knee tanh ceiling."""
+        if len(samples) < 64:
+            return samples
+        active = samples[np.abs(samples) > 0.01]
+        if len(active) < 32:
+            return samples
+        cur_rms = float(np.sqrt(np.mean(active.astype(np.float64) ** 2)))
+        if cur_rms < 1e-4:
+            return samples
+        gain = float(np.clip(target_rms / cur_rms, 0.55, 1.85))
+        out = (samples * gain).astype(np.float32)
+        peak = float(np.max(np.abs(out)))
+        if peak > peak_ceiling:
+            out = (np.tanh(out / peak_ceiling) * peak_ceiling).astype(np.float32)
+        return out
 
     @staticmethod
     def create_comfort_pause(duration_ms: int, sample_rate: int) -> np.ndarray:
@@ -466,6 +601,53 @@ class HumanizerDSP:
             return np.zeros(0, dtype=np.float32)
         return np.random.normal(0.0, 5e-5, n).astype(np.float32)
 
+    @staticmethod
+    def create_natural_breath_pause(duration_ms: int, sample_rate: int, breath: bool = False) -> np.ndarray:
+        """Pink-filtered room ambience (-62 dBFS) with optional soft inhalation contour."""
+        n = int(duration_ms * sample_rate / 1000.0)
+        if n <= 0:
+            return np.zeros(0, dtype=np.float32)
+        rng = np.random.default_rng()
+        white = rng.standard_normal(n).astype(np.float32)
+        if n >= 64:
+            n_fft = _next_pow2(n)
+            freqs = np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
+            # Gentle 1/sqrt(f) pink weighting rolled off smoothly
+            pink_h = 1.0 / np.sqrt(np.maximum(freqs, 60.0) / 250.0)
+            pink_h[0] = 0.0
+            ambience = np.fft.irfft(np.fft.rfft(white, n=n_fft) * pink_h, n=n_fft)[:n].astype(np.float32)
+            rms = float(np.sqrt(np.mean(ambience ** 2))) + 1e-8
+            ambience = ambience * (0.00079 / rms)  # ~ -62 dBFS
+        else:
+            ambience = white * 0.0003
+        if breath and duration_ms >= 180 and n >= int(0.16 * sample_rate):
+            b_len = min(int(0.125 * sample_rate), int(n * 0.65))
+            b_start = max(0, (n - b_len) // 2)
+            b_raw = rng.standard_normal(b_len).astype(np.float32)
+            n_fft = _next_pow2(b_len)
+            freqs = np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
+            bp = np.clip((freqs - 500.0) / 250.0, 0.0, 1.0) * np.clip((2400.0 - freqs) / 400.0, 0.0, 1.0)
+            b_filt = np.fft.irfft(np.fft.rfft(b_raw, n=n_fft) * bp, n=n_fft)[:b_len].astype(np.float32)
+            b_rms = float(np.sqrt(np.mean(b_filt ** 2))) + 1e-8
+            env = np.hanning(b_len).astype(np.float32)
+            # Peak around -48 dBFS (0.004) — ultra-subtle natural cue, never distracting
+            ambience[b_start:b_start + b_len] += b_filt * (0.004 / b_rms) * env
+        return ambience
+
+    @classmethod
+    def master_moss_chunk_pcm(
+        cls,
+        samples: np.ndarray,
+        sample_rate: int,
+        voice_id: str = '',
+        mood: str = 'neutral',
+        is_first: bool = False,
+        is_last: bool = False,
+    ) -> np.ndarray:
+        """Streaming-safe acoustic mastering for all MOSS voices (delegates to StreamingMossMaster)."""
+        master = StreamingMossMaster(sample_rate, voice_id=voice_id, mood=mood)
+        return master.process(samples, is_first=is_first, is_last=is_last)
+
     @classmethod
     def _syllabic_stress_envelope(cls, samples: np.ndarray, sample_rate: int) -> np.ndarray:
         """Extracts zero-phase 1.2-5.5 Hz syllabic stress modulation envelope in [-1, 1]."""
@@ -473,12 +655,13 @@ class HumanizerDSP:
         if n < 256:
             return np.zeros(n, dtype=np.float32)
         env = np.abs(samples).astype(np.float32)
-        freqs = np.fft.rfftfreq(n, d=1.0 / float(sample_rate))
-        spec = np.fft.rfft(env)
+        n_fft = _next_pow2(n)
+        freqs = np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
+        spec = np.fft.rfft(env, n=n_fft)
         # Smooth band-pass between 1.0 Hz and 5.5 Hz (human syllable stress rate)
         low_cut = 1.0 / (1.0 + (1.0 / np.maximum(freqs, 1e-3)) ** 4)
         high_cut = 1.0 / (1.0 + (freqs / 5.5) ** 4)
-        mod = np.fft.irfft(spec * low_cut * high_cut, n=n).astype(np.float32)
+        mod = np.fft.irfft(spec * low_cut * high_cut, n=n_fft)[:n].astype(np.float32)
         scale = float(np.percentile(np.abs(mod), 92)) if n > 0 else 0.0
         if scale > 1e-4:
             mod = np.tanh(mod / (scale * 1.15)).astype(np.float32)
@@ -495,6 +678,7 @@ class HumanizerDSP:
         base_cents: float = 0.0,
         u_start: float = 0.0,
         u_end: float = 1.0,
+        syl_mod: np.ndarray | None = None,
     ) -> np.ndarray:
         """Single-voice phase-coherent cubic Catmull-Rom prosodic pitch & cadence warp.
 
@@ -510,10 +694,11 @@ class HumanizerDSP:
         pts_u, pts_dc = ProsodyAnalyzer.MOOD_CONTOURS.get(mood, ProsodyAnalyzer.MOOD_CONTOURS['neutral'])
         macro_cents = np.interp(u, pts_u, pts_dc)
 
-        syl_mod = cls._syllabic_stress_envelope(samples, sample_rate).astype(np.float64)
-        syl_cents = 26.0 * syl_mod
+        if syl_mod is None or len(syl_mod) != n:
+            syl_mod = cls._syllabic_stress_envelope(samples, sample_rate)
+        syl_cents = 16.0 * syl_mod.astype(np.float64)
 
-        total_cents = np.clip(base_cents + macro_cents + syl_cents, -95.0, 95.0)
+        total_cents = np.clip(base_cents + macro_cents + syl_cents, -58.0, 58.0)
         inst_rate = 2.0 ** (total_cents / 1200.0)
 
         # Cumulative source phase trajectory tau(k)
@@ -550,6 +735,7 @@ class HumanizerDSP:
         mood: str = 'neutral',
         u_start: float = 0.0,
         u_end: float = 1.0,
+        syl_mod: np.ndarray | None = None,
     ) -> np.ndarray:
         """Modulates vocal timbre (chest warmth vs upper-harmonic projection) and micro-dynamics."""
         n = len(samples)
@@ -559,18 +745,20 @@ class HumanizerDSP:
             u = np.linspace(float(u_start), float(u_end), n, dtype=np.float32)
             pts_u, pts_dc = ProsodyAnalyzer.MOOD_CONTOURS.get(mood, ProsodyAnalyzer.MOOD_CONTOURS['neutral'])
             macro_norm = (np.interp(u, pts_u, pts_dc) / 80.0).astype(np.float32)
-            syl_mod = cls._syllabic_stress_envelope(samples, sample_rate)
+            if syl_mod is None or len(syl_mod) != n:
+                syl_mod = cls._syllabic_stress_envelope(samples, sample_rate)
             expr = np.clip(0.55 * syl_mod + 0.45 * macro_norm, -1.0, 1.0)
 
-            w = (2.0 * np.pi / float(sample_rate)) * np.fft.rfftfreq(n, d=1.0 / float(sample_rate))
+            n_fft = _next_pow2(n)
+            w = (2.0 * np.pi / float(sample_rate)) * np.fft.rfftfreq(n_fft, d=1.0 / float(sample_rate))
             z1 = np.exp(-1j * w)
             z2 = z1 * z1
-            spec = np.fft.rfft(samples)
+            spec = np.fft.rfft(samples, n=n_fft)
 
             # Projected upper-mid presence filter (+3.4 dB @ 2450 Hz) for stressed/rising zones
             b_p, a_p = cls.biquad_peaking(3.4, 2450.0, 0.95, sample_rate)
             H_pres = (b_p[0] + b_p[1] * z1 + b_p[2] * z2) / (a_p[0] + a_p[1] * z1 + a_p[2] * z2)
-            pres_sig = np.fft.irfft(spec * H_pres, n=n).astype(np.float32)
+            pres_sig = np.fft.irfft(spec * H_pres, n=n_fft)[:n].astype(np.float32)
 
             # Warm chest resonance filter (+3.2 dB @ 175 Hz, -2.0 dB @ 3100 Hz) for falling/intimate zones
             b_c1, a_c1 = cls.biquad_peaking(3.2, 175.0, 0.85, sample_rate)
@@ -579,7 +767,7 @@ class HumanizerDSP:
                 ((b_c1[0] + b_c1[1] * z1 + b_c1[2] * z2) / (a_c1[0] + a_c1[1] * z1 + a_c1[2] * z2))
                 * ((b_c2[0] + b_c2[1] * z1 + b_c2[2] * z2) / (a_c2[0] + a_c2[1] * z1 + a_c2[2] * z2))
             )
-            chest_sig = np.fft.irfft(spec * H_chest, n=n).astype(np.float32)
+            chest_sig = np.fft.irfft(spec * H_chest, n=n_fft)[:n].astype(np.float32)
 
             pos_w = np.maximum(0.0, expr) * 0.55
             neg_w = np.maximum(0.0, -expr) * 0.55
@@ -593,26 +781,36 @@ class HumanizerDSP:
             return samples
 
     @classmethod
-    def process_clause_pcm(cls, samples: np.ndarray, sample_rate: int, clause: ProsodyClause) -> np.ndarray:
+    def process_clause_pcm(cls, samples: np.ndarray, sample_rate: int, clause: ProsodyClause, voice_id: str = '') -> np.ndarray:
         # 1. Trim VITS boundary dead air while preserving natural consonant attacks and releases
         samples = cls.trim_silence(samples, sample_rate, threshold=0.0040, head_ms=18, tail_ms=28)
 
+        # Compute syllabic stress envelope once and reuse across pitch warp & timbre contour
+        syl_mod = cls._syllabic_stress_envelope(samples, sample_rate)
+
         # 2. Phase-coherent human intonation contour + syllabic stress pitch inflection
         samples = cls.apply_natural_intonation_warp(
-            samples, sample_rate, mood=clause.mood, base_cents=clause.pitch_cents
+            samples, sample_rate, mood=clause.mood, base_cents=clause.pitch_cents, syl_mod=syl_mod
         )
 
         # 3. Dynamic vocal timbre modulation (projected presence on peaks, warm chest on cadences)
-        samples = cls.apply_dynamic_timbre_contour(samples, sample_rate, mood=clause.mood)
+        samples = cls.apply_dynamic_timbre_contour(samples, sample_rate, mood=clause.mood, syl_mod=syl_mod)
 
         # 4. Volume contour
         if abs(clause.volume - 1.0) >= 0.02:
             samples = samples * clause.volume
 
-        # 5. Mood-aware vocal warmth & spectral match EQ
-        samples = cls.apply_vocal_warmth_eq(samples, sample_rate, mood=clause.mood, engine='piper')
+        # 5. Register-matched vocal warmth EQ
+        samples = cls.apply_vocal_warmth_eq(samples, sample_rate, mood=clause.mood, engine='piper', voice_id=voice_id)
 
-        # 6. Clean boundary transitions: 2 ms micro anti-click attack (preserves plosive bursts)
+        # 6. Dynamic split-band de-esser + subtle physical room proximity
+        samples = cls.deess_dynamic(samples, sample_rate, threshold_db=-24.0, max_cut_db=4.2)
+        samples = cls.apply_micro_room_presence(samples, sample_rate, wet=0.045)
+
+        # 7. Active-speech loudness normalization across all voices (-17.4 dBFS)
+        samples = cls.normalize_loudness(samples, target_rms=0.135, peak_ceiling=0.92)
+
+        # 8. Clean boundary transitions: 2 ms micro anti-click attack (preserves plosive bursts)
         # and 18 ms smooth cadence release
         attack_len = min(len(samples) // 6, int(0.002 * sample_rate))
         if attack_len > 0:
@@ -624,3 +822,188 @@ class HumanizerDSP:
             samples[-release_len:] *= release_fade[::-1]
 
         return samples
+
+
+class StreamingMossMaster:
+    """Stateful overlap-save causal mastering chain for gapless MOSS PCM streaming.
+
+    Eliminates packet-seam clicks, circular pre-ringing, and per-packet gain jumps by
+    carrying exact FIR filter history, phase-aligned de-esser delay, and moving-RMS
+    envelope across consecutive streaming packets.
+    """
+
+    def __init__(self, sample_rate: int, voice_id: str = '', mood: str = 'neutral'):
+        self.sample_rate = int(sample_rate)
+        self.reg = HumanizerDSP.resolve_voice_register(voice_id)
+
+        stages = [HumanizerDSP.biquad_highpass(65.0, 0.70710678, self.sample_rate)]
+        if self.reg == 'male_deep':
+            stages.extend([
+                HumanizerDSP.biquad_peaking(1.2, 125.0, 0.85, self.sample_rate),
+                HumanizerDSP.biquad_peaking(0.7, 2000.0, 1.05, self.sample_rate),
+                HumanizerDSP.biquad_peaking(-1.1, 3850.0, 1.25, self.sample_rate),
+            ])
+        elif self.reg == 'male_agile':
+            stages.extend([
+                HumanizerDSP.biquad_peaking(1.0, 140.0, 0.90, self.sample_rate),
+                HumanizerDSP.biquad_peaking(0.8, 2200.0, 1.05, self.sample_rate),
+                HumanizerDSP.biquad_peaking(-1.0, 3950.0, 1.25, self.sample_rate),
+            ])
+        elif self.reg == 'female_bright':
+            stages.extend([
+                HumanizerDSP.biquad_peaking(0.8, 185.0, 0.95, self.sample_rate),
+                HumanizerDSP.biquad_peaking(0.6, 2300.0, 1.10, self.sample_rate),
+                HumanizerDSP.biquad_peaking(-1.2, 4100.0, 1.25, self.sample_rate),
+            ])
+        else:
+            stages.extend([
+                HumanizerDSP.biquad_peaking(1.0, 165.0, 0.90, self.sample_rate),
+                HumanizerDSP.biquad_peaking(0.7, 2100.0, 1.05, self.sample_rate),
+                HumanizerDSP.biquad_peaking(-1.0, 3900.0, 1.25, self.sample_rate),
+            ])
+        if mood == 'serious':
+            stages.append(HumanizerDSP.biquad_peaking(
+                0.6, 150.0 if self.reg.startswith('female') else 120.0, 0.95, self.sample_rate
+            ))
+        elif mood in ('affectionate', 'reflective'):
+            stages.append(HumanizerDSP.biquad_peaking(-0.7, 3600.0, 1.2, self.sample_rate))
+
+        n_ir = 4096
+        m_eq = 2048 if self.sample_rate >= 40000 else 1024
+        freqs = np.fft.rfftfreq(n_ir, d=1.0 / float(self.sample_rate))
+        w = (2.0 * np.pi / float(self.sample_rate)) * freqs
+        z1 = np.exp(-1j * w)
+        z2 = z1 * z1
+        H = np.ones_like(z1, dtype=np.complex128)
+        for b, a in stages:
+            H *= (b[0] + b[1] * z1 + b[2] * z2) / (a[0] + a[1] * z1 + a[2] * z2)
+        h_eq = np.fft.irfft(H, n=n_ir)[:m_eq].astype(np.float32)
+        taper = min(128, m_eq)
+        h_eq[-taper:] *= (0.5 * (1.0 + np.cos(np.pi * np.arange(taper, dtype=np.float32) / taper)))
+        self._m_eq = m_eq
+        self._h_eq = h_eq
+        self._prev_eq = np.zeros(m_eq - 1, dtype=np.float32)
+        self._eq_fft_cache: dict[int, np.ndarray] = {}
+
+        # Linear-phase symmetric FIR bandpass de-esser with phase-aligned main path delay
+        self._deess_enabled = False
+        self._m_sib = 0
+        self._delay = 0
+        self._h_sib = np.zeros(0, dtype=np.float32)
+        self._prev_sib = np.zeros(0, dtype=np.float32)
+        self._prev_delay = np.zeros(0, dtype=np.float32)
+        self._sib_fft_cache: dict[int, np.ndarray] = {}
+        self._env_win = max(16, int(0.012 * self.sample_rate))
+        self._prev_sib_sq = np.zeros(self._env_win - 1, dtype=np.float64)
+        self._deess_thresh = float(10.0 ** (-24.0 / 20.0))
+        self._deess_min_gain = float(10.0 ** (-3.2 / 20.0))
+
+        if self.sample_rate >= 16000:
+            high_f = min(9000.0, self.sample_rate * 0.46)
+            if high_f > 5400.0:
+                m_sib = 257 if self.sample_rate >= 40000 else 129
+                delay = m_sib // 2
+                n_bp = 1024
+                bp_freqs = np.fft.rfftfreq(n_bp, d=1.0 / float(self.sample_rate))
+                band = (
+                    np.clip((bp_freqs - 4600.0) / 800.0, 0.0, 1.0)
+                    * np.clip((high_f + 700.0 - bp_freqs) / 700.0, 0.0, 1.0)
+                )
+                w_bp = (2.0 * np.pi / float(self.sample_rate)) * bp_freqs
+                H_sib = band * np.exp(-1j * w_bp * delay)
+                h_sib = np.fft.irfft(H_sib, n=n_bp)[:m_sib].astype(np.float32)
+                h_sib *= np.hanning(m_sib).astype(np.float32)
+                self._deess_enabled = True
+                self._m_sib = m_sib
+                self._delay = delay
+                self._h_sib = h_sib
+                self._prev_sib = np.zeros(m_sib - 1, dtype=np.float32)
+                self._prev_delay = np.zeros(delay, dtype=np.float32)
+
+    @staticmethod
+    def _soft_limit(x: np.ndarray, knee: float = 0.80, ceiling: float = 0.93) -> np.ndarray:
+        abs_x = np.abs(x)
+        if not np.any(abs_x > knee):
+            return x
+        h = ceiling - knee
+        out = x.copy()
+        mask = abs_x > knee
+        over = abs_x[mask] - knee
+        out[mask] = np.sign(x[mask]) * (knee + h * np.tanh(over / h))
+        return out.astype(np.float32, copy=False)
+
+    def _convolve_overlap_save(
+        self,
+        arr: np.ndarray,
+        h: np.ndarray,
+        m: int,
+        prev: np.ndarray,
+        cache: dict[int, np.ndarray],
+    ) -> tuple[np.ndarray, np.ndarray]:
+        n = len(arr)
+        buf = np.concatenate([prev, arr])
+        n_fft = _next_pow2(len(buf))
+        h_fft = cache.get(n_fft)
+        if h_fft is None:
+            h_fft = np.fft.rfft(h, n=n_fft)
+            cache[n_fft] = h_fft
+        y = np.fft.irfft(np.fft.rfft(buf, n=n_fft) * h_fft, n=n_fft)[m - 1 : m - 1 + n].astype(np.float32)
+        next_prev = buf[-(m - 1):].copy()
+        return y, next_prev
+
+    def process(self, samples: np.ndarray, is_first: bool = False, is_last: bool = False) -> np.ndarray:
+        arr = np.ascontiguousarray(samples, dtype=np.float32)
+        n = len(arr)
+        if n == 0:
+            return arr
+
+        y, self._prev_eq = self._convolve_overlap_save(
+            arr, self._h_eq, self._m_eq, self._prev_eq, self._eq_fft_cache
+        )
+
+        if self._deess_enabled:
+            sib, self._prev_sib = self._convolve_overlap_save(
+                y, self._h_sib, self._m_sib, self._prev_sib, self._sib_fft_cache
+            )
+            y_full = np.concatenate([self._prev_delay, y])
+            y_aligned = y_full[:n]
+            self._prev_delay = y_full[-self._delay:].copy()
+
+            w = self._env_win
+            sq_buf = np.concatenate([self._prev_sib_sq, (sib * sib).astype(np.float64)])
+            cs = np.concatenate([[0.0], np.cumsum(sq_buf)])
+            win_sum = cs[w : w + n] - cs[0 : n]
+            env = np.sqrt(np.maximum(0.0, win_sum / float(w))).astype(np.float32)
+            self._prev_sib_sq = sq_buf[-(w - 1):].copy()
+
+            over = np.maximum(0.0, (env - self._deess_thresh) / max(self._deess_thresh, 1e-5))
+            gain = np.clip(1.0 / (1.0 + over * 1.6), self._deess_min_gain, 1.0).astype(np.float32)
+            out = y_aligned - sib * (1.0 - gain)
+        else:
+            out = y
+
+        out = self._soft_limit(out, knee=0.80, ceiling=0.93)
+
+        if is_first and n > 32:
+            fade_in = min(int(0.0015 * self.sample_rate), n // 2)
+            if fade_in > 0:
+                out = out.copy()
+                out[:fade_in] *= 0.5 * (1.0 - np.cos(np.pi * np.arange(fade_in, dtype=np.float32) / fade_in))
+        if is_last and n > 64:
+            fade_out = min(int(0.015 * self.sample_rate), n // 2)
+            if fade_out > 0:
+                out = out.copy()
+                out[-fade_out:] *= 0.5 * (1.0 + np.cos(np.pi * np.arange(fade_out, dtype=np.float32) / fade_out))
+        return out.astype(np.float32, copy=False)
+
+    def flush_tail(self) -> np.ndarray:
+        if self._delay <= 0 or len(self._prev_delay) == 0:
+            return np.zeros(0, dtype=np.float32)
+        tail = self._soft_limit(self._prev_delay.copy(), knee=0.80, ceiling=0.93)
+        self._prev_delay = np.zeros(self._delay, dtype=np.float32)
+        tlen = len(tail)
+        if tlen > 1:
+            tail *= 0.5 * (1.0 + np.cos(np.pi * np.arange(tlen, dtype=np.float32) / (tlen - 1)))
+        elif tlen == 1:
+            tail[0] = 0.0
+        return tail.astype(np.float32, copy=False)

@@ -15,8 +15,10 @@ class ApplicationCatalogTests(unittest.TestCase):
         self.assertLessEqual(len(rows), 50)
         self.assertGreaterEqual(sum(len(row['commands']) for row in rows), 140)
         self.assertEqual(catalog.profile_for('CHROME')['id'], 'chrome')
+        self.assertEqual(catalog.profile_for('Axx')['id'], 'axx')
         self.assertEqual(catalog.profile_for('  EXPLORADOR   DE ARCHIVOS  ')['id'], 'explorer')
         self.assertEqual(catalog.profile_for('calculadora')['id'], 'calculator')
+        self.assertEqual(catalog.profile_for('calculator')['hosted_window_titles'], ['Calculadora', 'Calculator'])
         self.assertIsNone(catalog.profile_for('chrom'))
         for app, command in [('telegram', 'send_message'), ('teamviewer', 'remote_session'), ('teamviewer', 'file_transfer')]:
             row = next(item for item in catalog.profile_for(app)['commands'] if item['id'] == command)
@@ -31,11 +33,13 @@ class ApplicationCatalogTests(unittest.TestCase):
 
     def test_profiles_are_fresh_public_copies(self):
         rows = catalog.profiles()
-        rows[0]['aliases'].append('changed')
-        rows[0]['commands'][0]['title'] = 'changed'
+        chrome = next(row for row in rows if row['id'] == 'chrome')
+        chrome['aliases'].append('changed')
+        chrome['commands'][0]['title'] = 'changed'
         again = catalog.profiles()
-        self.assertNotIn('changed', again[0]['aliases'])
-        self.assertNotEqual(again[0]['commands'][0]['title'], 'changed')
+        chrome_again = next(row for row in again if row['id'] == 'chrome')
+        self.assertNotIn('changed', chrome_again['aliases'])
+        self.assertNotEqual(chrome_again['commands'][0]['title'], 'changed')
 
     def test_catalog_joins_only_exact_observed_inventory_without_launching(self):
         apps = [{'name': 'Google Chrome', 'app_id': 'test-only-Chrome', 'inventory_marker': 'observed'},
@@ -100,13 +104,24 @@ class ApplicationCatalogTests(unittest.TestCase):
         original = {'version': 1, 'profiles': catalog.profiles()}
         cases = []
         duplicate = copy.deepcopy(original)
-        duplicate['profiles'][1]['aliases'].append('chrome')
+        chrome = next(row for row in duplicate['profiles'] if row['id'] == 'edge')
+        chrome['aliases'].append('chrome')
         cases.append(duplicate)
         invalid = copy.deepcopy(original)
-        invalid['profiles'][0]['commands'][0]['kind'] = 'shell'
+        chrome = next(row for row in invalid['profiles'] if row['id'] == 'chrome')
+        chrome['commands'][0]['kind'] = 'shell'
         cases.append(invalid)
         invalid = copy.deepcopy(original)
-        invalid['profiles'][0]['process_names'] = [r'C:\invented\chrome.exe']
+        chrome = next(row for row in invalid['profiles'] if row['id'] == 'chrome')
+        chrome['process_names'] = [r'C:\invented\chrome.exe']
+        cases.append(invalid)
+        invalid = copy.deepcopy(original)
+        calculator = next(row for row in invalid['profiles'] if row['id'] == 'calculator')
+        calculator['hosted_window_titles'] = ['Calculadora', ' calculadora ']
+        cases.append(invalid)
+        invalid = copy.deepcopy(original)
+        axx = next(row for row in invalid['profiles'] if row['id'] == 'axx')
+        axx['executable_path'] = r'%LOCALAPPDATA%\..\Axx\Axx.exe'
         cases.append(invalid)
         cases.append(original | {'version': True})
         with tempfile.TemporaryDirectory() as directory:

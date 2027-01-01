@@ -33,6 +33,24 @@ def spanish_integer(value: int) -> str:
         ' ' + spanish_integer(value % 1000) if value % 1000 else '')
 
 
+_ES_VOICE_WORDS = re.compile(
+    r'\b(?:hola|buenas|buenos|claro|perfecto|entendido|vale|dime|puedo|puedes|estoy|soy|'
+    r'vamos|tengo|listo|lista|ahora|mismo|sin|problema|gracias|favor|para|con|por|que|'
+    r'como|donde|cuando|quien|pero|porque|aqui|alla|esto|eso|esta|este|muy|mas|bien|'
+    r'mal|hoy|ayer|todo|toda|todos|nada|algo|siempre|nunca|tambien|despues|antes|revisa|'
+    r'reviso|abre|busca|cuenta|conmigo|momento|segundo|señor|senor|ayudo|ayudar|archivo|'
+    r'carpeta|ventana|musica|cancion)\b',
+    re.I,
+)
+_EN_VOICE_WORDS = re.compile(
+    r'\b(?:the|is|are|was|were|and|you|your|we|they|this|that|with|for|from|have|has|'
+    r'not|but|can|will|would|could|should|what|how|where|when|who|why|hello|hi|hey|'
+    r'please|thank|thanks|here|today|help|let|ready|sure|done|good|morning|afternoon|'
+    r'evening)\b',
+    re.I,
+)
+
+
 def resolve_language(text: str, language: str = 'auto') -> str:
     base = language.lower().split('-')[0]
     if base != 'auto':
@@ -42,6 +60,18 @@ def resolve_language(text: str, language: str = 'auto') -> str:
     if re.search(r'[¿¡ñáéíóúü]|\b(hola|soy|estoy|puedes|señor|gracias|para|tienes)\b', text, re.I):
         return 'es'
     return 'en' if re.search(r'[a-z]', text, re.I) else 'auto'
+
+
+def detect_voice_language(text: str, language: str = 'auto') -> str:
+    base = (language or 'auto').lower().split('-')[0]
+    if base != 'auto':
+        return base
+    sample = str(text or '')
+    if re.search(r'[¿¡ñáéíóúü]', sample, re.I):
+        return 'es'
+    es_hits = len(_ES_VOICE_WORDS.findall(sample))
+    en_hits = len(_EN_VOICE_WORDS.findall(sample))
+    return 'en' if en_hits > es_hits else 'es'
 
 
 def prepare_spoken_text(text: str, language: str = 'auto') -> tuple[str, str]:

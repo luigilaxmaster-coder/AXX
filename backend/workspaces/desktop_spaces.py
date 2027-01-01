@@ -11,10 +11,27 @@ import subprocess
 import threading
 import time
 import uuid
+import zlib
 
 from .x11_guest import SOURCE
+from .resource_manifest import BLOCK_SIZE as TRANSFER_BLOCK_BYTES, MAX_FILE_BYTES as MAX_TRANSFER_BYTES, describe_file
 
 OPERATIONS = ('start', 'stop', 'launch', 'click', 'type', 'key', 'transfer', 'export')
+MAX_INLINE_TRANSFER_BYTES = 4 * 1024 * 1024
+MAX_TRANSFER_BLOCKS = MAX_TRANSFER_BYTES // TRANSFER_BLOCK_BYTES + 1
+
+
+def guest_program() -> str:
+    encoded = base64.b64encode(zlib.compress(SOURCE.encode('utf-8'), 9)).decode('ascii')
+    return "import base64,zlib;exec(zlib.decompress(base64.b64decode('" + encoded + "')))"
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def run_bounded(args, payload, timeout):
@@ -137,8 +154,7 @@ class DesktopSpaces:
         if current != config: raise PermissionError('La configuración del host remoto cambió')
         ssh = shutil.which('ssh.exe')
         if not ssh: raise RuntimeError('OpenSSH no está disponible')
-        encoded = base64.b64encode(SOURCE.encode()).decode()
-        program = "exec(__import__('base64').b64decode('" + encoded + "'))"
+        program = guest_program()
         remote = ' '.join(shlex.quote(x) for x in ('python3','-c',program,operation,config['runtime'],session))
         known = str(Path(config['known_hosts'])).replace('\\','/')
         args = [ssh,'-F','NUL','-T','-p',str(config['port']),'-i',config['identity_file'],
@@ -153,8 +169,7 @@ class DesktopSpaces:
 
     @staticmethod
     def _call(config, operation, session, parameters=None):
-        encoded = base64.b64encode(SOURCE.encode()).decode()
-        command = "exec(__import__('base64').b64decode('" + encoded + "'))"
+        command = guest_program()
         payload = base64.b64encode(json.dumps(parameters or {}).encode()) + b'\n'
         proc = run_bounded(['wsl.exe','-d',config['distro'],'-u',config['user'],'--exec','python3','-c',
                                command,operation,config['runtime'],session],
@@ -201,13 +216,67 @@ class DesktopSpaces:
                 raise
             return self.inputs(binding, 'start')
 
+    @staticmethod
+    def _human_takeover_allows(space, sid, operation, parameters, *, inputs=None, consume=False):
+        viewers = getattr(space, 'viewers', None)
+        if viewers is None or viewers.agent_control_allowed(sid):
+            return
+        if consume:
+            if inputs is not None and viewers.consume_human_ticket(sid, inputs):
+                return
+            raise PermissionError('HUMAN_TAKEOVER_ACTIVE')
+        params = parameters or {}
+        if (operation in ('click', 'type', 'key')
+                and params.get('frame_sha256') == viewers.current_frame_sha(sid)):
+            return
+        raise PermissionError('HUMAN_TAKEOVER_ACTIVE')
+
     def operation(self, sid, operation, parameters=None):
         validate_operation(operation, parameters or {})
         with self.spaces.lock:
             binding = self._binding(sid)
             if not binding: raise ValueError('Escritorio sin vincular')
             self._verify(binding)
+            self._human_takeover_allows(self.spaces, sid, operation, parameters)
             return self.inputs(binding, operation, parameters)
+
+    def cursor_binding(self, session_id, *, owner_run_id=None, fencing_token=None):
+        """Return a unique, current Space/Act binding for a cursor event.
+
+        Cursor telemetry is observational, but it must not project a delayed or
+        stale desktop result into a Space after its lease has been revoked.
+        Requiring the action's run and fence also prevents a reused session ID
+        from borrowing another run's actor label.
+        """
+        if (not isinstance(session_id, str) or not session_id
+                or not isinstance(owner_run_id, str) or not owner_run_id
+                or type(fencing_token) is not int or fencing_token < 1):
+            return None
+        with self.spaces.lock:
+            matches = []
+            for row in self.spaces.db.execute('SELECT space_id,binding FROM space_desktop_v1').fetchall():
+                try:
+                    binding = json.loads(row['binding'])
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(binding, dict) and binding.get('session_id') == session_id:
+                    matches.append((row['space_id'], binding))
+            if len(matches) != 1:
+                return None
+            space_id, binding = matches[0]
+            if (binding.get('owner_run_id') != owner_run_id
+                    or binding.get('fencing_token') != fencing_token
+                    or binding.get('state') != 'running'):
+                return None
+            try:
+                self._verify(binding)
+                space = self.spaces._get(space_id)
+            except (PermissionError, ValueError, LookupError, KeyError, TypeError):
+                return None
+            act_id = space.get('owner_act_id')
+            if space.get('lifecycle_state') != 'READY' or not isinstance(act_id, str) or not act_id.strip():
+                return None
+            return {'space_id': space_id, 'act_id': act_id}
 
     def execute(self, inputs):
         with self.spaces.lock:
@@ -220,6 +289,9 @@ class DesktopSpaces:
                 self._verify(binding)
                 op, params = inputs['operation'], inputs.get('parameters', {})
                 validate_operation(op, params)
+                if op not in ('start', 'stop'):
+                    self._human_takeover_allows(self.spaces, row['space_id'], op, params,
+                                                inputs=inputs, consume=True)
                 if op == 'start' and binding['state'] != 'bound': raise ValueError('Sesión ya iniciada o pendiente de revisión')
                 if op != 'start' and binding['state'] != 'running': raise ValueError('Sesión no activa')
                 ttl = min(3600,int(binding['expires_at']-time.time())) if op == 'start' else None
@@ -229,6 +301,7 @@ class DesktopSpaces:
                     with self.spaces.db:
                         self.spaces.db.execute('UPDATE space_desktop_v1 SET binding=? WHERE space_id=?', (json.dumps(binding),row['space_id']))
                 transport_params = params
+                result = None
                 if op == 'start':
                     transport_params = {'ttl_seconds':ttl}
                 if op == 'transfer':
@@ -238,31 +311,30 @@ class DesktopSpaces:
                         (params['resource_id'],row['space_id'])).fetchone()
                     if not resource: raise ValueError('Recurso ajeno al espacio')
                     resource = json.loads(resource[0]); path = checked_path(resource['path'])
-                    if (not resource.get('prepared') or not path.is_file() or not path.is_relative_to(Path(space['workspace_root']).resolve())
-                            or resource['sha256'] != params['sha256'] or path.stat().st_size > 4*1024*1024):
-                        raise ValueError('Se requiere un archivo preparado de hasta 4 MiB')
-                    data = path.read_bytes()
-                    if len(data) > 4*1024*1024 or hashlib.sha256(data).hexdigest() != params['sha256']:
-                        raise ValueError('El recurso cambió')
-                    name = re.sub(r'[^A-Za-z0-9_.-]','_',Path(resource.get('original_path',path)).name)[:120]
-                    transport_params = dict(params, filename=name or 'resource', data_base64=base64.b64encode(data).decode())
-                result = self.dispatch(binding['config'], op, binding['session_id'], transport_params)
+                    root = Path(space['workspace_root']).resolve(strict=True)
+                    size = path.stat().st_size if path.is_file() else -1
+                    if (not resource.get('prepared') or not path.is_file() or not path.is_relative_to(root)
+                            or resource['sha256'] != params['sha256'] or size > MAX_TRANSFER_BYTES
+                            or int(resource.get('size', -1)) != size):
+                        raise ValueError('Se requiere un archivo preparado del espacio')
+                    if size > MAX_INLINE_TRANSFER_BYTES:
+                        result = self._transfer_blocks(binding['config'], binding['session_id'],
+                                                       params, resource, path, size)
+                    else:
+                        data = path.read_bytes()
+                        if len(data) > MAX_INLINE_TRANSFER_BYTES or hashlib.sha256(data).hexdigest() != params['sha256']:
+                            raise ValueError('El recurso cambió')
+                        name = re.sub(r'[^A-Za-z0-9_.-]','_',Path(resource.get('original_path',path)).name)[:120]
+                        transport_params = dict(params, filename=name or 'resource', data_base64=base64.b64encode(data).decode())
                 if op == 'export':
-                    data = base64.b64decode(result.pop('data_base64'),validate=True)
-                    if len(data)>4*1024*1024 or hashlib.sha256(data).hexdigest()!=params['sha256']:
-                        raise ValueError('La exportación no coincide')
+                    result = {}
+                if result is None:
+                    result = self.dispatch(binding['config'], op, binding['session_id'], transport_params)
+                if op == 'export':
                     space = self.spaces._get(row['space_id'])
                     root = Path(space['workspace_root']).resolve(strict=True)
                     if root.parent != self.spaces.root: raise ValueError('Raíz de espacio inválida')
-                    folder = root/'exports'; folder.mkdir(exist_ok=True)
-                    if folder.resolve() != folder: raise ValueError('Destino de exportación inválido')
-                    target = folder/(params['sha256'][:16]+'-'+params['name'])
-                    try:
-                        with target.open('xb') as stream: stream.write(data)
-                    except FileExistsError:
-                        if target.is_symlink() or hashlib.sha256(target.read_bytes()).hexdigest()!=params['sha256']:
-                            raise ValueError('Conflicto de exportación')
-                    if hashlib.sha256(target.read_bytes()).hexdigest()!=params['sha256']: raise ValueError('Lectura de exportación inválida')
+                    target = self._write_export_blocks(binding['config'], binding['session_id'], params, root)
                     self._verify(binding)
                     _, resource = self.spaces.intake(row['space_id'],str(target))
                     result = {'state':'confirmed','sha256':params['sha256'],'resource_id':resource['resource_id'],
@@ -277,6 +349,126 @@ class DesktopSpaces:
                         self.spaces.db.execute('UPDATE space_desktop_v1 SET binding=? WHERE space_id=?', (json.dumps(binding),row['space_id']))
                 return result
             raise ValueError('Sesión de escritorio desconocida')
+
+    def _transfer_blocks(self, config, session, params, resource, path, size):
+        entry = resource.get('file_entry')
+        entry = dict(entry) if entry is not None else describe_file(path, path.name)
+        if entry.get('sha256') != params['sha256'] or int(entry.get('size', -1)) != size:
+            raise ValueError('El recurso cambió')
+        blocks = entry.get('blocks') or []
+        if not blocks or sum(block['length'] for block in blocks) != size:
+            raise ValueError('Manifiesto de bloques requerido')
+        filename = re.sub(r'[^A-Za-z0-9_.-]', '_',
+                          Path(resource.get('original_path', path)).name)[:120] or 'resource'
+        last_result = None
+        with path.open('rb') as stream:
+            for index, block in enumerate(blocks):
+                if block['offset'] + block['length'] > size or block['length'] > TRANSFER_BLOCK_BYTES:
+                    raise ValueError('Bloque de recurso inválido')
+                stream.seek(block['offset'])
+                data = stream.read(block['length'])
+                if len(data) != block['length'] or hashlib.sha256(data).hexdigest() != block['sha256']:
+                    raise ValueError('El recurso cambió')
+                chunk_params = {
+                    'resource_id': params['resource_id'], 'filename': filename,
+                    'sha256': params['sha256'], 'offset': block['offset'],
+                    'length': block['length'], 'block_sha256': block['sha256'],
+                    'data_base64': base64.b64encode(data).decode('ascii'),
+                    'total_size': size, 'last': index == len(blocks) - 1,
+                }
+                response = self.dispatch(config, 'transfer-block', session, chunk_params)
+                if not isinstance(response, dict) or response.get('error'):
+                    raise RuntimeError('Transferencia por bloques fallida: ' +
+                                       str((response or {}).get('error', 'respuesta inválida')))
+                if index < len(blocks) - 1:
+                    if response.get('state') != 'continued' or int(response.get('next_offset', -1)) != block['offset'] + block['length']:
+                        raise RuntimeError('El escritorio no confirmó el bloque')
+                else:
+                    last_result = response
+        if not last_result or last_result.get('sha256') != params['sha256']:
+            raise ValueError('Transferencia por bloques sin verificación final')
+        return {'state': 'confirmed', 'sha256': params['sha256'],
+                'path': last_result.get('path', 'workspace/' + params['resource_id'] + '-' + filename)}
+
+    def _write_export_blocks(self, config, session, params, root):
+        folder = root / 'exports'
+        if folder.exists() or folder.is_symlink():
+            if folder.is_symlink() or not folder.is_dir():
+                raise ValueError('Destino de exportación inválido')
+        else:
+            folder.mkdir()
+        if folder.resolve() != folder:
+            raise ValueError('Destino de exportación inválido')
+        target = folder / (params['sha256'][:16] + '-' + params['name'])
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise ValueError('Conflicto de exportación')
+        if target.exists():
+            if _file_sha256(target) != params['sha256']:
+                raise ValueError('Conflicto de exportación')
+            return target
+        part = target.with_name(target.name + '.axxpart')
+        if part.is_symlink() or (part.exists() and not part.is_file()):
+            raise ValueError('Destino de exportación inválido')
+        try:
+            if part.exists():
+                part.unlink()
+        except OSError as exc:
+            raise ValueError('Destino de exportación inválido') from exc
+        hasher = hashlib.sha256()
+        offset = 0
+        expected_size = None
+        created = False
+        try:
+            for _ in range(MAX_TRANSFER_BLOCKS):
+                request_length = min(MAX_INLINE_TRANSFER_BYTES, MAX_TRANSFER_BYTES - offset)
+                if request_length <= 0:
+                    raise ValueError('Exportación excede el límite')
+                response = self.dispatch(config, 'export-block', session, {
+                    'name': params['name'], 'offset': offset, 'length': request_length})
+                if not isinstance(response, dict) or 'data_base64' not in response:
+                    raise RuntimeError('Exportación por bloques inválida')
+                chunk = base64.b64decode(response['data_base64'], validate=True)
+                if len(chunk) > MAX_INLINE_TRANSFER_BYTES:
+                    raise ValueError('Bloque de exportación demasiado grande')
+                if int(response.get('offset', -1)) != offset or len(chunk) != int(response.get('length', len(chunk))):
+                    raise ValueError('Bloque de exportación inconsistente')
+                size = response.get('size')
+                if type(size) is not int or not 0 <= size <= MAX_TRANSFER_BYTES:
+                    raise ValueError('Tamaño de exportación inválido')
+                if expected_size is None:
+                    expected_size = size
+                elif expected_size != size:
+                    raise ValueError('El archivo remoto cambió')
+                if offset + len(chunk) > expected_size:
+                    raise ValueError('Bloque de exportación excede el archivo')
+                if not chunk and not response.get('eof'):
+                    raise ValueError('Bloque de exportación vacío')
+                with part.open('ab' if created else 'xb') as stream:
+                    created = True
+                    stream.write(chunk)
+                hasher.update(chunk)
+                offset += len(chunk)
+                if response.get('eof'):
+                    break
+                if not chunk:
+                    raise ValueError('Exportación incompleta')
+            else:
+                raise ValueError('Exportación excede el límite de bloques')
+            if expected_size is None or offset != expected_size:
+                raise ValueError('Exportación incompleta')
+            if hasher.hexdigest() != params['sha256']:
+                raise ValueError('La exportación no coincide')
+            os.replace(part, target)
+            if target.is_symlink() or not target.is_file() or _file_sha256(target) != params['sha256']:
+                raise ValueError('Lectura de exportación inválida')
+            return target
+        except Exception:
+            try:
+                if part.exists() and not part.is_symlink():
+                    part.unlink()
+            except OSError:
+                pass
+            raise
 
     def preview(self, sid):
         with self.spaces.lock:

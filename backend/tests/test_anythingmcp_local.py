@@ -33,6 +33,12 @@ class LocalGatewayTests(unittest.TestCase):
             keeper.assert_called_once_with(root,'Ubuntu-24.04')
             self.assertEqual(before,{p.name:p.read_bytes() for p in root.iterdir()})
 
+    def test_a_stack_left_running_by_the_previous_axx_is_kept_awake(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(local,'wsl_keeper') as keeper:
+            root=Path(directory)
+            local.remember_runtime(root,'Ubuntu-24.04',False);local.keep_awake(root);keeper.assert_not_called()
+            local.remember_runtime(root,'Ubuntu-24.04',True);local.keep_awake(root);keeper.assert_called_once_with(root,'Ubuntu-24.04')
+
     def test_resume_rejects_disabled_missing_changed_or_cancelled_setup(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);local.prepare(root)

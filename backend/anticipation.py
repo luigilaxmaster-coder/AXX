@@ -596,7 +596,7 @@ class AnticipationService:
             available, reason = available and verifier['available'], verifier['reason']
         elif category == 'private_office_copy':
             try:
-                ready = os.name == 'nt' and importlib.util.find_spec('win32com.client') is not None
+                ready = os.name == 'nt' and importlib.util.find_spec('win32com') is not None
             except (ImportError, ValueError):
                 ready = False
             if not ready:

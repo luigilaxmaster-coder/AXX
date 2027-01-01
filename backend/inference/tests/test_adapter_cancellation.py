@@ -62,6 +62,14 @@ class AdapterCancellationTests(unittest.TestCase):
         self.assertFalse(self.adapter.active_requests)
         worker.assert_not_called()
 
+    def test_a_request_cancelled_while_axx_prepared_it_never_starts(self):
+        self.assertFalse(self.adapter.cancel(self.request['request_id']))
+        with patch.object(self.adapter, '_worker_result') as worker:
+            result = self.adapter.route(self.request)
+        self.assertEqual(result['error']['code'], 'CANCELLED')
+        worker.assert_not_called()
+        self.assertFalse(self.adapter.conversation_locks)
+
     def test_cancellation_while_waiting_for_registration_prevents_dispatch(self):
         results = []
         with patch.object(self.adapter, '_worker_result') as worker:

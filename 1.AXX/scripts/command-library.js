@@ -572,6 +572,7 @@
             }
             Axx.companion.send = async (text, metadata = {}) => {
                 const raw = String(text || '').trim();
+                if (metadata.local) return previous(raw, metadata);  // LIVE already knows it is a timer, a reminder or a note
                 const origin = Axx.chatWorkspace?.active?.id;
                 const memoryToken=metadata.memoryToken||this.captureMemory(),plan=(text,options={})=>this.planAction(text,{...options,memoryToken});this.checkMemory(memoryToken,true);
                 if(this.memoryCommand(raw)&&[undefined,'text','voice'].includes(metadata.source)&&!Axx.companion.attachment){

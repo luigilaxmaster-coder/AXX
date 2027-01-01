@@ -1,0 +1,145 @@
+{
+  "kind": "OMEGA_FINAL_SOURCE_CHECKPOINT_V1",
+  "implementation_commit": "44d71bacc92d6ee986832d344424d32c5d0b6f25",
+  "base": "4f82d262",
+  "independent_audit": "4a5662f9",
+  "scope": "SOURCE_FIXTURE_ONLY",
+  "changes": "SQLite/lifecycle/accounting/routing/readiness and existing Spaces/Acts presentation; no new execution engine",
+  "tests": {
+    "live": {
+      "passed": 210,
+      "subtests": 123
+    },
+    "security_sqlite_omega": {
+      "passed": 57,
+      "skipped": 1,
+      "subtests": 45
+    },
+    "capabilities": {
+      "passed": 22,
+      "subtests": 8,
+      "warnings": 2
+    },
+    "acts_ui": {
+      "passed": 5
+    },
+    "graphics_perf": {
+      "passed": 4
+    },
+    "spaces_acts_ui": {
+      "passed": 4
+    }
+  },
+  "visual_review": {
+    "scope": "production renderer, fixture transport, reduced motion; source Chromium only",
+    "viewports": [
+      [
+        1440,
+        900
+      ],
+      [
+        390,
+        900
+      ]
+    ],
+    "themes": [
+      "dark",
+      "light"
+    ],
+    "notch_palette": "obsidian inherited independently",
+    "module_hashes": {
+      "scripts/agents/acts-studio.js": "1c8fb13c1261e23f93867d25c4e83c3175b4baf3114f0e00333fdffba11648be",
+      "scripts/agents/acts-studio.css": "8d306ad117789611c72fecb64992050eeb7d189f977001b0d12da98e099eb420",
+      "scripts/notch/spaces-portal.js": "6c79528ab3d0f46ea3cf7f017ebc3e5dd23ca72f69e4c3cf91981423584e5786",
+      "scripts/notch/notch.css": "53adb06e50b1d7dd10b76b5629a3408565076471f09615ad0a35d07d3f27b853"
+    },
+    "receipt_sha256": "b2552f5b4062379a546c3e54b318dc04cab0b8db678b1b2d20ba56ce8d973ba6",
+    "captures_sha256": {
+      "build/spaces-acts-ui/after-acts-dark-1440.png": "b34a44a40ffe001ee5a47dd9dcf890826a94bea2a01d4e5c8c13a63462974f7d",
+      "build/spaces-acts-ui/after-acts-dark-390.png": "8489386575cf6b5b175a183c4093f1a0f9b8e695504142253994dc862e9aa129",
+      "build/spaces-acts-ui/after-acts-editor-dark-1440.png": "f12a74c1c82fe9cf9286967c2f3bf044fd1bd1ab5883ef64bc09f726e7c0ad62",
+      "build/spaces-acts-ui/after-acts-editor-dark-390.png": "c908cf18de1ae9b40be689c773b12e5ecd0b4950279ac48812788ea6bf7b889a",
+      "build/spaces-acts-ui/after-acts-editor-light-1440.png": "b4e15b60b6425c5da96009396ff6a714c41120fc0d5acea99cf999f031bf378d",
+      "build/spaces-acts-ui/after-acts-editor-light-390.png": "74b2e4c2edfc9e568060452484cf91b9be649eba08e592d1eab5ec5eaafeb3cf",
+      "build/spaces-acts-ui/after-acts-empty-dark-1440.png": "df1df6d32859a740573585bdab82100e24167492ae0f4676055892bb3523c863",
+      "build/spaces-acts-ui/after-acts-empty-dark-390.png": "4fa2a4bcec0ecf3c0f381be5cf15ca4d91067561b088de54957a2aab77a5fc52",
+      "build/spaces-acts-ui/after-acts-empty-light-1440.png": "3c3e879bd287aaf5f6dcfcdd2e877187ba994f617157f94dde84cbd3f8501407",
+      "build/spaces-acts-ui/after-acts-empty-light-390.png": "3514c680539203bd35ace446b77a7e807b2eb257f48030ecb627e92717604cad",
+      "build/spaces-acts-ui/after-acts-light-1440.png": "6f0ada6f37421812d17e37471f3f99a0ba782143f28951e4ee4127054a5143b8",
+      "build/spaces-acts-ui/after-acts-light-390.png": "d49eca9b577348dd7a45df229d9e252f1bdd42f7042269823f0d7bc91d133437",
+      "build/spaces-acts-ui/after-acts-teams-dark-1440.png": "43ceed404ecc47712316820ceef2ab8a843e3d758707fec140c086a0d958b331",
+      "build/spaces-acts-ui/after-acts-teams-dark-390.png": "308b6d48bca842b234ea041d2ebdd894e103e66a90a6f96d278435b64a867533",
+      "build/spaces-acts-ui/after-acts-teams-light-1440.png": "c38596d857f7e46f089b28004631282527f5b915542f435c5d10daf6b1b49ce0",
+      "build/spaces-acts-ui/after-acts-teams-light-390.png": "bd1d7f44cc45f746261e5abfca8a6589459b94f1ab3fb0439b18712e5c01e6e2",
+      "build/spaces-acts-ui/after-spaces-bottom-dark-1440.png": "a3d5f1f071e0466e2e7ba773671c09a33e4e75cac5ee490ac95e8f37527ebf0a",
+      "build/spaces-acts-ui/after-spaces-bottom-dark-390.png": "08b6e5887007504759f241200626ae9801b8d1579b1d8d53fdf86e80795e59b5",
+      "build/spaces-acts-ui/after-spaces-bottom-light-1440.png": "037f69c5eb0e93cf8fb0868b71a74909eb96fb1418948787a3b04a03a26492b3",
+      "build/spaces-acts-ui/after-spaces-bottom-light-390.png": "99572915a5cc381444fa9522f418e49fe46c416b3b19b38b43fce15ac9e50eae",
+      "build/spaces-acts-ui/after-spaces-dark-1440.png": "80e53c4cbb383bca9922b78bd7d622214e3ee93efd34594f35d5bacc39262618",
+      "build/spaces-acts-ui/after-spaces-dark-390.png": "17adcd76e5c7b53785b304527ee63b7f71858b58c14dc038cef84b10cba6f26f",
+      "build/spaces-acts-ui/after-spaces-empty-dark-1440.png": "5d28da60a8c3663dd3678db76a20fcecb5a689e46b29ca4645021ef628ae52d8",
+      "build/spaces-acts-ui/after-spaces-empty-dark-390.png": "ed55893f52f5232cad6037dc2abd13ba2bf924016399c3e65affc84c76e14b35",
+      "build/spaces-acts-ui/after-spaces-empty-light-1440.png": "d266d92782b9362c2e34e3bd98d99c6d43a60d15e1aadfbdb9746864a425770f",
+      "build/spaces-acts-ui/after-spaces-empty-light-390.png": "cadd15ceab2aa98c2a2475b5e32b12776beb1a611c4fed9c272e8bfe13a2179f",
+      "build/spaces-acts-ui/after-spaces-light-1440.png": "e76f07e76061971020ce568511bc7c9567ab94d56aee3227d9d1fbb175c8c422",
+      "build/spaces-acts-ui/after-spaces-light-390.png": "4e02a0a1ec02801ca3b1859362b3aa5f0b051a87b160acc10b0aa6e781698059",
+      "build/spaces-acts-ui/before-acts-dark-1440.png": "86f77621023485734e3b88f132cb3bf0830bb7e93abaa8e93a1c7610bc1f6387",
+      "build/spaces-acts-ui/before-acts-dark-390.png": "e6e787b9121fac39b4b54da32e2d7677b5cb5dd825200dd692d54bc7c4c09a9a",
+      "build/spaces-acts-ui/before-acts-editor-dark-1440.png": "43e78de8feb33c82e91fc6f0edf6404f63235139d65d088d587f76b8b20fc348",
+      "build/spaces-acts-ui/before-acts-editor-dark-390.png": "aa0cf109425dd1904f9b4dcb95e3c5781ebe5f739df1c1c3cfe1e5470d120ded",
+      "build/spaces-acts-ui/before-acts-editor-light-1440.png": "555d0b1ac3057d7a7012c48b19e7940669ccf4c8388176498a5b9e77b8fb02ec",
+      "build/spaces-acts-ui/before-acts-editor-light-390.png": "adcdf8cbda36a7296fda57818c690cfb49f71a460f9392e8596c0282a7363e45",
+      "build/spaces-acts-ui/before-acts-empty-dark-1440.png": "92f5488610e751e1a6e91746f51c212bd1b6b27c21b0df3ed99899e2f95bd6c6",
+      "build/spaces-acts-ui/before-acts-empty-dark-390.png": "8e25527fefe6c232142eaa3b9815acf19bc1dd6547600639d33f060791049626",
+      "build/spaces-acts-ui/before-acts-empty-light-1440.png": "71dacfabc7ffaebd0d9e1a0edb758185db67cc7ffdbcf1b051e2d6563e907d6d",
+      "build/spaces-acts-ui/before-acts-empty-light-390.png": "0791f6af4e5730c52a00f424098e793a89710df4d91eed2abb0a0f394d87e57a",
+      "build/spaces-acts-ui/before-acts-light-1440.png": "815b864f242bae150ec9fd388872a83424d24273236bec95636809c2228511a3",
+      "build/spaces-acts-ui/before-acts-light-390.png": "aaf0a9f4c5cbe76319ac4fa5ac1136a981d6128bd3ccfc7e3a9ee1c9d5011ab9",
+      "build/spaces-acts-ui/before-acts-teams-dark-1440.png": "4b2d6c91c99aa652ad618510bce2cab08b817c95d90f212778f111c1dfdd5c09",
+      "build/spaces-acts-ui/before-acts-teams-dark-390.png": "c8fc21c2f408cb4e9fa2a2fc0512f9339959804427d3ed2851a72e85c7edf180",
+      "build/spaces-acts-ui/before-acts-teams-light-1440.png": "50ccfcec5be74cd6b280b499ad08689e759aad40467ea37af7a50d012140b077",
+      "build/spaces-acts-ui/before-acts-teams-light-390.png": "ab161310f6b7545a04c1482a8cb53119be75a0a998750770a6280abc6210fa1c",
+      "build/spaces-acts-ui/before-spaces-bottom-dark-1440.png": "ec9b115aa84377aeb05431ee418c54686949d9a1a306eb9166786f74c916e7fe",
+      "build/spaces-acts-ui/before-spaces-bottom-dark-390.png": "13e6a874278aa8b34b1bac9ddd3944f82dcbb4603a29667de67c92a7f2842f86",
+      "build/spaces-acts-ui/before-spaces-bottom-light-1440.png": "86a11e3a65b96813889dce6c5210fce1bd92d5680fbe22150d56a79d355db9bc",
+      "build/spaces-acts-ui/before-spaces-bottom-light-390.png": "bd59a7497ae1019465185596590c7fa3d301844581ffb91e684300c1cfe7f147",
+      "build/spaces-acts-ui/before-spaces-dark-1440.png": "b692a7e1f3836b5882656d54e85ab9989e8e6e94fe370fa7a4d6c4d9f1d2b81c",
+      "build/spaces-acts-ui/before-spaces-dark-390.png": "2a4eb24def378c9fc1260c6f40a5849d8326fc43379f9b0862309cac3a598684",
+      "build/spaces-acts-ui/before-spaces-light-1440.png": "3989c707aa20ac61ca13ed19152a6e546e1e452e547ff7007023ac9f939196e0",
+      "build/spaces-acts-ui/before-spaces-light-390.png": "d8b3b816744c37a551b88b3fcfe047246e9cb9a831c5d762d9c11bd7e212e787"
+    }
+  },
+  "logs_sha256": {
+    "build/omega-final/live-final-regressions.log": "a482e5791c16a76dc8434f348f722f8864bb7b3584cbe16bd15dc425cec57c86",
+    "build/omega-final/security-sqlite-tests.log": "c783f564aaee10bec433c074e7a9251ae7852076cf6215d939a904ff4840cc05",
+    "build/omega-final/capabilities-integration.log": "1331347f123888f7407fc70acfcd572f93873aa73c4371188a3f487714238ee5",
+    "build/omega-final/acts-ui-existing.log": "7d8952a78575dee0f6719ca6e35952b406a220c6439f0b48b67e9ca30a20538b",
+    "build/omega-final/one-touch-ui.log": "3d0394f4943c81496501d54192e63f12bd832ee5c1b0f46236435e576b24b2ec",
+    "build/omega-final/freefall-ui.log": "dfb95b62dd3af7cfa0e964baa99d2f104adf71bd470623ecb39a3f930c1f7ada",
+    "build/omega-final/graphics-perf.log": "b0870a226dc620f19fb4465abf5e76e35f1858aeb91dfc0c5a76f9496e406c2f",
+    "build/omega-final/design-lab-parity.log": "942990bbe9ec31ed9fdb11151be7997a292b89e9341ab2680ff7443a773db5ec",
+    "build/omega-final/companion-validation.log": "df2e8b20dd121b367c30b17d7ac334f826493bb1b929a577aeac1e948cdec95e"
+  },
+  "companion_receipt_sha256": "ef0c902f160de6c061b8ac57b9e84c967efdd6d6bdad83539e443b791793958d",
+  "npm_audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "external_gates": {
+    "Defender": "BLOCKED_UNRESOLVED_BEARFOOS",
+    "installed": "BLOCKED",
+    "human_audio": "NOT_VERIFIED",
+    "physical_companion": "NOT_VERIFIED",
+    "FF30": "NOT_VERIFIED",
+    "publication": "NOT_AUTHORIZED"
+  },
+  "limits": [
+    "Native meter unavailable latch lasts only for the service instance; no persistent accounting repair receipt.",
+    "All costs are local estimates, not invoices.",
+    "No installation, questioned-candidate execution, purchases, new external inference, profile acceptance or protected baseline refresh."
+  ]
+}

@@ -36,6 +36,22 @@ class CommandTaskMemoryTests(unittest.TestCase):
             self.db.commit()
         return ref
 
+    def test_command_left_waiting_under_a_renewed_context_does_not_hold_the_next(self):
+        self.db.execute('CREATE TABLE chat_conversations(id TEXT PRIMARY KEY,connect_id TEXT,memory_context_required INTEGER)')
+        self.db.execute('INSERT INTO chat_conversations VALUES (?,?,?)', ('b', 'old-context', 0)); self.db.commit()
+        ask = lambda context: self.commands.prepare('axx.system.telemetry', {}, 'text', conversation_id='b', command_mode='ask',
+                                                    memory_context_id=context)
+        stale = ask('old-context')
+        with self.assertRaisesRegex(ValueError, 'pendiente'):
+            ask('old-context')
+        self.db.execute('UPDATE chat_conversations SET connect_id=? WHERE id=?', ('new-context', 'b')); self.db.commit()
+        current = ask('new-context')
+        self.assertEqual(current['state'], 'awaiting_approval')
+        with self.assertRaisesRegex(ValueError, 'pendiente'):
+            ask('new-context')
+        self.assertEqual(self.commands.execute(stale['operation_id'], approved=True)['error']['code'], 'DISPATCH_REJECTED')
+        self.assertEqual(self.commands.execute(current['operation_id'], approved=True)['state'], 'succeeded')
+
     def test_legacy_generation_zero_is_tagged_manual_has_no_scope_and_replay_is_fixed(self):
         first = self.commands.prepare('axx.system.telemetry', {}, operation_id='first', conversation_id='a')
         self.assertEqual(first['memory_scope'], {'task_id': 'a', 'generation': 0})
@@ -45,6 +61,15 @@ class CommandTaskMemoryTests(unittest.TestCase):
         self.assertTrue(replay['replayed'])
         self.assertEqual(replay['memory_scope'], first['memory_scope'])
         self.assertEqual(self.commands.get('first')['memory_scope'], first['memory_scope'])
+
+    def test_a_conversation_command_depends_on_its_own_memory_so_dispatch_admission_accepts_it(self):
+        # A reused recipe adds another conversation's scope; the owner must still be there (voice «abre la calculadora»).
+        other = {'task_id': 'b', 'generation': 0}
+        command = self.commands.prepare('axx.system.telemetry', {}, conversation_id='a', _memory_dependencies=[other])
+        self.assertEqual(command['memory_dependencies'], [other])
+        result = self.commands.execute(command['operation_id'], approved=True, _validate_admission=lambda db: None)
+        self.assertNotEqual((result.get('error') or {}).get('message'), 'La autorización cambió antes del despacho.')
+        self.assertEqual(result['state'], 'succeeded')
 
     def test_missing_or_old_reference_rejected_new_reference_admitted_and_b_unchanged(self):
         old = task_memory.snapshot(self.db, 'a')

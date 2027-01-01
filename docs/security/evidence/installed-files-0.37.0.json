@@ -1,0 +1,30 @@
+{
+  "result": "PASS",
+  "version": "0.37.0",
+  "license_notices_verified": 36,
+  "installed_directory": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx",
+  "tauri_bundle_marker": "Tauri UNK -> NSS; exactly three bytes",
+  "installed_exe_sha256": "d213f79dd84c13c3b23dc3530d46c0b94c5f7f0ae19edb6a344b7bf1fca56551",
+  "release_exe_sha256": "83c3f29d4ecd774ad622f55863f5939e5df5842f97fee2c392328692a65d4212",
+  "backend_sha256": "b5d09979a2c05a32196b7bbdc2d3520ee5779f328fb33b080730b9466bac440d",
+  "ai_memory_sha256": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11",
+  "files": [
+    {
+      "path": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+      "bytes": 18217472
+    },
+    {
+      "path": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\resources\\axx-backend.exe",
+      "bytes": 48008068
+    },
+    {
+      "path": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\resources\\ai-memory.exe",
+      "bytes": 58050560
+    }
+  ],
+  "backend_bundle": {
+    "layout": "onedir",
+    "manifest_sha256": "fc443d2e1de2fd22ca66e9a5b2ab6da65c29cc4678a9bde43300efab63723e00",
+    "files_verified": 2724
+  }
+}

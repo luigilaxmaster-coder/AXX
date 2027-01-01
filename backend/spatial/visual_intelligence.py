@@ -292,7 +292,8 @@ def contour(value, name='profile'):
 def validate_geometry(raw, depth=0):
     """Closed recipe and conservative upper-bound triangle estimate (incl. CSG)."""
     if not isinstance(raw, dict) or raw.get('op') not in OPS or depth > 3:
-        raise PlanError('Geometría no soportada o profundidad CSG >3.')
+        op = raw.get('op') if isinstance(raw, dict) else raw
+        raise PlanError(f"Geometría no soportada ({str(op)[:30]}) o profundidad CSG >3. op admite: {', '.join(sorted(OPS))}.")
     op = raw['op']
     common = ('mirror', 'fit', 'crease')
     fields = {
@@ -787,7 +788,7 @@ def validate_presentation(raw, *, min_steps=2):
             if 'explode' in obj:
                 clean['explode'] = _vector(obj['explode'], 'explode', -20, 20)
             if clean['id'] in ids:
-                raise PlanError('VIE: ID de pieza duplicado.')
+                raise PlanError(f'VIE: ID de pieza duplicado: {clean['id']}. Cada pieza necesita su propio ID.')
             ids.add(clean['id'])
             count = {'box': 256, 'cylinder': 384, 'cone': 192, 'sphere': 1800, 'ellipsoid': 1800,
                      'torus': 1536, 'tube': 1024, 'plane': 2}.get(obj['shape'], 3000)

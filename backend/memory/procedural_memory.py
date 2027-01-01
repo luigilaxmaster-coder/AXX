@@ -22,6 +22,7 @@ import uuid
 
 from backend.actions.executor import ActionExecutor
 from backend.actions.tools import get_tool
+from backend.host_environment import host_environment
 from .ai_memory_adapter import AiMemoryAdapter
 from . import task_memory
 
@@ -38,7 +39,8 @@ def _locked(method):
 
 def get_current_env_fingerprint() -> str:
     """Returns fingerprint of host OS and Python environment."""
-    info = f"{platform.system()}-{platform.release()}-{platform.machine()}-py{platform.python_version()}"
+    host = host_environment()
+    info = f"{host.system}-{host.release}-{host.machine}-py{platform.python_version()}"
     return hashlib.sha256(info.encode('utf-8')).hexdigest()[:16]
 
 

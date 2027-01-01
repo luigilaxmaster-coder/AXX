@@ -1,0 +1,558 @@
+{
+ "date": "2026-12-21",
+ "level": "PASS_FIXTURE",
+ "scope": "Python test files not referenced by CI",
+ "environment": "Linux container, Python 3.13; Windows APIs, CAD, IFC and tkinter unavailable",
+ "comparison_base": "df3eaf0b with only backend/connect/connectors.py from this branch: without it backend.server does not import on this host",
+ "files": 326,
+ "passed_first_run": 227,
+ "no_pytest_cases_first_run": 14,
+ "retried_with_dependencies": 85,
+ "passed_on_retry": 14,
+ "not_passed": 71,
+ "timeouts_not_compared": [
+  "backend/tests/test_acts_ui.py",
+  "backend/tests/test_guidance_ui.py"
+ ],
+ "failing_only_on_branch": {
+  "backend/tests/test_telegram_call_probe.py": [
+   "backend/tests/test_telegram_call_probe.py::CallProbeTests::test_child_crash_is_not_clean_exit"
+  ]
+ },
+ "failing_only_on_base": {},
+ "not_passed_files": {
+  "1.AXX/scripts/test-converter-ui.py": {
+   "exit": 5,
+   "failed": []
+  },
+  "backend/actions/tests/test_action_executor.py": {
+   "exit": 1,
+   "failed": [
+    "backend/actions/tests/test_action_executor.py::ActionExecutorTests::test_file_artifact_lifecycle",
+    "backend/actions/tests/test_action_executor.py::ActionExecutorTests::test_file_artifact_precondition_blocks_system_directory"
+   ]
+  },
+  "backend/actions/tests/test_application_flows.py": {
+   "exit": 1,
+   "failed": [
+    "backend/actions/tests/test_application_flows.py::ApplicationFlowTests::test_approval_unknown_and_idempotent_no_repeat"
+   ]
+  },
+  "backend/actions/tests/test_executor_guards.py": {
+   "exit": 1,
+   "failed": [
+    "backend/actions/tests/test_executor_guards.py::ExecutorGuardTests::test_failed_filter_discards_raw_output_and_never_repeats_effect",
+    "backend/actions/tests/test_executor_guards.py::ExecutorGuardTests::test_retention_filter_runs_after_verification_before_any_result_commit",
+    "backend/actions/tests/test_executor_guards.py::ExecutorGuardTests::test_verifier_crash_preserves_unknown_effect_and_replay"
+   ]
+  },
+  "backend/actions/tests/test_windows_automation.py": {
+   "exit": 1,
+   "failed": [
+    "backend/actions/tests/test_windows_automation.py::WindowsAutomationTests::test_ambiguous_background_windows_are_not_focused",
+    "backend/actions/tests/test_windows_automation.py::WindowsAutomationTests::test_metadata_only_enumeration_never_reads_window_titles",
+    "backend/actions/tests/test_windows_automation.py::WindowsAutomationTests::test_set_value_uses_fixed_mta_worker_and_json_not_script_input",
+    "backend/actions/tests/test_windows_automation.py::WindowsAutomationTests::test_uia_cancellation_terminates_worker_promptly",
+    "backend/actions/tests/test_windows_automation.py::WindowsAutomationTests::test_uia_timeout_is_uncertain_and_reported_for_reconciliation",
+    "backend/actions/tests/test_windows_automation.py::WindowsAutomationTests::test_worker_proves_rejection_before_write_is_not_uncertain"
+   ]
+  },
+  "backend/connect/tests/test_http.py": {
+   "exit": 1,
+   "failed": [
+    "backend/connect/tests/test_http.py::HttpIsolationTests::test_hung_model_does_not_block_same_executor_or_mcp",
+    "backend/connect/tests/test_http.py::HttpIsolationTests::test_local_disconnect_over_http_overrides_cached_engine_and_preserves_executor"
+   ]
+  },
+  "backend/connect/tests/test_mcp.py": {
+   "exit": 1,
+   "failed": [
+    "backend/connect/tests/test_mcp.py::MCPProcessTests::test_real_stdio_discovery_and_invalid_input"
+   ]
+  },
+  "backend/connect/tests/test_service.py": {
+   "exit": 1,
+   "failed": [
+    "backend/connect/tests/test_service.py::ConnectServiceTests::test_provider_cancellation_scoped_to_admitted_run_and_rejects_foreign_ids",
+    "backend/connect/tests/test_service.py::ConnectServiceTests::test_verified_procedure_survives_restart_and_preserves_write_approval",
+    "backend/connect/tests/test_service.py::ConnectServiceTests::test_write_requires_existing_approval_and_idempotent_content_hash"
+   ]
+  },
+  "backend/memory/tests/test_procedural_memory.py": {
+   "exit": 1,
+   "failed": [
+    "backend/memory/tests/test_procedural_memory.py::ProceduralMemoryTests::test_complete_procedural_lifecycle_across_restart"
+   ]
+  },
+  "backend/tests/test_action_language.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_action_language.py::ActionLanguageTests::test_windows_inventory_uses_last_observed_apps_after_timeout"
+   ]
+  },
+  "backend/tests/test_acts_complete_handoff.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_acts_complete_handoff.py::ActsCompleteHandoffTests::test_ui_chat_conversion_and_team_and_performance_visual03"
+   ]
+  },
+  "backend/tests/test_acts_http_admission.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_approval_expiration_after_lease_blocks_executor_claim",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_cancel_after_lease_before_executor_dispatch_prevents_the_real_write",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_cancel_after_verified_write_preserves_the_real_effect_and_receipt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_cancel_and_negative_verdict_returns_cancelled_with_effects",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_cancel_before_lease_keeps_attempt_zero",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_cancel_during_independent_verification_keeps_the_observed_effect",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_catalog_text_limit_applies_to_the_stored_task",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_changed_destination_precondition_does_not_consume_attempt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_changed_file_is_not_verified_from_old_postconditions",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_concurrent_requests_create_one_operation_and_one_attempt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_context_retired_after_lease_blocks_executor_dispatch",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_context_retired_during_execute_verification_cannot_complete",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_context_retired_during_failed_verification_cannot_expose_task",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_context_retired_during_recovery_verification_cannot_complete",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_context_retired_while_queued_is_rechecked_at_admission",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_disabled_catalog_and_expired_grant_reject_before_attempt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_discarded_response_can_be_read_back_after_the_runtime_restarts",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_durable_cancel_in_another_graph_blocks_claim_without_local_signal",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_exact_mode_is_reviewed_and_an_omitted_mode_uses_the_approved_value",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_existing_executor_receipt_does_not_belong_to_a_new_task",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_expired_grant_after_lease_blocks_executor_claim",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_expired_review_does_not_consume_an_attempt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_foreground_fencing_revoked_after_lease_blocks_claim_even_when_idle",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_http_cancel_cannot_read_a_completed_task_from_a_retired_context",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_http_status_and_effect_receipt_share_an_operation_id",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_interruption_after_claim_retains_unknown_and_never_repeats_effect",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_lease_transaction_rechecks_feature_flags_after_preflight",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_lease_transaction_rechecks_grant_after_preflight",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_legacy_managed_dispatch_cannot_adopt_an_unowned_receipt_at_restart",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_legacy_managed_verifying_task_cannot_adopt_unowned_receipt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_lost_dispatch_refusal_recovers_without_claiming_an_unknown_effect",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_operation_id_keeps_first_review_and_does_not_change_mode",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_other_receipt_does_not_prove_a_task_even_if_described_as_pure",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_process_exit_after_cancel_intent_reconciles_the_committed_receipt",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_readback_rejects_mismatched_ids_and_retired_context",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_recovery_of_pending_cancel_without_receipt_blocks_redispatch",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_recovery_preserves_confirmed_effect_under_pending_cancel",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_recovery_requires_independent_verification_of_the_bound_effect",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_reissued_grant_after_lease_does_not_authorize_executor_claim",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_reissued_identical_grant_cannot_dispatch_an_older_review",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_resolving_a_completed_card_cannot_change_the_task_to_cancelled",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_retired_active_task_remains_cancellable_by_the_internal_owner",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_retired_context_is_rejected_before_dispatch",
+    "backend/tests/test_acts_http_admission.py::ActsHttpAdmissionTests::test_unowned_command_cannot_replay_a_task_owned_receipt"
+   ]
+  },
+  "backend/tests/test_acts_ui.py": {
+   "exit": 124,
+   "failed": []
+  },
+  "backend/tests/test_ambient_experience.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_ambient_experience.py::AmbientExperienceTests::test_diagnostic_hud_disabled_by_default"
+   ]
+  },
+  "backend/tests/test_anticipation_compensation.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_direct_dispatch_guard_projects_own_compensated_prefix_from_sql",
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_full_checkpoint_stops_after_quarantine_then_restores_without_repeating_writer",
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_prepared_routine_is_born_with_source_dependencies_and_blocks_later_compensation",
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_routine_candidate_revalidates_all_three_deliverable_sources",
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_routine_consumption_excludes_source_derived_member_of_three_evidences",
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_routine_source_cannot_be_source_derived_even_with_matching_hash",
+    "backend/tests/test_anticipation_compensation.py::CompensationPreparationTests::test_source_derived_completed_plans_do_not_infer_reusable_routine"
+   ]
+  },
+  "backend/tests/test_anticipation_grants.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_exact_subset_constraints_and_each_resource_root_are_enforced",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_explicit_revalidation_never_becomes_an_autonomous_resume_or_overlap_verification",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_explicitly_customized_profile_uses_effective_mode_and_still_requires_grant",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_full_continues_only_interrupted_prepared_checkpoint_with_preexisting_grant",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_helper_rejects_tampered_hash_inputs_and_noncurrent_dispatch_without_lock_inversion",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_human_pause_and_later_new_grant_never_reactivate_a_checkpoint",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_mission_grant_is_hash_task_and_command_bound_before_any_prefix",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_mission_without_chat_uses_its_existing_plan_identity_as_task",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_one_action_claim_is_atomic_and_same_operation_is_idempotent",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_one_action_inflight_claim_remains_valid_on_unchanged_policy_but_cannot_cover_second_step",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_persistent_grant_covers_future_plans_with_dynamic_verified_bindings",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_session_expires_on_service_restart_while_persistent_grant_survives",
+    "backend/tests/test_anticipation_grants.py::MissionGrantTests::test_two_services_cannot_claim_one_action_for_different_operations"
+   ]
+  },
+  "backend/tests/test_anticipation_microphone.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_anticipation_microphone.py::AnticipationMicrophoneTests::test_microphone_history_cap_preserves_other_sources_and_real_command_receipts"
+   ]
+  },
+  "backend/tests/test_anticipation_resources.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_exact_utf8_quota_reconciles_completed_output_without_deleting_original",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_explicit_manual_execution_remains_available_outside_initiative_admission",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_incomplete_storage_metadata_abstains_before_any_write",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_office_unknown_output_abstains_with_quota_but_legacy_manual_remains_separate",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_overlapping_child_grant_cannot_bypass_parent_root_quota",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_rss_descendants_unknown_and_pid_reuse_fail_closed_without_effect",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_two_services_reserve_quota_atomically_by_operation",
+    "backend/tests/test_anticipation_resources.py::AnticipationResourceTests::test_unknown_crash_reservation_survives_restart_until_existing_manual_review"
+   ]
+  },
+  "backend/tests/test_anticipation_sources.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_anticipation_sources.py::AnticipationSourceTests::test_overlapping_journal_and_folder_observations_verify_a_generation_once"
+   ]
+  },
+  "backend/tests/test_artifact_compensation.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_artifact_compensation.py::ArtifactCompensationTests::test_platform_unavailable_is_honest_and_historical_receipts_are_ineligible"
+   ]
+  },
+  "backend/tests/test_axx_core_isolated_e2e.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_axx_core_isolated_e2e.py::AxxCoreIsolatedE2ETests::test_full_isolated_axx_core_flow_with_zero_cloud_accounts_and_restart_recovery"
+   ]
+  },
+  "backend/tests/test_browser_ext_and_clipboard.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_browser_ext_and_clipboard.py::BrowserExtensionAndClipboardTests::test_win32_clipboard_listener_opt_in_exclusions_dedup_and_clean_teardown"
+   ]
+  },
+  "backend/tests/test_cli_anything.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_cli_anything.py::TestCLIAnything::test_scan_traverses_real_command_service_and_executor"
+   ]
+  },
+  "backend/tests/test_clipboard_origin.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_clipboard_origin.py::ClipboardHttpWorkflowTests::test_prior_native_retention_regression_without_reading_user_clipboard"
+   ]
+  },
+  "backend/tests/test_code_lsp_live.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_code_lsp_live.py::LiveLspTests::test_monaco_shows_live_markers_and_suggestions"
+   ]
+  },
+  "backend/tests/test_competitive_capabilities.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_competitive_capabilities.py::CompetitiveCapabilitiesTests::test_nexus_reconciliation_keeps_duplicates_and_missing_values_visible"
+   ]
+  },
+  "backend/tests/test_computer_tasks.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_computer_tasks.py::ComputerTaskTests::test_missing_receipt_field_fails_without_second_dispatch",
+    "backend/tests/test_computer_tasks.py::ComputerTaskTests::test_pause_checkpoint_resume_preserves_completed_ids_and_effects",
+    "backend/tests/test_computer_tasks.py::ComputerTaskTests::test_pause_during_prepare_does_not_dispatch_and_resume_uses_same_identity",
+    "backend/tests/test_computer_tasks.py::ComputerTaskTests::test_receipt_binding_reads_real_artifact_and_does_not_replay_completed_steps"
+   ]
+  },
+  "backend/tests/test_cross_domain_workflows_ag.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_cross_domain_workflows_ag.py::CrossDomainWorkflowsAGTests::test_workflow_a_research_doc_slides_and_time_machine",
+    "backend/tests/test_cross_domain_workflows_ag.py::CrossDomainWorkflowsAGTests::test_workflow_b_data_reconciliation_and_diagram_viz",
+    "backend/tests/test_cross_domain_workflows_ag.py::CrossDomainWorkflowsAGTests::test_workflow_d_code_studio_tests_magic_pen_and_pdf",
+    "backend/tests/test_cross_domain_workflows_ag.py::CrossDomainWorkflowsAGTests::test_workflow_e_meeting_goals_and_mobile_delivery"
+   ]
+  },
+  "backend/tests/test_deep_capability_proofs.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_deep_capability_proofs.py::DeepCapabilityProofTests::test_05_vscode_installed_cli_and_live_extension_commands_against_http_runtime",
+    "backend/tests/test_deep_capability_proofs.py::DeepCapabilityProofTests::test_06_magic_pen_omni_inactive_plus_k019_i013_i019_automation"
+   ]
+  },
+  "backend/tests/test_delivery_contract.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_delivery_contract.py::DeliveryContractTests::test_real_file_recipe_approval_replay_new_inputs_and_restart",
+    "backend/tests/test_delivery_contract.py::DeliveryContractTests::test_session_desktop_permissions"
+   ]
+  },
+  "backend/tests/test_dictation_models.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_dictation_models.py::DictationModelsTests::test_installed_whisper_is_selected_per_request_without_changing_default"
+   ]
+  },
+  "backend/tests/test_evolution3_full_functional_audit.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_evolution3_full_functional_audit.py::Evolution3FullFunctionalAuditTests::test_02_multiagent_execution_via_real_action_executor_and_magic_pen_cad_motion_pipeline"
+   ]
+  },
+  "backend/tests/test_g3_cross_system_unseen.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_g3_cross_system_unseen.py::G3CrossSystemUnseenTests::test_unseen_multi_pillar_mission_with_independent_readback_recovery_and_revocation"
+   ]
+  },
+  "backend/tests/test_g4_memory_and_perception.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_g4_memory_and_perception.py::G4MemoryAndPerceptionTests::test_forget_session_retires_separate_event_hub_outbox_sentinel_and_procedural_search"
+   ]
+  },
+  "backend/tests/test_guidance_ui.py": {
+   "exit": 124,
+   "failed": []
+  },
+  "backend/tests/test_hyperdrive_g2_opensky.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_hyperdrive_g2_opensky.py::InputTakeoverTests::test_windows_input_cancel_latency_under_50ms"
+   ]
+  },
+  "backend/tests/test_hyperdrive_g4_deskdive.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_hyperdrive_g4_deskdive.py::NativeCaptureTests::test_win32_gdi_dib_capture_reuse_and_security_guards"
+   ]
+  },
+  "backend/tests/test_ifc_inventory.py": {
+   "exit": 2,
+   "failed": [
+    "backend/tests/test_ifc_inventory.py"
+   ]
+  },
+  "backend/tests/test_internal_closure_step5.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_internal_closure_step5.py::InternalClosureStep5Tests::test_d015_runtime_diagnostics_and_s006_windows_desktop_icon",
+    "backend/tests/test_internal_closure_step5.py::InternalClosureStep5Tests::test_i022_single_authority_action_execution_and_no_bypass"
+   ]
+  },
+  "backend/tests/test_live_rescue.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_live_rescue.py::NativeCredentialIsolationTests::test_provider_save_native_only_is_not_chat_selectable"
+   ]
+  },
+  "backend/tests/test_local_reminder_workflow.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_local_reminder_workflow.py::LocalReminderWorkflowTests::test_actual_ui_creates_receives_acknowledges_and_cancels_via_live_backend",
+    "backend/tests/test_local_reminder_workflow.py::LocalReminderWorkflowTests::test_authenticated_nexus_consumer_returns_only_proven_causal_effects"
+   ]
+  },
+  "backend/tests/test_magic_pen_http.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_magic_pen_http.py::MagicPenHTTPTests::test_cancel_before_start_and_capture_omits_preview_http"
+   ]
+  },
+  "backend/tests/test_magic_pen_omni_v12_acceptance.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_magic_pen_omni_v12_acceptance.py::MagicPenOmniV12AcceptanceTests::test_four_unseen_v12_domains_compile_patch_export_glb_and_render_multiangle"
+   ]
+  },
+  "backend/tests/test_native_gateway.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_native_gateway.py::NativeGatewayTests::test_cancel_before_dispatch_and_expired_ticket_do_not_invoke_body",
+    "backend/tests/test_native_gateway.py::NativeGatewayTests::test_cancel_during_native_body_blocks_another_body_until_finished",
+    "backend/tests/test_native_gateway.py::NativeGatewayTests::test_cancel_while_gateway_initializes_never_admits_a_body",
+    "backend/tests/test_native_gateway.py::NativeGatewayTests::test_real_gateway_single_use_receipt_and_one_executor_journal"
+   ]
+  },
+  "backend/tests/test_native_mcp.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_native_mcp.py::NativeMcpTests::test_real_http_transport_and_single_use_admission"
+   ]
+  },
+  "backend/tests/test_nexus_artifact_consumer.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_nexus_artifact_consumer.py::Fixture::test_actual_ui_creates_receives_acknowledges_and_cancels_via_live_backend",
+    "backend/tests/test_nexus_artifact_consumer.py::Fixture::test_authenticated_nexus_consumer_returns_only_proven_causal_effects"
+   ]
+  },
+  "backend/tests/test_nexus_cognitive_runtime.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_nexus_cognitive_runtime.py::NexusCognitiveRuntimeTests::test_disparate_tool_combination_scene_code_time_machine_chronos",
+    "backend/tests/test_nexus_cognitive_runtime.py::NexusCognitiveRuntimeTests::test_local_files_content_search_runs_under_approved_root_through_nexus",
+    "backend/tests/test_nexus_cognitive_runtime.py::NexusCognitiveRuntimeTests::test_multi_tool_combination_research_data_doc_mobile_approval_and_causal"
+   ]
+  },
+  "backend/tests/test_nexus_data_consumer.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_nexus_data_consumer.py::Fixture::test_actual_ui_creates_receives_acknowledges_and_cancels_via_live_backend",
+    "backend/tests/test_nexus_data_consumer.py::Fixture::test_authenticated_nexus_consumer_returns_only_proven_causal_effects",
+    "backend/tests/test_nexus_data_consumer.py::NexusDataConsumerTests::test_changed_source_after_readback_is_unknown_on_replay_without_repeat",
+    "backend/tests/test_nexus_data_consumer.py::NexusDataConsumerTests::test_mobile_delivery_waits_for_real_scoped_transfer_receipt",
+    "backend/tests/test_nexus_data_consumer.py::NexusDataConsumerTests::test_mobile_destination_change_after_plan_requires_replan_before_dispatch",
+    "backend/tests/test_nexus_data_consumer.py::NexusDataConsumerTests::test_normal_workspace_approval_exact_decimal_trace_and_real_report",
+    "backend/tests/test_nexus_data_consumer.py::NexusDataConsumerTests::test_time_machine_snapshot_uses_approved_command_and_shared_store_receipt"
+   ]
+  },
+  "backend/tests/test_nexus_guidance_workflow.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_nexus_guidance_workflow.py::NexusGuidanceWorkflowTests::test_guidance_then_real_following_consumer_does_not_complete_early"
+   ]
+  },
+  "backend/tests/test_nexus_holdout_generalization.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_nexus_holdout_generalization.py::NexusHoldoutGeneralizationTests::test_goal_revision_preserves_verified_prefix_and_blocks_duplicate_writes",
+    "backend/tests/test_nexus_holdout_generalization.py::NexusHoldoutGeneralizationTests::test_unseen_holdout_natural_phrasing_without_module_selection"
+   ]
+  },
+  "backend/tests/test_nexus_trace_workflow.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_nexus_trace_workflow.py::NexusTraceWorkflowTests::test_authenticated_completion_replay_diagnostics_and_schema",
+    "backend/tests/test_nexus_trace_workflow.py::NexusTraceWorkflowTests::test_enqueue_failure_rolls_back_completion",
+    "backend/tests/test_nexus_trace_workflow.py::NexusTraceWorkflowTests::test_publication_failure_recovers_from_existing_event_stream",
+    "backend/tests/test_nexus_trace_workflow.py::NexusTraceWorkflowTests::test_revocation_at_completion_barrier_never_publishes_completion"
+   ]
+  },
+  "backend/tests/test_omega2_autonomy.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_omega2_autonomy.py::Omega2AutonomyTests::test_autonomous_mission_router_sandbox_scheduler_and_post_restart_nexus"
+   ]
+  },
+  "backend/tests/test_omega3_generalization.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_omega3_generalization.py::test_universal_specialists_deterministic_contracts"
+   ]
+  },
+  "backend/tests/test_omega_pipeline.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_omega_pipeline.py::OmegaPipelineTests::test_omega_quick_no_record_produces_verified_12_act_artifacts_and_report"
+   ]
+  },
+  "backend/tests/test_omnis_chat_integration.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_omnis_chat_integration.py::test_omnis_catalog_exposes_26_tools_supports_auto_routing_and_preserves_legacy_3"
+   ]
+  },
+  "backend/tests/test_parallel_reads.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_parallel_reads.py::ParallelReadTests::test_cancel_effect_waiting_on_legacy_parallel_read_prevents_dispatch",
+    "backend/tests/test_parallel_reads.py::ParallelReadTests::test_default_executor_effect_waits_for_read_body_and_receipt",
+    "backend/tests/test_parallel_reads.py::ParallelReadTests::test_duplicate_dispatch_and_effects_are_blocked_while_read_is_active",
+    "backend/tests/test_parallel_reads.py::ParallelReadTests::test_expired_preparation_renews_same_identity_and_still_requires_approval",
+    "backend/tests/test_parallel_reads.py::ParallelReadTests::test_parallel_flag_never_authorizes_writes_shell_or_gui_effects",
+    "backend/tests/test_parallel_reads.py::ParallelReadTests::test_renewal_never_revives_cancelled_operation_or_repeats_existing_effect"
+   ]
+  },
+  "backend/tests/test_presence_chrome.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_presence_chrome.py::ChromeAcceptanceTests::test_focus_denied_preserves_uncertainty_after_dispatch",
+    "backend/tests/test_presence_chrome.py::ChromeAcceptanceTests::test_identity_ignores_title_and_uses_process_instance_for_focus",
+    "backend/tests/test_presence_chrome.py::ChromeAcceptanceTests::test_lost_observation_after_dispatch_is_unknown_and_not_replayed",
+    "backend/tests/test_presence_chrome.py::ChromeAcceptanceTests::test_owner_mouse_during_launch_is_checked_by_looking_not_reported_as_failure",
+    "backend/tests/test_presence_chrome.py::ChromeAcceptanceTests::test_redirected_profile_falls_back_to_explorer_shell_namespace"
+   ]
+  },
+  "backend/tests/test_project_simplicity.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_project_simplicity.py::UnityWindowAndFileRegressionTests::test_automation_lease_dispatches_bounded_events_and_volume_readback_is_independent"
+   ]
+  },
+  "backend/tests/test_resource_transfer_blocks.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_resource_transfer_blocks.py::test_junction_destination_component_rejected"
+   ]
+  },
+  "backend/tests/test_screen_http.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_screen_http.py::ScreenHttpTests::test_authenticated_countdown_cancellation_and_validation"
+   ]
+  },
+  "backend/tests/test_screen_recording.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_screen_recording.py::ScreenRecordingTests::test_cancel_countdown_and_reject_duplicate_start",
+    "backend/tests/test_screen_recording.py::ScreenRecordingTests::test_desktop_bounds_uses_physical_scope"
+   ]
+  },
+  "backend/tests/test_server_smoke.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_server_smoke.py::ServerSmokeTests::test_save_key_endpoint"
+   ]
+  },
+  "backend/tests/test_telegram_call_probe.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_telegram_call_probe.py::CallProbeTests::test_child_crash_is_not_clean_exit"
+   ]
+  },
+  "backend/tests/test_telegram_desktop.py": {
+   "exit": 2,
+   "failed": [
+    "backend/tests/test_telegram_desktop.py"
+   ]
+  },
+  "backend/tests/test_telegram_desktop_http.py": {
+   "exit": 2,
+   "failed": [
+    "backend/tests/test_telegram_desktop_http.py"
+   ]
+  },
+  "backend/tests/test_telegram_setup.py": {
+   "exit": 2,
+   "failed": [
+    "backend/tests/test_telegram_setup.py"
+   ]
+  },
+  "backend/tests/test_unified_execution.py": {
+   "exit": 1,
+   "failed": [
+    "backend/tests/test_unified_execution.py::UnifiedExecutionTests::test_background_file_write_is_verified_and_mode_bound_to_identity"
+   ]
+  },
+  "scripts/test-spaces-portal.py": {
+   "exit": 5,
+   "failed": []
+  },
+  "scripts/test_runtime_guarantees.py": {
+   "exit": 2,
+   "failed": [
+    "scripts/test_runtime_guarantees.py"
+   ]
+  },
+  "scripts/test_sanitizer.py": {
+   "exit": 1,
+   "failed": [
+    "scripts/test_sanitizer.py::SanitizerTests::test_pinned_sanitizer_remains_safe_after_browser_reparse"
+   ]
+  },
+  "scripts/test_sentinel_dependencies.py": {
+   "exit": 1,
+   "failed": [
+    "scripts/test_sentinel_dependencies.py::SentinelDependencyTests::test_exact_target_versions"
+   ]
+  }
+ }
+}

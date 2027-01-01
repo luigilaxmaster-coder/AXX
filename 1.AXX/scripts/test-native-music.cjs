@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {createRequire}=require('node:module');
 const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
 (async()=>{
- const server=http.createServer((req,res)=>{const file=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));});
+ const server=http.createServer((req,res)=>{/* Serve the real renderer tree (styles/, icons, scripts) so fixtures load the same CSS as Axx. */const file=/^\/(\?|$)/.test(req.url)?path.join(__dirname,'../Axx.html'):require('./test-static-assets.cjs').rendererPath(req.url);res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.json')?'application/json':'text/html');try{res.end(fs.readFileSync(file));}catch{res.statusCode=404;res.end();}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
  try {
@@ -21,6 +21,19 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(()=>Axx.nativeMusic?.snapshot?.sessions?.length===2,{},{timeout:5000});
+  // System playback used to inject an unrelated floating button on top of chat.
+  await page.evaluate(()=>Axx.flow.select('chat'));
+  await page.locator('#chat-input').waitFor({state:'visible'});
+  const activities=page.locator('#a11-activities button');
+  for(const playing of [true,false,true]){
+   await page.evaluate(async playing=>{fixture.sessions[0].playing=playing;await Axx.nativeMusic.refresh();},playing);
+   await page.waitForFunction(playing=>Axx.media16.state.playing===playing,playing);
+   assert.equal(await activities.filter({hasText:/^Música$/}).count(),0,'System playback must not overlay the composer, including after resume');
+  }
+  await page.evaluate(()=>{Axx.app.store.data.timer=Axx.createTimer(120000,'timer');Axx.actions.sync();});
+  assert.equal(await activities.count(),1,'Keep the timer activity when music is playing');
+  assert.match(await activities.first().textContent(),/^(Temporizador|Tiempo ·)/);
+  await page.evaluate(()=>{Axx.app.store.data.timer=null;Axx.actions.sync();});
   await page.evaluate(()=>{Axx.notch.setPreferences({enabled:false});Axx.resident.summon(false);Axx.flow.select('music');});
   assert.equal(await page.evaluate(()=>Axx.media16.source),'system');
   assert.equal(await page.evaluate(()=>{const p=document.getElementById('panel').getBoundingClientRect(),b=document.getElementById('m16-play').getBoundingClientRect();return b.top>=p.top&&b.bottom<=p.bottom;}),true,'Playback control is visible without scrolling');
@@ -47,8 +60,17 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   assert.ok(await page.evaluate(()=>Axx.nativeMusic.level<.001),'Stale audio decays to silence');
   await page.evaluate(()=>Axx.media16.choose('local'));
   assert.equal(await page.evaluate(()=>Axx.actions.remoteMusic.active),false);
+  const stableSync=await page.evaluate(()=>{
+   const media=Axx.media16,host=document.getElementById('view-music');media.sync();
+   const observer=new MutationObserver(()=>{});observer.observe(host,{subtree:true,childList:true,attributes:true,characterData:true});
+   media.sync();media.sync();const stable=observer.takeRecords().length===0;
+   const previous=media.notice;media.notice='Fixture: estado actualizado';media.sync();
+   const refreshed=document.getElementById('m16-error').textContent===media.notice;
+   media.notice=previous;media.sync();observer.disconnect();return {stable,refreshed};
+  });
+  assert.deepEqual(stableSync,{stable:true,refreshed:true},'Stable media UI must avoid DOM writes while changed status remains immediate');
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>Axx.media16.choose('system'));await page.screenshot({path:path.join(dir,'music.png')});
-  console.log('PASS: automatic detection, avatar pause, duplicate suppression, explicit session resume, disappeared target, audio without controls, local source, no JS errors');
+  console.log('PASS: automatic detection, playback control, duplicate suppression, explicit session resume, disappeared target, audio without controls, local source, stable DOM sync, no JS errors');
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

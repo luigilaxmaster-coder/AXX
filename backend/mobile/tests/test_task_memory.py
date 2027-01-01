@@ -10,6 +10,7 @@ from backend.chat_store import ChatStore
 from backend.memory import task_memory
 from backend.mobile.gateway import MobileGateway
 from backend.mobile.shared_state import SharedState
+from backend.mobile.tests.chat_workers import join_chat_workers
 
 
 class SharedTaskMemoryTests(unittest.TestCase):
@@ -22,6 +23,7 @@ class SharedTaskMemoryTests(unittest.TestCase):
         self.b = self.chats.mutate('create',{})['id']
 
     def tearDown(self):
+        join_chat_workers()
         self.chats.close()
         self.temp.cleanup()
 

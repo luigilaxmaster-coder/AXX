@@ -1,6 +1,6 @@
 {
   "name": "axx-desktop",
-  "version": "0.30.0",
+  "version": "0.40.0",
   "private": true,
   "license": "MIT",
   "description": "Axx Windows desktop distribution",
@@ -18,10 +18,12 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "monaco-editor": "0.57.0",
     "quick-liquid": "0.2.0"
   },
   "overrides": {
-    "dompurify": "3.4.18"
+    "dompurify": "3.5.0"
   }
 }

@@ -385,8 +385,17 @@ class SessionMemoryTests(unittest.TestCase):
         self.assertEqual(done['state'], 'succeeded', done)
         self.assertEqual((self.executor.workspace_root/'legacy-approved.txt').read_text(), 'LEGACY')
 
+    def prove(self, skill):
+        """Only a routine that already ran, approved and checked, is shown to the model."""
+        chat = self.chats.get(self.a)
+        scope = {'memory_scope': chat['memory_scope'], 'memory_context_id': chat['context_id']}
+        plan = self.learning.propose(skill['id'], inputs={'path': 'proved.txt'}, conversation_id=self.a, **scope)
+        done = self.learning.execute(plan['operation_id'], approved=True, plan_hash=plan['plan_hash'], **scope)
+        self.assertEqual(done['state'], 'succeeded', done)
+
     def test_model_materialized_b_inherits_a_without_chat_links(self):
         source = self.skill('knowledge.A', 'CANARY_RULE_A', task=self.a)
+        self.prove(source)
         independent = self.skill('knowledge.B', 'Independent knowledge', task=self.b)
         def route(request):
             payload = json.loads(request['messages'][1]['content'])
@@ -465,7 +474,7 @@ class SessionMemoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):self.learning.skills.get(key,version)
 
     def test_known_legacy_parent_keeps_transitive_dependencies_without_rewriting_source(self):
-        self.skill('legacy-source.A','CANARY_LEGACY_A',task=self.a)
+        self.prove(self.skill('legacy-source.A','CANARY_LEGACY_A',task=self.a))
         independent=self.skill('independent-legacy.B','Independent B',task=self.b)
         self.model.route=lambda request:{'ok':True,'message':{'content':json.dumps({'title':'Derived legacy B','steps':[
             {'command_id':'axx.artifact.write','inputs':{'path':'legacy-derived-B.txt','content':'CANARY_LEGACY_A'}}]})},

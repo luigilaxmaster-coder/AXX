@@ -189,9 +189,10 @@ class TransferPanel(unittest.TestCase):
               };
               Axx.flow.showQuick();
             }''')
-            self.assertTrue(page.evaluate("Axx.flow.favorites.includes('notes') && Axx.flow.favorites.includes('calculator')"))
-            self.assertEqual(page.locator('#flow-fan [data-quick="transfer"]').count(),1)
-            page.locator('#flow-fan [data-quick="transfer"]').click()
+            self.assertEqual(page.evaluate('Axx.flow.favorites'), ['notes', 'calculator'])
+            self.assertEqual(page.locator('#flow-fan [data-quick="transfer"]').count(),0)
+            page.locator('#flow-all').click()
+            page.locator('#flow-grid [data-tool="transfer"]').click()
             page.locator('#tf-received [data-transfer-id="received-b"]').wait_for()
             self.assertTrue(page.locator('#tf-received-panel').is_visible())
             self.assertFalse(page.locator('#tf-device-controls').is_visible())

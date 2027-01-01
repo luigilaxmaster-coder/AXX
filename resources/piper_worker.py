@@ -31,6 +31,10 @@ def _bounded(request, key, low, high):
 
 def main():
     directory = Path(sys.argv[1])
+    if os.name == 'nt':
+        # The voice he is hearing goes before background work.
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x8000)
     loaded = {}
     print('{"ready":true}', flush=True)
     for line in sys.stdin:
@@ -44,6 +48,9 @@ def main():
                 options = ort.SessionOptions()
                 options.intra_op_num_threads = min(4, max(2, os.cpu_count() or 2))
                 options.inter_op_num_threads = 1
+                options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                options.log_severity_level = 3
                 options.add_session_config_entry('session.intra_op.allow_spinning', '0')
                 options.add_session_config_entry('session.inter_op.allow_spinning', '0')
                 # Leave CPU time for the renderer and the other local services.

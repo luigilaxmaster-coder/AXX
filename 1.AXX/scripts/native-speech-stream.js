@@ -25,6 +25,14 @@
         valid() { return !this.stopped && this.reader.generation === this.generation; }
         async stop() {
             this.stopped = true;
+            this.pending = false;
+            // Stop can be reached from page teardown as well as cancelUtterance.
+            // Clear only this stream's reader lease so a late poll cannot leave
+            // the UI stuck pending or clear a newer stream's state.
+            if (this.reader.nativeStream === this) {
+                this.reader.nativeStream = null;
+                this.reader.nativePending = false;
+            }
             for (const timer of this.timers) clearTimeout(timer);
             this.timers.clear();
             for (const source of this.sources) { try { source.stop(); } catch {} }
@@ -119,10 +127,12 @@
                     (latest?.elapsed_ms || 0) - (firstPacket?.elapsed || 0)) / 1000;
                 const ratio = produced > 0 ? elapsed / produced : Infinity;
                 const reserve = .6 + Math.max(0, Math.max(1, expectedSeconds - seconds) * (ratio - 1 / speed));
+                const headroom = Math.max(0, this.nextTime - this.context.currentTime);
+                const effectiveReserve = Math.max(.35, reserve - headroom * .85);
                 // Slow CPUs need enough buffered audio to cover the estimated
                 // remaining synthesis. A later stall falls back to whole phrases.
                 if (!streaming && latest && !rebuffered &&
-                    (latest.cache_hit || (events.length >= 2 && seconds / speed >= Math.max(.4, reserve)))) {
+                    (latest.cache_hit || (events.length >= 2 && seconds / speed >= Math.max(.35, effectiveReserve)))) {
                     streaming = true; this.evidence.streamed_phrases++;
                     if (latest.cache_hit) this.evidence.cached_phrases++;
                 }
@@ -142,25 +152,40 @@
         async play() {
             await this.context.resume();
             while (this.valid()) {
-                if (this.nextIndex < this.reader.chunks.length && this.nextTime - this.context.currentTime < 8) {
+                if (this.nextIndex < this.reader.chunks.length && this.nextTime - this.context.currentTime < 12) {
                     const index = this.nextIndex++;
                     const text = this.reader.chunks[index]?.slice(index === this.reader.index ? this.reader.offset : 0);
                     let remaining = text || '';
+                    const isEnglish = s => /\b(?:the|and|with|this|that|hello|please|thank|here|your|from|have)\b/i.test(s) && !/[¿¡ñáéíóúü]/i.test(s);
                     while (remaining && this.valid()) {
                         let length = Axx.voiceConversation?.phraseLength(remaining, true) || remaining.length;
-                        while (length < 80 && length < remaining.length) {
+                        const targetMin = this.played ? 80 : 45;
+                        while (length < targetMin && length < remaining.length) {
                             const tail = remaining.slice(length).trimStart();
                             const skip = remaining.length - length - tail.length;
                             const nextLen = Axx.voiceConversation?.phraseLength(tail, true) || 0;
                             if (nextLen <= 0 || length + skip + nextLen > 165) break;
                             const firstSlice = remaining.slice(0, length);
                             const nextSlice = tail.slice(0, nextLen);
-                            const sameLang = !(/[¿¡ñáéíóú]/i.test(firstSlice) !== /[¿¡ñáéíóú]/i.test(nextSlice)
-                                || /\b(?:hello|please|thank|with|this)\b/i.test(nextSlice) !== /\b(?:hello|please|thank|with|this)\b/i.test(firstSlice));
+                            const sameLang = isEnglish(firstSlice) === isEnglish(nextSlice);
                             if (!sameLang) break;
                             length += skip + nextLen;
                         }
-                        const phraseText = remaining.slice(0, length).trim();
+                        let phraseText = remaining.slice(0, length).trim();
+                        if (this.played && length >= remaining.length && phraseText.length < 40 && this.nextIndex < this.reader.chunks.length) {
+                            const peekIndex = this.nextIndex;
+                            const peekRaw = this.reader.chunks[peekIndex]?.slice(peekIndex === this.reader.index ? this.reader.offset : 0)?.trim() || '';
+                            const peekLen = Axx.voiceConversation?.phraseLength(peekRaw, true) || peekRaw.length;
+                            const peekSlice = peekRaw.slice(0, peekLen).trim();
+                            const sameLang = peekSlice && isEnglish(phraseText) === isEnglish(peekSlice);
+                            if (sameLang && phraseText.length + 1 + peekSlice.length <= 165) {
+                                phraseText = phraseText + ' ' + peekSlice;
+                                this.nextIndex++;
+                                remaining = peekRaw.slice(peekLen).trimStart();
+                                if (phraseText) await this.phrase(phraseText, index);
+                                continue;
+                            }
+                        }
                         if (phraseText) await this.phrase(phraseText, index);
                         remaining = remaining.slice(length).trimStart();
                     }

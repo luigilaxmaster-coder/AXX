@@ -9,7 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = {'contract', 'renderer_build', 'backend_tests', 'browser_tests'}
-SHARED_MEMORY_INPUTS = ('backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
+SHARED_MEMORY_INPUTS = ('backend/host_environment.py', 'backend/tests/test_host_environment.py',
+    'backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
     'backend/agents/reflex.py', 'backend/inference/vault.py', 'backend/inference/budget.py',
     'backend/actions/window_events.py', 'backend/tests/test_window_events.py',
     'backend/agents/requirement_findings.py', 'backend/tests/test_requirement_findings.py',
@@ -30,7 +31,7 @@ SHARED_MEMORY_INPUTS = ('backend/memory/task_memory.py', 'backend/chat_store.py'
     'backend/agents/context.py', 'backend/agents/events.py', 'backend/agents/overseer.py',
     'backend/agents/continuity.py', 'backend/agents/act_inference.py', 'backend/agents/http_api.py',
     'backend/sentinel.py', '1.AXX/scripts/sentinel.js', '1.AXX/scripts/sentinel.css',
-    '1.AXX/scripts/test-sentinel-ui.py',
+    '1.AXX/scripts/test-sentinel-ui.py', 'scripts/test-simplicity-ui.py',
     'backend/computer_vision.py', 'backend/actions/windows_automation.py', 'backend/actions/uia_worker.ps1',
     'backend/tests/test_window_title_scope.py',
     'backend/tests/test_omnis_sentinel.py', 'backend/tests/test_omnis_sentinel_http.py',
@@ -119,6 +120,7 @@ def check_contract(root=ROOT, built=False):
 def input_hashes(root):
     paths = {root / p for p in ('package.json', '1.AXX/Axx.html', '1.AXX/scripts/transfer.js', '1.AXX/scripts/test-transfer-ui.py', 'scripts/companion_contract.py', 'scripts/validate_companion.py', 'scripts/test_companion_contract.py', 'scripts/release.py', 'requirements-mobile.txt', 'requirements-companion-tests.txt')}
     paths.update(root / name for name in SHARED_MEMORY_INPUTS)
+    paths.add(root / '1.AXX/scripts/feature-catalog.css')
     paths.add(root / 'LICENSE')
     for base in ('mobile', 'backend/mobile'):
         for path in (root / base).rglob('*'):

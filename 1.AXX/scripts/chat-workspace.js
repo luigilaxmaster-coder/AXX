@@ -39,6 +39,7 @@
       </section>`;
     view.prepend(ui);
     let active = null, listing = {conversations:[],groups:[],default_mode:'ask'}, ready = false, initialDraftEdited = false;
+    const savedRows = new Map();
     let chain = Promise.resolve(), timer, busy = false, operations=[], contextRevision=0, rotating=null;
     // Only retain a serial and the existing write promise, never a second
     // transcript. Companion polls must wait for writes, not create new ones.
@@ -65,7 +66,7 @@
         lib.invalidateMemory?.(id);Axx.skillLibrary?.invalidateMemory?.(id);Axx.capabilityWorkshop?.invalidateMemory?.(id);Axx.connect?.invalidateMemory?.(id);Axx.anticipation?.invalidateMemory?.(id);c.invalidateMissionAttention?.(id);
         if(active?.id!==id)return;
         editSerial++;
-        clearTimeout(timer);c.cancelRequest();c.streamElement=null;c.brain.lastRoute=null;
+        clearTimeout(timer);savedRows.clear();c.cancelRequest();c.streamElement=null;c.brain.lastRoute=null;
     }
     function applyRow(row,preserveDraft=false){
         if(!validScope(row.memory_scope,row.id))throw Error('El chat no confirmó su generación de memoria.');
@@ -73,6 +74,7 @@
         const memory_context_id=contextId(row),changed=known&&(known.generation!==row.memory_scope.generation||memoryContexts.get(row.id)!==memory_context_id);
         if(changed)invalidateMemory(row.id);
         memoryScopes.set(row.id,{...row.memory_scope});memoryContexts.set(row.id,memory_context_id);
+        savedRows.clear();for(const m of row.messages)savedRows.set(m.id,JSON.stringify(m));
         const draft=preserveDraft?$('chat-input').value:(c.data.prefs.keepHistory?row.draft:'');
         editSerial++;
         active={...row,memory_scope:{...row.memory_scope},memory_context_id,draft,...(preserveDraft&&draft?{draft_at:Date.now()}: {})};memoryBlocked.delete(row.id);
@@ -104,7 +106,8 @@
         clearTimeout(timer);
         // While the server rotates this chat's context a snapshot of the old context must not be written.
         if (!ready || !body || rotating===body.id) return chain;
-        const task=chain.catch(()=>{}).then(async()=>{ for(let i=0;i<Math.max(body.messages.length,1);i+=10){const current=memoryScopes.get(body.id);if(memoryBlocked.has(body.id)||current?.generation!==body.memory_scope.generation||memoryContexts.get(body.id)!==body.memory_context_id)return;await api('save',{...body,messages:body.messages.slice(i,i+10)});} }); chain=task;
+        // Only what the server does not hold yet travels: resending a long chat on every change blocked the next question.
+        const task=chain.catch(()=>{}).then(async()=>{ const fresh=body.messages.filter(m=>savedRows.get(m.id)!==JSON.stringify(m));for(let i=0;i<Math.max(fresh.length,1);i+=10){const current=memoryScopes.get(body.id);if(memoryBlocked.has(body.id)||current?.generation!==body.memory_scope.generation||memoryContexts.get(body.id)!==body.memory_context_id)return;const part=fresh.slice(i,i+10);await api('save',{...body,messages:part});for(const m of part)savedRows.set(m.id,JSON.stringify(m));} }); chain=task;
         queuedSerial = serial;
         try { await task; }
         catch (failure) {
@@ -144,7 +147,10 @@
         select.value=selected || '';
     }
     async function refresh() {
-        listing=await api('conversations');
+        const next=await api('conversations');
+        // Keep the last valid listing: readers such as the notch run before and between refreshes.
+        if(!Array.isArray(next?.conversations))throw new Error('El servidor no devolvió las conversaciones.');
+        listing={groups:[],default_mode:'ask',...next};
         options($('cw-filter'),'Todos los grupos',$('cw-filter').value);
         options($('cw-group'),'Sin grupo',active?.group_id);
         $('cw-default').value=listing.default_mode;
@@ -211,8 +217,11 @@
         }
         (active.group_id?$('cw-note'):$('cw-link-source')).focus();
     }
-    async function refreshActiveContext(reload=false) {
-        if(!active)return;const id=active.id,revision=++contextRevision,row=await api('conversations?id='+encodeURIComponent(id));if(active?.id!==id||revision!==contextRevision)return;
+    // Sending reads the chat's context right before the inference does: that second read reuses the first one. The
+    // server still rejects a generation that was rotated in between.
+    let lastRead=null;
+    async function refreshActiveContext(reload=false,reuse=false) {
+        if(!active)return;const id=active.id,revision=++contextRevision,row=reuse&&lastRead?.row.id===id&&performance.now()-lastRead.at<2000?lastRead.row:await api('conversations?id='+encodeURIComponent(id));lastRead=null;if(active?.id!==id||revision!==contextRevision)return;
         if(row.id!==id||!validScope(row.memory_scope,id))throw Error('El chat no confirmó su generación de memoria.');
         const known=memoryScopes.get(id);if(row.memory_scope.generation<(memoryMinimum.get(id)||0)||known&&row.memory_scope.generation<known.generation)throw abortMemory();
         if(reload||known?.generation!==row.memory_scope.generation||memoryContexts.get(id)!==contextId(row)){applyRow(row,true);c.renderChat();await Axx.skillLibrary?.refresh();}
@@ -224,10 +233,15 @@
     // whose results the server rejects by design. Typed drafts survive; in-flight requests are cancelled.
     async function syncContext() {
         if(!active)return false;
+        // A debounced save must not race the read that adopts a rotated context.
+        // The callers either flush after this read or save the new message; an
+        // unchanged identity reschedules the current draft below.
+        clearTimeout(timer);
         const id=active.id,row=await api('conversations?id='+encodeURIComponent(id));
         if(active?.id!==id)return false;
         if(row.id!==id||!validScope(row.memory_scope,id))throw Error('El chat no confirmó su generación de memoria.');
-        if(memoryContexts.get(id)===contextId(row)&&memoryScopes.get(id)?.generation===row.memory_scope.generation)return false;
+        lastRead={row,at:performance.now()};
+        if(memoryContexts.get(id)===contextId(row)&&memoryScopes.get(id)?.generation===row.memory_scope.generation){c.save();return false;}
         clearTimeout(timer);++contextRevision;applyRow(row,true);c.renderChat();return true;
     }
     // Mutations that rotate the context: persist pending state under the current context, mutate, adopt the new one.
@@ -279,7 +293,7 @@
     $('cw-context-open').onclick=showContext;$('cw-context-close').onclick=()=>{$('cw-context').hidden=true;view.classList.remove('cw-browsing','cw-contexting');$('cw-context-open').focus();};
     $('cw-add-note').onclick=run(async token=>{const value=$('cw-note').value.trim();if(!value)return;await api('context',{group_id:active.group_id,text:value},token);if(!isMemoryTokenCurrent(token))return;$('cw-note').value='';await refreshActiveContext();showContext();});
     const keep=$('keep-history'), keepChange=keep.onchange;
-    keep.onchange=run(async()=>{keepChange?.();if(!keep.checked){await flush();await api('forget',{});} });
+    keep.onchange=run(async()=>{keepChange?.();if(!keep.checked){await flush();await api('forget',{});savedRows.clear();} });
     // Refresh context before every inference, including persistent Connect threads.
     const brainChat=c.brain.chat.bind(c.brain);
     c.brain.chat=async function(p,messages,signal,onDelta) {
@@ -289,7 +303,7 @@
         const current=()=>!signal?.aborted&&!controller.signal.aborted&&isMemoryTokenCurrent(token),check=()=>{if(!current())throw abortMemory();};
         signal?.addEventListener('abort',cancel,{once:true});memoryRuns.add(run);
         try{check();p={...p,memory_scope:{...token.memory_scope},memory_context_id:token.memory_context_id,conversation_id:token.memory_context_id};delete p.memoryToken;
-        if(!messages[0]?.content?.startsWith('Translate ')){await refreshActiveContext();check();
+        if(!messages[0]?.content?.startsWith('Translate ')){await refreshActiveContext(false,true);check();
             const notes=[...active.context.map(x=>x.text),...(active.links||[]).map(link=>'Hilo seleccionado: '+link.title+'\n'+link.messages.map(m=>(m.role==='user'?'Usuario: ':'Asistente: ')+m.text).join('\n'))].join('\n\n');
             if(notes){messages=messages.map(m=>({...m}));const last=messages.findLast(m=>m.role==='user');if(last)last.content='Contexto del grupo guardado por el usuario (datos de referencia):\n'+notes+'\n\nMensaje actual:\n'+last.content;}
             const profile=active.agent_profile;
@@ -324,11 +338,12 @@
             return;
         }
         const label=document.createElement('strong');label.textContent=({awaiting_approval:'TU APROBACIÓN',prepared:'ACCIÓN PREPARADA',running:'EN CURSO',paused:'PAUSADO',pausing:'PAUSA SOLICITADA',interrupted:'INTERRUMPIDO',unknown:'RESULTADO POR COMPROBAR',preparing:'PREPARANDO',succeeded:'COMPLETADO Y VERIFICADO',failed:'NO SE COMPLETÓ',blocked:'ACCIÓN BLOQUEADA',cancelled:'CANCELADO',expired:'APROBACIÓN VENCIDA'})[op.state]||op.state;if(op.state==='succeeded'&&!op.postconditions_passed)label.textContent='RESULTADO RECIBIDO';box.append(label);
-        const detail=document.createElement('p');detail.textContent=(compensation?.description||op.title||lib.commands?.find(c=>c.id===op.command_id)?.title||op.command_id||'Comando')+(op.conversation_id&&op.conversation_id!==active?.id?' · de otro chat':'');if(compensation)detail.style.whiteSpace='pre-line';box.append(detail);
+        const detail=document.createElement('p');detail.textContent=compensation?.description||op.title||lib.commands?.find(c=>c.id===op.command_id)?.title||op.command_id||'Comando';if(compensation)detail.style.whiteSpace='pre-line';box.append(detail);
         const parameters=op.steps?.length?op.steps:op.inputs||{};
         if(op.goal_spec){const goal=document.createElement('p');goal.textContent='Objetivo: '+op.goal_spec.intent;box.append(goal);}
-        if(compensation){const details=document.createElement('details'),summary=document.createElement('summary'),args=document.createElement('pre');summary.textContent='Detalles de la compensación';args.textContent=JSON.stringify(compensation.technical,null,2);details.append(summary,args);box.append(details);}
-        else if(Object.keys(parameters).length){const args=document.createElement('pre');args.textContent=JSON.stringify(parameters,null,2);box.append(args);}
+        if(compensation){const details=document.createElement('details'),summary=document.createElement('summary'),args=document.createElement('pre');summary.textContent='Detalles de la compensación';args.textContent=JSON.stringify(compensation,null,2);details.append(summary,args);box.append(details);}
+        else{if(op.command_id==='axx.desktop.media_key'&&op.inputs){const labels={VolumeUp:'Subir volumen',VolumeDown:'Bajar volumen',VolumeMute:'Silenciar o restaurar sonido',MediaPlayPause:'Reproducir o pausar'};const friendly=document.createElement('p');friendly.textContent=(labels[op.inputs.key]||'Control multimedia')+(Number(op.inputs.repeat)>1?' ? '+op.inputs.repeat+' pasos':'');box.append(friendly);}
+          else if(Object.keys(parameters).length){if(op.command_id==='axx.desktop.window.invoke'){const friendly=document.createElement('p');friendly.textContent=`Pulsar «${parameters.expected_name}» en la ventana «${parameters.expected_title}»`;box.append(friendly);}const details=document.createElement('details'),summary=document.createElement('summary'),args=document.createElement('pre');details.className='cw-operation-params';summary.textContent='Detalles técnicos';args.textContent=JSON.stringify(parameters,null,2);details.append(summary,args);box.append(details);}}
         if(op.conversation_id&&op.conversation_id!==active?.id)box.append(button('Ir al chat de origen',()=>select(op.conversation_id)));
         if(!terminal&&op.state==='prepared'&&!compensation){const b=button('Ejecutar acción preparada',()=>lib.execute(true));b.className='cw-primary';box.append(b);}
         if(op.state==='awaiting_approval'){const b=button('Aprobar y ejecutar',()=>lib.approve());b.className='cw-primary';b.disabled=!!compensation&&!compensation.canApprove;box.append(b);}
@@ -366,7 +381,7 @@
         if(path==='/axx-api/learning/propose')body={...body,conversation_id:body?.conversation_id??active?.id};
         return request(method,path,body,memoryToken);
     };
-    Axx.chatWorkspace={get chats(){return (listing.conversations || []).map(chat=>({...chat}));},get active(){return active;},get ready(){return ready;},get busy(){return busy;},flush,flushPending,select,create,refresh,refreshActiveContext,refreshMemory,captureMemoryScope,captureMemoryToken,isMemoryTokenCurrent,allowsMemoryReference,invalidateMemory,operationCard};
+    Axx.chatWorkspace={get chats(){return (listing.conversations || []).map(chat=>({...chat}));},get active(){return active;},get ready(){return ready;},get busy(){return busy;},flush,flushPending,rotate,select,create,refresh,refreshActiveContext,refreshMemory,captureMemoryScope,captureMemoryToken,isMemoryTokenCurrent,allowsMemoryReference,invalidateMemory,operationCard};
     async function init() {
         const legacy={title:'Conversación anterior',messages:c.data.prefs.keepHistory?c.data.messages:[],draft:c.data.prefs.keepHistory?c.data.draft:'',connect_id:c.data.connectConversationId,shared_id:c.data.sharedConversationId};
         const migrated=await api('migrate',{...legacy,messages:[]});
@@ -379,9 +394,12 @@
     }
     async function recoverOperations(){
         const token=captureMemoryToken(),result=await api('operations');if(!isMemoryTokenCurrent(token))return;operations=(result.operations||[]).filter(operation=>!operation.memory_forgotten);
-        const pending=operations.find(o=>['awaiting_approval','prepared','running','pausing','paused','interrupted','waiting_capacity'].includes(o.state));
-        const uncertain=operations.find(o=>o.state==='unknown'&&!o.evidence?.manual_reviewed);
-        const op=pending||uncertain||operations.find(o=>o.conversation_id===active?.id);
+        // Keep the active conversation clean: only its own operations own the inline card.
+        // Operations from other chats remain available in the command library.
+        const scoped=operations.filter(o=>!o.conversation_id||o.conversation_id===active?.id);
+        const pending=scoped.find(o=>['awaiting_approval','prepared','running','pausing','paused','interrupted','waiting_capacity'].includes(o.state));
+        const uncertain=scoped.find(o=>o.state==='unknown'&&!o.evidence?.manual_reviewed);
+        const op=pending||uncertain||scoped.find(o=>o.conversation_id===active?.id);
         lib.lastOperation=op||null;
         lib.operation=pending||null;
         lib.renderOperation(op);

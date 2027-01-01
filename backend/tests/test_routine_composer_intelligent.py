@@ -23,7 +23,7 @@ class IntelligentRoutineComposerTests(unittest.TestCase):
         rt = EvolutionHttpRuntime(db_path=db_path, chat_store=chats)
         rt.flags.set_flag('agent_profiles_v1', True, reason='test')
         rt.flags.set_flag('team_chat_v1', True, reason='test')
-        config = {'providers': [{'name': 'ollama-qwen', 'kind': 'ollama', 'model': 'qwen2.5:latest', 'enabled': True}]}
+        config = {'providers': [{'name': 'ollama-cloud', 'kind': 'ollama_cloud', 'model': 'mimo-v2.6-flash', 'enabled': True}]}
         authorize_operational_syndicate(rt.registry, config, root)
         cid = chats.mutate('create', {'title': 'OMEGA Routine Test'})['id']
         return rt, chats, cid

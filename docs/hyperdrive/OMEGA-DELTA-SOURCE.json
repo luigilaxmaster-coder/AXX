@@ -1,0 +1,49 @@
+{
+  "kind": "OMEGA_DELTA_SOURCE_EVIDENCE_V1",
+  "implementation_commit": "4b133bfed8e9f99800bf01c2e2a01e4c7bb5cd77",
+  "accepted_base": "ca6032157fb85ee9b940d7d23de378abb272afb7",
+  "scope": "SOURCE_FIXTURE_ONLY",
+  "regressions": {
+    "passed": 175,
+    "subtests": 135,
+    "warnings_as_errors": true
+  },
+  "companion": {
+    "result": "PASS",
+    "contract": 15,
+    "backend": 155,
+    "backend_skipped": 1,
+    "browser": 90,
+    "selector": 8
+  },
+  "live_ui": {
+    "page_errors": 0,
+    "worklet": "real AudioWorklet, fake device",
+    "model_inference": "inert fixture",
+    "global_chat_preferences": "preserved"
+  },
+  "one_touch_ui": {
+    "requests": 54,
+    "page_errors": 0
+  },
+  "socket_warnings": {
+    "before": "two WinError10038 fixture selector exceptions",
+    "after": "4 passed, zero warnings with -W error",
+    "cause": "unittest cleanup LIFO closed server socket before shutdown"
+  },
+  "history_original_blob": "ca603215:docs/hyperdrive/PROJECT_INFINITY.md",
+  "history_sha256": "9ab0987ee6748914f59b4e386916712d3c06bc534f5e74b6c1a400d4e6acb98c",
+  "artifacts_sha256": {
+    "build/omega-final/delta-regressions-final.log": "30b5651b57067b107902823ec4294a4a6b0cee87b126dc13a89fb72fbad5bb9b",
+    "build/omega-final/delta-routing-ui.log": "dfb95b62dd3af7cfa0e964baa99d2f104adf71bd470623ecb39a3f930c1f7ada",
+    "build/omega-final/delta-one-touch-ui.log": "3d0394f4943c81496501d54192e63f12bd832ee5c1b0f46236435e576b24b2ec",
+    "build/omega-final/delta-socket-warnings.log": "6aca4362e840716f30ec4502c69462cf52c6b85603c2e81f335b6fe3afabe3e1",
+    "build/omega-final/companion-delta.json": "93880ed17a4d3ee65a6e7b997bc734316108f037958a15313a4f23927c5eaf22"
+  },
+  "product_acceptance": "BLOCKED_UNRESOLVED_DEFENDER_AND_NATIVE_PHYSICAL_ACCEPTANCE",
+  "no_new_billable_inference": true,
+  "no_real_profile_changes": true,
+  "no_build_install_publish": true,
+  "billing_basis": "local estimates and conservative reservations, never official consumption",
+  "recovery_policy": "uncertain owner/accounting holds require explicit reconciliation; no automatic reset"
+}

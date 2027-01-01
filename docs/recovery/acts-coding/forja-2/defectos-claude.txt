@@ -1,0 +1,8 @@
+OK  D1 anidamiento profundo -> CalcError: expresión demasiado profunda at position 15
+OK  D2 potencia compleja -> CalcError: resultado complejo no permitido at position 4
+OK  D3 tipo no texto -> CalcError: expresión no textual at position 0
+OK  D3 desbordamiento -> CalcError: resultado fuera de rango at position 2
+OK  D4 dígito unicode -> CalcError: carácter inválido at position 0
+OK  D5 literal infinito -> CalcError: número fuera de rango at position 0
+OK  D6 variable nan -> CalcError: valor de variable inválido at position 0
+defectos: 7 resueltos, 0 abiertos

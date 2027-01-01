@@ -71,7 +71,9 @@ async function scanSurfaces() {
         const r = await page.evaluate(async () => {
           const app = window.Axx.app; let n = 0; const orig = app.updateHitMap.bind(app);
           app.updateHitMap = function () { n++; return orig(); };
-          await new Promise(r => setTimeout(r, 400)); const idle = n; n = 0;
+          // One 400 ms window catches 1-3 calls depending on phase; the 2 s rate separates idle (up to 2.2) from the defects (3.2 or more).
+          const started = performance.now();
+          await new Promise(r => setTimeout(r, 2000)); const idle = n * 400 / (performance.now() - started); n = 0;
           const probe = document.createElement('div'); probe.id = 'win-probe'; probe.style.cssText = 'position:fixed;left:10px;top:10px;width:40px;height:40px';
           document.body.appendChild(probe);
           await new Promise(r => setTimeout(r, 250)); const afterInsert = n; n = 0;
@@ -79,7 +81,7 @@ async function scanSurfaces() {
           await new Promise(r => setTimeout(r, 250)); const afterStyle = n; probe.remove();
           return { idle, afterInsert, afterStyle };
         });
-        assert.ok(r.idle <= 2, `idle calls ${r.idle} (baseline was 6 per 400 ms)`);
+        assert.ok(r.idle <= 2.6, `idle calls ${r.idle.toFixed(2)} per 400 ms (baseline was 6)`);
         assert.ok(r.afterInsert >= 1, 'no invalidation after node insert');
         assert.ok(r.afterStyle >= 1, 'no invalidation after style change');
       });

@@ -270,7 +270,7 @@ class ActivationCenterService:
         self._models_dir = Path(models_dir) if models_dir else dictation_models.model_root()
         self._lock = threading.RLock()
         self._download_cancels: dict[str, threading.Event] = {}
-        self._db = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         self._init_schema()
 
@@ -466,6 +466,11 @@ class ActivationCenterService:
                 (task, model_id, match['engine'], 1 if match['available'] else 0, now),
             )
         return {'selected': True, 'task': task, 'model': match}
+
+    def preferred_model(self, task: str) -> str | None:
+        with self._lock:
+            row = self._db.execute('SELECT model_id FROM nexus_model_preferences WHERE task=?', (task,)).fetchone()
+        return row['model_id'] if row else None
 
     def cancel_model_download(self, model_id: str) -> dict[str, Any]:
         """Signal cooperative cancellation for an active GGUF download so temp files are removed safely."""

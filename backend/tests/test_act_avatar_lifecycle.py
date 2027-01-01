@@ -65,6 +65,16 @@ class ActAvatarLifecycleTests(unittest.TestCase):
                         page.evaluate("Axx.actAvatar.show(actStage,{form_id:17,palette_id:2},'working')")
                         page.wait_for_function('(n)=>actDraws>n', arg=count)
                         self.assertEqual(page.evaluate('actRendererInstances'), 1)
+                        # The Notch hides the floating avatar; an Act's own portrait must still show its form.
+                        page.evaluate('() => { Axx.notch = Axx.notch || {}; Axx.notch.tendrilsBlocked = () => true; }')
+                        drawn = page.evaluate('''async () => {
+                            const img = new Image(); img.src = await Axx.actAvatar.portrait({form_id:3,palette_id:2,material_preset:'optical_glass'}, 128);
+                            await img.decode();
+                            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+                            const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+                            return x.getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 4 === 3 && v > 40).length / (c.width * c.height);
+                        }''')
+                        self.assertGreater(drawn, .05)
                         self.assertEqual(page.evaluate('JSON.stringify(Axx.app.store.data.settings)'), page.evaluate('mainAvatarBefore'))
                     finally:
                         browser.close()

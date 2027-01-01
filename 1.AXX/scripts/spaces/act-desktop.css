@@ -1,0 +1,81 @@
+/* Windows of the Acts inside Spaces. Solid content, one accent; the state is a dot and a word, never only a colour. */
+.axx-desk { --desk-accent: var(--accent, #6ea8fe); flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.axx-desk [hidden] { display: none !important; }
+.axx-desk-area { position: relative; isolation: isolate; min-height: 0; overflow: auto; scrollbar-width: thin; border-radius: 22px; background: color-mix(in srgb, var(--ink, #f3f4f6) 4%, transparent); box-shadow: inset 0 0 0 1px var(--ss-hair); }
+.axx-win { position: absolute; display: grid; grid-template-rows: 44px minmax(0, 1fr); min-width: 0; overflow: hidden; border-radius: 16px; background: var(--ss-card); box-shadow: 0 0 0 1px var(--ss-hair), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win[data-front="true"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink, #f3f4f6) 24%, transparent), 0 24px 50px -22px rgb(0 0 0 / 75%); }
+.axx-win[data-ask="true"] { box-shadow: 0 0 0 2px var(--warning, #e0a33e), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win[data-held="true"] { box-shadow: 0 0 0 2px var(--desk-accent), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px 0 12px; background: color-mix(in srgb, var(--ink, #f3f4f6) 5%, transparent); cursor: grab; touch-action: none; user-select: none; }
+.axx-win-head:active { cursor: grabbing; }
+.axx-win-face { flex: none; display: inline-flex; }
+.axx-win-face:empty { display: none; }
+.axx-win-head strong { font-size: 13px; }
+.axx-win-state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ss-muted); font-size: 12px; }
+:where(.axx-win-state, .axx-desk-task[data-state]:not([data-state=""]))::before { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: color-mix(in srgb, var(--ink, #f3f4f6) 38%, transparent); }
+:is(.axx-win-state, .axx-desk-task)[data-state="running"]::before { background: var(--desk-accent); }
+:is(.axx-win-state, .axx-desk-task)[data-state="done"]::before { background: var(--success, #34c759); }
+:is(.axx-win-state, .axx-desk-task)[data-state="failed"]::before, .axx-desk-task[data-ask="true"]::before { background: var(--warning, #e0a33e); }
+.axx-win-head button { display: grid; place-items: center; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.axx-win-head button:hover, .axx-desk-task:hover { background: color-mix(in srgb, var(--ink, #f3f4f6) 10%, transparent); }
+.axx-win-body { min-height: 0; overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+.axx-win-goal { flex: none; margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ss-muted); font-size: 12px; }
+.axx-win-rest { margin: auto; max-width: 30ch; text-align: center; color: var(--ss-muted); font-size: 13px; }
+.axx-win .axx-screen[data-big="true"] { flex: 3 1 90px; height: auto; min-height: 70px; border-radius: 12px; }
+.axx-win .axx-screen[data-big="true"] .axx-screen-bar { padding: 5px 10px; }
+.axx-win-steps { flex: 1 2 72px; min-height: 34px; overflow: auto; scrollbar-width: thin; }
+.axx-win .axx-hand { flex: none; }
+.axx-win .axx-hand-form input { flex-basis: 90px; }
+/* On a small screen the window is short: the output gives way, never the line where he types. */
+.axx-win :is(.axx-con-log, .axx-con-pick) { min-height: 40px; }
+.axx-win-grip { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, color-mix(in srgb, var(--ink, #f3f4f6) 34%, transparent) 55% 62%, transparent 62% 74%, color-mix(in srgb, var(--ink, #f3f4f6) 34%, transparent) 74% 81%, transparent 81%); }
+.axx-win[data-max="true"] .axx-win-grip { display: none; }
+.axx-desk-bar { display: flex; align-items: center; gap: 4px; padding: 5px; overflow-x: auto; scrollbar-width: none; border-radius: 16px; background: var(--ss-card); box-shadow: 0 0 0 1px var(--ss-hair); }
+.axx-desk-gap { flex: 1; }
+.axx-desk-task { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.axx-desk-task[aria-pressed="true"] { background: var(--ss-inset); }
+.axx-desk-task::before { margin-right: 0 !important; }
+.axx-desk :is(button, .axx-win-head, .axx-screen):focus-visible { outline: 2px solid var(--desk-accent); outline-offset: -2px; }
+.axx-desk[data-narrow="true"] .axx-desk-area { display: grid; align-content: start; gap: 12px; padding: 10px; }
+.axx-desk[data-narrow="true"] .axx-win { position: relative; height: min(440px, 62vh); }
+.axx-desk[data-narrow="true"] :is(.axx-win-grip, .axx-win-head button[aria-label^="Ampliar"]) { display: none; }
+.axx-desk[data-narrow="true"] .axx-win-head { cursor: default; touch-action: auto; }
+@media (forced-colors: active) { .axx-win, .axx-desk-bar, .axx-desk-area { border: 1px solid ButtonBorder; } }
+
+.axx-win[data-kind="internal"] { grid-template-rows: 44px auto minmax(0,1fr); }
+.axx-win-nav { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 4px 8px; gap: 3px; }
+.axx-win-nav button { cursor: pointer; flex: none; min-height: 36px; border: 0; border-radius: 12px; font: inherit; font-size: 12px; padding: 0 10px; background: transparent; color: var(--ss-muted); }
+.axx-win-nav button:hover { background: var(--ss-inset); }
+.axx-win-nav button[aria-pressed="true"] { background: color-mix(in srgb, var(--desk-accent) 20%, var(--ss-card)); color: inherit; font-weight: 600; }
+.axx-win-log, .axx-win-thread { flex: 1; min-height: 50px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; margin: 0; }
+.axx-win-log { padding: 10px; border-radius: 10px; background: var(--ss-inset); }
+.axx-win-send, .axx-win-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.axx-win-send input { min-width: 0; flex: 1 1 100px; }
+.axx-win-frame { min-height: 60px; flex: 1; width: 100%; object-fit: contain; }
+
+.axx-win[data-kind="internal"] { container-type: size; }
+.axx-win-surface { flex: none; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--ss-inset); color: var(--ss-muted); }
+.axx-win-surface[data-surface="native"] { background: color-mix(in srgb, var(--desk-accent) 18%, var(--ss-card)); color: inherit; }
+.axx-win-surface[data-surface="remote"] { background: color-mix(in srgb, var(--warning, #e0a33e) 22%, var(--ss-card)); color: inherit; }
+.axx-win-surface:empty { display: none; }
+.axx-win[data-surface="native"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--desk-accent) 36%, var(--ss-hair)), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win[data-surface="remote"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #e0a33e) 42%, var(--ss-hair)), 0 14px 34px -20px rgb(0 0 0 / 60%); }
+.axx-win-tools { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.axx-win-tools li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--ss-inset); font-size: 12px; }
+.axx-tool-tier { font-size: 11px; color: var(--ss-muted); text-transform: uppercase; letter-spacing: .03em; }
+.axx-win-res { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@container (max-width: 520px) {
+  .axx-win-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }
+  .axx-win-nav button { padding: 0 2px; }
+}
+#axx-spaces-studio .ss-archive-item { display: grid; gap: 6px; min-width: 0; }
+#axx-spaces-studio .ss-archive-item label { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+#axx-spaces-studio .ss-archive-actions { padding: 12px 0; }
+
+/* A short tile still needs a visible way to return control or answer a permission. */
+@container (max-height: 360px) {
+  .axx-win-body > .axx-hand { order: -1; }
+}
+
+.axx-win-log[data-act-console] { background: #0b0e14; color: #e2e7f2; font: 14px/1.4 Consolas, "Cascadia Mono", monospace; user-select: text; }
+body[data-ui-theme="light"] .axx-win-log[data-act-console] { background: #f8f9fd; color: #202634; }

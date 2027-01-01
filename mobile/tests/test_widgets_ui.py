@@ -305,6 +305,33 @@ class WidgetsUI(unittest.TestCase):
         page.get_by_role('button', name='Restablecer widgets').click()
         self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.v1"])'), DEFAULT_KINDS)
 
+    def test_acts_widget_can_feature_an_act_and_persists_the_choice(self):
+        acts = {'state': 'available', 'total': 3, 'enabled': 3, 'active_jobs': 1, 'governor_profile': 'balanced',
+                'acts': [{'act_id': 'atlas', 'name': 'ATLAS', 'role': 'Planeación', 'enabled': True, 'active_jobs': 0, 'owned_spaces': 1, 'model': 'qwen'},
+                         {'act_id': 'forge', 'name': 'FORGE', 'role': 'Operaciones', 'enabled': True, 'active_jobs': 1, 'owned_spaces': 2, 'model': 'qwen'},
+                         {'act_id': 'prism', 'name': 'PRISM', 'role': 'Diseño', 'enabled': True, 'active_jobs': 0, 'owned_spaces': 1, 'model': None}]}
+        page = self.open(init=f"board.catalog.push({{id:'acts',kind:'acts',title:'Acts'}});board.acts={json.dumps(acts)};")
+        page.locator('#widgets-edit').click()
+        page.get_by_role('button', name='Añadir widget Acts').click()
+        page.locator('details.widget-customizer summary').filter(has_text='Personalizar Acts').click()
+        page.get_by_label('Act destacado').select_option('forge')
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.custom.v1"]).acts.featured'), 'forge')
+        page.get_by_role('button', name='Cerrar widgets').click()
+        rows = page.locator('.widget-acts .widget-line')
+        self.assertEqual(rows.first.get_attribute('data-act-id'), 'forge')
+        self.assertEqual(rows.first.get_attribute('data-featured'), 'true')
+        self.assertIn('Destacado', rows.first.inner_text())
+        page.reload()
+        page.locator('#sync-status[data-state=complete]').wait_for()
+        page.locator('[data-pane=pc]').click()
+        self.assertEqual(page.locator('.widget-acts .widget-line').first.get_attribute('data-act-id'), 'forge')
+        page.locator('#widgets-edit').click()
+        page.locator('details.widget-customizer summary').filter(has_text='Personalizar Acts').click()
+        page.get_by_label('Act destacado').select_option('')
+        page.get_by_role('button', name='Cerrar widgets').click()
+        self.assertEqual(page.locator('.widget-acts .widget-line').first.get_attribute('data-act-id'), 'atlas')
+        self.assertEqual(page.locator('.widget-acts .widget-line').first.get_attribute('data-featured'), 'false')
+
     def test_music_widget_shows_the_notch_track_and_honest_non_playing_states(self):
         page = self.open()
         self.add(page, 'Música')

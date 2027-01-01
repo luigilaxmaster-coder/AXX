@@ -10,8 +10,10 @@ from .antigravity_transport import ACP
 
 
 def run(target,message,cancel,deadline,emit,request_permission,disabled_mcp,disabled_plugins):
-    from .provider import discover_codex, REQUESTED_DISABLED_FEATURES, _runtime_environment
-    args=[str(discover_codex()),'app-server','--listen','stdio://','-c','model_provider="openai"',
+    from .provider import select_codex, REQUESTED_DISABLED_FEATURES, _runtime_environment
+    # Same version admission as the main provider: an unverified runtime never runs project tools.
+    executable,_version=select_codex()
+    args=[str(executable),'app-server','--listen','stdio://','-c','model_provider="openai"',
           '-c','forced_login_method="chatgpt"','-c','web_search="disabled"',
           '-c','mcp_servers={}','-c','plugins={}']
     # This isolated project worker needs native project tools; inference-only

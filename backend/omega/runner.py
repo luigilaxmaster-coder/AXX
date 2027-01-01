@@ -21,6 +21,7 @@ import time
 import uuid
 
 from backend.actions import windows_automation as uia
+from backend.host_environment import host_environment
 from backend.actions.command_language import LocalFollowUpState, resolve_zero_inference_intent
 from backend.actions.fast_path import resolve_fast_path
 from backend.actions.hyperdrive_contract import build_action_spec, validate_action_spec
@@ -315,11 +316,11 @@ def run_omega(
         'commit': commit,
         'executable': exe_info,
         'hardware': {
-            'machine': platform.machine(),
-            'processor': platform.processor(),
+            'machine': host_environment().machine,
+            'processor': host_environment().processor,
             'python': platform.python_version(),
             'cpu_count_logical': os.cpu_count(),
-            'os': platform.platform(),
+            'os': host_environment().description,
         },
         'started_utc': dt.datetime.now(dt.timezone.utc).isoformat(),
         'cloud_status': 'SKIPPED_QUICK' if profile == 'quick' else 'PENDING',
@@ -863,7 +864,7 @@ def run_omega(
 
                 cx, cy = int(b['x'] + b['width'] / 2), int(b['y'] + b['height'] / 2)
                 win_input.material({'key': 'omega-op', 'reduced': True, 'size': 48, 'intensity': 0.9, 'glow': 0.1})
-                win_input.grant('omega-lease-1', 5.0, source='desktop')
+                win_input.grant('omega-lease-1', 30.0, source='desktop')
                 win_input.focus('omega-lease-1', hwnd, pid)
                 time.sleep(0.08)
                 win_input.move_absolute('omega-lease-1', cx, cy)
@@ -937,7 +938,7 @@ def run_omega(
 
             overlay.update(act_id='OPERATOR', exec_state='pausando', action='Midiendo cancelación end-to-end y liberación', magic_pen=None)
             win_input.material({'key': 'omega-op', 'reduced': True, 'size': 48, 'intensity': 0.9, 'glow': 0.1})
-            win_input.grant('omega-lease-cancel', 5.0, source='desktop')
+            win_input.grant('omega-lease-cancel', 30.0, source='desktop')
             t_cancel_start = time.perf_counter()
             win_input.cancel('user_stop_signal')
             while win_input.active:
