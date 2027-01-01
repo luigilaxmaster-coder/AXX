@@ -76,7 +76,7 @@ class FunctionalMaturityManager:
         self._camera_active = False
         self._camera_grant_id: str | None = None
         self._camera_frames: list[dict[str, Any]] = []
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
+        self._db = sqlite3.connect(self.db_path, timeout=30.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         self.event_hub = None
         if self.db_path != ':memory:':
@@ -84,6 +84,7 @@ class FunctionalMaturityManager:
                 self._db.execute('PRAGMA journal_mode=WAL')
             except sqlite3.DatabaseError:
                 pass
+        self._db.execute('PRAGMA busy_timeout=30000')
         self._init_schema()
 
     def _init_schema(self) -> None:

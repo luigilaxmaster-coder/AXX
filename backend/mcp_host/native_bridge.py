@@ -108,15 +108,31 @@ class NativeMcpBridge:
                     return await app(scope, bounded_receive, send)
                 return await app(scope, receive, send)
 
-            listener = socket.socket()
-            if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
-                listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            try:
-                listener.bind((host, self.gateway['listen_port'] if self.gateway else 0))
-                listener.listen(8)
-            except Exception:
-                listener.close()
-                raise
+            target_port = self.gateway['listen_port'] if self.gateway else 0
+            listener = None
+            attempts = 1 if self.gateway else 3
+            for attempt in range(attempts):
+                sock = socket.socket()
+                if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                try:
+                    sock.bind((host, target_port))
+                    sock.listen(8)
+                    listener = sock
+                    break
+                except OSError as bind_err:
+                    sock.close()
+                    winerr = getattr(bind_err, 'winerror', None)
+                    if self.gateway:
+                        code_note = f'WinError {winerr}' if winerr else type(bind_err).__name__
+                        raise GatewayUnavailable(
+                            f'El puerto local {target_port} de la pasarela Windows/WSL está bloqueado o reservado por Windows ({code_note}); '
+                            'no es un fallo de permisos de Asistencia. Desactiva o reconfigura la pasarela con scripts/configure-native-gateway.py.'
+                        ) from None
+                    if attempt + 1 >= attempts:
+                        raise GatewayUnavailable(
+                            f'No se pudo abrir un puerto loopback local para el control del PC ({type(bind_err).__name__}).'
+                        ) from None
             self.socket = listener
             self.port = self.socket.getsockname()[1]
             self.server = uvicorn.Server(uvicorn.Config(authenticated, log_level='critical', access_log=False, lifespan='on'))

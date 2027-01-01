@@ -28,6 +28,8 @@ class ChatStore:
     def __init__(self, path, clock=None):
         self.path, self.clock = str(path), clock or (lambda: time.time()*1000)
         self.stop = threading.Event()
+        self._purge_lock = threading.Lock()
+        self._last_purge_at = None
         with self.db() as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS chat_conversations(id TEXT PRIMARY KEY, title TEXT NOT NULL, group_id TEXT, mode TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, archived INTEGER NOT NULL DEFAULT 0, draft TEXT NOT NULL DEFAULT '', connect_id TEXT NOT NULL, shared_id TEXT NOT NULL);
@@ -99,14 +101,15 @@ class ChatStore:
                 db.execute("INSERT INTO chat_settings VALUES('unrestricted_policy','1')")
             db.execute("UPDATE chat_conversations SET mode='ask' WHERE mode NOT IN ('ask','auto_safe','unrestricted')")
             db.execute("UPDATE chat_settings SET value='ask' WHERE key='default_mode' AND value NOT IN ('ask','auto_safe')")
-        self.purge()
+        self.purge(force=True)
         self.worker = threading.Thread(target=self._maintenance, daemon=True)
         self.worker.start()
 
     @contextmanager
     def db(self):
-        db = sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
+        db.execute('PRAGMA busy_timeout=30000')
         try:
             with db:
                 yield db
@@ -120,48 +123,64 @@ class ChatStore:
     def _maintenance(self):
         while not self.stop.wait(3600):
             try:
-                self.purge()
+                self.purge(force=True)
             except sqlite3.Error:
                 import logging
                 logging.getLogger(__name__).exception('Chat retention failed')
 
-    def purge(self):
-        cutoff = self.clock() - TTL
-        with self.db() as db:
-            db.execute('BEGIN IMMEDIATE')
-            affected = {r[0] for r in db.execute('SELECT DISTINCT conversation_id FROM chat_messages WHERE at<=?', (cutoff,))}
-            affected.update(r[0] for r in db.execute('SELECT DISTINCT conversation_id FROM chat_link_messages WHERE at<=?', (cutoff,)))
-            affected.update(r[0] for r in db.execute('SELECT conversation_id FROM chat_links WHERE source_id NOT IN (SELECT id FROM chat_conversations WHERE updated>?)', (cutoff,)))
-            expired = [r[0] for r in db.execute('SELECT id FROM chat_conversations WHERE updated<=?', (cutoff,))]
-            runtime_context.retire(db, expired)
-            groups = [r[0] for r in db.execute('SELECT DISTINCT group_id FROM chat_context WHERE at<=?', (cutoff,))]
-            for group in groups:
-                affected.update(r[0] for r in db.execute('SELECT id FROM chat_conversations WHERE group_id=?', (group,)))
-            for cid in affected:
-                db.execute('UPDATE chat_conversations SET connect_id=? WHERE id=?', (str(uuid.uuid4()), cid))
-            db.execute('DELETE FROM chat_messages WHERE at<=?', (cutoff,))
-            db.execute('DELETE FROM chat_context WHERE at<=?', (cutoff,))
-            db.execute('DELETE FROM chat_attachments WHERE at<=?', (cutoff,))
-            db.execute("UPDATE chat_conversations SET draft='' WHERE draft_at<=?", (cutoff,))
-            db.execute('DELETE FROM chat_conversations WHERE updated<=?', (cutoff,))
-            db.execute('DELETE FROM chat_messages WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
-            db.execute('DELETE FROM chat_attachments WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
-            db.execute('DELETE FROM chat_links WHERE conversation_id NOT IN (SELECT id FROM chat_conversations) OR source_id NOT IN (SELECT id FROM chat_conversations)')
-            db.execute('DELETE FROM chat_link_messages WHERE at<=? OR NOT EXISTS (SELECT 1 FROM chat_links l WHERE l.conversation_id=chat_link_messages.conversation_id AND l.source_id=chat_link_messages.source_id)', (cutoff,))
-            # Mobile's local mirror must not resurrect expired history.
-            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if 'shared_messages' in tables:
-                db.execute('DELETE FROM shared_messages WHERE at<=?', (cutoff,))
-                db.execute('DELETE FROM shared_events WHERE at<=?', (cutoff/1000,))
-            if 'connect_runs' in tables:
-                db.execute('DELETE FROM connect_events WHERE request_id IN (SELECT request_id FROM connect_runs WHERE created_at<=?)', (cutoff/1000,))
-                db.execute('DELETE FROM connect_runs WHERE created_at<=?', (cutoff/1000,))
-            if 'agent_conversation_links' in tables:
-                db.execute('DELETE FROM agent_conversation_links WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
-            if 'agent_events' in tables:
-                db.execute('DELETE FROM agent_events WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
-            if 'agent_event_cursors' in tables:
-                db.execute('DELETE FROM agent_event_cursors WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
+    def purge(self, *, force=False):
+        now = self.clock()
+        cutoff = now - TTL
+        if not force:
+            # Fast read-only pre-check avoids acquiring BEGIN IMMEDIATE write locks on every GET read
+            # while still enforcing exact 1 ms TTL expiry whenever any row is due for cleanup.
+            with self.db() as db:
+                needs_write = bool(
+                    db.execute("SELECT 1 FROM chat_conversations WHERE updated<=? OR (draft<>'' AND draft_at<=?) LIMIT 1", (cutoff, cutoff)).fetchone()
+                    or db.execute('SELECT 1 FROM chat_messages WHERE at<=? LIMIT 1', (cutoff,)).fetchone()
+                    or db.execute('SELECT 1 FROM chat_context WHERE at<=? LIMIT 1', (cutoff,)).fetchone()
+                    or db.execute('SELECT 1 FROM chat_link_messages WHERE at<=? LIMIT 1', (cutoff,)).fetchone()
+                    or db.execute('SELECT 1 FROM chat_links WHERE source_id NOT IN (SELECT id FROM chat_conversations WHERE updated>?) OR conversation_id NOT IN (SELECT id FROM chat_conversations WHERE updated>?) LIMIT 1', (cutoff, cutoff)).fetchone()
+                )
+            if not needs_write:
+                return
+        with self._purge_lock:
+            self._last_purge_at = now
+            with self.db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                affected = {r[0] for r in db.execute('SELECT DISTINCT conversation_id FROM chat_messages WHERE at<=?', (cutoff,))}
+                affected.update(r[0] for r in db.execute('SELECT DISTINCT conversation_id FROM chat_link_messages WHERE at<=?', (cutoff,)))
+                affected.update(r[0] for r in db.execute('SELECT conversation_id FROM chat_links WHERE source_id NOT IN (SELECT id FROM chat_conversations WHERE updated>?)', (cutoff,)))
+                expired = [r[0] for r in db.execute('SELECT id FROM chat_conversations WHERE updated<=?', (cutoff,))]
+                runtime_context.retire(db, expired)
+                groups = [r[0] for r in db.execute('SELECT DISTINCT group_id FROM chat_context WHERE at<=?', (cutoff,))]
+                for group in groups:
+                    affected.update(r[0] for r in db.execute('SELECT id FROM chat_conversations WHERE group_id=?', (group,)))
+                for cid in affected:
+                    db.execute('UPDATE chat_conversations SET connect_id=? WHERE id=?', (str(uuid.uuid4()), cid))
+                db.execute('DELETE FROM chat_messages WHERE at<=?', (cutoff,))
+                db.execute('DELETE FROM chat_context WHERE at<=?', (cutoff,))
+                db.execute('DELETE FROM chat_attachments WHERE at<=?', (cutoff,))
+                db.execute("UPDATE chat_conversations SET draft='' WHERE draft_at<=?", (cutoff,))
+                db.execute('DELETE FROM chat_conversations WHERE updated<=?', (cutoff,))
+                db.execute('DELETE FROM chat_messages WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
+                db.execute('DELETE FROM chat_attachments WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
+                db.execute('DELETE FROM chat_links WHERE conversation_id NOT IN (SELECT id FROM chat_conversations) OR source_id NOT IN (SELECT id FROM chat_conversations)')
+                db.execute('DELETE FROM chat_link_messages WHERE at<=? OR NOT EXISTS (SELECT 1 FROM chat_links l WHERE l.conversation_id=chat_link_messages.conversation_id AND l.source_id=chat_link_messages.source_id)', (cutoff,))
+                # Mobile's local mirror must not resurrect expired history.
+                tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if 'shared_messages' in tables:
+                    db.execute('DELETE FROM shared_messages WHERE at<=?', (cutoff,))
+                    db.execute('DELETE FROM shared_events WHERE at<=?', (cutoff/1000,))
+                if 'connect_runs' in tables:
+                    db.execute('DELETE FROM connect_events WHERE request_id IN (SELECT request_id FROM connect_runs WHERE created_at<=?)', (cutoff/1000,))
+                    db.execute('DELETE FROM connect_runs WHERE created_at<=?', (cutoff/1000,))
+                if 'agent_conversation_links' in tables:
+                    db.execute('DELETE FROM agent_conversation_links WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
+                if 'agent_events' in tables:
+                    db.execute('DELETE FROM agent_events WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
+                if 'agent_event_cursors' in tables:
+                    db.execute('DELETE FROM agent_event_cursors WHERE conversation_id NOT IN (SELECT id FROM chat_conversations)')
 
     def _new(self, db, body):
         cid = str(uuid.uuid4())

@@ -47,7 +47,13 @@ class ActionExecutor:
         self.reads_done = threading.Condition(self.lock)
         self.parallel_reads = 0
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
+        self.db = sqlite3.connect(str(self.db_path), timeout=30.0, check_same_thread=False, cached_statements=0)
+        if str(self.db_path) != ':memory:':
+            try:
+                self.db.execute('PRAGMA journal_mode=WAL')
+            except sqlite3.DatabaseError:
+                pass
+        self.db.execute('PRAGMA busy_timeout=30000')
         self._init_schema()
         # A crash leaves the effect unknown; never replay it automatically.
         with self.db:

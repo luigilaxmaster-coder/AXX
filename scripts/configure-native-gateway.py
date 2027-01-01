@@ -240,12 +240,32 @@ class Provisioner:
                 self.state.setdefault(field, previous[field])
             self.state.setdefault('server_id', previous['gateway_url'].rsplit('/', 1)[1])
         self.state.setdefault('native_token', secrets.token_urlsafe(32))
-        if 'listen_port' not in self.state:
-            with socket.socket() as listener:
+        def _port_bindable(host_ip, candidate):
+            with socket.socket() as probe:
                 if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
-                    listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-                listener.bind((network['listen_host'], 0))
-                self.state['listen_port'] = listener.getsockname()[1]
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                try:
+                    probe.bind((host_ip, candidate))
+                    return True
+                except OSError:
+                    return False
+
+        saved_port = self.state.get('listen_port')
+        # Avoid Windows' dynamic ephemeral/WinNAT exclusion zone (49152-65535); preserve already-stable saved ports idempotently.
+        if (not isinstance(saved_port, int) or not 1 <= saved_port <= 65535
+                or (saved_port >= 49152 and not _port_bindable(network['listen_host'], saved_port))):
+            chosen_port = None
+            for candidate in range(39100, 45000):
+                if _port_bindable(network['listen_host'], candidate):
+                    chosen_port = candidate
+                    break
+            if chosen_port is None:
+                with socket.socket() as listener:
+                    if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+                        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                    listener.bind((network['listen_host'], 0))
+                    chosen_port = listener.getsockname()[1]
+            self.state['listen_port'] = chosen_port
         if type(self.state['listen_port']) is not int or not 1 <= self.state['listen_port'] <= 65535:
             raise SetupError('Puerto nativo guardado inválido')
         if not isinstance(self.state['native_token'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{32,256}', self.state['native_token']):

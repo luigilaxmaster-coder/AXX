@@ -362,6 +362,20 @@ class NativeGatewayTests(unittest.TestCase):
         finally:
             bridge.close()
 
+    def test_windows_excluded_port_reports_gateway_unavailable_not_permission_error(self):
+        err = PermissionError(13, 'Intento de acceso a un socket no permitido por sus permisos de acceso')
+        err.winerror = 10013
+        with configured_bridge() as (bridge, gateway), \
+                patch('backend.mcp_host.native_bridge.socket.socket.bind', side_effect=err):
+            calls = []
+            result = bridge.execute('desktop_list_windows', lambda: calls.append(1), threading.Event(), 'excluded-port')
+            self.assertFalse(result.success)
+            self.assertFalse(result.evidence['effect_uncertain'])
+            self.assertEqual(calls, [])
+            self.assertEqual(gateway.calls, 0)
+            self.assertIn('WinError 10013', result.error)
+            self.assertNotIn('(PermissionError)', result.error)
+
 
 if __name__ == '__main__':
     unittest.main()
