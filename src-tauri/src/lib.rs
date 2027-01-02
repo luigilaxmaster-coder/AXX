@@ -993,10 +993,18 @@ fn spawn_backend(app: &AppHandle) -> Result<(), String> {
         .stdout(Stdio::null());
     let logs = data.join("logs");
     fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
+    let stderr_path = logs.join("backend-stderr.log");
+    if let Ok(meta) = fs::metadata(&stderr_path) {
+        if meta.len() > 2 * 1024 * 1024 {
+            let prev_path = logs.join("backend-stderr.prev.log");
+            let _ = fs::remove_file(&prev_path);
+            let _ = fs::rename(&stderr_path, &prev_path);
+        }
+    }
     let stderr = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(logs.join("backend-stderr.log"))
+        .open(&stderr_path)
         .map_err(|e| e.to_string())?;
     command.stderr(stderr);
     #[cfg(windows)]

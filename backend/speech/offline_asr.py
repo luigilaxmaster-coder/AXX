@@ -48,7 +48,7 @@ VOICE_CONTEXT = _DOMINICAN_VOICE_CONTEXT or (
 )
 # Whisper copies the style it is shown: orders spelled as orders. Measured on 72 short phrases (3 voices): 15 -> 47 exact.
 ORDERS_CONTEXT = (
-    'Axx, Spotify, WhatsApp, YouTube, Obsidian, Antigravity, Chrome, Excel, Blender, ChatGPT. '
+    'Axx, Spotify, WhatsApp, YouTube, Obsidian, Antigravity, Chrome, Excel, Blender, ChatGPT, Claude. '
     'Órdenes y charla en español dominicano. Pulsa el tres. Pulsa más. Dale a aceptar. Haz clic en enviar. '
     'Marca la casilla. Cierra Chrome. Abre la calculadora. Para. Sigue. Espera. Cancela. Borra eso. '
     'Quita el sonido. Apaga el wifi. Pon música. Baja un chin. Sube el volumen. Maximiza la ventana. '
@@ -60,9 +60,10 @@ NOISE_LIMIT = .08
 SPANISH_CORRECTIONS = (
     # Misheard verbs, only where nothing but the order makes sense.
     (re.compile(r'^(\W*)(?:posa|poza|olsa|puesa|pulza|bulsa)(?=\s+(?:el|la|más|menos|igual|por|entre|\d)\b)', re.IGNORECASE), r'\1Pulsa'),
+    (re.compile(r'^(\W*)(?:posa|poza|olsa|puesa|pulza|bulsa)\s+mis\b', re.IGNORECASE), r'\1Pulsa más'),
     (re.compile(r'^(\W*)(?:c[eé]dra|sieda|sierra|si\s+era)(?=\s+(?:la|el)\s+(?:calculadora|ventana|pestaña|configuración|aplicación|bloc)\b)', re.IGNORECASE), r'\1Cierra'),
-    (re.compile(r'^(\W*pulsa\s+el\s+)siente\b', re.IGNORECASE), r'\1siete'),
-    (re.compile(r'\bporra(?=\s+(?:todo|eso|esto)\b)', re.IGNORECASE), 'borra'),
+    (re.compile(r'^(\W*pulsa\s+el\s+)(?:siente|sieto|siet)\b', re.IGNORECASE), r'\1siete'),
+    (re.compile(r'\b(?:porra|vola|bola)(?=\s+(?:todo|eso|esto)\b)', re.IGNORECASE), 'borra'),
     (re.compile(r'\b(?:blog|vlog|block|bloco)\s+de\s+notas\b', re.IGNORECASE), 'bloc de notas'),
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
@@ -276,7 +277,8 @@ def worker_main(raw=None):
             from .transcribe_cpp import transcribe
             native = transcribe(audio, request)
             raw_text = native['text']
-            if (request.get('language') or native.get('language') or '').startswith('es'):
+            detected_lang = str(request.get('language') or native.get('language') or '').lower()
+            if (not detected_lang or detected_lang.startswith('es')) and request.get('task') == 'transcribe':
                 raw_text = _normalize_spanish_transcript(raw_text)
             result = {'text':raw_text, 'segments':[], 'language':native.get('language'),
                       'language_probability':None, 'audio_duration_seconds':round(samples/16000,3), 'silence_detected':False}

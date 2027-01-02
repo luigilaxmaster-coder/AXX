@@ -69,12 +69,22 @@ def test_alternatives_matrix_is_honest_and_zero_download(tmp_path: Path):
 
 def test_misheard_orders_become_orders_and_plain_talk_is_left_alone():
     from backend.speech.offline_asr import _normalize_spanish_transcript as fix
-    for heard, said in (('Posa el 5.', 'Pulsa el 5.'), ('Pulsa el siente.', 'Pulsa el siete.'), ('Olsa más.', 'Pulsa más.'), ('Cédra la calculadora.', 'Cierra la calculadora.'),
-                        ('Si era la calculadora.', 'Cierra la calculadora.'), ('No, porra todo.', 'No, borra todo.'),
+    for heard, said in (('Posa el 5.', 'Pulsa el 5.'), ('Pulsa el siente.', 'Pulsa el siete.'),
+                        ('Posa el siet.', 'Pulsa el siete.'), ('Posa el sieto.', 'Pulsa el siete.'),
+                        ('Posa mis.', 'Pulsa más.'), ('Olsa más.', 'Pulsa más.'),
+                        ('Cédra la calculadora.', 'Cierra la calculadora.'),
+                        ('Si era la calculadora.', 'Cierra la calculadora.'),
+                        ('No, porra todo.', 'No, borra todo.'), ('No, vola todo.', 'No, borra todo.'),
+                        ('Hola, como está soy?', 'Hola, cómo estás hoy?'),
+                        ('Véntame una historia de un perro.', 'Cuéntame una historia de un perro.'),
+                        ('Díjame porque el cielo es azul.', 'Dime porque el cielo es azul.'),
+                        ('Escribe que siga en Cloude y dalenta.', 'Escribe que siga en Claude y dale enter.'),
                         ('Abre el blog de notas.', 'Abre el bloc de notas.'), ('Avril Spotify.', 'abre Spotify.'),
                         ('Abre Chat Hepat.', 'Abre ChatGPT.'), ('Escribe hola y dalenta.', 'Escribe hola y dale enter.')):
         assert fix(heard) == said
-    for said in ('Posa para la foto.', 'Si era la una, no lo sé.', 'La Sierra la visité ayer.', 'Me duele la porra.', 'Mira mi blog de viajes.', 'En abril Chrome sube.', 'Abril fue bueno.'):
+    for said in ('Posa para la foto.', 'Si era la una, no lo sé.', 'La Sierra la visité ayer.',
+                 'Me duele la porra.', 'Una bola roja.', 'Mira mi blog de viajes.',
+                 'En abril Chrome sube.', 'Abril fue bueno.'):
         assert fix(said) == said
 
 

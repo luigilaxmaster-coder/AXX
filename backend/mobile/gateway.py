@@ -1035,16 +1035,31 @@ class MobileGateway:
                 protocol_version = "HTTP/1.1"
 
                 def setup(self):
+                    self._tls_failed = False
                     self.request.settimeout(10)
                     self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    self.request = context.wrap_socket(self.request, server_side=True)
+                    try:
+                        self.request = context.wrap_socket(self.request, server_side=True)
+                    except (ssl.SSLError, ConnectionResetError, BrokenPipeError, TimeoutError, EOFError, OSError) as exc:
+                        self._tls_failed = True
+                        LOG.debug("Mobile gateway TLS handshake aborted by %s: %s", self.client_address, exc)
+                        return
                     super().setup()
+
+                def handle(self):
+                    if getattr(self, '_tls_failed', False):
+                        return
+                    super().handle()
 
                 def finish(self):
                     try:
-                        super().finish()
+                        if not getattr(self, '_tls_failed', False):
+                            super().finish()
                     finally:
-                        self.request.close()
+                        try:
+                            self.request.close()
+                        except OSError:
+                            pass
 
                 def log_message(self, format, *args):
                     req_path = self.path.split("?", 1)[0]

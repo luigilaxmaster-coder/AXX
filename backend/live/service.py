@@ -314,6 +314,7 @@ class LiveSession:
         self.audio_active = False
         self.audio_frames = 0
         self.audio_capture_frames = 0
+        self._last_readiness_key: Any = None
         self.audio_duplicates = 0
         self.audio_out_of_order = 0
         self.last_seq: int | None = None
@@ -1967,10 +1968,19 @@ class LiveService:
         }
         return readiness_states, component_readiness
 
-    def _emit_readiness(self, session: LiveSession, reason: str) -> None:
+    def _emit_readiness(self, session: LiveSession, reason: str, *, force: bool = False) -> None:
         if session.closed:
             return
         readiness_states, component_readiness = self._session_readiness(session)
+        key = (
+            tuple(sorted(readiness_states.items())),
+            component_readiness.get('selected_tts_voice'),
+            component_readiness.get('asr_engine'),
+            bool(component_readiness.get('mic_device_detected')),
+        )
+        if not force and session._last_readiness_key == key:
+            return
+        session._last_readiness_key = key
         self._emit(session, 'readiness.updated', {
             'reason': reason,
             'readiness_states': readiness_states,
@@ -2856,7 +2866,7 @@ class LiveService:
             session.state = 'idle'
             self._emit(session, 'socket.attached', {'generation': session.generation,
                                                     'audio_protocol': proto.AUDIO_SCHEMA})
-            self._emit_readiness(session, 'socket_attached')
+            self._emit_readiness(session, 'socket_attached', force=True)
             if 'aec_available' in session.client_info:
                 self._emit(session, 'duplex_status', {
                     'full_duplex': not session.duplex_degraded,

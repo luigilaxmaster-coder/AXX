@@ -284,7 +284,9 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
                 context_line += f' {key}={str(value)[:120]}'
         messages = [
             {'role': 'system', 'content': (
-                'Eres el razonador operativo de AXX. Responde en español dominicano breve y claro. '
+                'Eres el razonador operativo de AXX en sesión de voz. Responde en español dominicano '
+                'natural, directo y breve (1 a 3 frases salvo que te pidan detalle), sin exagerar ni '
+                'repetir muletillas en cada turno. '
                 'No ejecutes acciones directamente: describe el resultado o pide la acción tipada. '
                 'No inventes datos ni resultados de herramientas.')},
             {'role': 'user', 'content': (str(text or '')[:4000] + (('\n[contexto]' + context_line) if context_line else ''))},

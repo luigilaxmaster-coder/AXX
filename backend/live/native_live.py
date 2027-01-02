@@ -717,7 +717,8 @@ def _tool_declarations() -> list[dict[str, Any]]:
 
 def system_instruction() -> str:
     return (
-        'Eres la interfaz audiovisual en tiempo real de AXX. Habla español dominicano breve, natural y claro. '
+        'Eres la interfaz audiovisual en tiempo real de AXX. Habla español dominicano breve, natural y claro '
+        '(1 a 3 frases por turno salvo que pidan detalle, sin repetir muletillas). '
         'AXX conserva la autoridad: nunca ejecutes acciones por tu cuenta ni afirmes que algo se hizo sin '
         'resultado de herramienta. Para cualquier orden en la computadora llama axx_control con la orden en text en '
         'cuanto entiendas el primer paso completo, sin esperar a que el usuario termine toda la frase y sin pedir '

@@ -16,11 +16,12 @@ from . import dictation_models
 DOMINICAN_VOICE_CONTEXT = (
     'Axx, Axxmorcito, DIVE, SkyDive, Spaces, FORGE, SCOUT, SENTINEL, ATLAS, Piper, MOSS, Spotify, '
     'Google Chrome, Antigravity, Obsidian, Blender, FreeCAD, GitHub, Figma, Notion, Excel, '
-    'Calculadora, YouTube, WhatsApp, ChatGPT, Visual Studio Code, OpenCode. '
+    'Calculadora, YouTube, WhatsApp, ChatGPT, Claude, Visual Studio Code, OpenCode. '
     'Español dominicano natural: qué lo qué, klk, un chin, bájale un chin, súbele un chin, '
     'qué tú crees de esto, mira eso, hazlo de nuevo, no el otro, dale eso a FORGE, '
     'espera déjame explicarte, sigue con lo que estabas haciendo, pa\', tá bien, espérate, '
     'ábreme Spotify, ciérrame Chrome, cámbiame de pestaña, baja un chin, sube un chin, '
+    'pulsa el cinco, pulsa el siete, borra todo, dale enter, '
     'para un segundo, revisa mis notas en Obsidian, abre Antigravity, Okay, vamos a ponernos serios.'
 )
 
@@ -55,7 +56,15 @@ DOMINICAN_CORRECTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r'\bta\s+bien\b', re.IGNORECASE), 'tá bien'),
     (re.compile(r'\b(?:yutub|yutu|youtub)\b', re.IGNORECASE), 'YouTube'),
     (re.compile(r'\b(?:guasap|wasap|watsap)\b', re.IGNORECASE), 'WhatsApp'),
-    (re.compile(r'\b(?:chat\s*ge\s*pe\s*te|chat\s*gpt)\b', re.IGNORECASE), 'ChatGPT'),
+    (re.compile(r'\b(?:chat\s*ge\s*pe\s*te|chat\s*gpt|chat\s+(?:hepat|jepet|yipiti|ye\s*pe\s*te))\b', re.IGNORECASE), 'ChatGPT'),
+    (re.compile(r'\b(?:cloude|clode)\b', re.IGNORECASE), 'Claude'),
+    (re.compile(r'\b(?:dalenta|dale\s+enta|dale\s+entra)(?=[\s.!?,]*$)', re.IGNORECASE), 'dale enter'),
+    (re.compile(r'\b(?:vola|bola)(?=\s+(?:todo|eso|esto)\b)', re.IGNORECASE), 'borra'),
+    (re.compile(r'\bcomo\s+est[aá]\s+soy\b', re.IGNORECASE), 'cómo estás hoy'),
+    (re.compile(r'\b(v)[eé]ntame(?=\s+(?:una\s+historia|un\s+cuento|algo|eso|qu[eé])\b)', re.IGNORECASE),
+     lambda m: 'Cuéntame' if m.group(1).isupper() else 'cuéntame'),
+    (re.compile(r'\b(d)[ií]jame(?=\s+(?:por\s*qu[eé]|qu[eé]|c[oó]mo|cu[aá]l|cu[aá]ndo|d[oó]nde)\b)', re.IGNORECASE),
+     lambda m: 'Dime' if m.group(1).isupper() else 'dime'),
     (re.compile(r'\b(?:okey|okei|ok)\s+vamos\s+a\s+ponernos\s+serios\b', re.IGNORECASE), 'Okay, vamos a ponernos serios'),
     # Capitalize leading word if lowered by replacement.
 )
