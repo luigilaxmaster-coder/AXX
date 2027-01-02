@@ -751,7 +751,7 @@ class LiveService:
         cache_fresh = False
         if isinstance(cached, dict) and isinstance(cached.get('api_probe'), dict):
             try:
-                cache_fresh = (self.wall_clock() - float(cached.get('generated_at') or 0)) <= 6 * 3600
+                cache_fresh = (self.wall_clock() - float(cached['api_probe'].get('checked_at') or cached.get('generated_at') or 0)) <= 6 * 3600
             except (TypeError, ValueError):
                 cache_fresh = False
         config = None
@@ -785,14 +785,18 @@ class LiveService:
             api_listing = self._probe_ollama_models(active_providers)
         schedule_catalog_probe = bool(
             not probe and active_entries and not api_listing.get('attempted'))
-        verified_ids = set(api_listing.get('models') or [])
+        if api_listing.get('attempted') and not api_listing.get('checked_at'):
+            api_listing['checked_at'] = (cached.get('generated_at') if api_listing.get('cached') else None) or self.wall_clock()
+        verified_ids = {m for m in api_listing.get('models') or []
+                        if isinstance(m, str) and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', m)}
         # One Ollama Cloud key authorizes its curated catalogue (the rule intelligence_profile applies);
         # such a model counts only once the provider really lists it, and inherits no declared capabilities.
         from backend.inference.intelligence_profile import CLOUD_KNOWN_SUFFIXES
         catalogue_models = ({m for m in CLOUD_KNOWN_SUFFIXES if m in verified_ids}
                             if active_entries and api_listing.get('ok') else set())
-        listed = [str(m) for m in (api_listing.get('models') or []) if isinstance(m, str)]
-        candidate_models = list(dict.fromkeys([*REQUIRED_MODELS, *sorted(configured_models), *listed]))[:60]
+        # Discovery alone permits an explicit text choice, never automatic promotion or vision.
+        listed = sorted(verified_ids) if api_listing.get('ok') else []
+        candidate_models = list(dict.fromkeys([*REQUIRED_MODELS, *sorted(configured_models), *listed]))
         candidates = []
         for model in candidate_models:
             rows = [e for e in active_entries if e.get('model') == model or model in (e.get('fallback_models') or [])]
@@ -806,7 +810,8 @@ class LiveService:
             elif api_listing.get('attempted') and not api_listing.get('ok'):
                 status = 'PROBE_FAILED'
             by_catalogue = model not in configured_models and model in catalogue_models
-            candidates.append({'id': model, 'configured': model in configured_models or by_catalogue,
+            candidates.append({'id': model, 'manual_text': bool(active_entries and status == 'VERIFIED'),
+                               'configured': model in configured_models or by_catalogue,
                                'status': status, 'declared_capabilities': capabilities,
                                'declared_tasks': tasks,
                                'providers': sorted({str(e.get('name')) for e in (active_entries if by_catalogue else rows) if e.get('name')}),
@@ -955,7 +960,7 @@ class LiveService:
             return {'attempted': True, 'ok': False, 'models': [], 'error': type(exc).__name__}
 
     def route_model(self, route: str, *, needs_vision: bool = False, needs_tools: bool = False,
-                    preferred_model: str | None = None) -> dict[str, Any]:
+                    preferred_model: str | None = None, manual_text: bool = False) -> dict[str, Any]:
         if route not in ('R0', 'R1', 'R2', 'R3'):
             raise ValueError('Ruta LIVE inválida.')
         matrix = self.provider_matrix(probe=False)
@@ -964,7 +969,9 @@ class LiveService:
         info = dict(matrix['routes'][route])
         if preferred_model:
             preferred = next((c for c in matrix['candidates'] if c['id'] == preferred_model
-                              and c['configured'] and c['status'] in ('VERIFIED', 'DECLARED_ONLY')), None)
+                              and (c['configured'] or (manual_text and route in ('R1', 'R2')
+                                                       and c.get('manual_text') and not needs_vision and not needs_tools))
+                              and c['status'] in ('VERIFIED', 'DECLARED_ONLY')), None)
             if preferred is not None:
                 info.update(model=preferred['id'], status=preferred['status'],
                             capabilities=preferred['declared_capabilities'], providers=preferred['providers'])
@@ -4822,17 +4829,18 @@ class LiveService:
                 config = None
         entry = next((p for p in ((config or {}).get('providers') or [])
                       if isinstance(p, dict) and p.get('name') == name), None)
-        if entry is not None and (entry.get('kind') == 'ollama_cloud' or 'ollama.com' in str(entry.get('base_url') or '')):
+        if entry is not None and _official_ollama_cloud(entry):
             return None
         from backend.inference.intelligence_profile import provider_is_ready
-        local = bool(entry) and (entry.get('kind') == 'ollama'
-                                 or str(entry.get('base_url') or '').startswith(('http://127.0.0.1', 'http://localhost')))
+        from backend.inference.router import _is_ollama_local_provider
+        local = bool(entry) and (entry.get('kind') == 'ollama' or _is_ollama_local_provider(entry))
         known = {str(entry.get('model') or '')} if entry else set()
         for key in ('fallback_models', 'models', 'supported_models'):
             known.update(str(m) for m in ((entry or {}).get(key) or []) if isinstance(m, str))
         reason = ('la conexión elegida no existe' if entry is None else
                   'la conexión elegida no está lista (activa, con clave y con uso autorizado)'
-                  if not provider_is_ready(entry, budget_mode='owner_choice') else
+                  if entry.get('native_only') or not provider_is_ready(entry, budget_mode='owner_choice') else
+                  'el modelo es remoto, elige Ollama Cloud' if local and model.lower().endswith((':cloud', '-cloud')) else
                   'el modelo elegido no pertenece a esa conexión' if not local and model not in known else None)
         return {'available': reason is None, 'route': route, 'model': model if reason is None else None,
                 'provider_name': name if reason is None else None, 'selection_mode': 'manual',
@@ -4851,11 +4859,11 @@ class LiveService:
         plan = unified_policy.UnifiedIntelligencePolicy.from_profile(session.profile).decide_reasoning(text)
         routing = self.manual_connection_route(session.profile, plan['route'])
         if routing is None:
-            route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
-                                     preferred_model=plan.get('model'))
-            names = route.get('providers') or []
             pinned = unified_policy.manual_cloud_name(session.profile, plan['route'])
-            provider_name = names[0] if names else None
+            route = self.route_model(plan['route'], needs_vision=plan['route'] == 'R3',
+                                     preferred_model=plan.get('model'), manual_text=bool(pinned))
+            names = route.get('providers') or []
+            provider_name = pinned or (names[0] if names else None)
             access = self._live_cloud_access(session.profile)
             if provider_name and (pinned or access.get(provider_name) == 'REJECTED'):
                 try:
@@ -4865,7 +4873,7 @@ class LiveService:
                 provider_name = unified_policy.select_cloud_name(
                     [p for p in providers if isinstance(p, dict)], provider_name, access,
                     route=plan['route'], model=route.get('model'), pinned=pinned)
-                if pinned and route.get('model') != plan.get('model'):
+                if pinned and (not route.get('inference') or route.get('model') != plan.get('model')):
                     provider_name = None
             routing = {'available': bool(route.get('inference') and provider_name), 'route': plan['route'],
                        'model': route.get('model') if provider_name else None, 'provider_name': provider_name,

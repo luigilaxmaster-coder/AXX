@@ -329,6 +329,35 @@ def _validate_local_choice(message, options):
         raise UpstreamError(502, message='Invalid local choice')
 
 
+def declared_text_variant(provider: dict, request: dict) -> bool:
+    model = request.get('model')
+    return bool(model and request.get('provider_name') == provider['name']
+                and not provider.get('candidate_only') and not provider.get('native_only')
+                and provider.get('kind') != 'freellmapi' and not _is_ollama_local_provider(provider)
+                and any(isinstance(provider.get(k), list) and model in provider[k]
+                        for k in ('fallback_models', 'models', 'supported_models')))
+
+
+def _installed_ollama_variant(provider: dict, model: str) -> bool:
+    """Only allow manual text variants actually stored on this loopback server."""
+    if (not _is_ollama_local_provider(provider) or model.lower().endswith((':cloud', '-cloud'))
+            or not re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', model)):
+        return False
+    from backend.ollama_models import _get
+    base = provider['base_url'].rstrip('/').removesuffix('/v1')
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+    try:
+        rows = _get(opener, base + '/api/tags', timeout=1).get('models')
+        if not isinstance(rows, list) or not any(isinstance(row, dict)
+                and (row.get('name') or row.get('model')) == model
+                and not (row.get('remote_model') or row.get('remote_host')) for row in rows):
+            return False
+        info = _get(opener, base + '/api/show', {'model': model}, timeout=1)
+        return bool(info) and not (info.get('remote_model') or info.get('remote_host'))
+    except (OSError, ValueError):
+        return False
+
+
 def _probe_ollama_ps(base_url: str, timeout: float = 2.0) -> list[str] | None:
     u = urllib.parse.urlsplit(base_url)
     root = f'{u.scheme}://{u.netloc}'
@@ -1547,6 +1576,17 @@ class Router:
                 and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
             ):
                 p = {**p, 'model': str(request['model'])}
+            elif (not automatic and not structured and not needs_tools and not needs_vision
+                  and not req_sensitive and source_profile_ids is None and req_task == 'chat'
+                  and p.get('enabled') and not p.get('candidate_only') and not p.get('native_only')
+                  and request.get('provider_name') == p['name'] and request.get('model')
+                  and request['model'] != p['model'] and p.get('kind') != 'freellmapi'):
+                model = request['model']
+                if _is_ollama_local_provider(p):
+                    if _installed_ollama_variant(p, model):
+                        p = {**p, 'model': model, 'capabilities': ['text']}
+                elif declared_text_variant(p, request):
+                    p = {**p, 'model': model, 'capabilities': ['text']}
             if source_profile_ids is not None and (profile_id(p) not in source_profile_ids
                     or source_context_reason(p) != 'eligible'):
                 continue

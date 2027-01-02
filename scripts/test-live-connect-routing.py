@@ -34,7 +34,8 @@ def main():
                 }''')
                 page.wait_for_function('() => __connectVoiceCalls.length === 1')
                 call = page.evaluate('() => __connectVoiceCalls[0]')
-                assert call['text'] == 'Pregunta Connect' and call['options'] == {'source': 'voice'}, call
+                assert call['text'] == 'Pregunta Connect' and call['options']['source'] == 'voice', call
+                assert 'liveRoute' not in call['options'] and call['options']['liveSessionId'] == 'live-ot-1', call
                 checks.append('explicit_connect_uses_existing_chat_transport_even_without_ollama')
                 page.evaluate('''() => {
                   Object.assign(Axx.companion.data.prefs,{provider:'bridge',selection_mode:'manual',model:'saved-chat-model'});

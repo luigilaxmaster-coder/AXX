@@ -320,9 +320,21 @@
       } catch {}
     }
 
+    function syncAvatarStage(docked) {
+      const stage = document.getElementById('stage');
+      if (!stage) return;
+      const live = Boolean(root.Axx?.freefallLive?.presenting);
+      stage.classList.toggle('notch-avatar-hidden', docked && !live);
+      stage.style.setProperty('opacity', docked && !live ? '0' : '1', live ? 'important' : '');
+      if (live) stage.style.setProperty('visibility', 'visible', 'important');
+      else stage.style.removeProperty('visibility');
+      stage.style.pointerEvents = docked || live ? 'none' : '';
+    }
+
     function setRendererSuspended(suspend) {
       const r = root.Axx?.app?.renderer;
       if (!r || typeof r.setHidden !== 'function') return;
+      if (root.Axx?.freefallLive?.presenting) suspend = false;
       if (suspend && prefs.suspendRendererWhenDocked !== false) {
         if (!rendererSuspendedByNotch) {
           rendererSuspendedByNotch = true;
@@ -563,7 +575,7 @@
       const panel = document.getElementById('panel');
       const stage = document.getElementById('stage');
       if (stage) {
-        stage.classList.toggle('notch-avatar-hidden', NS?.isDockedPresentation(state) || false);
+        syncAvatarStage(Boolean(NS?.isDockedPresentation(state)));
       }
       if (!panel) return;
       if (open && (requestedContent || state.content) === 'media') {
@@ -647,12 +659,7 @@
 
       const hideAvatar = NS.isDockedPresentation(state);
       document.body?.classList?.toggle('axx-notch-docked', hideAvatar);
-      const stageEl = document.getElementById('stage');
-      if (stageEl) {
-        stageEl.classList.toggle('notch-avatar-hidden', hideAvatar);
-        stageEl.style.opacity = hideAvatar ? '0' : '1';
-        stageEl.style.pointerEvents = hideAvatar ? 'none' : '';
-      }
+      syncAvatarStage(hideAvatar);
 
       applySideEffects(result.effects);
       if (hadStage && !state.stageOpen && !result.effects.some(effect => effect.type === 'CLOSE_STAGE_SURFACE')) syncStagePanel(false);
@@ -1604,6 +1611,11 @@
         avgLayoutMs: perfStats.layoutSamplesMs.length ? perfStats.layoutSamplesMs.reduce((a, b) => a + b, 0) / perfStats.layoutSamplesMs.length : 0,
         avgRenderMs: perfStats.renderSamplesMs.length ? perfStats.renderSamplesMs.reduce((a, b) => a + b, 0) / perfStats.renderSamplesMs.length : 0
       }),
+      syncLiveAvatar() {
+        const docked = Boolean(NS?.isDockedPresentation(state));
+        syncAvatarStage(docked);
+        setRendererSuspended(docked);
+      },
       tendrilsBlocked: () => (NS ? !NS.tendrilsAllowed(state) : false),
       isDocked: () => (NS ? NS.isDockedPresentation(state) : false),
       isDockingOrDocked: () => ['retracting', 'docking', 'docked'].includes(state.physical),

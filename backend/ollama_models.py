@@ -40,7 +40,9 @@ def detect(base_url: str = DEFAULT_URL, *, timeout: float = 3, opener=None) -> D
     opener = opener or urllib.request.build_opener(NoRedirect())
     try:
         tags = _get(opener, base + '/api/tags', timeout=timeout)
-        names = [m.get('name') or m.get('model') for m in tags.get('models', []) if isinstance(m, dict)]
+        names = {m.get('name') or m.get('model'): bool(m.get('remote_model') or m.get('remote_host'))
+                 for m in tags.get('models', []) if isinstance(m, dict)
+                 and isinstance(m.get('name') or m.get('model'), str)}
         models: List[Dict[str, Any]] = []
         for name in [n for n in names if isinstance(n, str) and 0 < len(n) <= 200][:MAX_MODELS]:
             try:
@@ -50,7 +52,8 @@ def detect(base_url: str = DEFAULT_URL, *, timeout: float = 3, opener=None) -> D
             declared = shown.get('capabilities')
             capabilities = [c for c in declared if isinstance(c, str)][:12] if isinstance(declared, list) else []
             details = shown.get('details') if isinstance(shown.get('details'), dict) else {}
-            models.append({'name': name, 'capabilities': capabilities, 'vision': 'vision' in capabilities,
+            models.append({'name': name, 'remote': names[name] or bool(shown.get('remote_model') or shown.get('remote_host'))
+                           or name.lower().endswith((':cloud', '-cloud')), 'capabilities': capabilities, 'vision': 'vision' in capabilities,
                            'declared': isinstance(declared, list),  # False: this Ollama version does not report capabilities
                            'family': str(details.get('family', ''))[:40], 'parameters': str(details.get('parameter_size', ''))[:20]})
         return {'available': True, 'base_url': base, 'models': models, 'message': ''}

@@ -18,7 +18,9 @@ import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
-from .router import Router, RouterError, RequestError, UpstreamError, NoRedirect, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason, visible_text
+from .router import (Router, RouterError, RequestError, UpstreamError, NoRedirect, classify_failure,
+                     parse_strict_json, http_transport, profile_id, source_context_reason, visible_text,
+                     declared_text_variant)
 from .process_manager import spawn_managed_process, terminate_process_tree
 
 MAX_WORKER_INPUT = 3 * 1024 * 1024
@@ -92,7 +94,8 @@ def worker_environment(config, request):
         if request.get('selection_mode') != 'automatic_free':
             if request.get('provider_name') and provider['name'] != request['provider_name']: continue
             if request.get('model') and provider['model'] != request['model']:
-                if not (provider.get('kind') == 'ollama_cloud' and request.get('provider_name') == provider['name']):
+                if not ((provider.get('kind') == 'ollama_cloud' and request.get('provider_name') == provider['name'])
+                        or declared_text_variant(provider, request)):
                     continue
         else:
             from .router import automatic_free

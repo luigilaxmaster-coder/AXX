@@ -18,7 +18,7 @@
   const TARGET_LATENCY = { duck: 50, stop: 150, prepare: 100, reflex: 10, firstAction: 500 };
 
   const S = {
-    active: false, starting: false, sessionId: null, lastSessionId: null, session: null,
+    active: false, starting: false, presenting: false, sessionId: null, lastSessionId: null, session: null,
     conversationId: null, ws: null, ctx: null, stream: null, source: null, node: null,
     fallbackProcessor: null, workletMode: 'pending', transport: null, profile: null,
     seq: 0, deviceRate: 48000, sampleRate: 16000, aec: false, duplexFull: false,
@@ -73,11 +73,14 @@
     panel.dataset.state = 'idle';
     panel.innerHTML = `
       <div class="ffl-head">
-        <div class="ffl-title"><i class="ffl-dot" aria-hidden="true"></i><span>AXX LIVE</span><span class="ffl-state" id="ffl-state-label">En espera</span></div>
-        <button type="button" id="ffl-close" aria-label="Ocultar panel AXX LIVE (la sesión sigue activa)">×</button>
+        <button type="button" id="ffl-route" aria-haspopup="dialog">
+          <i class="ffl-dot" aria-hidden="true"></i><span class="ffl-state" id="ffl-state-label">En espera</span>
+        </button>
+        <button type="button" id="ffl-close" title="Minimizar" aria-label="Ocultar panel AXX LIVE (la sesión sigue activa)">−</button>
       </div>
       <div class="ffl-meter" aria-hidden="true"><i id="ffl-meter-fill"></i></div>
       <p class="ffl-transcript" id="ffl-transcript" aria-live="polite"><span class="stable"></span><span class="provisional"></span></p>
+      <div id="ffl-answer" role="region" aria-label="Respuesta de Axx" hidden></div>
       <div class="ffl-task" id="ffl-task" role="group" aria-label="Tarea en curso" hidden>
         <p class="ffl-task-text"></p><p class="ffl-task-step" role="status" aria-live="polite"></p>
         <div class="ffl-task-actions">
@@ -95,7 +98,8 @@
         <button type="button" id="ffl-unblock-gemini" hidden>Volver a usar Gemini</button>
         <button type="button" id="ffl-stop" hidden>Terminar</button>
       </div>`;
-    (document.getElementById('chat-workspace') || document.querySelector('#panel') || document.body).append(panel);
+    // Resident overlays must not inherit the chat panel's clipping or visibility.
+    document.body.append(panel);
 
     const chip = document.createElement('button');
     chip.id = 'freefall-live-chip';
@@ -155,6 +159,8 @@
         <div class="ffl-auth-list" id="ffl-auth-audit"></div>
       </details></div>`;
     document.body.append(authCenter);
+    const surfaces = new ResizeObserver(() => { void Axx.app?.updateHitMap?.(); });
+    for (const surface of [panel, chip, authCenter]) surfaces.observe(surface);
 
     S.ui = {
       launch, panel, chip, authCenter,
@@ -191,6 +197,7 @@
       authPolicySave: authCenter.querySelector('#ffl-auth-policy-save')
     };
 
+    Axx.liveCaptions?.mount(panel);
     launch.addEventListener('click', () => { void toggle(); });
     // His hand is on the way to the button: the voice starts loading now.
     launch.addEventListener('pointerenter', warmVoice);
@@ -566,7 +573,15 @@
     renderTask();
     const active = S.active || S.starting;
     const state = active ? S.uiState : 'idle';
-    const label = STATE_LABELS[state] || STATE_LABELS.idle;
+    if (active !== S.presenting) {
+      S.presenting = active;
+      document.body.classList.toggle('ffl-presenting', active);
+      Axx.notch?.syncLiveAvatar?.();
+      Axx.app?.renderer?.resize?.();
+      void Axx.app?.updateHitMap?.();
+    }
+    const label = state === 'listening' && (S.micMuted || !S.capturing)
+      ? (S.micMuted ? 'Micrófono silenciado' : 'Por texto') : STATE_LABELS[state] || STATE_LABELS.idle;
     S.ui.launch.setAttribute('aria-pressed', String(active));
     S.ui.launch.setAttribute('aria-expanded', String(!S.ui.panel.hidden));
     const textNode = S.ui.launch.querySelector('span');
@@ -574,16 +589,21 @@
     S.ui.panel.dataset.state = state;
     document.documentElement.dataset.axxLive = active ? state : 'off';
     S.ui.stateLabel.textContent = label;
-    S.ui.stable.textContent = S.transcript.stable || '';
+    if (S.ui.stable.textContent !== S.transcript.stable) S.ui.stable.textContent = S.transcript.stable || '';
     S.ui.provisional.textContent = S.transcript.provisional ? (S.transcript.stable ? ' ' : '') + S.transcript.provisional : '';
     const idleHint = idleDetailText();
     S.ui.detail.textContent = S.detail || (active ? '' : idleHint);
+    S.ui.detail.classList.toggle('ffl-routine', active && /^(Te oí:|Te escucho[.…]|Puedes escribir sin|Micrófono no disponible|Comprendiendo…|Micrófono (silenciado localmente|reactivado)|Texto enviado a la misma sesión)/.test(S.detail));
     S.ui.chip.hidden = !active || !S.ui.panel.hidden;  // the chip reopens a hidden panel; with the panel open it only repeated its status
     S.ui.chip.dataset.state = state;
     S.ui.chipText.textContent = S.task?.step ? `Paso ${S.task.number} · ${S.task.step}` : `AXX LIVE · ${label}`;
     S.ui.interrupt.hidden = !active;
     S.ui.pause.hidden = !active;
     S.ui.stop.hidden = !active;
+    if (!active && S.ui.panel.classList.contains('ffl-more-open')) {
+      S.ui.panel.classList.remove('ffl-more-open');
+      S.ui.panel.querySelector('#ffl-more')?.setAttribute('aria-expanded', 'false');
+    }
     S.ui.openAuth.hidden = !(active && /autoriz|permiso|observa|perfil|acepta/i.test(S.detail || ''));
     S.ui.unblockGemini.hidden = !(active && S.native.meterBlocked);
     if (S.ui.authBtn) {
@@ -849,11 +869,11 @@
     S.transcript.stable = String(stable || '');
     S.transcript.provisional = String(provisional || '');
     render();
+    Axx.liveCaptions?.owner();
   }
 
   function show() {
     buildUi();
-    try { Axx.companion?.openChat?.(false); } catch {}
     S.ui.panel.hidden = false;
     render();
   }
@@ -1269,6 +1289,9 @@
         tts_generation: S.tts.serverGeneration
       });
     }
+    if (reader.state === 'speaking' && S.tts.captionTurn != null) {
+      Axx.liveCaptions?.reply(reader.chunks?.[reader.index], S.tts.captionTurn);
+    }
     sendHeardChunks(reader);
   }
 
@@ -1296,9 +1319,12 @@
       };
       const cleanup = () => {
         clearTimeout(timer);
+        clearInterval(check);
         window.removeEventListener('axx-companion-idle', onIdle);
       };
       const timer = setTimeout(() => { cleanup(); resolve(); }, timeoutMs);
+      // Some Act and legacy cancellation paths clear pending without an idle event.
+      const check = setInterval(onIdle, 100);
       window.addEventListener('axx-companion-idle', onIdle);
     });
   }
@@ -1330,6 +1356,7 @@
     S.tts.generation = generation + 1;
     S.tts.serverGeneration = generation;
     S.tts.text = text;
+    S.tts.captionTurn = Axx.liveCaptions?.turn;
     S.tts.phrases = Array.isArray(event.phrases) ? event.phrases.slice() : [text];
     S.tts.chunks = [];
     S.tts.completedIndex = -1;
@@ -1440,6 +1467,7 @@
   function interrupt() {
     if (!S.active) return;
     invalidateTextTurns();
+    Axx.liveCaptions?.begin();
     S.tts.stopRequestedAt = now();
     const ttsWasActive = S.tts.active;
     if (S.native.active) stopNativeAudio();
@@ -1639,9 +1667,14 @@
           setState('speaking', 'Axx está hablando…');
         }
         break;
-      case 'native.transcript_delta':
+      case 'native.transcript_delta': {
+        const text = Axx.liveCaptions?.delta(event);
+        if (event.source === 'model') Axx.liveCaptions?.reply(text);
+        else if (event.source === 'user' && text) setTranscript('', text);
         break;
+      }
       case 'native.transcript_final':
+        if (event.source === 'model') Axx.liveCaptions?.reply(event.text);
         if (event.source === 'user' && event.text) setTranscript(event.text, '');
         break;
       case 'native.tool_call':
@@ -1701,7 +1734,12 @@
         // A loud room from the start (a fan): this page only learns quiet frames by itself and would take the noise for his voice.
         if (event.noise_floor > S.local.noise) S.local.noise = Math.min(0.05, Number(event.noise_floor));
         break;
+      case 'text_turn':
+        Axx.liveCaptions?.begin();
+        setTranscript(event.text, '');
+        break;
       case 'speech_started':
+        Axx.liveCaptions?.begin();
         S.local.voiceOnsetAt = S.local.voiceOnsetAt || now();
         S.ownerSpeaking = true;
         if (S.cut) S.cut.heard = true;
@@ -1721,7 +1759,7 @@
         setState('understanding', 'Comprendiendo tu frase…');
         break;
       case 'transcript_partial':
-        if (event.source === 'model') break;  // AXX's own words are not what the owner said
+        if (event.native || event.source === 'model') break;  // Native deltas are accumulated separately.
         setTranscript(event.stable_prefix || '', event.provisional_suffix || '');
         setState('understanding', 'Comprendiendo…');
         break;
@@ -1729,7 +1767,7 @@
         setTranscript(event.stable_prefix || S.transcript.stable, event.partial ? (event.provisional_suffix || '') : '');
         break;
       case 'transcript_final':
-        if (event.source === 'model') { if (event.text) setDetail(`AXX: «${event.text.slice(0, 160)}»`); break; }
+        if (event.source === 'model') { Axx.liveCaptions?.reply(event.text); break; }
         S.lastFinalText = event.text || '';
         setTranscript(event.text || '', '');
         setState('understanding', S.lastFinalText ? `Te oí: «${S.lastFinalText.slice(0, 120)}»` : 'Sin texto reconocido.');
@@ -1824,7 +1862,12 @@
       case 'clarification_required':
         setDetail(String(event.speech || 'Necesito un poco más de contexto.').slice(0, 220));
         break;
+      case 'assistant_message':
+        Axx.liveCaptions?.reply(event.text);
+        if (event.silent && S.uiState === 'understanding') setState('listening', 'Te escucho.');
+        break;
       case 'assistant_reply':
+        Axx.liveCaptions?.reply(event.text);
         // Only assistant_reply starts TTS; Native Live owns its own audio and never starts local TTS.
         if (event.native_audio === true || S.native.active) {
           if (event.text) setDetail(String(event.text).slice(0, 200));
@@ -1936,6 +1979,7 @@
     const text = String(event.text || '').trim();
     if (!text) return;
     // The event number tells a question asked again from the same event delivered twice.
+    const captionTurn = Axx.liveCaptions?.turn;
     const key = `${event.live_session_id || S.sessionId}:${event.event_seq ?? event.intent_revision}:${text}`;
     if (S.followupsSent.has(key)) return;
     S.followupsSent.add(key);
@@ -1952,8 +1996,13 @@
     // transport, account/quota checks and voice model. Hybrid's automatic
     // Ollama recommendation must not silently replace that personal selection.
     const prefs = Axx.companion.data?.prefs;
-    const manualConnect = prefs?.provider === 'chatgpt' && prefs.selection_mode === 'manual'
+    const manualConnect = S.profile?.provider?.auto_model !== false && prefs?.provider === 'chatgpt' && prefs.selection_mode === 'manual'
       && typeof prefs.model === 'string' && prefs.model.trim().length > 0;
+    const manualLive = S.profile?.provider?.auto_model === false;
+    if (!event.local && manualLive && (!event.routing?.available || !event.routing.provider_name || !event.routing.model)) {
+      sayUnanswered('El modelo seleccionado para LIVE no está disponible. Pulsa el estado para cambiarlo.');
+      return;
+    }
     if (!event.local && !manualConnect && event.routing && event.routing.available !== true) {
       const why = String(event.routing.reason || '').slice(0, 140);
       sayUnanswered(`No hay un modelo listo para LIVE${why ? ': ' + why : ''}. Elige uno en Ajustes › Inteligencia.`);
@@ -1962,12 +2011,15 @@
     try {
       // A newer spoken turn replaces one still waiting; event-driven wait replaces polling loops.
       S.lastFollowup = key;
+      const lifecycle = S.lifecycle;
       await waitForTtsQuiet(3000);
+      if (!S.active || S.lifecycle !== lifecycle || S.lastFollowup !== key) return;
       // An Act at work in this chat keeps going: it steps aside, he gets his answer, and it takes its place back. «para» does stop it.
       const actWorks = () => Axx.companion.pendingKind === 'act' && !S.actAside;
       if (Axx.companion.pending && !actWorks()) { try { Axx.companion.cancelRequest(); } catch {} }
       const busy = () => Axx.companion.pending && !actWorks() || Axx.companion.connecting || Axx.companion.externalBusy;
       await waitForCompanionIdle(busy, 5000);
+      if (S.lifecycle !== lifecycle || S.localControlHold || S.session?.manual_mode) return;
       if (S.lastFollowup !== key) {
         // The newer question may lean on this one («¿y su capital?»): the model has to see it.
         if (S.active) Axx.companion.message?.('user', text, 'model');
@@ -1977,7 +2029,16 @@
       if (busy()) { sayUnanswered('Todavía estoy terminando lo anterior. Repítemelo en un momento.'); return; }
       Axx.companion._forceVoiceReplyOnce = key;
       if (Axx.companion.pending) { S.actAside = Axx.companion.pending; Axx.companion.pending = null; }
+      const sid = S.sessionId;
+      const previous = Axx.companion.data?.messages?.at(-1);
+      let answered = false;
+      const onLiveReply = value => {
+        if (!S.active || S.sessionId !== sid || S.lastFollowup !== key || !value) return;
+        answered = true;
+        Axx.liveCaptions?.reply(value, captionTurn);
+      };
       await Axx.companion.send(text, {
+        onLiveReply,
         source: 'voice',
         liveSessionId: event.live_session_id || S.sessionId,
         turnId: event.turn_id || null,
@@ -1985,6 +2046,10 @@
         ...(event.local ? { local: event.local } : {}),
         ...(manualConnect ? {} : { liveRoute: event.routing })
       });
+      // Built-in commands return synchronously, before the streaming model path.
+      const last = Axx.companion.data?.messages?.at(-1);
+      if (!answered && last !== previous && last?.role === 'assistant' && last.source === 'local'
+          && S.conversationId === conversationId()) onLiveReply(last.text);
     } catch (error) {
       sayUnanswered(`No pude continuar con el modelo: ${String(error?.message || error).slice(0, 160)}`);
     } finally {
@@ -2142,9 +2207,7 @@
       if (!cid) cid = 'axx-live-default';
       S.conversationId = cid;
       S.lastConversationId = cid;
-      if (Axx.companion?.data?.prefs?.mutedAll) {
-        throw new Error('Activa el sonido en Axx antes de iniciar AXX LIVE.');
-      }
+      const silent = Boolean(Axx.companion?.data?.prefs?.mutedAll || options.textOnly);
       let profile = null;
       let engine = null;
       let authCenter = null;
@@ -2216,10 +2279,15 @@
         }
       }
       assertCurrent();
-      const wantsVoice = S.profile?.auto_start_voice_on_session !== false;
+      const wantsVoice = !silent && (options.openMic === true || S.profile?.auto_start_voice_on_session !== false);
       if (wantsVoice) {
         setState('understanding', 'Comprobando micrófono y cancelación de eco…');
-        mic = await openMicrophone(S.transport);
+        try { mic = await openMicrophone(S.transport); }
+        catch (error) {
+          if (!['NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(error?.name)) throw error;
+          // Continue through the same ticket and socket without requesting capture again.
+          mic = null;
+        }
         assertCurrent();
       }
       const clientInfo = mic ? {
@@ -2291,7 +2359,8 @@
         window.dispatchEvent(new CustomEvent('axx-live-preparing', { detail: { live_session_id: S.sessionId, phase: 'capture', worklet: S.workletMode } }));
         void prepareLeads(epoch).catch(() => {});
       } else {
-        setState('listening', 'Sesión LIVE en modo silencioso (sin micrófono).');
+        setState('listening', wantsVoice ? 'Micrófono no disponible. Puedes escribir o volver a abrirlo.' :
+          'Puedes escribir sin activar el micrófono.');
       }
       try { Axx.companion?.emit?.('listening'); Axx.resident?.activity?.(); } catch {}
       window.dispatchEvent(new CustomEvent('axx-live-started', { detail: { live_session_id: S.sessionId, worklet: S.workletMode, duplex: S.duplexFull } }));
@@ -2369,6 +2438,7 @@
     S.session = null;
     S.localControlHold = false;
     S.task = S.ask = null;
+    Axx.liveCaptions?.begin();
     S.transcript.stable = ''; S.transcript.provisional = '';
     S.uiState = 'idle';
     S.detail = '';
@@ -2385,6 +2455,7 @@
     if (sid) {
       try { await request('POST', '/axx-api/live/session/stop', { live_session_id: sid, reason }); } catch {}
     }
+    if (S.active || S.starting) return;
     if (S.ui.panel) S.ui.panel.hidden = true;
     render();
   }
@@ -2481,6 +2552,8 @@
   else init();
 
   Axx.freefallLive = {
+    get presenting() { return S.presenting; },
+    refreshHud: render,
     start: options => start(options || {}),
     stop: reason => stop(reason || 'user_stop'),
     toggle, show, hide: hidePanel, interrupt, sendText, setReplyMuted, holdControlLocally, applyControlSnapshot,

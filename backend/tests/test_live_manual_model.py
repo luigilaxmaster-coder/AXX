@@ -62,6 +62,44 @@ class LiveManualModelTest(unittest.TestCase):
             self.assertFalse(route['available'])
             self.assertIsNone(route['model'])
 
+    def test_full_catalog_is_manual_only_and_never_implies_vision(self):
+        self.svc._ollama_cloud_key = mock.Mock(return_value=object())
+        names = ['model-' + str(i) for i in range(90)] + ['deepseek-v4.1-flash:1214']
+        self.svc._probe_ollama_models = mock.Mock(return_value={'attempted': True, 'ok': True, 'models': names})
+        matrix = self.svc.provider_matrix(probe=True)
+        self.assertEqual(sum(1 for item in matrix['candidates'] if item['manual_text']), len(names))
+        self.assertNotEqual(matrix['routes']['R1']['model'], 'model-89')
+        self.assertFalse(self.svc.route_model('R3', preferred_model='model-89', needs_vision=True)['inference'])
+        session = mock.Mock(profile=manual('axx1.1', 'model-89'))
+        route = self.svc._followup_routing(session, 'Dime algo breve')
+        self.assertTrue(route['available'], route)
+        self.assertEqual((route['model'], route['provider_name']), ('model-89', 'axx1.1'))
+        session.profile = manual('axx1.1', 'not-listed')
+        self.assertFalse(self.svc._followup_routing(session, 'Dime algo breve')['available'])
+
+    def test_local_cloud_alias_does_not_advertise_offline_inference(self):
+        route = self.svc.manual_connection_route(manual('ollama-local', 'remote:cloud'), 'R1')
+        self.assertFalse(route['available'])
+        self.assertIn('remoto', route['reason'])
+
+    def test_local_variant_requires_installed_tag_and_non_remote_metadata(self):
+        from backend.inference.router import _installed_ollama_variant
+        entry = {**PROVIDERS[1], 'base_url': 'http://127.0.0.1:11434/v1'}
+        tags = {'models': [{'name': 'small'}]}
+        with mock.patch('backend.ollama_models._get', side_effect=[tags, {'remote_model': 'actual'}]):
+            self.assertFalse(_installed_ollama_variant(entry, 'small'))
+        with mock.patch('backend.ollama_models._get', side_effect=[tags, {'capabilities': ['completion']}, tags]):
+            self.assertTrue(_installed_ollama_variant(entry, 'small'))
+            self.assertFalse(_installed_ollama_variant(entry, 'missing'))
+
+    def test_api_variants_stay_on_their_own_connection(self):
+        from backend.inference.router import declared_text_variant
+        entry = {**PROVIDERS[2], 'fallback_models': ['model-b']}
+        request = {'provider_name': 'paid-api', 'model': 'model-b'}
+        self.assertTrue(declared_text_variant(entry, request))
+        self.assertFalse(declared_text_variant(entry, {**request, 'provider_name': 'other'}))
+        self.assertFalse(declared_text_variant({**entry, 'candidate_only': True}, request))
+
     def test_vision_route_keeps_its_capability_path(self):
         self.assertIsNone(self.svc.manual_connection_route(manual('ollama-local', 'qwen2.5:3b'), 'R3'))
 

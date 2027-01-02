@@ -305,8 +305,8 @@ def check(page, base):
     said = page.evaluate("""() => { const ws = window.__ot.socket, live = Axx.freefallLive;
       ws.emit({ type: 'transcript_final', source: 'user', text: 'pregunta mía' });
       ws.emit({ type: 'transcript_final', source: 'model', text: 'respuesta de AXX' });
-      return [live.lastFinalText, String(live._state.detail)]; }""")
-    assert said[0] == 'pregunta mía' and 'AXX: «respuesta de AXX»' in said[1], said
+      return [live.lastFinalText, document.querySelector('#ffl-answer').textContent]; }""")
+    assert said[0] == 'pregunta mía' and said[1] == 'respuesta de AXX', said
     page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.output_interrupted', output_generation: window.__otGen + 1 }); }")
     page.wait_for_function("() => document.querySelector('#ffl-state-label').textContent === 'Interrumpido'")
     page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.fallback', reason: 'reconnect_failed', to: 'hybrid' }); }")
@@ -345,11 +345,11 @@ def check(page, base):
     profile_requests = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/profile' && r.method === 'POST')")
     assert all('AIza' not in json.dumps(r.get('body') or {}) for r in profile_requests)
 
-    # Settings center: 9 sections, values save to the same session, diagnostics repairs honestly.
+    # Settings center: 10 sections, values save to the same session, diagnostics repairs honestly.
     page.click('#ffl-quick-settings')
     page.wait_for_function("() => !document.getElementById('ffl-settings-center').hidden")
     tabs = page.evaluate("() => Array.from(document.querySelectorAll('#ffl-settings-tabs [data-settings-tab]')).map(b => b.getAttribute('data-settings-tab'))")
-    assert tabs == ['general', 'intelligence', 'voice', 'vision', 'actions', 'autonomy', 'economy', 'performance', 'diagnostics'], tabs
+    assert tabs == ['general', 'intelligence', 'voice', 'captions', 'vision', 'actions', 'autonomy', 'economy', 'performance', 'diagnostics'], tabs
     for tab in tabs:
         page.click(f'[data-settings-tab="{tab}"]')
         page.wait_for_function("() => document.getElementById('ffl-settings-body').innerText.trim().length > 20")
